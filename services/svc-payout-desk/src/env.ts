@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
 import { frontDoor, fieldOf, hexOf, lowerHex } from '@intafaced/feature-kit';
@@ -5,6 +6,7 @@ import { parseAmount } from '@intafaced/money-math';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { PrivateKeyAccount } from 'viem';
 import { z } from 'zod';
+import { deskPlace } from './chain/place.js';
 import { MOST_PEOPLE, practicePlace, TEST_NETWORK } from './chain/network.js';
 import { accountReader } from './domain/accounts.js';
 
@@ -43,6 +45,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(3).max(50).default(10)),
     /** Where people reach this service. Approval and receipt links carry it. */
     PAYOUT_DESK_PUBLIC_URL: blankable(z.string().url().optional()),
+    /** Where INTAFACED's app stands, for whoever wants a new desk while only accounts open one. */
+    PAYOUT_DESK_APP_URL: blankable(z.string().url().optional()),
     /** The node that we ask. NO DEFAULT payout_desk.node_unset: blank asks nobody. */
     PAYOUT_DESK_RPC_URL: blankable(z.string().url().optional()),
     /**
@@ -50,6 +54,28 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
      * the page is enough. NO DEFAULT: blank is off. Only on the beta, and never together with a real network.
      */
     PAYOUT_DESK_PRACTICE: blankable(z.enum(['on']).optional()),
+    /**
+     * `on`: this is the desk inside the app. Whoever the app's front door says is signed in opens one, the wallet the app gave them pays, and every
+     * payment is promised at svc-money first. The network is the app's own practice chain on this machine. Blank is off, and then the desk stands at an
+     * address of its own.
+     */
+    PAYOUT_DESK_IN_APP: blankable(z.enum(['on']).optional()),
+    /** In the app: the dollars in everybody's wallet, by their contract. NO DEFAULT payout_desk.token_unset */
+    PAYOUT_DESK_TOKEN: blankable(
+      z
+        .string()
+        .regex(/^0x[0-9a-fA-F]{40}$/)
+        .optional(),
+    ),
+    /** In the app: who somebody is, and whether they froze their account (svc-identity). NO DEFAULT payout_desk.room_unset */
+    IDENTITY_URL: blankable(z.string().url().optional()),
+    /** In the app: which wallet is theirs (svc-protocol). NO DEFAULT payout_desk.room_unset */
+    PROTOCOL_URL: blankable(z.string().url().optional()),
+    /** In the app: whether payments are stopped for everybody (svc-ledger). NO DEFAULT payout_desk.room_unset */
+    LEDGER_URL: blankable(z.string().url().optional()),
+    /** In the app: where every payment from the same wallet is promised (svc-money). NO DEFAULT payout_desk.room_unset */
+    PAYOUT_DESK_MONEY_URL: blankable(z.string().url().optional()),
+    INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     /**
      * The address of the front door, or a range. Only from there `x-forwarded-for` says who asks. Blank: nobody is believed, and everybody who
      * comes from one address counts as one.
@@ -136,16 +162,44 @@ function secretFrom(variable: string, path: string, field: string): string {
   return value;
 }
 
+/** In the app nobody keeps a file for these: they follow from a secret that the machine has already, and what they can do there is worth nothing. */
+const practiceSecret = (what: 'server' | 'relayer', secret: string): string =>
+  createHmac('sha256', secret).update(`intafaced/payout-desk/practice/${what}`).digest('hex');
+
 /** A node of our own on this machine. */
 const isOwnNode = (url: string): boolean => {
   const { protocol, hostname } = new URL(url);
   return protocol === 'http:' && hostname === '127.0.0.1';
 };
 
+type Env = z.infer<typeof schema>;
+/** Everything that the desk needs as a room of the app. It starts with all of it or not at all: without one of them it would pay unasked. */
+function roomOf(env: Env, local: boolean) {
+  if (env.PAYOUT_DESK_IN_APP !== 'on') return null;
+  const { PAYOUT_DESK_TOKEN: token, INTERNAL_SERVICE_SECRET: secret, PAYOUT_DESK_MONEY_URL: money } = env;
+  const { IDENTITY_URL: identity, PROTOCOL_URL: protocol, LEDGER_URL: ledger } = env;
+  if (!local || env.PAYOUT_DESK_RPC_URL === undefined || !isOwnNode(env.PAYOUT_DESK_RPC_URL))
+    throw new Error(
+      'payout_desk.in_app_refused: PAYOUT_DESK_IN_APP runs only with a network of our own on this machine, in dev and in tests',
+    );
+  if (env.PAYOUT_DESK_PRACTICE === 'on')
+    throw new Error(
+      'payout_desk.in_app_refused: PAYOUT_DESK_PRACTICE gives money to made-up wallets, and in the app people have their own',
+    );
+  if (token === undefined) throw new Error('payout_desk.token_unset: PAYOUT_DESK_TOKEN says which dollars are in the wallets of the app');
+  if (secret === undefined || money === undefined || identity === undefined || protocol === undefined || ledger === undefined)
+    throw new Error(
+      'payout_desk.room_unset: in the app it needs PAYOUT_DESK_MONEY_URL, IDENTITY_URL, PROTOCOL_URL, LEDGER_URL and INTERNAL_SERVICE_SECRET',
+    );
+  return { token: lowerHex(token), secret, money, identity, protocol, ledger, trust: edgeTrustFromEnv(env) };
+}
+export type RoomSettings = NonNullable<ReturnType<typeof roomOf>>;
+
 export function readSettings() {
   const env = loadEnv(schema);
   const practice = env.PAYOUT_DESK_PRACTICE === 'on';
   const local = env.APP_ENV === 'dev' || env.APP_ENV === 'test';
+  const room = roomOf(env, local);
   // The beta's own room for it says `dev`. Anywhere else `loadEnv` refuses a chain of this machine as well.
   if (practice && !local)
     throw new Error(
@@ -163,7 +217,8 @@ export function readSettings() {
     throw new Error(
       `payout_desk.paid_after_too_long: PAYOUT_DESK_PAID_AFTER_SECONDS may be ${FINAL_SECONDS} at most. The network calls a block final after about 15 minutes, and with a longer wait no payout would ever become final`,
     );
-  if (env.PAYOUT_DESK_CONTRACT === undefined)
+  const contract = env.PAYOUT_DESK_CONTRACT === undefined ? room && deskPlace(room.token).address : lowerHex(env.PAYOUT_DESK_CONTRACT);
+  if (contract === null)
     throw new Error('payout_desk.contract_unset: set PAYOUT_DESK_CONTRACT to the address of the payout contract on this network');
   const limits = {
     people: env.PAYOUT_DESK_MAX_PEOPLE ?? 0,
@@ -176,7 +231,7 @@ export function readSettings() {
       'payout_desk.limits_unset: set PAYOUT_DESK_MAX_PEOPLE, PAYOUT_DESK_MAX_USDC_PER_PERSON and PAYOUT_DESK_MAX_USDC_PER_PAYOUT, ' +
         'each more than zero',
     );
-  if (env.PAYOUT_DESK_SECRET_FILE === undefined)
+  if (env.PAYOUT_DESK_SECRET_FILE === undefined && room === null)
     throw new Error('payout_desk.secret_unset: set PAYOUT_DESK_SECRET_FILE to a JSON file with a "serverSecret"');
   if (!local && (env.PAYOUT_DESK_TEST_WEBHOOK_HOSTS !== '' || env.PAYOUT_DESK_TEST_WALLET_RPC !== undefined))
     throw new Error('payout_desk.test_setting_refused: the test wallet and test webhook hosts exist only with APP_ENV dev or test');
@@ -187,7 +242,10 @@ export function readSettings() {
     !['127.0.0.1', 'localhost'].includes(new URL(env.PAYOUT_DESK_TEST_WALLET_RPC).hostname)
   )
     throw new Error('payout_desk.test_setting_refused: the test wallet needs a node on this machine');
-  const secret = secretFrom('PAYOUT_DESK_SECRET_FILE', env.PAYOUT_DESK_SECRET_FILE, 'serverSecret');
+  const secret =
+    env.PAYOUT_DESK_SECRET_FILE === undefined
+      ? practiceSecret('server', room?.secret ?? '')
+      : secretFrom('PAYOUT_DESK_SECRET_FILE', env.PAYOUT_DESK_SECRET_FILE, 'serverSecret');
   if (secret.length < 32) throw new Error('payout_desk.secret_too_short: "serverSecret" needs at least 32 characters');
 
   const [signInRequestsPerHour, newDesksPerDay] = [env.PAYOUT_DESK_SIGN_IN_REQUESTS_PER_HOUR, env.PAYOUT_DESK_NEW_DESKS_PER_DAY];
@@ -203,7 +261,7 @@ export function readSettings() {
       'payout_desk.front_door_key_unset: PAYOUT_DESK_ACCOUNTS_ONLY needs EDGE_PRINCIPAL_PUBLIC_KEY, or nobody could open a desk',
     );
 
-  let relayer: PrivateKeyAccount | null = null;
+  let relayer: PrivateKeyAccount | null = room && privateKeyToAccount(hexOf(`0x${practiceSecret('relayer', room.secret)}`));
   if (env.PAYOUT_DESK_RELAYER_KEY_FILE !== undefined) {
     const key = secretFrom('PAYOUT_DESK_RELAYER_KEY_FILE', env.PAYOUT_DESK_RELAYER_KEY_FILE, env.PAYOUT_DESK_RELAYER_KEY_FIELD);
     if (!/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error('payout_desk.relayer_key_invalid: the relayer key is not a private key');
@@ -227,7 +285,8 @@ export function readSettings() {
     practice,
     node: env.PAYOUT_DESK_RPC_URL,
     relayer,
-    contract: lowerHex(env.PAYOUT_DESK_CONTRACT),
+    contract,
+    room,
     settings: {
       publicUrl,
       place: practice ? practicePlace(publicUrl) : TEST_NETWORK,
@@ -243,6 +302,7 @@ export function readSettings() {
       relayLimits,
       door: frontDoor(env.PAYOUT_DESK_FRONT_DOOR),
       accountsOnly,
+      appUrl: env.PAYOUT_DESK_APP_URL?.replace(/\/+$/, '') ?? null,
       accountOf: accountOf ?? (() => null),
       callerLimits: { signInRequestsPerHour, newDesksPerDay },
     },

@@ -4,7 +4,7 @@ import { dec, str, sumOf, ZERO } from '../../../data/decimal';
 import type { Holding } from '../../plug';
 import type { Statement } from '../../plug/money';
 import type { Moved } from './moved';
-import { withSpendingOf, WITHOUT_SPENDING } from './months-spending';
+import { withoutThat, withSpendingOf, WITHOUT_SPENDING } from './months-spending';
 
 const partial = <T extends object>(one: Partial<T>): T => one as T;
 const [DEC, JAN, FEB] = [Date.UTC(2026, 11, 1), Date.UTC(2027, 0, 1), Date.UTC(2027, 1, 1)];
@@ -87,6 +87,29 @@ describe('Spending in a month', () => {
     expect(now).toMatchObject({ start: '120', in: '3000', out: '-30', fees: '-1', end: '3089' });
   });
 
+  // Catches: "Went out −$100.00" for what somebody moved from Spending to their other wallet, which is still theirs (#23213).
+  it('tells what went to another wallet of theirs beside what went out, with its fee', () => {
+    const crossed = partial<Moved>({
+      kind: 'out',
+      crosses: 'spending:1',
+      at: day(1),
+      legs: [{ where: 'spending', asset: 'USDC', amount: dec('-100')! }],
+      fee: { where: 'spending', asset: 'USDC', amount: dec('1')! },
+    });
+    const all = { months: [month({ start: '500', end: '500' })], at: [FEB, JAN], moved: [crossed] };
+    const [now] = whole({ ...all, said: said([JAN, '300', '0'], [FEB, '300', '100']), holdings: lies('200') });
+    expect(now).toMatchObject({ start: '800', in: '0', out: '0', apart: '-99', fees: '-1', end: '700' });
+    expect(now).not.toHaveProperty('rounding');
+    // beside a transfer that the month had already, and $30 that really was paid
+    const [both] = whole({
+      ...all,
+      months: [month({ start: '500', apart: '-20', end: '480' })],
+      said: said([JAN, '300', '0'], [FEB, '300', '130']),
+      holdings: lies('170'),
+    });
+    expect(both).toMatchObject({ in: '0', out: '-30', apart: '-119', fees: '-1', end: '650' });
+  });
+
   // Catches: a month that is over ending on what lies in Spending today, or the next one beginning with something else.
   it('ends one month with what the next one begins with', () => {
     const over = month({
@@ -108,6 +131,15 @@ describe('Spending in a month', () => {
     });
     expect(then).toMatchObject({ start: '500', in: '0', out: '-30', end: '470', note: 'Early.' });
     expect(now).toMatchObject({ start: '470', in: '0', out: '-15.5', end: '454.5' });
+  });
+
+  // Catches: "Spending isn’t included" beside figures that do include it, in a month that was kept with the words of an earlier version.
+  it.each([
+    'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.',
+    'Spending isn’t in here: what you move there counts as gone out.',
+  ])('takes the note off in the words it was kept with: %s', (words) => {
+    expect(withoutThat(`Early. ${words}`)).toBe('Early.');
+    expect(withoutThat(words)).toBeUndefined();
   });
 
   // Catches: "Went out +$951.00" in a month that was kept before the move into Spending stood in any list.

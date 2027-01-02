@@ -70,6 +70,7 @@ import {
   chainStatus,
   CHAIN_PORTS,
   GATE_URL,
+  PAYIN_AGAIN_URL,
   PQ_RELAY_URL,
   runSeedScript,
   SECOND_CHAIN_ID,
@@ -153,7 +154,7 @@ import {
   hostSocketPath,
   isHostArgv,
 } from './local-test-host.mjs';
-import bank from './local-stack-services/bank.mjs';
+import bank, { testSite } from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
@@ -166,7 +167,6 @@ import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import ws from './local-stack-services/ws.mjs';
 import trade from './local-stack-services/trade.mjs';
-import { PUBLIC_ORIGIN as BETA_ORIGIN } from '../beta/beta-front.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
 import {
   FOUNDER_VAULT_NAME,
@@ -363,6 +363,7 @@ const SECRET_NAMES = [
   'tradeAgentKeySeed',
   'tradePartnerDesk',
   'moneyRooms',
+  'chainPays',
 ];
 
 export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
@@ -1085,7 +1086,7 @@ async function ensurePostgres(secrets) {
   markPostgres();
   const rolesHash = crypto
     .createHash('sha256')
-    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:${secrets.pgService}`)
+    .update(`${DB_NAME}:${DB_ADMIN}:${SCHEMAS.join(',')}:trade_ideas:${secrets.pgService}`)
     .digest('hex');
   if (readText(P.pgRolesStamp) === rolesHash) return;
   const exists = (await psqlAsync(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true })).trim();
@@ -1102,7 +1103,18 @@ CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
 ALTER ROLE svc_${s} SET search_path TO ${s}, public;
 GRANT USAGE ON SCHEMA public TO svc_${s};`,
   ).join('\n');
-  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}`, { db: DB_NAME });
+  // What an idea trades with: no schema of its own, and no right to raise a limit (svc-trade's migrations say what it may do).
+  const ideasSql = `
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_trade_ideas') THEN
+    CREATE ROLE svc_trade_ideas LOGIN;
+  END IF;
+END $$;
+ALTER ROLE svc_trade_ideas PASSWORD '${secrets.pgService}';
+ALTER ROLE svc_trade_ideas SET search_path TO trade, public;`;
+  await psqlAsync(secrets, `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pgcrypto;\n${roleSql}${ideasSql}`, {
+    db: DB_NAME,
+  });
   writePrivate(P.pgRolesStamp, `${rolesHash}\n`);
 }
 
@@ -2057,7 +2069,7 @@ const transferSettings = () => ({
 });
 const issuerFile = path.join(P.data, ISSUER + '.signing');
 const issuerUrl = urlOf(ISSUER);
-const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || origin === BETA_ORIGIN);
+const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || testSite(origin));
 const issuerSettings = () => ({
   RAIL_ISSUER: 'stand-in',
   RAIL_MAKER: 'stand-in',
@@ -2503,12 +2515,13 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   const chainEnv = {
     ...baseEnv(),
     LOCAL_STACK_ANVIL_BIN: bin,
+    LOCAL_STACK_CHAIN_PAYS_KEY: secrets.chainPays,
     ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
   };
   renewed = await startNewAnvil(
     procs,
     bin,
-    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : { env: chainEnv },
   );
   await waitForChain();
   const wentOn = renewed ? await goOnWithKeptChain() : null;
@@ -2600,7 +2613,22 @@ async function goOnWithKeptChain() {
   // Without its contracts it isn't recorded, and is seeded like one that has them no more.
   if (await chainHasCode(record.factory)) writeChainRecord(record);
   say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
+  await payForgotten();
   return kept;
+}
+
+/** What the partner had paid after the chain was kept last is paid again, each payment under its own name. The beta's own round asks for it too. */
+async function payForgotten() {
+  try {
+    const res = await fetch(PAYIN_AGAIN_URL, { method: 'POST', signal: AbortSignal.timeout(60_000) });
+    const said = await res.json();
+    if (said.again || said.failed || said.error)
+      say(
+        `  chain: ${said.again ?? 0} payments it had forgotten are made again${said.failed ? `, ${said.failed} not yet` : ''}${said.error ? ` (${said.error})` : ''}`,
+      );
+  } catch (err) {
+    say(`  chain: what it may have forgotten could not be paid again yet (${err.message})`);
+  }
 }
 
 /** Where the contracts of the chain that was seeded last stand. */
@@ -2652,15 +2680,12 @@ export async function startNewAnvil(
     open = portOpen,
     taken = portTaken,
     dropRecord = () => fs.rmSync(chainRecordPath(STATE), { force: true }),
+    env,
     start = () =>
       startProc(
         'chain',
         [process.execPath, path.join(path.dirname(SCRIPT), 'local-test-chain.mjs'), 'serve'],
-        {
-          ...baseEnv(),
-          LOCAL_STACK_ANVIL_BIN: bin,
-          ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
-        },
+        env ?? { ...baseEnv(), LOCAL_STACK_ANVIL_BIN: bin },
         REPO,
       ),
   } = {},
@@ -3181,11 +3206,11 @@ async function startAdapter({ name, argv, env, cwd, url, extra, answers = () => 
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
   if (runsInHost(name)) {
     const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
-    await waitHealthy(name, url, rec.pid, 20_000);
+    await waitHealthy(name, url, rec.pid);
     return;
   }
   const pid = startProc(name, argv, env, cwd, extra);
-  await waitHealthy(name, url, pid, 20_000);
+  await waitHealthy(name, url, pid);
 }
 
 function venueAnswersFor(healthText, kind, hl, strict = false) {
@@ -3367,10 +3392,13 @@ async function indexerHalt(get = httpGet) {
   }
 }
 
-async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
+async function settledHealth(
+  read,
+  { alive, again = (r) => r.status === 0, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep },
+) {
   const t0 = now();
   let r = await read();
-  while (r.status === 0 && alive() && now() - t0 < windowMs) {
+  while (again(r) && alive() && now() - t0 < windowMs) {
     await pause(pauseMs);
     r = await read();
   }
@@ -3487,12 +3515,23 @@ async function healthTable() {
   return healthAllOk(rows);
 }
 
-async function natsHealthRow({
+/** A running nats answers 503 for an instant while a stream is made or taken away, so any answer but a healthy one is asked again. One that stays so is down. */
+export async function natsHealthRow({
   procs,
-  read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
+  alive = () => ownedAlive(procs.nats),
+  get = () => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000),
+  ...timing
 }) {
-  const r = await read();
-  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
+  const r = await settledHealth(get, { alive, again: (it) => it.status !== 200, ...timing }),
+    why = [
+      r.status,
+      String(r.text ?? '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 160),
+    ]
+      .filter((it) => it !== '')
+      .join(': ');
+  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : `DOWN (${why})`];
 }
 
 export async function serviceHealthRow(
@@ -4388,6 +4427,27 @@ async function cmdStop(names = []) {
   releaseSlot();
 }
 
+/** How long the ledger gets to finish what it is posting. Whatever it hasn't posted by then Postgres takes back as a whole. */
+const LEDGER_ENDS_MS = 1_500;
+/**
+ * The machine is going down and gives everything of its user a few seconds together: the ledger first, then Postgres with a checkpoint of its
+ * own, and nothing else, because only these two hold what has to be there again. The records stay, so the next start finds what has gone.
+ */
+async function cmdPark() {
+  const began = Date.now();
+  const procs = readProcs();
+  const ledgers = ['ledger', 'ledger-2'].map((name) => procs[name]).filter((rec) => rec && ownedAlive(rec));
+  for (const rec of ledgers) process.kill(rec.pid, 'SIGTERM');
+  const ended = () => !ledgers.some(stillRuns);
+  while (!ended() && Date.now() - began < LEDGER_ENDS_MS) await sleep(25);
+  say(`  ledger: ${ledgers.length === 0 ? 'not running' : ended() ? 'stopped' : 'still at work, and Postgres goes without it'}`);
+  if (!pgRunning()) return say('  postgres: not running');
+  const r = pgServerTool('pg_ctl', ['-D', P.pgdata, '-m', 'fast', '-w', 'stop'], { encoding: 'utf8', env: baseEnv() });
+  if (r.status !== 0) fail(`postgres: stop failed: ${r.stderr.trim()}`);
+  writePostgresMark(STATE, null);
+  say(`  postgres: stopped, ${Date.now() - began} ms after the first word`);
+}
+
 function cmdPlan(flags) {
   validS2sMode();
   const defs = serviceDefs(PLAN_SECRETS);
@@ -4831,6 +4891,7 @@ async function runCli() {
   else if (cmd === 'build') await cmdBuild(rest);
   else if (cmd === 'switch') await cmdSwitch(rest);
   else if (cmd === 'stop') await cmdStop(rest);
+  else if (cmd === 'park') await cmdPark();
   else if (cmd === 'reap') cmdReap(rest);
   else if (cmd === 'plan') cmdPlan(rest);
   else if (cmd === 'csp-report') cmdCspReport(rest);

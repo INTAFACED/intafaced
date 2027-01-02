@@ -1,13 +1,13 @@
 import { add, compare, div, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   hasSubAccountReads,
-  standsAsExit,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueOrder,
   type UserVenuePosition,
 } from '@intafaced/venue-contracts';
 import { startOfUtcDay, type DayCounter } from '../../venue/daily-loss.js';
+import { stopsOf } from '../../venue/urgent-notice-math.js';
 import { lossAtStop, type Exposure } from './run-limits.js';
 
 /** Something the figures need can't be read right now. Its words are for the person. */
@@ -15,8 +15,9 @@ export class Unreadable extends Error {}
 
 export interface OpenPosition extends Exposure {
   readonly position: UserVenuePosition;
-  /** The stops that stand at the exchange now and close it. Together they are at least as large as it. */
-  readonly stops: readonly UserVenueOrder[];
+  /** The prices of the stops that count for it (`coverOfStops`), each closing a part of it. */
+  readonly stops: readonly Amount[];
+  /** Together they close all of it. */
   readonly covered: boolean;
 }
 /** What was set aside for a position and what that one made since, where nothing else stands behind it. That money stands behind no other one. */
@@ -41,20 +42,20 @@ export type FeeBps = (symbol: string) => Promise<Amount>;
 
 const notionalOf = (p: UserVenuePosition): Amount => mul(p.size, p.markPrice, 'ceil');
 
-/** One position with the stops that stand for it. Without a whole stop it can lose everything it is worth, so that is what it counts for. */
+/**
+ * One position with the stops that protect it, by the one definition the screens and the notices use too. Without a whole stop it can lose everything it
+ * is worth, so that is what it counts for. Where a stop stands and nobody knows whether the forced close comes before it, this throws: guessed either way,
+ * a run would add to a trade nothing protects, or close one that is protected.
+ */
 export async function openPosition(position: UserVenuePosition, orders: readonly UserVenueOrder[], feeBps: FeeBps): Promise<OpenPosition> {
-  const stops = orders.filter((o) => standsAsExit(position, o, 'stop_loss'));
-  const covered =
-    compare(
-      stops.reduce((sum, o) => add(sum, o.remaining), ZERO),
-      position.size,
-    ) >= 0;
+  const { kind, parts, weak } = stopsOf(position, orders);
+  const covered = kind === 'whole';
+  if (!covered && weak.some(({ worth }) => worth === 'unsure'))
+    throw new Unreadable(`the exchange doesn't say where ${position.symbol} would be liquidated`);
+  const stops = parts.map(({ exit }) => exit.trigger);
   const notional = notionalOf(position);
-  const farthest = stops.reduce<Amount | null>((far, { trigger }) => {
-    if (!trigger) return far;
-    if (far === null) return trigger.price;
-    return compare(trigger.price, far) < 0 === (position.side === 'long') ? trigger.price : far;
-  }, null);
+  // The price meets them in this order.
+  const farthest = stops.at(-1) ?? null;
   const every = { symbol: position.symbol, position, stops, notional, ...setAside(position) };
   if (!covered || farthest === null) return { ...every, covered: false, lossAtStop: notional };
   // A stop on the winning side of the price can only cost what closing costs.
@@ -118,18 +119,24 @@ const oldest = (parts: readonly { readonly asOf: Date }[]): Date => new Date(Mat
 const MOVE_READS = 3;
 const CENT = parseAmount('0.01');
 
-/** What an account made since it was opened: what it is worth, without the money that was moved to it or from it. */
-export async function madeSinceOpened(venue: UserVenue, account: UserVenueAccount): Promise<Amount> {
+/**
+ * What an account is worth, and what it made since it was opened: the same without the money that was moved to it or from it. Both are of one look: of two
+ * the price in between is in only one, and the dollars it makes there stand in a person's money as if they had always been there.
+ */
+export async function sinceOpened(venue: UserVenue, account: UserVenueAccount): Promise<{ readonly worth: Amount; readonly made: Amount }> {
   if (!venue.ownMoves || !venue.accountSummary) throw new Unreadable(`${venue.venue.displayName} doesn't say what was moved to an account`);
   for (let read = 1; read <= MOVE_READS; read += 1) {
     const before = (await venue.ownMoves(account)).value;
     const { equity } = (await venue.accountSummary(account)).value;
     // Money that moved between the two looks would count as made or lost.
     if ((await venue.ownMoves(account)).value.length !== before.length) continue;
-    return before.reduce((made, one) => (one.direction === 'in' ? sub(made, one.amount) : add(made, one.amount)), equity);
+    const made = before.reduce((sum, one) => (one.direction === 'in' ? sub(sum, one.amount) : add(sum, one.amount)), equity);
+    return { worth: equity, made };
   }
   throw new Unreadable('money kept moving while the account was read');
 }
+export const madeSinceOpened = async (venue: UserVenue, account: UserVenueAccount): Promise<Amount> =>
+  (await sinceOpened(venue, account)).made;
 
 /**
  * An account that got all of its money today made the same by its trades as by what it is worth. Where the two differ, money came or went that the

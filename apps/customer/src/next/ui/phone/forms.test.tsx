@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { act, useState } from 'react';
+import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type {
@@ -171,6 +171,30 @@ test('the first edit replaces the offered stop, then the cursor is free', () => 
   }
 });
 
+// Catches: an offered stop that follows the market while the finger is in its field, so that 58.70 stood behind it as ".40658.70".
+test('an offered stop that moves stays chosen until something is typed', () => {
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    show = (value: string) =>
+      act(() => root.render(<End name="Stop" on pick={() => {}} text={null} value={value} far="" set={() => {}} mark="60" />)),
+    chosen = () => [price().selectionStart, price().selectionEnd],
+    price = () => box.querySelector('input')!;
+  try {
+    show('59.406');
+    act(() => price().focus());
+    show('59.4');
+    expect([price().value, ...chosen()]).toEqual(['59.4', 0, 4]);
+    // A second touch puts the cursor where it is wanted, and there it stays.
+    price().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    price().setSelectionRange(1, 1);
+    show('59.4');
+    expect(chosen()).toEqual([1, 1]);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
 // Catches: a comma multiplying a coin amount by 1,000 or a typed amount leaving Max selected.
 // A parser alone never sees the available balance, the current price, or the picked share.
 test('the phone resolves ambiguous input in its own field when the keyboard closes', () => {
@@ -221,7 +245,7 @@ test('the phone send form says each warning once', () => {
       return { read: () => now, watch: () => () => undefined };
     };
   const undo = 'You can’t undo it.',
-    network = 'It arrives on Hyperliquid. Be sure that they take USDC there.';
+    network = 'It arrives on Hyperliquid. Make sure the recipient accepts USDC there.';
   const way = partial<Way>({
       id: 'w',
       from: 'wallet',
@@ -344,6 +368,72 @@ test('the phone reviews the selected route with an amount from that source only'
       { k: 'suremoney', draft: { do: 'move', asset: 'USDC', from: 'wallet', to: 'spending', amount: '55.02' } },
       2,
     );
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a phone's withdrawal that knows only the own wallet; and one to an address that is taken from the wallet, because that one has some too.
+test('the phone offers an address beside the own wallet, and that withdrawal leaves trading', () => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    to = `0x${'a'.repeat(40)}`,
+    way = partial<Way>({ asset: 'USDC', off: null, needs: [], dangers: [], feeWords: 'TEST' }),
+    known = (value: Way[]): Known<Way[]> => ({ is: 'known', value, at: 1 }),
+    own: Way = { ...way, from: 'wallet', to: 'somebody', most: '20' },
+    why = 'No USDC in your trading account can be withdrawn now.';
+  let ways = known([{ ...way, from: 'trading', to: 'wallet', most: '100' }, own, { ...way, from: 'trading', to: 'somebody', most: '99' }]);
+  const plug = partial<Plug>({
+      money: partial<NonNullable<Plug['money']>>({
+        ways: {
+          read: () => ways,
+          watch: () => () => undefined,
+        },
+        people: live([]),
+        places: live([]),
+        gaps: live([]),
+        preview: () => partial<MoneyPreview>({ problems: [], fee: null, way: null }),
+      }),
+      account: live(partial<Account>({})),
+      markets: live([]),
+      holdings: live([]),
+      positions: live([]),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    open = vi.fn();
+  const show = (form: JSX.Element) => {
+      const root = createRoot(box);
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <Opens.Provider value={open}>{form}</Opens.Provider>
+          </HouseIs.Provider>,
+        ),
+      );
+      return root;
+    },
+    press = (words: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  let root = show(<ShiftForm from="trading" to="wallet" amount="50" at={2} />);
+  try {
+    press('An address');
+    expect(open).toHaveBeenLastCalledWith({ k: 'people', from: 'trading', amount: '50' }, 2);
+    act(() => root.unmount());
+    root = show(<SendForm to={to} name={null} amount="50" leaves="trading" at={3} />);
+    press('Review');
+    expect(open).toHaveBeenLastCalledWith({ k: 'suremoney', draft: { do: 'send', asset: 'USDC', amount: '50', from: 'trading', to } }, 3);
+    act(() => root.unmount());
+
+    // Trading can give nothing now, and the wallet could: it says why, and never takes the wallet's money instead.
+    ways = known([own, { ...way, from: 'trading', to: 'somebody', most: '0', off: { words: why, until: null } }]);
+    open.mockClear();
+    root = show(<SendForm to={to} name={null} amount="5" leaves="trading" at={3} />);
+    expect(box.textContent).toContain(why);
+    press('Review');
+    expect(open).not.toHaveBeenCalled();
   } finally {
     act(() => root.unmount());
     box.remove();
@@ -503,6 +593,7 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
     none = live([]),
     plug = partial<Plug>({
       mode: 'test',
+      who: live({ as: 'person', name: 'A', blocked: null } as never),
       account: live(partial<Account>(short)),
       positions: none,
       orders: none,
@@ -619,8 +710,10 @@ test('a stop entry waits past the price of now, and its stop loss is counted fro
     expect(Number(last().stop)).toBeGreaterThan(95_000);
     act(() => named('+3%')!.click());
     expect(last().when).toBe('103000');
-    expect(box.textContent).toContain('The exchange buys by itself once the price rises there, also with the app closed.');
-    act(() => named('Now')!.click());
+    expect(box.textContent).toContain(
+      'Buys once the mark price rises to the trigger. The exchange holds the order, also with the app closed.',
+    );
+    act(() => named('Market')!.click());
     expect(last()).not.toHaveProperty('when');
     show('short');
     act(() => named('Stop entry')!.click());
@@ -706,7 +799,7 @@ test.each([
     // the unit alone changes nothing
     expect(field().value).toBe(offered);
     write(box.querySelector('input')!, '60');
-    press('At a price');
+    press('Limit');
     press(step);
     expect(clear(last())).toBe(true);
     write(field(), side === 'long' ? '90000' : '110000');
@@ -945,7 +1038,7 @@ function marginSheet() {
           ownMargin: {
             asset: 'USDC',
             most,
-            keeps: '100',
+            keeps: '99.2912',
             before: { margin: '400', free: '600' },
             after: !above && cmp(amount, '0') > 0 ? { margin: sub('400', amount), free: add('600', amount) } : null,
           },
@@ -1017,6 +1110,17 @@ test('a pick of margin stands in the amount and stays marked while the price mov
     act(() => button('Add margin').click());
     expect(box.querySelector<HTMLInputElement>('input[aria-label="Put into this trade"]')!.value).toBe('');
     expect(marked()).toEqual([]);
+  } finally {
+    close();
+  }
+});
+
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const { close, box } = marginSheet();
+  try {
+    const row = [...box.querySelectorAll('.facts > *')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+    expect(row.textContent).toBe('Minimum margin$99.30');
   } finally {
     close();
   }

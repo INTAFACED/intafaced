@@ -2,6 +2,7 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
+import { coinThere, elsewhereNow } from '../../base/elsewhere.ts';
 import { someRead } from '../../base/known.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { EVERY, listOf, short as briefly } from '../pay/words.ts';
@@ -10,13 +11,14 @@ import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
+import { offersToWait, waitsToBreak } from '../../base/command/breakout-words.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
 import { asksAfford, ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
-import { marketsOf } from '../../base/command/rows.ts';
+import { marketsOf, meantBy } from '../../base/command/rows.ts';
 import { PAYS_SELF } from '../../base/command/room-names.ts';
 import { LADDER } from '../../base/command/several-orders.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
@@ -24,11 +26,12 @@ import { alsoNow } from '../../base/also.ts';
 import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { POLITE, readPay } from '../../base/pay-said.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { metNoun } from '../../base/stop-words.ts';
 import { several, shareCovered, unsureSays } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { asksMissed, asksNext } from '../../base/command/question-words.ts';
+import { manualSays } from '../../base/manual.ts';
 import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -347,7 +350,8 @@ function payOf(plug: Plug, words: string): Opens | null {
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
-export function formsOf(plug: Plug, words: string): readonly Opens[] {
+export function formsOf(plug: Plug, typed: string): readonly Opens[] {
+  const words = meantBy(plug, typed);
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
   const { calls, said } = marketsOf(plug),
     own = ownSale(words, (w) => !!(calls.get(w) ?? said.get(w))?.length);
@@ -377,8 +381,15 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.
   const shorted = (x: Asset | null): boolean =>
       !!x && !!known(plug.positions.read())?.some((p) => p.side === 'short' && marketsBy(plug).get(p.market)?.base === x.symbol),
+    // "Sell at a counter" is a page of the manual, and "counter" no coin to look for.
+    page = manualSays(words),
     all = formsIn(plug, words).filter(
-      (f) => f.leaves !== 'untold' && (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
+      (f) =>
+        f.leaves !== 'untold' &&
+        // "Sell my eth stop entry 1450" waits for a price, and a form would take that price for an amount.
+        !((f.page.k === 'swap' || f.page.k === 'trade') && !f.leaves && waitsToBreak(words)) &&
+        !(page && f.sign === 'find') &&
+        (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
     );
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
@@ -456,7 +467,7 @@ function formsIn(plug: Plug, words: string): readonly Opens[] {
     /^(?:buy|sell|long|short)$/.test(deed) &&
     line?.problems.some(
       ({ words }) =>
-        /^(?:Two leverages:|A line with “)/.test(words) ||
+        /^(?:Two (?:leverages|sides):|A line with “)/.test(words) ||
         // "Ape into eth" names one coin, though APE is one too.
         (words.startsWith('Two markets:') && !!second) ||
         (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),
@@ -618,16 +629,18 @@ function withoutNames(plug: Plug, said: string): string {
         if (bare(left.slice(from, to).join(' ')) === name) left = [...left.slice(0, from), ...left.slice(to)];
   return left.filter((w) => !isCalled(w.replace(/^[("'“]+|[)"'”,;:]+$/g, ''))).join(' ');
 }
+/** What the reader says of an exit where only its price was left out: the form asks for that itself. */
+export const PRICE_LEFT = /^Enter a (?:stop|take profit) price/;
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
-  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
-  if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
+  const word = metNoun(what, p.coin ? 'coin' : p.side);
+  if (c?.is === 'fired' || (what === 'target' && p.targetFired)) return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
       ? `Its ${word} can’t be read right now. Last at ${exactWords(last.trigger)}.`
       : `Its ${word} can’t be read right now, so it may have one.`;
-  if (c?.is === 'late') return `It closes by force before its ${word}.`;
+  if (c?.is === 'late') return `It would be liquidated before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
   const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : c?.is === 'unsure' ? `, but ${unsureSays(c, word)}` : '';
@@ -791,7 +804,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       },
       amount ? 'Go on' : 'Say how much',
     );
-    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
+    if (foreign) return { ...form, note: IN_DOLLARS, asks: true };
+    // "Long sol $500 at 61", with the price at 60: the line asks whether to wait or go in now, and a form would leave that price out.
+    const asksWhen = [said, dollars].some((one) => {
+      const read = one ? say(one) : null;
+      return !!read && !read.draft && offersToWait(read.next);
+    });
+    return asksWhen ? { ...form, leaves: 'untold' } : form;
   };
   /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
   const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {
@@ -837,7 +856,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         : chases
           ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
           : EXIT_IN.test(rest)
-            ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
+            ? 'Stop loss and take profit can be set once you own the coin. They’re left out here.'
             : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
@@ -871,7 +890,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     of(
       deed,
       x,
-      `How much ${x.name ?? x.symbol} you have isn’t known now`,
+      `Your ${x.name ?? x.symbol} balance is unknown right now`,
       `${leftOut(unreadHere(plug, x.symbol))} Try again in a moment.`,
       { k: 'coin', id: x.id },
       `Open ${nameOf(x)}`,
@@ -978,7 +997,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       }
       const p = at(a),
         out = canSell(plug, a, holdings) ? [sells(a)] : [],
-        inOwn = walletSays(walletHas(plug, a.symbol), a.symbol, !!a.own);
+        inOwn = walletSays(walletHas(plug, a.symbol), a.symbol, !!a.own),
+        there = coinThere(elsewhereNow(plug), a.symbol)[0];
       // Selling makes a short bigger, and closing it buys: both are said, the one that sells first.
       if (p?.side === 'short') out.push(trade(a, 'short', `You sell more of it: your short gets bigger.`));
       if (p) {
@@ -1016,13 +1036,15 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                     isOld(plug.holdings)
                       ? `Checking how much ${a.name ?? a.symbol} you have`
                       : inOwn
-                        ? `How much ${a.name ?? a.symbol} you have isn’t known now`
-                        : `You have no ${a.name ?? a.symbol} to sell`,
+                        ? `Your ${a.name ?? a.symbol} balance is unknown right now`
+                        : `You have no ${a.name ?? a.symbol} to sell${there ? ' in the open wallet' : ''}`,
                     inOwn
                       ? inOwn
-                      : futureOf(plug, a)
-                        ? 'If you think it falls: a short earns when it does.'
-                        : 'It can only be bought here.',
+                      : there
+                        ? `${there.name}: ${many(there.amount, 5)} ${a.symbol}. Open that wallet to sell it.`
+                        : futureOf(plug, a)
+                          ? 'If you think it falls: a short earns when it does.'
+                          : 'It can only be bought here.',
                     { k: 'coin', id: a.id },
                     `Open ${nameOf(a)}`,
                   ),
@@ -1064,11 +1086,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         const now = p.read === 'known' ? p[deed] : null,
           // For a part, on the wrong side of the price, or with a word nobody knows. That only the price is missing is what the form asks itself.
           no = a ? plug.say(t, null).problems.find((x) => x.weight === 'stops' && !x.reading && x.field !== 'market')?.words : undefined,
-          why = no && !/^Enter a (?:stop|target) price/.test(no) ? no : null;
+          why = no && !PRICE_LEFT.test(no) ? no : null;
         return of(
           deed,
           x,
-          `${p.read !== 'known' ? 'Check' : now ? 'Move' : 'Set'} the ${deed} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
+          `${p.read !== 'known' ? 'Check' : now ? 'Move' : 'Set'} the ${metNoun(deed, p.coin ? 'coin' : p.side)} of ${p.coin ? `the ${x.symbol} you own` : baseOf(plug, p.market)}`,
           why
             ? why
             : aim.part && a
@@ -1089,7 +1111,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       // A coin in trading can have one too.
       return isUnread(plug, 'trading', a.symbol) && !isOld(plug.positions)
         ? [unknown(a)]
-        : none(a, `So there is nothing a ${deed} could end.`);
+        : none(a, `So there is nothing a ${metNoun(deed)} could end.`);
     }
     case 'alert': {
       const rings = (x: Asset, note: string): Opens =>

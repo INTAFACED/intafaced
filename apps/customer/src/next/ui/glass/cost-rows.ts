@@ -1,5 +1,9 @@
+/** What trading and moving money cost, row by row: for Money's own table and for the page with every fee. */
 /** Which markets a rate is for: futures come in several rows with one name, each with a rate of its own, so each row says whose it is. */
 import type { Market, MarketId } from '../../plug.ts';
+import { isZero } from '../../base/dec.ts';
+import type { Way } from '../../plug/money.ts';
+import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { placeOf } from '../columns/trail.ts';
 
 const MANY: Readonly<Record<Market['group'], string>> = {
@@ -40,4 +44,37 @@ export function whoseRates(
       all: row.markets.map(nameOf).sort((a, b) => a.localeCompare(b, 'en')),
     };
   });
+}
+
+/** How long it takes: "40 s", "12 min". */
+export const secs = (n: number | null): string => (n === null ? '' : n < 90 ? `${n} s` : `${Math.round(n / 60)} min`);
+export const END: Record<string, string> = {
+  trading: 'Trading',
+  wallet: 'Your wallet',
+  spending: 'Spending',
+  outside: 'Outside',
+  somebody: 'Somebody',
+};
+export interface Move {
+  readonly id: string;
+  /** "Trading to your wallet". */
+  readonly name: string;
+  /** Only where two ways lie between the same places: then the network tells them apart. */
+  readonly network: string | null;
+  readonly fee: string;
+  /** Its network takes a fee of its own beside that. */
+  readonly byNetwork: boolean;
+  readonly takes: string | null;
+}
+/** What each way of moving dollars costs. */
+export function movesOf(ways: readonly Way[]): readonly Move[] {
+  const all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from);
+  return all.map((x) => ({
+    id: x.id,
+    name: `${END[x.from]} to ${END[x.to]!.toLowerCase()}`,
+    network: (x.network && all.some((y) => y !== x && y.from === x.from && y.to === x.to) && x.network) || null,
+    fee: x.fee === null ? 'not known' : !isZero(x.fee) ? sumIn(x.asset, x.fee) : paysNetwork(x) ? 'network’s' : 'free',
+    byNetwork: paysNetwork(x),
+    takes: x.takes === null ? null : secs(x.takes),
+  }));
 }

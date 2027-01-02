@@ -14,6 +14,8 @@ export const WALLET_SEND_TWICE = 'wallet.send_twice' as const;
 /** Its owner froze their account, or nobody could say whether they did. What only takes something away still goes. */
 export const WALLET_SEND_FROZEN = 'wallet.send_frozen' as const;
 export const WALLET_SEND_FREEZE_UNREAD = 'wallet.send_freeze_unread' as const;
+/** Payments are stopped for everybody. What stays their own still goes. */
+export const WALLET_SEND_STOPPED = 'wallet.send_stopped' as const;
 /** Its owner stopped payments, or it is more than their limit for a day lets go now, or nobody could say either. */
 export const WALLET_SEND_OFF = 'wallet.send_off' as const;
 export const WALLET_SEND_OVER_DAY = 'wallet.send_over_day' as const;

@@ -733,6 +733,38 @@ it('leaves the keyboard with the field and gives panel keys back after focus lea
   expect(bench.store.read().full).toBe('ticket1');
 });
 
+// Catches: "Undo Alt Z" on screen after an action from Search, and nothing happening, because the cursor is back in Size.
+it('takes the last change back with Alt Z from an amount, where the cursor stays, and leaves words alone', async () => {
+  account = deskWith('watchlist');
+  await opens();
+  const { store } = bench,
+    market = () => store.read().desk.boxes['chart2']!.market,
+    earlier = market(),
+    size = panel('ticket1').querySelector('input')!,
+    words = document.createElement('input');
+  panel('ticket1').append(words);
+  const press = (init: KeyboardEventInit = {}, graph = false) =>
+    act(async () => {
+      const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, altKey: true, key: 'Ω', code: 'KeyZ', ...init });
+      e.getModifierState = (name) => graph && name === 'AltGraph';
+      document.activeElement!.dispatchEvent(e);
+    });
+  await act(async () => store.research('BTC leaders', [{ panel: 'chart2', id: 'LINK-PERP', chart: {} }]));
+  // As every amount on the desk (`look/Field.tsx`).
+  size.setAttribute('inputmode', 'decimal');
+  words.focus();
+  await press();
+  expect(market()).toBe('LINK-PERP');
+  size.focus();
+  await press({ isComposing: true });
+  await press({}, true);
+  expect(market()).toBe('LINK-PERP');
+  await press();
+  expect([market(), document.activeElement]).toEqual([earlier, size]);
+  await press({ shiftKey: true });
+  expect(market()).toBe('LINK-PERP');
+});
+
 // Catches: undoing a drawing also undoing the last layout change before the chart even sees the key.
 it('lets the chart take Undo and Redo before falling back to the layout', async () => {
   account = deskWith('watchlist');

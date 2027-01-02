@@ -7,14 +7,16 @@ import type { WorstDayMove } from '../plug/lines.ts';
 import type { Walk } from '../plug/waits.ts';
 import { rateIn, tradeAt } from './aside.ts';
 import { percentOf } from './cents.ts';
-import { coverOf, unsureSays } from './cover.ts';
+import { coverOf, onOurServer, saidAs, shareCovered, unsureSays, type Cover } from './cover.ts';
 import { abs, add, cmp, isDec, min, mul, sign, sub } from './dec.ts';
 import { stopNoun } from './stop-words.ts';
-import { cappedUsd, maxRealLossForPosition, unprotectedLine, type UnprotectedLineInput } from './worst-day.ts';
+import { cappedUsd, maxRealLossForPosition, protectionLead, unprotectedLine, type UnprotectedLineInput } from './worst-day.ts';
 
 export interface BareTrade extends Pick<UnprotectedLineInput, 'coin' | 'side' | 'bareSize' | 'mark' | 'maxLoss' | 'worstDay'> {
   /** The money it shares with others: together they can't lose more than that. Null: it stands on money of its own. */
   readonly pool: { readonly id: string; readonly money: Dec | null } | null;
+  /** The verdict of its own row, where whoever found it bare read the exchange's list alone. Not there: it has no stop anywhere. */
+  readonly cover?: Cover | undefined;
 }
 export interface BareWords {
   readonly words: string;
@@ -77,12 +79,49 @@ function lossOf(
   return { each, all, most };
 }
 
+/** Our server holds its stop, or nobody knows yet whether it does: then nobody says that it has none. */
+const isHeld = ({ cover }: BareTrade): boolean => cover?.is === 'unread' || saidAs(cover) !== 'no-stop';
+/** Those whose stop the exchange's list doesn't show. What a bad day would cost is said where one trade is all there is to say. */
+function heldLine(trades: readonly BareTrade[], costs: boolean): BareWords {
+  const inputs = trades.map((one) => ({
+    ...one,
+    kind: saidAs(one.cover),
+    ...(one.cover?.is === 'part' ? { bareSize: one.cover.bare, coveredShare: shareCovered(one.cover, one.bareSize) } : {}),
+  }));
+  const [unread, server, others] = [
+    trades.filter(({ cover }) => cover?.is === 'unread'),
+    inputs.filter(({ kind }) => kind === 'server-stop'),
+    inputs.filter(({ kind, cover }) => kind !== 'server-stop' && cover?.is !== 'unread'),
+  ];
+  const [only] = [...server, ...others];
+  if (costs && only && trades.length === 1) return unprotectedLine(only);
+  const coins = (all: readonly BareTrade[]): string => named(all.map(({ coin }) => coin));
+  return {
+    words: [
+      ...(server.length > 0 ? [onOurServer(coins(server), server.length > 1)] : []),
+      ...others.map(protectionLead),
+      ...(unread.length > 0 ? [`Not every stop loss on ${coins(unread)} is read yet.`] : []),
+    ].join(' '),
+    cost: null,
+  };
+}
+
 /**
  * `whose`: "Your BTC trade", or "BTC" of an account that isn't theirs. `coming`: the worst days are still on their way, and a sum that changes under
  * the reader is worse than none.
  */
 export function bareTradesLine(trades: readonly BareTrade[], whose: 'own' | 'looked' = 'own', coming = false): BareWords | null {
   if (trades.length === 0) return null;
+  const held = trades.filter(isHeld);
+  if (held.length > 0) {
+    const none = bareTradesLine(
+      trades.filter((one) => !isHeld(one)),
+      whose,
+      coming,
+    );
+    const said = heldLine(held, !none && !coming);
+    return none ? { words: `${none.words} ${said.words}`, cost: null } : said;
+  }
   const guards = [...new Set(trades.map(({ side }) => stopNoun(side)))].sort().reverse().join(' or ');
   if (coming)
     return { words: `${named(trades.map(({ coin }) => coin))} ${trades.length === 1 ? 'has' : 'have'} no ${guards}.`, cost: null };
@@ -200,7 +239,7 @@ export function lookedWalk(open: readonly Position[], behind: Behind, coming: bo
     );
   const [fired, late, part] = [by('fired'), by('late'), by('part')];
   if (fired) return say('not yet', `The ${stopNoun(fired.side)} on ${coin(fired.market)} fired, and a part of the trade is still open.`);
-  if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} comes after the forced close.`);
+  if (late) return say('not yet', `The ${stopNoun(late.side)} on ${coin(late.market)} is beyond the liquidation price.`);
   if (part) return say('not yet', `The ${stopNoun(part.side)} on ${coin(part.market)} covers only a part of it.`);
   for (const p of open) {
     const c = coverOf(p);

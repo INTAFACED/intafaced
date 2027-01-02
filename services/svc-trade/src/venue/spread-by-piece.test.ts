@@ -1,7 +1,7 @@
 /** A large order over time on an exchange that holds a stop for each piece, as on Hyperliquid: our real engine and its real key, over the line. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { venueClientOrderId, type UserVenueAccount, type UserVenueOrder } from '@intafaced/venue-contracts';
+import { VenueRefusalError, venueClientOrderId, type UserVenueAccount, type UserVenueOrder } from '@intafaced/venue-contracts';
 import { NO_PAUSES } from '../controls/platform-pauses.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
@@ -11,6 +11,7 @@ import { pieceKeys } from './spread.js';
 import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
 import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
 import { VenueAlgoOrders } from './venue-algo.js';
+import { requestLane } from './venue-lane.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 
 const a = parseAmount;
@@ -107,6 +108,64 @@ it('brings a stop with every piece, sends one whose answer was lost only once, a
   expect([await held(), await stops()]).toEqual(['0', []]);
 });
 
+/** The exchange can't be asked, so nothing leaves, until `back`. Then each piece says in which lane it went. */
+const away = () => {
+  const prepare = door.prepare.bind(door);
+  const lanes: unknown[] = [];
+  const tried = vi.spyOn(door, 'prepare').mockImplementation(async () => {
+    throw new VenueRefusalError({ venueId: kit.sim.venue.id, code: 'venue_down', detail: "TEST the box's share is spent" });
+  });
+  const back = () =>
+    void tried.mockImplementation((...asked) => {
+      lanes.push(requestLane());
+      return prepare(...asked);
+    });
+  return { tried, back, lanes };
+};
+
+// Catches: a large order that ends after one piece because the exchange couldn't be asked for a moment, or the same piece sent twice after that.
+it('goes on with a piece that could not leave, once, and ends at the whole size', async () => {
+  const id = await start();
+  await later(0);
+  const { tried, back, lanes } = away();
+  await later();
+  await later();
+  expect([await held(), (await row(id))?.status, tried.mock.calls.length]).toEqual(['0.01', 'active', 2]);
+  back();
+  await later();
+  expect([await held(), await stops()]).toEqual(['0.02', [PIECE, PIECE]]);
+  for (let piece = 3; piece <= 10; piece += 1) await later();
+  await later();
+  expect([await held(), await stops()]).toEqual(['0.1', Array(10).fill(PIECE)]);
+  expect(await row(id)).toMatchObject({ status: 'completed', nextSlice: 10, failure: null });
+  // Without a lane a piece waits behind our own background work, and that is what held it back on the test network.
+  expect(lanes).toEqual(Array(9).fill('order'));
+});
+
+// Catches: a piece that waited and then buys back in, and all the others behind it, after the stop got somebody out or they took it off themselves.
+it.each([
+  ['the exchange was away', 'fired'],
+  ['the exchange was away', 'taken off'],
+  ['we restarted', 'fired'],
+] as const)('sends nothing more when %s while its stop was %s', async (why, how) => {
+  const id = await start();
+  await later(0);
+  const gone = why === 'the exchange was away' ? away() : null;
+  if (gone) await later();
+  else {
+    const at = await row(id);
+    if (at) await store.update(at, { status: 'sending' }, new Date(kit.clock));
+  }
+  if (how === 'fired') {
+    kit.sim.setMark(ETH, a('2840'));
+    kit.sim.setMark(ETH, a('3000'));
+  } else kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, 0).stop });
+  const before = await held();
+  gone?.back();
+  for (let looks = 0; looks < 4; looks += 1) await later();
+  expect([await held(), await stops(), (await row(id))?.failure]).toEqual([before, [], 'stop-ended']);
+});
+
 // Catches: pieces that go on buying after the stop got somebody out, or after they took it off themselves.
 it.each(['fired', 'taken off'] as const)('sends nothing more once its stop was %s', async (how) => {
   const id = await start();
@@ -137,6 +196,35 @@ const says = (key: string, instead: (order: UserVenueOrder | null) => UserVenueO
   });
 };
 const keysOf = (piece: number) => pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, piece);
+
+// Catches: reporting an older stop at the same price after a restart or while the newest fill is missing.
+it('names the stop that controls the next piece, only while the fill proves which one it is', async () => {
+  const id = await start();
+  const read = async () => (await engine().spreads(kit.principal, kit.owner)).orders[0]?.monitoredStopId;
+  const named = (index: number) => venueClientOrderId(kit.sim.venue.id, keysOf(index).stop);
+  await later(0);
+  expect(await read()).toBe(named(0));
+  await later();
+  expect(await stops()).toEqual([PIECE, PIECE]);
+  expect(await read()).toBe(named(1));
+  const venue = await door.venue();
+  const fills = await venue.fills(kit.account, new Date(0));
+  const earlier = fills.value.filter((fill) => fill.venueClientOrderId === venueClientOrderId(kit.sim.venue.id, keysOf(0).entry));
+  expect(earlier).toHaveLength(1);
+  vi.spyOn(door, 'venue').mockResolvedValue(venue);
+  const next = { ...earlier[0]!, venueClientOrderId: venueClientOrderId(kit.sim.venue.id, keysOf(2).entry) };
+  vi.spyOn(venue, 'fills')
+    .mockResolvedValueOnce({ ...fills, value: earlier })
+    .mockResolvedValueOnce({ ...fills, value: [...fills.value, next] });
+  expect(await read()).toBeUndefined();
+  expect(await read()).toBeUndefined();
+  kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: keysOf(1).stop });
+  expect(await read()).toBe(named(1));
+  await later();
+  expect((await row(id))?.failure).toBe('stop-ended');
+  expect(await read()).toBeNull();
+  expect(await stops()).toEqual([PIECE]);
+});
 
 // Catches: a piece that filled, whose stop the exchange refused, and that is left open with nothing behind it, also when the exchange can't say yet how
 // much of it filled or can't be reached for the close; or closed twice.

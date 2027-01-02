@@ -10,6 +10,7 @@ import {
   counted,
   dayOf,
   extraOf,
+  isAllBack,
   firstOf,
   isShort,
   most,
@@ -35,7 +36,7 @@ import { Six } from '../ui/rooms/pays-to';
 import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
-import { asksSix, lastSix } from '../get-paid/whose';
+import { asksSix, isLarge, lastSix } from '../get-paid/whose';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -163,7 +164,7 @@ function ByLink(): JSX.Element {
                   </>
                 )}
               </Pane>
-              {page.shut !== null && bought === null ? null : (
+              {(page.shut !== null && bought === null) || p.now.swapped ? null : (
                 <Steps
                   page={page}
                   bought={member ? bought : null}
@@ -171,6 +172,7 @@ function ByLink(): JSX.Element {
                   place={p.now.place?.purchase ?? null}
                   invited={p.now.invited}
                   sends={member && bought.address ? true : p.now.payer?.made !== undefined}
+                  unsent={member && p.unsent() !== null}
                 />
               )}
             </main>
@@ -278,7 +280,7 @@ function Buy({
     [six, type] = useState(''),
     speech = useSpeech(),
     { say, money } = speech,
-    compares = asksSix(page),
+    compares = asksSix(page, location.hash),
     member = page.kind === 'member';
   if (p.now.swapped)
     return (
@@ -295,11 +297,25 @@ function Buy({
     const [title, why] = SHUT[page.shut];
     return (
       <>
-        <h2>{say(title)}</h2>
-        <p>{say(why)}</p>
-        {page.shut === 'paid' && page.kind === 'sale' ? (
+        <h2>{say(page.freeAt ? 'Not paid yet' : title)}</h2>
+        <p>
+          {page.freeAt
+            ? say('Nobody paid this. You can pay it here from {time}.', { time: speech.date(when(page.freeAt), page.freeAt) })
+            : page.busyUntil
+              ? say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.', {
+                  time: speech.date(when(page.busyUntil), page.busyUntil),
+                })
+              : say(why)}
+        </p>
+        {(page.shut === 'paid' && page.kind === 'sale') || page.busyUntil ? (
           <>
-            <p>{say('Did you pay this? Your receipt also says what was given back.')}</p>
+            <p>
+              {say(
+                page.busyUntil
+                  ? 'Was that you? Open the wallet you approved it with, and send it from there.'
+                  : 'Did you pay this? Your receipt also says what was given back.',
+              )}
+            </p>
             <div className="gp-wallets">
               {wallets.map((w) => (
                 <button key={w.info.uuid} type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.reopen(w)}>
@@ -426,7 +442,7 @@ function Buy({
           </div>
         </>
       ) : null}
-      {compares ? <Six className="gp-field" value={six} type={type} /> : null}
+      {compares ? <Six large={isLarge(page)} className="gp-field" value={six} type={type} /> : null}
       <p className="gp-most">
         <b>{most(page, months, speech)}</b>
         {page.every === null
@@ -494,7 +510,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'Membership active'
-          : say(first?.final === false ? 'Received' : 'Paid')
+          : say(isAllBack(bought) ? 'Refunded' : first?.final === false ? 'Received' : 'Paid')
         : seatSays[seat.state]
       : bought.state === 'door'
         ? 'Join the group'
@@ -759,7 +775,7 @@ interface Step {
   readonly is: 'done' | 'soon' | 'now' | 'later';
 }
 /** The same few steps before and after: first what will happen, then how far it is. */
-function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsProps, speech: Speech): readonly Step[] {
+function stepsOf(page: Sold, { bought, months, place, invited, sends, unsent }: StepsProps, speech: Speech): readonly Step[] {
   const { say, money } = speech,
     name = who(page.leader.handle, speech),
     price = money(sum(bought?.amount ?? page.amount)),
@@ -809,7 +825,7 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
       is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, !onDay && (page.group === null || isIn)),
     };
   if (page.sends === 'buyer' && !sends) {
-    const out = bought?.payments[0]?.why !== 'yours' && sent;
+    const out = !unsent && bought?.payments[0]?.why !== 'yours' && sent;
     return [
       signed,
       {
@@ -817,7 +833,11 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
         says: out ? say('Sent.') : say('Your wallet asks a second time, because it pays the network fee.'),
         is: out ? 'done' : at(false, true),
       },
-      { ...paid, says: arrived ? paid.says : say('You both see it within seconds. It’s called paid once nobody can undo it.') },
+      {
+        ...paid,
+        says: arrived ? paid.says : say('You both see it within seconds. It’s called paid once nobody can undo it.'),
+        is: out ? paid.is : 'later',
+      },
     ];
   }
   if (page.kind !== 'member' || page.every === null) return [signed, paid];
@@ -867,6 +887,8 @@ interface StepsProps {
   readonly invited: boolean;
   /** From an exchange. */
   readonly sends: boolean;
+  /** They signed it, and their wallet hasn't sent it. */
+  readonly unsent: boolean;
 }
 function Steps({ page, ...how }: StepsProps & { page: Sold }): JSX.Element {
   const speech = useSpeech();

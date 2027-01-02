@@ -4,13 +4,30 @@ import { add, dec, SCALE, str, times, ZERO } from '../../../data/decimal';
 import { createTradingSessionApi } from '../../../features/protocol/plain';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../features/trade/venue-api';
-import type { Known } from '../../plug';
-import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
+import { spreadsIn } from '../../base/spread';
+import type { Known, Spread } from '../../plug';
+import {
+  balances,
+  covers,
+  heldPositions,
+  mode,
+  openOrders,
+  orderId,
+  orNull,
+  own,
+  ownListing,
+  placed,
+  summary,
+  tier,
+  worthNow,
+} from '../account';
 import { quote } from '../market';
 import { ideaAccounts } from '../money/ideas';
 import { answered, api, read, venue, venueStatus } from '../services';
 import { has, perKey, type Answer, type Get } from '../store';
 import { overTime, piecesIn } from '../orders/over-time';
+import { spreads } from '../orders/spreads';
+import type { Pieces } from '../orders/still-trades';
 import type { Around } from './dangers';
 import { untold, type Own } from './walk';
 
@@ -135,30 +152,49 @@ export function sharedDollars(
 const owedThere = (rows: Answer<readonly Pick<VenueBalance, 'asset' | 'owed'>[]>): string | null =>
   has(rows) ? (rows.value.find(({ asset }) => asset === 'USDC')?.owed ?? '0') : null;
 
+const NO_SPREADS: Known<readonly Spread[]> = { is: 'known', value: [], at: 0 };
+/**
+ * Everything that goes on trading by itself: what the exchange works off, and the person's own spreads, which our service does. Null: one of the two lists
+ * couldn't be read, and then nobody knows that nothing runs. A spread they paused sends nothing more until they say so.
+ */
+export function workedOff(there: Pieces, ours: Known<readonly Spread[]>): Own['sliced'] {
+  const { rows, doubt } = spreadsIn(ours);
+  if (!there || (doubt !== undefined && rows.length === 0)) return null;
+  return [...there, ...rows.filter(({ spread }) => !spread.paused || spread.status !== 'active')];
+}
+
 /**
  * Null while a part of it is on its way for the first time. Without the list of markets nothing can be judged either: an answer from an empty
- * one said "ETH isn’t a market I know" to somebody who holds ETH.
+ * one said "ETH isn’t a market I know" to somebody who holds ETH. The fee of a market can hang on the person's own, which comes by itself.
  */
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
   const [money, sums, ideas, pieces] = [balances(get), summary(get), get(ideaAccounts), get(overTime)];
+  const [{ up }, rates] = [get(venueStatus), tier(get)];
+  const local = up?.spreads === true ? get(spreads.orders) : NO_SPREADS;
+  const stands = covers(get);
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
   if ([positions, orders, how, keys, ours, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed))
     return null;
+  if (stands.coming) return null;
+  const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
+  const feeComes = (market: string) => listed.value.some((one) => one.symbol === market && !one.takerFeeBps.known);
+  if (loading(rates) && open.some((one) => feeComes(one.symbol))) return null;
   const shares = has(how) && how.value.mode === 'unified';
-  if (pieces.is === 'loading' || loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;
+  if (pieces.is === 'loading' || local.is === 'loading' || loading(sums) || (shares && loading(money)) || [...books.values()].some(loading))
+    return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
   const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
   const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(has(sums) ? [sums] : [])];
-  const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
   const indexByMarket = new Map(open.map((one) => [one.symbol, valueOf(get(quote(one.symbol)))?.index ?? null]));
   return {
     now,
     at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
     positions: open,
     orders: orders.value,
+    covers: stands.by,
     placedAt: new Map((orNull(dated) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)])),
     markets: listed.value,
     pricedAt: listed.late ? null : listed.at,
@@ -176,8 +212,9 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     ours: new Set(orNull(ours) ?? []),
     // What lies with their ideas is counted and judged by its name (`live/also.ts`), so it is no account that nobody knows.
     subAccountsInUse: has(subs) && has(ideas) ? subs.value.filter((one) => !ideas.value.includes(one)).length : null,
-    ...untold(get(venueStatus).up?.venue.practice === true, listed.value, owedThere(money), piecesIn(pieces)),
-    partTargets: get(venueStatus).up?.severalTargets === true,
+    ...untold(up?.venue.practice === true, listed.value, owedThere(money)),
+    sliced: workedOff(piecesIn(pieces), local),
+    partTargets: up?.severalTargets === true,
     silent,
     closed,
   };
@@ -205,6 +242,8 @@ export function lightReading(get: Get, { closed, silent, now }: Pick<Around, 'cl
     at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
     positions: open,
     orders: orders.value,
+    // Only prices are worked out from this reading, and no sentence.
+    covers: new Map(),
     placedAt: new Map(),
     markets: listed.value,
     pricedAt: listed.late ? null : listed.at,

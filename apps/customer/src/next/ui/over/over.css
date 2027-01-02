@@ -188,10 +188,10 @@
     background: rgb(var(--g2));
   }
 }
-[data-phone]:has(.page[data-stalled]) .glass.over .ov-low::before {
+:root[data-phone][data-stalled] .glass.over .ov-low::before {
   background: rgb(var(--g2));
 }
-[data-phone]:has(.page[data-stalled]) .glass.over .lensed {
+:root[data-phone][data-stalled] .glass.over .lensed {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce) {

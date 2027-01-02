@@ -1,4 +1,5 @@
 import { noBetter } from '../../../base/cents.ts';
+import { useBegins } from '../../../base/first-order.ts';
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
 import { isTestMoneyPage } from '../../../base/one-line.ts';
@@ -16,15 +17,17 @@ import { rateOf } from '../../../base/aside';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
+import { heldBy } from '../../../base/held-by';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
 import { ONE_TARGET } from '../../../base/targets';
 import { useTargets } from '../../../base/use-targets';
 import { NO_TRAILS, trailIn, trailStart, trailTo } from '../../../base/trail';
+import { partOf } from '../../../base/part-of';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
-import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
+import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, units, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
-import { useDrafts, useEmptied, type Seat, type Typed } from '../drafts';
+import { useDrafts, useEmptied, type CloseIn, type Seat, type Typed } from '../drafts';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -158,6 +161,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const [size, sizeTo] = useState<string | null>(was?.size ?? null),
     [pickedUnit, unitTo] = useState<TicketUnit | 'free' | null>(was?.unit ?? null);
   const picked = useMargins(m.id);
+  const [begunWith, beginWith] = useState(was?.begunWith ?? options.leverage);
   const [limit, limitTo] = useState<Dec | null>(was?.limit ?? null);
   const [stop, stopTo] = useState<Dec | null>(was?.stop ?? null),
     /** Undefined: nobody chose, so it does as the stop of the trade it adds to. */ [trail0, trailBy] = useState<Trail | null | undefined>(
@@ -171,6 +175,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const until = Date.parse(expiry);
   const [protected0, protectTo] = useState<boolean | null>(was?.protect ?? null),
     [opening, keepOpening] = useState(was?.opening),
+    [closeIn, closeTo] = useState<CloseIn>(was?.closeIn ?? 'percent'),
     reduce = !!opening;
   // Several orders across a price band, in the place of the one limit price. What was typed for it goes when it does.
   const [laddered, ladders] = useState(was?.laddered ?? false),
@@ -185,6 +190,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     !!p.spreads && p.replayAt === undefined && m.kind === 'perp' && kind === 'market' && when === null && !reduce && !p.borrowed;
   const spread = canSpread && unit !== 'risk' && unit !== 'loss' ? schedule : null;
   const byLoss = unit === 'loss';
+  /** The very first order, as on the phone: how much to buy, and one sentence about its stop. Who picks a unit, a spread or another kind knows the ticket. */
+  const [chosen, chose] = useState(false);
+  const asFirst = useBegins(preference.first, size !== null),
+    plain = kind === 'market' && when === null && !laddered && !reduce && !pos && schedule === null,
+    firstOrder = asFirst && plain && unit === 'quote' && !chosen;
   const leaveLoss = () => {
     if (!byLoss) return;
     unitTo('quote');
@@ -202,10 +212,15 @@ export function usePlan(m: Market, seat: Seat = '') {
   };
   const reduceTo = (on: boolean) => {
     if (on && !reduce && pos) {
+      // What somebody typed stays, and in its unit. A share of the free money, or a loss, says nothing of a close: of those stay the coins they came to.
+      const typed = size && valid(sizeValue) ? size : null,
+        kept = typed && (unit === 'base' || unit === 'quote') ? { in: unit, size: typed } : null,
+        coins = typed && !kept ? preview?.size : null;
       keepOpening({ kind, limit, size, unit: pickedUnit, laddered, from: from0, to: to0, count });
       ladderTo(false);
       unitTo('quote');
-      sizeTo('50');
+      closeTo(kept?.in ?? (coins ? 'base' : 'percent'));
+      sizeTo(kept?.size ?? coins ?? '50');
     } else if (!on && opening) {
       kinds(opening.kind);
       limitTo(opening.limit);
@@ -290,7 +305,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const settingRead = useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET),
     setting = settingRead.is === 'known' ? settingRead.value : null,
-    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, options.leverage, setting),
+    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, begunWith, setting),
     orders = val(useFeed(p.orders)) ?? null,
     anyFree = a && freeIn(a, m.id, mode, side),
     /** What a new trade here may use, once it has set its leverage. */
@@ -319,10 +334,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     // A new page has no draft. A suggestion must not become a new order when the default unit changes after the first trade.
     chooseSize =
       testMoney && p.mode === 'practice' && p.replayAt === undefined && m.kind === 'perp' && !reduce && val(who)?.as !== 'visitor',
-    offer = unit === 'quote' && !usual.waits ? first : null,
+    offer = unit === 'quote' && !usual.waits && !firstOrder ? first : null,
     sizeText = size ?? (chooseSize ? '' : (offer ?? ''));
-  const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
-  const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
+  const sizeIn = reduce ? closeIn : unit,
+    sizeStep = sizeIn === 'base' ? m.sizeStep : '1';
+  const sizeValue = readSize(sizeText, sizeStep === '1' && sizeIn !== 'base' ? '0.01' : sizeStep) ?? '';
   // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
   function orderValue(share: Dec) {
     unitTo('quote');
@@ -343,7 +359,8 @@ export function usePlan(m: Market, seat: Seat = '') {
         else orderValue(div(pct, '100', 'floor'));
         return;
       }
-      if (!reduce) unitTo('percent');
+      if (reduce) closeTo('percent');
+      else unitTo('percent');
       sizeTo(raw.slice(0, -1));
     } else sizeTo(raw);
   }
@@ -493,6 +510,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   useEffect(() => turn(), [pos?.side]);
   const setPct = (s: Dec) => {
     if (reduce) {
+      closeTo('percent');
       sizeTo(times(s, '100'));
       return;
     }
@@ -575,6 +593,13 @@ export function usePlan(m: Market, seat: Seat = '') {
     const step = m.priceStep(v);
     return cmp(toStep(v, step, 'half-up'), v) !== 0 ? label + ' · Use steps of ' + step : null;
   }
+  /** What this close takes of the trade. Dollars count at the price of the order, and at the market at the mark. */
+  const part =
+    !selected || !valid(sizeValue) || !ref || !valid(ref)
+      ? null
+      : closeIn === 'percent'
+        ? { share: div(sizeValue, '100', 'half-up') }
+        : partOf(selected.size, sizeValue, closeIn === 'base' ? '1' : kind === 'limit' ? ref : (quote?.mark ?? ref), m.sizeStep);
   const invalid =
     reduce && !pos
       ? 'Position closed · Reset size'
@@ -582,52 +607,56 @@ export function usePlan(m: Market, seat: Seat = '') {
         ? sizeText.startsWith('=')
           ? 'Check the calculation'
           : 'Enter a size above zero'
-        : (selected || unit === 'percent') && cmp(sizeValue, '100') > 0
+        : (selected ? closeIn : unit) === 'percent' && cmp(sizeValue, '100') > 0
           ? 'Choose 0 to 100%'
           : !ref || !valid(ref)
             ? ladder
               ? 'Enter both prices'
               : 'Enter a valid price'
-            : !selected && when != null && !valid(when)
-              ? 'Enter a trigger price'
-              : !selected && trail && !trailAt
-                ? 'Enter how far behind the price'
-                : !selected && protect && !trail && !valid(stopValue)
-                  ? byLoss && stop === null
-                    ? NO_RANGE
-                    : 'Enter a stop price'
-                  : !selected && targets.fields.some((one) => !valid(one.at))
-                    ? 'Enter a price for each target'
-                    : !selected && targets.fields.some((one) => !valid(one.percent))
-                      ? 'Enter how much each target closes'
-                      : !selected && !targets.draft && targetValue && !valid(targetValue)
-                        ? 'Enter a target price'
-                        : timed && !(until > Date.now())
-                          ? 'Choose a future expiry'
-                          : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
-                            ? 'Size · Use steps of ' + m.sizeStep
-                            : ((ladder
-                                ? (stepProblem('From', from) ?? stepProblem('To', to))
-                                : kind === 'limit'
-                                  ? stepProblem('Limit', ref)
-                                  : null) ??
-                              (!selected
-                                ? (stepProblem('Trigger', when) ??
-                                  (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
-                                  (targets.draft
-                                    ? targets.fields.reduce<string | null>(
-                                        (was, one, i) => was ?? stepProblem(`Take profit ${i + 1}`, one.at),
-                                        null,
-                                      )
-                                    : !spread && targetEnabled
-                                      ? stepProblem('Take profit', targetValue)
-                                      : null))
-                                : null));
+            : part && 'not' in part
+              ? part.not === 'over'
+                ? `Your position is only ${selected && units(selected.size)} ${m.base}`
+                : `Size · At least ${m.sizeStep} ${m.base}`
+              : !selected && when != null && !valid(when)
+                ? 'Enter a trigger price'
+                : !selected && trail && !trailAt
+                  ? 'Enter how far behind the price'
+                  : !selected && protect && !trail && !valid(stopValue)
+                    ? byLoss && stop === null
+                      ? NO_RANGE
+                      : 'Enter a stop price'
+                    : !selected && targets.fields.some((one) => !valid(one.at))
+                      ? 'Enter a price for each take profit'
+                      : !selected && targets.fields.some((one) => !valid(one.percent))
+                        ? 'Enter the size of each take profit'
+                        : !selected && !targets.draft && targetValue && !valid(targetValue)
+                          ? 'Enter a take profit price'
+                          : timed && !(until > Date.now())
+                            ? 'Choose a future expiry'
+                            : sizeIn === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
+                              ? 'Size · Use steps of ' + m.sizeStep
+                              : ((ladder
+                                  ? (stepProblem('From', from) ?? stepProblem('To', to))
+                                  : kind === 'limit'
+                                    ? stepProblem('Limit', ref)
+                                    : null) ??
+                                (!selected
+                                  ? (stepProblem('Trigger', when) ??
+                                    (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
+                                    (targets.draft
+                                      ? targets.fields.reduce<string | null>(
+                                          (was, one, i) => was ?? stepProblem(`Take profit ${i + 1}`, one.at),
+                                          null,
+                                        )
+                                      : !spread && targetEnabled
+                                        ? stepProblem('Take profit', targetValue)
+                                        : null))
+                                  : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
   const requested: Size = byLoss
-    ? { in: 'risk', amount: sizeValue, atReach: false }
+    ? { in: 'risk', amount: sizeValue }
     : unit === 'percent'
       ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') }
       : { in: unit, amount: sizeValue };
@@ -664,8 +693,8 @@ export function usePlan(m: Market, seat: Seat = '') {
       : opens(size);
   const draft: Draft | null = invalid
     ? null
-    : selected
-      ? { ...order, do: 'close', share: div(sizeValue, '100', 'half-up') }
+    : part && 'share' in part
+      ? { ...order, do: 'close', share: part.share, ...(kind === 'limit' && lasts === 'maker only' ? { lasts } : {}) }
       : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
   // What a hand put here is there again when the desk comes back to this market. What the ticket only proposes isn't: that is worked out anew.
@@ -681,8 +710,11 @@ export function usePlan(m: Market, seat: Seat = '') {
       reduce ||
       laddered ||
       !!spread;
+  const written = !!(size || limit || stop || target || targets.fields.length > 0 || from0 || to0);
+  // The settings are for the next order: one that is being written keeps the leverage it was begun with.
+  if (!written && begunWith !== options.leverage) beginWith(options.leverage);
   const typedNow: TicketDraft = {
-    ...(opening && { opening }),
+    ...(opening && { opening, closeIn }),
     ...(spread ? { spread } : {}),
     side,
     sided,
@@ -705,6 +737,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     from: from0,
     to: to0,
     count,
+    begunWith,
   };
   const typedKey = byHand && p.mode !== 'watching' ? JSON.stringify(typedNow) : '',
     wrote = useRef(was ? JSON.stringify(was) : '');
@@ -757,6 +790,7 @@ export function usePlan(m: Market, seat: Seat = '') {
           : null;
   // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself,
   // so it waits for no other permission and for no answer about one.
+  // In another browser the wallet is opened first: without it nobody sees the trade they came to close.
   const stopped = !frozen ? null : !selected || m.kind !== 'perp' ? FROZEN_NEW : kind === 'limit' ? FROZEN_LIMIT : null,
     asked = val(who),
     bare = frozen && asked?.as === 'person' && !asked.next?.wallet && !asked.noWalletYet,
@@ -803,7 +837,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     a,
     pos,
     /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
-    next: stopped ? undefined : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
+    next: stopped
+      ? step?.wallet
+        ? step
+        : undefined
+      : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
     /** When what stands here was typed, if it was brought back. Null: it wasn't. */
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */
@@ -824,8 +862,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     scheduleTo,
     unit,
     unitTo,
+    /** It asks how much to buy, and says the rest in one sentence. */
+    firstOrder,
     offerLoss: preference.enabled && !ladder && when == null,
     chooseUnit: (next: typeof unit) => {
+      chose(true);
       unitTo(next);
       if (next === 'loss' || next === 'risk') scheduleTo(null);
       if (next !== 'free') preference.remember(next);
@@ -899,16 +940,20 @@ export function usePlan(m: Market, seat: Seat = '') {
     expires,
     selected,
     reduceTo,
+    closeIn,
+    closeTo,
     setPct,
     draft,
     preview,
     issue,
+    /** It is written out, and their own daily limit or "done" holds it. The button is off and still hears that they wanted it to go. */
+    shut: !!draft && !blocked && !invalid && !!heldBy(wrong?.code),
     /** Nothing else is in the way: only the order as it stands can't be placed. */
     turnedDown: !blocked && !invalid && !!wrong,
     fits,
     warning,
     submit: () => {
-      if (!draft || issue || !preview) return;
+      if (!draft || issue || !preview) return draft && heldBy(wrong?.code) ? p.tried?.(asMeant(draft)) : undefined;
       drafts?.asks(draft, seat, keeps());
       shell.review(draft);
     },

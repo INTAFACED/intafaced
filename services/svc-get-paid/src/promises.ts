@@ -15,6 +15,8 @@ import type { PaymentRow } from './rows.js';
 
 /** So long somebody who presses waits for its answer. */
 const LONGEST_MS = 8_000;
+/** svc-money looks at the network every two seconds or so. */
+const AGAIN_MS = 1_000;
 /** What svc-money knows a payment by. */
 const keyOf = ({ id, promise_no, take_no }: Pick<PaymentRow, 'id' | 'promise_no' | 'take_no'>): string =>
   `payment:${id}:${promise_no ?? take_no ?? 0}`;
@@ -64,6 +66,12 @@ export const unseen = () =>
   new Refusal(
     'get_paid.network_unseen',
     'We can’t see the network right now. Try again in a moment. However often you press, it goes out only once.',
+  );
+/** svc-money hasn't seen yet that the payment this gives back is there for good. */
+export const early = () =>
+  new Refusal(
+    'get_paid.refund_waits',
+    'Your refund waits until this payment is confirmed for good. Try again in a moment. However often you press, it goes out only once.',
   );
 /** It fell due in a freeze, and this yes is from before it. */
 export const heldBack = () =>
@@ -184,15 +192,19 @@ export class Promises {
    * The price can fall while a question is open. Then what was signed first can still leave the wallet, so that question is asked to its end, at the amount
    * it was asked at, and only its answer decides what follows: after a yes the same promise is asked for less, and after a no the lower amount is a new
    * question. So nothing can go that nobody was asked for, and a no to the old price says nothing about the new one.
+   *
+   * True: it gives back a payment that svc-money doesn't see for good yet, and that is all it waits for.
    */
-  async ask(no: bigint, isPressed = false): Promise<void> {
+  async ask(no: bigint, isPressed = false, isAgain = false): Promise<boolean> {
     const { sql, door } = this.parts;
     // What is being stopped needs no yes: it is never sent.
     const rows = await this.rows(
       sql`p.take_no = ${no} AND p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.outcome IS NULL AND p.seen IS NULL`,
     );
     const [one] = rows;
-    if (!one || !(await this.isTime(one))) return;
+    if (!one) return false;
+    const time = await this.timeOf(one);
+    if (time !== 'now') return time === 'early';
     const ask = async () => {
       // Another one opened since may stand in its place there. This one is signed, so it is said again, or it would count as money that they pay.
       for (const p of rows) if (p.kind === 'back' && p.pay !== null) await this.announce(p, p.pay);
@@ -208,7 +220,20 @@ export class Promises {
       if (err instanceof MoneyUnanswered) return null;
       throw err;
     });
-    if (said === null) return;
+    if (said === null) return false;
+    // One that was opened between the two calls took its place, and then this one counted as a payment. That no is for good, so it is said and asked once
+    // more under a number of its own. Nothing was promised under the first.
+    if (!said.ok && said.code === 'money.over_day' && !isAgain && rows.every((p) => p.kind === 'back' && p.promise_no === null)) {
+      const again = await transact(sql, async (tx) => {
+        const no = await this.next(tx);
+        for (const p of rows) {
+          const [moved] = await tx`UPDATE payments SET take_no = ${no}, sent_at = now() WHERE ${this.mine(tx, p)} RETURNING id`;
+          if (!moved) return null;
+        }
+        return no;
+      });
+      if (again !== null) return this.ask(again, isPressed, true);
+    }
     const next = await transact(sql, async (tx) => {
       const less = await this.next(tx);
       let isLess = false;
@@ -229,7 +254,20 @@ export class Promises {
       }
       return isLess ? less : null;
     });
-    if (next !== null) await this.ask(next, isPressed);
+    if (next !== null) return this.ask(next, isPressed);
+    return !said.ok && said.code === 'money.refund_early';
+  }
+  /**
+   * Somebody stands there to send what goes back. svc-money sees a moment after us that the payment is there for good, so they wait for that here and don't
+   * have to press again. It is the same question that the rounds ask, so a no is said to them, and without a yes nothing is handed out.
+   */
+  async isEarly(id: string): Promise<boolean> {
+    for (const end = Date.now() + LONGEST_MS; ; await sleep(AGAIN_MS)) {
+      const [row] = await this.parts.sql<{ no: bigint }[]>`
+        SELECT take_no AS no FROM payments WHERE id = ${id} AND take_no IS NOT NULL AND asks AND problem IS NULL`;
+      if (!row || !(await this.ask(row.no))) return false;
+      if (Date.now() + AGAIN_MS > end) return true;
+    }
   }
   /** Still the question that was asked, and nothing has become of it meanwhile. */
   private mine(tx: Db, p: Promised) {
@@ -251,16 +289,16 @@ export class Promises {
           dead_at = CASE WHEN ${p.kind === 'back' && !isPressed} THEN now() END WHERE ${mine} AND stop_asked_at IS NULL AND dead_at IS NULL`;
   }
   /** Money goes back once the payment it came with can't be undone any more, and svc-money sees that with its own eyes. */
-  private async isTime(p: Promised): Promise<boolean> {
-    if (p.pay === null) return true;
-    if (p.pay.outcome !== 'paid') return false;
+  private async timeOf(p: Promised): Promise<'now' | 'early' | 'unseen'> {
+    if (p.pay === null) return 'now';
+    if (p.pay.outcome !== 'paid') return 'early';
     const key = givesBack(p);
-    if (key === null || p.pay.by_user === null || p.pay.from_wallet === null) return true;
+    if (key === null || p.pay.by_user === null || p.pay.from_wallet === null) return 'now';
     const whose = { userId: p.pay.by_user, wallet: p.pay.from_wallet };
     return this.sure(() => this.parts.door.read({ ...whose, key })).then(
-      (one) => one?.state === 'final',
+      (one) => (one?.state === 'final' ? 'now' : 'early'),
       (err: unknown) => {
-        if (err instanceof MoneyUnanswered) return false;
+        if (err instanceof MoneyUnanswered) return 'unseen';
         throw err;
       },
     );

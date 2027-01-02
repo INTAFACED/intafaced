@@ -20,6 +20,7 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.send_frozen',
   'wallet.send_freeze_unread',
   'wallet.send_off',
+  'wallet.send_stopped',
   'wallet.send_over_day',
   'wallet.send_limit_unread',
   'wallet.key_sign_in_again',

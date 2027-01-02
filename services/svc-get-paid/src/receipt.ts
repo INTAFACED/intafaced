@@ -1,6 +1,7 @@
 /**
  * One receipt as a file, the same for whoever paid and whoever was paid: each byte follows from what the network says about the payment, and nothing in it
- * from who asks or when. There is none before the payment is final, because one that is undone again would be a proof of something that never was.
+ * from who asks or when. Only what went back to the owner of a shared card isn't in the one for whoever paid with it. There is none before the payment is
+ * final, because one that is undone again would be a proof of something that never was.
  */
 import { Refusal, sure } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
@@ -10,7 +11,7 @@ import { sumOf, toAmount } from './money.js';
 import { notFound } from './offers.js';
 import type { Buyer, Who } from './people.js';
 import { cameUnits, isIn, isStray, wholes, type PaymentRow, type Whole } from './rows.js';
-import { iso, transactionOf } from './views.js';
+import { backsToBuyer, iso, transactionOf } from './views.js';
 
 export interface File {
   readonly name: string;
@@ -25,7 +26,7 @@ export async function theirReceipt(app: App, buyer: Buyer, id: string): Promise<
   const bought = await whole(app, buyer, id),
     paid = bought.payments.filter(isFinal).at(-1);
   if (paid === undefined) throw early();
-  return receiptOf(app, bought, paid);
+  return receiptOf(app, { ...bought, backs: backsToBuyer(paid, bought.backs) }, paid);
 }
 /** For whoever was paid. */
 export async function myReceipt(app: App, who: Who, id: string): Promise<File> {
@@ -57,6 +58,7 @@ async function receiptOf(app: App, { offer, backs }: Whole, paid: PaymentRow): P
             ['Transaction', 'Transacción', paid.seen_tx ?? ''] as const,
           ]),
       ['Payment ID', 'N.º de pago', paid.id],
+      ...(paid.hand_tx !== null && !isStray(paid) ? [['Note', 'Nota', 'Sent by transfer / Enviado por transferencia'] as const] : []),
       ...(isStray(paid) ? [['Note', 'Nota', 'Came besides the sale / Llegó además de la venta'] as const] : []),
       ...returned.map((b) => ['Refunded', 'Devuelto', `${toAmount(cameUnits(b))} ${coin}, ${day(b.seen_at)} UTC`] as const),
     ],

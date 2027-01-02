@@ -7,22 +7,32 @@ import type { Day, Drawn } from '../plug/money.ts';
 export const tradeHistory = (now: Known<Drawn>): 'checking' | 'some' | 'none' =>
   now.is !== 'known' ? 'checking' : now.value.trades.length || now.value.untold.length ? 'some' : 'none';
 
-/** Whether closing brought something: coins that were sold are no part of a trade. */
-export const closedParts = (of: Pick<Day, 'closed' | 'sold'>): boolean => !isZero(sub(of.closed, of.sold ?? '0'));
+/**
+ * Whether closing trades of their own brought something: coins that were sold are no part of a trade, and what an idea or a copy closed is in no list of
+ * their own trades.
+ */
+export const closedParts = (of: Pick<Day, 'closed' | 'sold' | 'ideas'>): boolean =>
+  !isZero(sub(sub(of.closed, of.sold ?? '0'), of.ideas ?? '0'));
+/** Whether their ideas or copies closed something in these days. */
+export const closedByIdeas = (days: readonly Pick<Day, 'ideas'>[]): boolean => days.some((one) => one.ideas !== undefined);
+export const BY_IDEAS = 'Closed by your ideas and copies';
 /**
  * `parts`: something was closed, so what stands beside these words isn't nothing. `untold`: the exchange no longer lists every trade that ended in full, so
- * nobody can say that none did. `when`: "yet" only where the list of ended trades has been read and is empty.
+ * nobody can say that none did. `ideas`: their ideas or copies closed something, so these words are about their own trades alone. `when`: "yet" only where the list of ended trades has been read and is empty.
  */
 export function noneEnded({
   parts,
   untold,
+  ideas = false,
   when,
 }: {
   parts: boolean;
   untold: boolean;
+  ideas?: boolean;
   when: 'yet' | 'that day' | 'in these weeks' | 'in 30 days';
 }): string {
   if (untold) return 'The exchange no longer lists every trade in full';
-  const full = parts ? ' in full' : '';
-  return when === 'yet' ? `No trade has ended${full} yet` : `No trade ended${full} ${when}`;
+  if (ideas && !parts) return BY_IDEAS;
+  if (!parts) return `No closed trades ${when}`;
+  return `${ideas ? 'No trade of your own' : 'No trade'} closed in full ${when}`;
 }

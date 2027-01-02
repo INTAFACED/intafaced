@@ -1,7 +1,7 @@
 /**
- * ONE LINE: one short sentence with one button at the eight moments that matter, and silence otherwise.
+ * ONE LINE: one short sentence with one button at the nine moments that matter, and silence otherwise.
  *
- * Shared pure types live here in `plug/` so `base/` (⌘K / ASK), `ui/` (Desk, Home, Phone), and `live/` (the eight
+ * Shared pure types live here in `plug/` so `base/` (⌘K / ASK), `ui/` (Desk, Home, Phone), and `live/` (the nine
  * speakers and arbitrator) all speak the same contract without breaking the one-way layer wall (`wall.test.ts`).
  *
  * Re-exported alongside the arbitrator (`pick`) from `live/lines/index.ts`.
@@ -39,8 +39,8 @@ export interface WorstDayMove {
   readonly up: Dec | null;
 }
 
-/** The eight moments at which the app may speak one short sentence. */
-export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave' | 'sold';
+/** The nine moments at which the app may speak one short sentence. */
+export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave' | 'sold' | 'held';
 
 /**
  * Strict priority order when two moments want to speak at once:
@@ -49,7 +49,8 @@ export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'lea
  *   3. `day-limit`   — the day's limit (reached or offered once)
  *   4. `safe-money`  — money that must stay safe (start, before a trade, or after a loss)
  *   5. `win`         — moving profit to safe money
- *   6. `told`        — what a stop sold or bought back, and how the price has gone on since: nothing has to be done, so everything else speaks first
+ *   6. `told`        — what a stop sold or bought back, or what a limit of their own held back, and how the price has gone on since: nothing has to
+ *                      be done, so everything else speaks first
  */
 export type Urgency = 'forced' | 'unprotected' | 'day-limit' | 'safe-money' | 'win' | 'told';
 
@@ -67,6 +68,8 @@ export type Open =
   | { readonly open: 'desk'; readonly market: MarketId; readonly focus?: 'size' | 'risk' | 'stop' }
   /** Open the stop editor for an open position. */
   | { readonly open: 'stop'; readonly market: MarketId; readonly at?: Dec }
+  /** Open Borrow, where a loan is paid back. */
+  | { readonly open: 'borrow' }
   /** Open the walk-away / leaving check. */
   | { readonly open: 'walk'; readonly market?: MarketId }
   /** Open the person's own daily loss limit rule, pre-filled with a sensible figure. `from`: today has lost more than that already, so it counts from the next day. */
@@ -117,12 +120,12 @@ export interface Line {
   readonly unread?: true;
   /** Optional market this line is about, for icons or routing on Home, Phone, and Desk. */
   readonly market?: MarketId | null;
-  /** Only with `sold`: what the stop ended, since a short has a stop loss. */
+  /** Only with `sold`, what the stop ended, since a short has a stop loss, and with `held`, which way the order went. */
   readonly side?: Side;
 }
 
 /**
- * Pure snapshot of everything the seven moments may read.
+ * Pure snapshot of everything the moments may read.
  * Plain data with explicit `now` so every speaker `(facts) => Line | null` is pure and deterministic for REPLAY.
  */
 export interface Facts {
@@ -226,8 +229,10 @@ export type StopSoldNow =
       readonly average: boolean;
       /** Whether the price has gone on since: lower than a long was sold at, higher than a short was bought back at. */
       readonly than: 'further' | 'under a cent' | 'not further';
-      /** Only with `further`: by how much for that size, in dollars. */
+      /** Only with `further`: how much less that size is worth now, or how much more it costs, in dollars. Never how far the price went. */
       readonly by: Dec | null;
+      /** The price now, written like `price`. */
+      readonly now: string;
       readonly until: Time;
     }
   /** Only a part of a trade was ended. The app doesn't compare that with the price now. */

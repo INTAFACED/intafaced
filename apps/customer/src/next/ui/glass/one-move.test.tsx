@@ -160,7 +160,7 @@ test('the wallet list keeps coin units and names a pending deposit only once', (
 
 const HERE = 'Sent from this browser',
   row = (id: string, more: Partial<Row>): Row => ({ move: move(id, HERE), listed: null, tx: null, ...more });
-// Catches: a line under "What moved lately" that opens "This move, Reading…" for good, because the page looked for the name the exchange gives a
+// Catches: a line under "Recent transfers" that opens "This move, Reading…" for good, because the page looked for the name the exchange gives a
 // move among those this browser gave it (#18345).
 test.each<[string, string, Row | null]>([
   ['a withdrawal from trading', 'withdrawal:104', row('withdraw:1', { listed: 'withdrawal:104' })],
@@ -230,15 +230,15 @@ test.each([
   ['the Mac', () => <MoveCard id="send:1" />],
   ['the phone', () => <MoveIs id="send:1" />],
 ])('on %s a payment that waits is offered more for with the very figure on the button, and a no is said', async (_, page) => {
-  const reply = vi.fn<Money['reply']>(async () => ({ refused: 'x', words: 'The payment still waits with the fee it had.' })),
+  const reply = vi.fn<Money['reply']>(async () => ({ refused: 'x', words: 'The payment is still pending at its old fee.' })),
     waits = move('send:1', HERE, { state: 'moving', endedAt: null, raise: { asset: 'ETH', most: '0.000975' } });
   draw(plugOf({ is: 'known', value: [waits], at: 1 }, [], [], reply), page());
   const press = [...box.querySelectorAll('button')].find((x) => x.textContent?.includes('Raise the fee to at most 0.000975 ETH'))!;
   await act(async () => press.click());
   expect(reply.mock.calls).toEqual([['send:1', { raise: '0.000975' }]]);
-  expect(box.textContent).toContain('The payment still waits with the fee it had.');
+  expect(box.textContent).toContain('The payment is still pending at its old fee.');
   draw(plugOf({ is: 'known', value: [{ ...waits, raise: undefined! }], at: 1 }, [], [], reply), page());
-  expect(box.textContent).toContain('The payment still waits with the fee it had.');
+  expect(box.textContent).toContain('The payment is still pending at its old fee.');
   draw(plugOf({ is: 'known', value: [{ ...waits, state: 'arrived', endedAt: 2 }], at: 1 }, [], [], reply), page());
   expect(box.textContent).not.toContain('Raise the fee');
 });
@@ -248,7 +248,7 @@ test('a move that isn’t there says why, and "Reading" is said only while it is
   const said = (listed: Known<readonly Move[]>): string => draw(plugOf(listed, []), <MoveCard id="withdrawal:1" />);
   expect(said({ is: 'loading' })).toContain('Reading this move…');
   expect(said({ is: 'unknown', why: 'The exchange didn’t answer.' })).toContain('The exchange didn’t answer.');
-  expect(said({ is: 'known', value: [], at: 1 })).toContain('This move isn’t on your lists.');
+  expect(said({ is: 'known', value: [], at: 1 })).toContain('This transfer isn’t listed here.');
 });
 
 // Catches: "+$179.01" on the page of a line that is $179.005 in the list and on its receipt.
@@ -294,9 +294,9 @@ test('both receipts drop an unspent quote and keep a network fee that was paid',
 
 // Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).
 test.each<[readonly string[] | undefined, string]>([
-  [undefined, 'No money has moved yet.'],
-  [['Your deposits at the exchange couldn’t be read'], 'What moved can’t be read right now.'],
-  [['Older trades are still being read'], 'Still reading what moved…'],
+  [undefined, 'No transfers yet.'],
+  [['Your deposits at the exchange couldn’t be read'], 'Transfers can’t be read right now.'],
+  [['Older trades are still being read'], 'Loading transfers…'],
 ])('says that nothing moved only once every list was read (%s)', (coming, words) => {
   const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
   for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
@@ -306,6 +306,6 @@ test.each<[readonly string[] | undefined, string]>([
 test('money that went to an account beside theirs is never told as none that moved', () => {
   const line = partial<Line>({ id: 'apart', what: 'transfer', words: 'TEST moved to a sub-account', amount: '-500', at: NOW });
   const words = draw(plugOf({ is: 'known', value: [], at: 1 }, [], [line]), <Moves />);
-  expect(words).toContain('Activity shows what moved.');
+  expect(words).toContain('See Activity for your transfers.');
   expect(words).not.toContain('No money has moved yet');
 });

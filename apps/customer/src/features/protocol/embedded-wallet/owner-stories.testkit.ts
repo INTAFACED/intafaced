@@ -707,6 +707,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         refused: heard.has('refused'),
         fee_rose: heard.has('fee_rose'),
         unsupported: false,
+        no_passkeys: false,
         real_network: false,
         not_as_shown: run.tampered,
         // Once it was out, it can still come in when the newest blocks are replaced.
@@ -717,7 +718,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         freeze_unread: heard.has('freeze_unread'),
         // The testers' provider says it only of the key, which no story takes out.
         sign_in_again: false,
-        // No story here has a limit for a day.
+        // No story here has a limit for a day, or a stop for everybody.
+        stopped: false,
         off: false,
         over_day: false,
         limit_unread: false,

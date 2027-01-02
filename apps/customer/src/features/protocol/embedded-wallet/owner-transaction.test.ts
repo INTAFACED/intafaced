@@ -315,7 +315,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
           expect(said).toEqual(waits(p));
           if (!said.ok)
             expect(waitsWords(said.waits, p.clock.now)).toMatch(
-              /^Your transaction to 0x3333…3333 from \d\d:\d5 isn’t through yet\. Nothing more is sent until it is, or until \d\d:\d0\.$/,
+              /^Your transaction to 0x3333…3333 from \d\d:\d5 is pending\. Nothing more is sent until it confirms, or until \d\d:\d0\.$/,
             );
           expect(await at.send({ ...over, nonce: 1 }), 'nor under the next number').toMatchObject({
             failure: expect.stringMatching(/in_doubt|chain/),
@@ -340,7 +340,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         waits: { to: TO, since, until: p.clock.now, instead: true },
       });
       if (!first.ok)
-        expect(waitsWords(first.waits)).toContain('Press again to send this one instead of it: only one of the two can go in.');
+        expect(waitsWords(first.waits)).toContain('Press again to replace it with this one: only one of the two can go through.');
       expect(await page.send(other)).toMatchObject({ ok: true });
       const [old, instead] = [p.handed[0], p.handed.at(-1)].map((raw) => viem.parseTransaction(raw as Raw));
       expect(instead!.nonce).toBe(old!.nonce);
@@ -396,7 +396,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       const went = [p.passkey.asked(), p.handed.length, [...p.chain.waiting.keys()]];
       const said = await page.send();
       expect(said).toEqual({ ...LOST, waits: { to: other.to, since, until: p.clock.now, instead: true } });
-      if (!said.ok) expect(waitsWords(said.waits)).toContain('Press again to send this one instead of it');
+      if (!said.ok) expect(waitsWords(said.waits)).toContain('Press again to replace it with this one');
       expect([p.passkey.asked(), p.handed.length, [...p.chain.waiting.keys()]], 'nothing is touched by that press').toEqual(went);
       expect(await page.send()).toMatchObject({ ok: true });
       p.settle();
@@ -1621,7 +1621,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     p.chain.mine();
     p.chain.at.has = 0n;
     await expect(asked.request({ method: 'eth_sendTransaction', params: [tx] })).rejects.toMatchObject({
-      message: 'The wallet has too little ETH there for the network’s fee. Nothing was sent.',
+      message: 'The wallet has too little ETH there for the network fee. Nothing was sent.',
     });
   });
 });

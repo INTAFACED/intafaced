@@ -31,7 +31,7 @@ export async function moneySays(p) {
     canSpend: amount(body, 'You can spend'),
     // The month that runs, under "Month by month", ends on what they have now.
     month: amount(body, 'You have now'),
-    monthly: /It began with[^]*?You have now \$[\d,.]+/.exec(body)?.[0] ?? 'no month on the page',
+    monthly: /Opening balance[^]*?You have now \$[\d,.]+/.exec(body)?.[0] ?? 'no month on the page',
   };
 }
 
@@ -129,7 +129,7 @@ export async function history(p, events) {
   await page.getByRole('tab', { name: 'Activity', exact: true }).click();
   await wait(4000);
   const lines = await text(page.locator('body'));
-  const list = lines.slice(Math.max(0, lines.indexOf('Everything that happened')));
+  const list = lines.slice(Math.max(0, lines.indexOf('All activity')));
   const times = ({ dollars }) => list.split(`$${dollars}`).length - 1;
   return {
     list: list.slice(0, 2500),

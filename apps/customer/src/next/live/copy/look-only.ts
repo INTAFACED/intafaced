@@ -24,7 +24,8 @@ import { sharedAccount } from './shared-account.ts';
 const PAST = 'The past of this account isn’t read here yet.';
 
 /** How somebody set up their desk is theirs, whoever's account stands on it. All else that a desk keeps is about an account, and stays with this one. */
-const SETUP = /^desk:(?:boxes|my-layouts|desk|scans|chart-favourites|chart-within|chart-sets|keys|keys-enabled|chart:.+|drawings:.+)$/;
+const SETUP =
+  /^desk:(?:boxes|my-layouts|desk|scans|chart-favourites|chart-tools|chart-within|chart-sets|keys|keys-enabled|chart:.+|drawings:.+)$/;
 
 const still = <T>(known: Known<T>): Live<T> => ({ read: () => known, watch: () => () => {} });
 const none = <T>(why: string): Live<T> => still<T>({ is: 'unknown', why });
@@ -143,6 +144,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     candles: plug.candles,
     ...(plug.lately ? { lately: plug.lately } : {}),
     ...(plug.hourlyRsi ? { hourlyRsi: plug.hourlyRsi } : {}),
+    ...(plug.dates ? { dates: plug.dates } : {}),
     ...(plug.interestSince ? { interestSince: plug.interestSince } : {}),
     ...(plug.glass ? { glass: plug.glass } : {}),
     watchlist: plug.watchlist,

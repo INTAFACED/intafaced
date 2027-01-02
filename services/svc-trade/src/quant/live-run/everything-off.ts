@@ -4,7 +4,7 @@ import type { LiveRuns, RunNow } from './live-runs.js';
 import { isLeftUnread } from './start-left.js';
 import type { AsksStill, StillActs, StillKind } from './still-acts.js';
 
-export const OTHER_KINDS = ['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry'] as const;
+export const OTHER_KINDS = ['order_in_parts', 'agent_plan', 'assistant', 'armed_entry'] as const;
 export type OtherKind = (typeof OTHER_KINDS)[number];
 
 /** `strategy`: their runs. `start_left`: what is left of a start that they took back before it traded. */

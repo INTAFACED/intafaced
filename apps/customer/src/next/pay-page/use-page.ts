@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
 import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop } from '../get-paid/may-sign';
-import { asksSix, isSwapped, isTheirs } from '../get-paid/whose';
+import { asksSix, isSwapped, isTheirs, linkSays } from '../get-paid/whose';
 import { extraOf, freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
 import { useOwnSpeech } from '../speech/speaks';
 import { ENGLISH } from '../speech/speech';
@@ -59,10 +59,10 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
 };
 /**
  * The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. What a shop sells at its till
- * is paid where a scan in Pay leads too.
+ * is paid where a scan in Pay leads too, and the seller's address that their app wrote into the link goes along.
  */
 export const inOurApp = ({ code, kind }: Pick<Page, 'code' | 'kind'>): string =>
-  kind === 'sale' ? `/my/till/pay/${code}` : `/my/get-paid/buy-${code}`;
+  `${kind === 'sale' ? '/my/till/pay/' : '/my/get-paid/buy-'}${code}${linkSays(location.hash) === undefined ? '' : location.hash}`;
 /** Nobody has free days a second time, and whoever has a place kept for them gets in when nobody new does. */
 const forThem = (page: Page, { invited, hadFree }: Pick<Now, 'invited' | 'hadFree'>): Page =>
   page.kind !== 'member' || !(invited || hadFree)
@@ -315,7 +315,7 @@ export function usePayPage(code: string | null) {
         put({ swapped: true });
         return null;
       }
-      if (asksSix(page) && !isTheirs(page.leader.wallet, six))
+      if (asksSix(page, location.hash) && !isTheirs(page.leader.wallet, six))
         return say('Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.');
       if (invited) {
         const has = making.current,
@@ -391,6 +391,11 @@ export function usePayPage(code: string | null) {
   ): Promise<string | null> => {
     if (typeof signatures === 'string') return signatures;
     put({ doing: say('Sending') });
+    // Kept before it is handed in: whoever closes the page before the answer has signed all the same, and comes back to it here. Something that is sold
+    // again and again is free anyway, so there an earlier purchase isn't given up for one that may never have arrived.
+    const before = boughtHere(page.code),
+      early = before === null || page.kind === 'sale' || page.kind === 'invoice';
+    if (early) rememberBought(page.code, { id, key: by });
     const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures, ...yes }, key: by });
     // Signed and unanswered may still have been taken: it is looked up under the same number, and never made anew.
     if (signed.ok) {
@@ -398,6 +403,7 @@ export function usePayPage(code: string | null) {
       return handIn();
     }
     if (!signed.lost) {
+      if (early) rememberBought(page.code, before);
       const { payer } = latest.current;
       making.current = null;
       proven.current = payer && { wallet: payer.address, key: by };
@@ -405,7 +411,7 @@ export function usePayPage(code: string | null) {
       // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
       return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : why(signed.code, signed.words);
     }
-    if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
+    if (!early && before.id !== id) rememberBought(page.code, { id, key: by });
     const found = await readBought();
     if (found === null || !signatures.every((s) => found.payments.some((p) => p.id === s.id && p.state !== 'to_sign')))
       return why('next.no_answer', signed.words);

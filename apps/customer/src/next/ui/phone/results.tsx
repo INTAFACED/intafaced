@@ -7,6 +7,7 @@ import { withSetups } from '../../base/trade-notes.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, withRisk, type GroupBy, type Period } from '../../base/trade-results.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useNoted } from '../../base/use-note.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Dec, Trade } from '../../plug.ts';
 import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
@@ -30,7 +31,7 @@ const endedBy = ({ ended, side }: Trade): string =>
   (side === 'long' ? 'Long' : 'Short') +
   (ended === 'stop'
     ? `, by its ${stopNoun(side)}`
-    : { 'by hand': ', by hand', target: ', at its target', liquidation: ', liquidated', unknown: '' }[ended]);
+    : { 'by hand': ', by hand', target: ', at take profit', liquidation: ', liquidated', unknown: '' }[ended]);
 /** So many rows at once. The rest comes with one press. */
 const ROWS = 4;
 const Sum = ({ of }: { of: Dec | null }): JSX.Element => <span className={tone(of)}>{of === null ? '–' : cash(of, true)}</span>;
@@ -94,7 +95,9 @@ export function Results(): JSX.Element | null {
   });
   return (
     <Pane className="results" label="Your results">
-      <Title>Your results</Title>
+      <Title>
+        Your results <ManualMark page="results" what="a win rate" />
+      </Title>
       <div className="filter">
         <Lens<Period> of={TIMES} on={period} set={during} label="Closed in" />
       </div>

@@ -1140,8 +1140,8 @@ export class PracticeStore {
       const body = text(row, 'body');
       let record = previous?.get(body);
       if (!record) {
-        const { order, placedAt } = thaw<PlacedOrder>(body);
-        record = { order, placedAt };
+        const { order, placedAt, endedAt } = thaw<PlacedOrder>(body);
+        record = { order, placedAt, ...(endedAt ? { endedAt } : {}) };
       }
       next.set(body, record);
       return record;

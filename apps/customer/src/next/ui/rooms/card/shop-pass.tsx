@@ -1,11 +1,28 @@
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useContext, useState, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
 import { Hold } from '../../glass/hold.tsx';
 import type { CardsNow } from './state.ts';
-import { cash, Sign } from '../../columns/kit.tsx';
+import { cash, HouseIs, Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { fromMinor, useAsked, useOne } from '../family.tsx';
 
+/** Every shop's passes lie in one room. The book of the first trial stays here only for whoever bought it, so that they can return it. */
 export function PassRow({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.Element | null {
+  const { leave } = useContext(HouseIs),
+    room = useKnown(usePlug().more?.rooms)?.find((one) => one.name === 'passes' && !one.closed),
+    id = now.makes && now.card?.status === 'active' ? now.card.id : null,
+    was = useAsked(
+      useCallback(async () => (room && id && engine.shopPass ? (await engine.shopPass(id, 'read')).state : null), [engine, id, room]),
+      null,
+    ).is;
+  if (room && leave && was !== 'paid' && was !== 'checking')
+    return (
+      <div className="cd-row cd-pass">
+        <button type="button" onClick={() => leave({ room: 'more', part: 'passes' })}>
+          <span>{room.title}</span>
+          <Sign of="go" />
+        </button>
+      </div>
+    );
   if (!now.makes || !engine.shopPass || !engine.passPrice || now.card?.status !== 'active') return null;
   return (
     <div className={`cd-row cd-pass${now.passOpen ? ' open' : ''}`}>

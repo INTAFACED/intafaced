@@ -2,7 +2,7 @@ import { createPublicClient, createWalletClient, defineChain, http, isAddress, k
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact, type ArtifactName } from '../src/chain/artifacts.js';
 import type { DeploymentRegistry } from '../src/deployments/registry.js';
-import { assertDeployerForChain, assertNotDevKey } from './sepolia-deploy-env.js';
+import { assertDeployerForChain, assertNotDevKey, assertTestNetwork } from './sepolia-deploy-env.js';
 
 export const SUITE_MARKET_ID = keccak256(stringToHex('TEST/USDC'));
 
@@ -33,6 +33,7 @@ class DeployRefusedError extends Error {
 const DECIMALS_ABI = [{ name: 'decimals', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] }] as const;
 
 export async function deployProtocolSuite(target: DeployTarget): Promise<DeployedSuite> {
+  assertTestNetwork(target.chainId);
   assertNotDevKey(target.deployerKey);
   const account = privateKeyToAccount(target.deployerKey);
   assertDeployerForChain(account.address, target.chainId);

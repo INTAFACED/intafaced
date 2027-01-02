@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {AccountKeeper} from "../../contracts/keeper/AccountKeeper.sol";
-import {ISafeReads, KeeperKit, kvm} from "./KeeperKit.sol";
+import {ISafeReads, KeeperKit, KeeperVm, kvm} from "./KeeperKit.sol";
 
 /// What `targetSelectors()` returns to Foundry's invariant runner.
 struct KeeperFuzzSelector {
@@ -42,6 +42,10 @@ contract KeeperCrowd is KeeperKit {
     uint256 public stopped;
     /// When the slow call with this number was last asked for. Zero: not, or void since.
     uint256[6] private _asked;
+    /// Under which name it waits, and whether a friend agreed to it since.
+    bytes32[6] private _names;
+    bool[6] private _said;
+    uint256 public agreed;
     uint256 private _ownerSeen = T0;
     uint256 private _noticeAt;
     uint256 private _namedAt;
@@ -103,7 +107,8 @@ contract KeeperCrowd is KeeperKit {
         if (!went) return;
         ++fast;
         if (frozen) _wrong("paid in a dispute");
-        if (who % 3 == 0) _ownerWasHere();
+        // An app with an allowance goes on paying for somebody who is gone.
+        if (by != APP) _ownerWasHere();
         if (by == APP) _tookByApp(payee, amount);
         _paid.push(Payment(block.timestamp, payee, amount));
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
@@ -145,7 +150,7 @@ contract KeeperCrowd is KeeperKit {
         if (!byOwner && a.daily == address(0)) return;
         bool claimed = a.byGuardians && keeper.disputed(safe);
         if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.stopAll, (safe)))) return _wrong("a stop was held up");
-        if (byOwner) _ownerWasHere();
+        _ownerWasHere();
         _endsDaily = true;
         ++stopped;
         _nothingWaits();
@@ -186,19 +191,38 @@ contract KeeperCrowd is KeeperKit {
         uint256 i = which % 6;
         bytes32 before = keccak256(abi.encode(_state(), keeper.accountOf(safe).next, keeper.accountOf(safe).nextFrom));
         address by = _ownerNow();
-        if (!_as(by, _slowCall(i))) return;
+        kvm.recordLogs();
+        bool ok = _as(by, _slowCall(i));
+        KeeperVm.Log[] memory logs = kvm.getRecordedLogs();
+        if (!ok) return;
         _ownerWasHere();
         if (keccak256(abi.encode(_state(), keeper.accountOf(safe).next, keeper.accountOf(safe).nextFrom)) == before) {
-            _asked[i] = block.timestamp;
+            (_asked[i], _said[i]) = (block.timestamp, false);
+            for (uint256 j; j < logs.length; ++j) if (logs[j].topics[0] == AccountKeeper.Asked.selector) _names[i] = logs[j].topics[2];
             return;
         }
         ++slow;
         if (_asked[i] == 0) _wrong("something slow happened that nobody had asked for");
-        else if (block.timestamp - _asked[i] < 1 days) _wrong("something slow happened within the day");
+        else if (block.timestamp - _asked[i] < (_said[i] ? DAY : SLOW)) _wrong("something slow happened too soon");
         _asked[i] = 0;
         // In which era somebody waited for this cap: it may be above the limit for everybody.
         if (i == 2) _capWaited = keeper.accountOf(safe).era + 1;
         if (i == 5) (_namedAt, _byFriends) = (block.timestamp, false);
+    }
+
+    /// Any friend, to anything that was ever asked for. It changes nothing but how long that one waits.
+    function agree(uint8 which, uint8 friend) external watched {
+        uint256 i = which % 6;
+        if (_names[i] == bytes32(0)) return;
+        // Who can't get anything signed agrees to nothing.
+        try keeper.agreeDigest(safe, _names[i], _slowCall(i), block.timestamp + DAY) returns (bytes32 digest) {
+            if (!_as(shop, _agreeCall(friendKey[friend % 3], digest, _names[i], _slowCall(i), block.timestamp + DAY))) return;
+        } catch {
+            return;
+        }
+        if (_asked[i] == 0 || _said[i] || block.timestamp - _asked[i] >= SLOW) _wrong("a friend agreed to what doesn't wait");
+        _said[i] = true;
+        ++agreed;
     }
 
     function stop() external watched {
@@ -273,6 +297,13 @@ contract KeeperCrowd is KeeperKit {
         _nothingWaits();
     }
 
+    function here(bool byOwner) external watched {
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        if (!byOwner && a.daily == address(0)) return;
+        if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.alive, (safe)))) return _wrong("nobody hears that the owner is there");
+        _ownerWasHere();
+    }
+
     function notice() external watched {
         address by = keeper.accountOf(safe).heir;
         if (!_as(by, abi.encodeCall(AccountKeeper.inherit, (safe)))) return;
@@ -281,7 +312,8 @@ contract KeeperCrowd is KeeperKit {
     }
 
     function wait_(uint256 time, uint8 kind) external watched {
-        _later(kind % 4 == 0 ? time % 100 days : kind % 4 == 1 ? time % 4 days : time % 9 hours);
+        kind = kind % 5;
+        _later(kind == 0 ? time % 100 days : kind == 1 ? time % 4 days : kind == 2 ? time % 15 days : time % 9 hours);
     }
 
     // ── The book ────────────────────────────────────────────────────────────
@@ -346,14 +378,14 @@ contract AccountKeeperInvariantTest {
     }
 
     function targetSelectors() public view returns (KeeperFuzzSelector[] memory all) {
-        bytes4[] memory s = new bytes4[](19);
+        bytes4[] memory s = new bytes4[](21);
         (s[0], s[1], s[2]) = (KeeperCrowd.pay.selector, KeeperCrowd.pay.selector, KeeperCrowd.lower.selector);
         (s[3], s[4], s[5]) = (KeeperCrowd.askSlowly.selector, KeeperCrowd.askSlowly.selector, KeeperCrowd.stop.selector);
         (s[6], s[7], s[8]) = (KeeperCrowd.setDaily.selector, KeeperCrowd.friends2.selector, KeeperCrowd.friendAlone.selector);
         (s[9], s[10], s[11]) = (KeeperCrowd.take.selector, KeeperCrowd.notice.selector, KeeperCrowd.wait_.selector);
         (s[12], s[13], s[14]) = (KeeperCrowd.wait_.selector, KeeperCrowd.friends3.selector, KeeperCrowd.stopWithFriend.selector);
         (s[15], s[16], s[17]) = (KeeperCrowd.lowerCap.selector, KeeperCrowd.allow.selector, KeeperCrowd.stopAll.selector);
-        s[18] = KeeperCrowd.pay.selector;
+        (s[18], s[19], s[20]) = (KeeperCrowd.pay.selector, KeeperCrowd.agree.selector, KeeperCrowd.agree.selector);
         all = new KeeperFuzzSelector[](1);
         all[0] = KeeperFuzzSelector(address(_crowd), s);
     }
@@ -380,6 +412,10 @@ contract AccountKeeperInvariantTest {
         _crowd.pay(0, 0, 300);
         _crowd.pay(1, 1, 300);
         _crowd.askSlowly(0);
+        _crowd.wait_(7 days, 2);
+        _crowd.askSlowly(0);
+        _crowd.askSlowly(0);
+        _crowd.agree(0, 1);
         _crowd.wait_(1 days, 1);
         _crowd.askSlowly(0);
         _crowd.friends2(0, 0);
@@ -398,7 +434,7 @@ contract AccountKeeperInvariantTest {
         _crowd.stopAll(true);
         _crowd.pay(2, 0, 50);
         require(_crowd.allowed() == 1 && _crowd.stopped() == 1, "no allowance, or no stop");
-        require(_crowd.fast() == 3 && _crowd.slow() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
+        require(_crowd.fast() == 3 && _crowd.slow() == 2 && _crowd.agreed() == 1 && _crowd.recovered() == 1 && _crowd.inherited() == 1, "it didn't");
         require(_crowd.disputes() == 2 && _crowd.moved() == 2, "no disputes");
         require(bytes(_crowd.broken()).length == 0, _crowd.broken());
     }

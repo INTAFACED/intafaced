@@ -902,7 +902,7 @@ export function createIdentityRouter(
   const hasSecondFactorOf = (userId: string) =>
     typeof auth.hasSecondFactor === 'function' ? auth.hasSecondFactor(userId) : Promise.resolve(false);
   const assertUnlockedOf = (userId: string) =>
-    typeof auth.assertNotSecurityLocked === 'function' ? auth.assertNotSecurityLocked(userId) : Promise.resolve();
+    typeof auth.assertFactorsMayChange === 'function' ? auth.assertFactorsMayChange(userId) : Promise.resolve();
   const toFactorError = (err: unknown): TRPCError => factorGateTrpcError(err) ?? toTrpcError(err);
   const referral = options.referral;
   const share = options.share;

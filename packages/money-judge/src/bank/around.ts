@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import type { PretendFrontDoor } from '@intafaced/feature-test-kit';
+import type { IncomingHttpHeaders } from 'node:http';
 import { z } from 'zod';
+import { WALLET, WALLET_STATUS } from '../people.js';
+import type { Somebody } from './people.js';
 import { at, door, parsed, yes, type Door } from './wires.js';
 
 /** Whom the bank asks about a person: whether they are who they are, and whether they have shut their own account. */
@@ -17,12 +22,35 @@ export const aDayOlder = ({ times }: Identity): void => {
     for (const one of all) [one.since, one.until] = [one.since - DAY_MS, one.until === null ? null : one.until - DAY_MS];
 };
 const CAN = ['custody_crypto', 'custody_fiat', 'transfer_crypto', 'transfer_fiat', 'trade_crypto'];
-export async function identity(): Promise<Identity> {
+/** Where people sign in, for a service that asks in their own name who they are and which wallet is theirs. */
+function signedIn(front: PretendFrontDoor, people: readonly Somebody[]): (headers: IncomingHttpHeaders) => Somebody | undefined {
+  const { settings } = front;
+  const read = createEdgeContext({
+    edgePublicKey: settings.EDGE_PRINCIPAL_PUBLIC_KEY,
+    principalLimits: {
+      maxLifetimeSeconds: Number(settings.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+      clockSkewSeconds: Number(settings.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+    },
+    serviceName: 'money-judge',
+  });
+  return (headers) => {
+    const id = read({ headers }).principal?.userId;
+    return people.find((one) => one.id === id);
+  };
+}
+export async function identity(people: readonly Somebody[] = [], front?: PretendFrontDoor): Promise<Identity> {
+  const whoIs = front === undefined ? () => undefined : signedIn(front, people);
   const [frozen, locked] = [new Set<string>(), new Set<string>()];
   const since = '2026-12-31T00:00:00.000Z';
   const times = new Map<string, { since: number; until: number | null }[]>();
-  const opened = await door(async ({ path }) => {
+  const opened = await door(async ({ path, request }) => {
     const url = new URL(path, 'http://identity');
+    if (url.pathname === '/trpc/me' || url.pathname === '/trpc/embeddedWallet.status') {
+      const me = whoIs(request.headers);
+      if (me === undefined) return { status: 401, text: JSON.stringify({ error: { data: { code: 'UNAUTHORIZED' } } }) };
+      const wallet = { ...WALLET, address: me.wallet };
+      return yes({ result: { data: url.pathname === '/trpc/me' ? { userId: me.id, handle: me.name } : { ...WALLET_STATUS, wallet } } });
+    }
     const [, about, who = ''] = /^\/internal\/([a-z-]+)\/(.+)$/.exec(decodeURIComponent(url.pathname)) ?? [];
     switch (about ?? url.pathname) {
       case '/trpc/kyc.gates.read': {
@@ -30,6 +58,9 @@ export async function identity(): Promise<Identity> {
         const capabilities = CAN.map((capability) => ({ capability, state: 'active' }));
         return yes({ result: { data: { userId, mapped: true, capabilities } } });
       }
+      // What svc-ledger says of payments for everybody: they go.
+      case '/health':
+        return yes({ postingEnabled: true });
       case 'account':
         return yes({ userId: who, status: 'active', kycTier: 'full', archived: false });
       case 'security-lock': {
@@ -53,6 +84,8 @@ export async function identity(): Promise<Identity> {
       }
       case 'handle':
         return yes({ userId: who, handle: `user_${who.slice(0, 6)}` });
+      case 'wallet-owners':
+        return yes({ wallet: who, owners: people.filter((one) => one.wallet === who).map((one) => one.id) });
       case 'extra-controls':
         return yes({ userId: who, controls: [], allowance: null });
       default:
@@ -62,9 +95,48 @@ export async function identity(): Promise<Identity> {
   return { ...opened, frozen, locked, times };
 }
 
-/** The ledger is asked only whether anything may be booked at all. */
-export const ledger = (): Promise<Door> =>
-  door(async ({ path }) => (path.startsWith('/trpc/balances') ? { status: 200, text: '[]' } : yes({ postingEnabled: true })));
+const RECIPE = z.object({
+  recipe: z.string(),
+  input: z.looseObject({ paymentId: z.string(), refundId: z.string().optional(), assetId: z.string(), amount: z.string() }),
+});
+/** What our part of a bill at a shop was booked as. */
+export interface Booking {
+  readonly recipe: string;
+  readonly asset: string;
+  readonly amount: string;
+}
+export interface PretendLedger extends Door {
+  /** By what it is for. The same one asked for again is the same booking. */
+  readonly booked: ReadonlyMap<string, Booking>;
+  /** Asked for a second time as something else. */
+  readonly wrong: readonly string[];
+}
+/** The ledger is asked whether anything may be booked at all, and books our part of what people pay at shops, each once under its own name. */
+export async function ledger(listens: { isHeard(): boolean }): Promise<PretendLedger> {
+  const [booked, wrong] = [new Map<string, Booking>(), new Array<string>()];
+  const opened = await door(async ({ path, body }) => {
+    if (path.startsWith('/trpc/balances')) return { status: 200, text: '[]' };
+    if (!path.startsWith('/trpc/postRecipe')) return yes({ postingEnabled: true });
+    const { recipe, input } = RECIPE.parse(parsed(body));
+    const key = `${recipe}:${input.refundId ?? input.paymentId}`;
+    const one: Booking = { recipe, asset: input.assetId, amount: input.amount };
+    const was = booked.get(key);
+    if (was !== undefined && (was.asset !== one.asset || was.amount !== one.amount)) {
+      wrong.push(`${key} was booked as ${was.amount} ${was.asset}, and is asked for as ${one.amount} ${one.asset}`);
+      return { status: 409, text: '{}' };
+    }
+    booked.set(key, one);
+    const leg = (direction: string) => ({ accountId: `${direction} of ${key}`, assetId: one.asset, amount: one.amount, direction });
+    const said = {
+      txId: key,
+      idempotencyKey: key,
+      postedAt: '2027-01-01T00:00:00.000Z',
+      entries: [leg('debit'), leg('credit')],
+    };
+    return listens.isHeard() ? yes(said) : null;
+  });
+  return { ...opened, booked, wrong };
+}
 
 export const TOKEN = '0x000000000000000000000000000000000000d011';
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';

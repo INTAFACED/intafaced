@@ -1,5 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { ownedOf } from '../../base/owned-of.ts';
+import { useCoinThere } from './beside.tsx';
 import { trailShown } from '../../base/trail.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
@@ -110,6 +111,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       x.stop?.bare,
       x.size,
       x.target?.trigger,
+      x.targetFired?.left,
       x.guards?.flatMap((g) => (g.kind === 'target' ? [g.trigger] : [])).join('/'),
       x.guardsRead,
       several(x),
@@ -200,6 +202,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
     mine = ownedOf(useSomeRead(plug.holdings), a.symbol).all,
+    there = useCoinThere(a.symbol),
     inOwn = walletSays(useWalletHas(a.symbol), a.symbol, !!a.own),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     owes = !!useKnown(p && plug.money?.activity({ what: 'funding', market: p.market }))?.lines.some((l) => l.pending),
@@ -221,7 +224,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     did = useKnown(plug.daily?.did?.(a.id)),
     sold = !!did && (!!did.sold || !!did.unread?.includes('coins'));
   const used =
-    (mine.length ? 1 + mine.length * 2 : 0) +
+    (mine.length || there.length ? 1 + mine.length * 2 + there.length : 0) +
     (coin ? 2 : 0) +
     (p ? 10 : 0) +
     (orders.length ? 1 + waits.shown.length + (waits.left ? 1 : 0) : 0) +
@@ -230,7 +233,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     (sold ? 1 : 0);
   return (
     <>
-      {mine.length ? (
+      {mine.length || there.length ? (
         <>
           <Part name={unread ? SOME : 'You own'} a="amount" b="worth" c="24h" />
           {mine.map((h) => (
@@ -242,6 +245,17 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               a={<span data-own>{many(h.amount)}</span>}
               b={cash(inCents(h))}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
+            />
+          ))}
+          {there.map((x) => (
+            <Row
+              key={x.id}
+              id={`own:${x.id}`}
+              to={{ k: 'worth' }}
+              name={x.name}
+              a={<span data-own>{many(x.amount)}</span>}
+              b={cash(x.cents)}
+              c=""
             />
           ))}
           {mine.map((h) =>
@@ -273,7 +287,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     id={`own:${what}`}
                     to={{ k: 'exit', id: a.id, market: coin.market, what }}
                     warn={what === 'stop' && !e}
-                    name={what === 'stop' ? coinStop(coin) : e ? word : `No ${what}`}
+                    name={what === 'stop' ? coinStop(coin) : e ? word : 'No take profit'}
                     a={
                       e
                         ? priced(coinIs, e.trigger)
@@ -355,15 +369,34 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             }
             c={stop ? <Away id={p.market} to={stop.trigger} /> : ''}
           />
+          {p.targetFired && p.target ? (
+            <Fact name="Take profit fired" b="" c="">
+              {stillGoes({ side: p.side, fired: p.targetFired }, a.symbol, (x) => many(x, 8))}
+            </Fact>
+          ) : null}
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? `Take profit${countedFrom(p.target)}` : p.guardsRead === 'known' ? 'No take profit' : 'Take profit not read'}
-            a={p.target ? priced(m, p.target.trigger) : ''}
+            name={
+              p.target
+                ? `Take profit${countedFrom(p.target)}`
+                : p.targetFired
+                  ? 'Take profit fired'
+                  : p.guardsRead === 'known'
+                    ? 'No take profit'
+                    : 'Take profit not read'
+            }
+            a={
+              p.target
+                ? priced(m, p.target.trigger)
+                : p.targetFired
+                  ? stillGoes({ side: p.side, fired: p.targetFired }, a.symbol, (x) => many(x, 8))
+                  : ''
+            }
             b={
               p.target ? (
                 <span className={tone(atExit(p.target))}>{makes(atExit(p.target))}</span>
-              ) : p.guardsRead === 'known' ? (
+              ) : p.guardsRead === 'known' && !p.targetFired ? (
                 'Set one'
               ) : (
                 ''
@@ -464,7 +497,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                       : t.ended === 'stop'
                         ? 'stop'
                         : t.ended === 'target'
-                          ? 'target'
+                          ? 'take profit'
                           : 'liquidated'}
                   </small>
                 </>
@@ -475,7 +508,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
-      {!mine.length && !p && !orders.length && !stranger ? (
+      {!mine.length && !there.length && !p && !orders.length && !stranger ? (
         <>
           <Part name="Yours" />
           <Why

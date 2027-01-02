@@ -8,14 +8,17 @@ import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
+import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
 import { asOfOf, clockOf, venueRead, type LiveRead, type Load } from '../../features/trade/venue/venue-reads';
 import { UNCONNECTED } from '../../shared/account-stands';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { isOpening } from '../../shared/together';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
+import { forgetTyped } from '../../shared/typed-names';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 import { isShut, shutWallet, walletName } from './wallet-shut';
 
@@ -71,6 +74,12 @@ export function flushHandovers(): void {
   for (const end of Array.from(handovers)) end();
 }
 userId.watch(flushHandovers);
+let whoseNames = userId.read();
+userId.watch(() => {
+  const was = whoseNames;
+  whoseNames = userId.read();
+  if (was !== null && was !== whoseNames) forgetTyped();
+});
 
 /**
  * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
@@ -179,6 +188,8 @@ export function read<T>(
     const now = readingNow();
     if (now === told) return;
     if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure && now.up === told.up) tellLater(tell);
+    // A page that opens hears some forty first answers within a second. Each was told by itself, and all of the page was counted and drawn for each.
+    else if (told.data === null && now.data !== null && isOpening()) tellTogether(tell);
     else tell();
   };
   const follow = () => {
@@ -259,6 +270,27 @@ export function read<T>(
     readings.delete(oldest);
   }
   return store;
+}
+
+export const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number, why: string) => {
+  const key = (user: string) => `next-${name}:${user}`;
+  return {
+    key,
+    now: derive((get): Answer<T> => {
+      const user = get(userId);
+      return user === null ? { missing: 'unread', why: 'Sign in to see it.' } : told(get(read(key(user), load, everyMs)), why);
+    }),
+    again() {
+      const user = userId.read();
+      if (user !== null) reloadVenueReads(key(user));
+    },
+  };
+};
+
+/** One of a person's own reads as it is now. `why` is said when nobody could read it. */
+export function told<T>(one: Reading<T>, why: string): Answer<T> {
+  if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+  return one.failure ? { missing: 'unread', why } : LOADING;
 }
 
 /** What an exchange or its adapter says about a failed read is for us ("info clearinghouseState failed"), and never for a person. */

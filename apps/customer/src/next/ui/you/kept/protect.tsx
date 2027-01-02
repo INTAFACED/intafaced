@@ -16,7 +16,7 @@ import { short } from './said.ts';
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
   MANY: readonly number[] = [3, 4, 5, 7];
 /** Said before anything is made. */
-const FOUR = `Four are best, three the fewest. ${friendsWords(GOOD)}`;
+const FOUR = `At least three, four recommended. ${friendsWords(GOOD)}`;
 export const first = (friends = GOOD, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
 
 export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
@@ -35,7 +35,7 @@ export function Square({ of, label }: { of: string; label: string }): JSX.Elemen
     </svg>
   );
 }
-function Chips<T extends string | number>({
+export function Chips<T extends string | number>({
   all,
   on,
   set,
@@ -82,17 +82,17 @@ export const NotCovered = ({ waits, account = null }: { waits: Offer['waits'] | 
   <ul className="k-not">
     {waits && waits.slow < DAY ? (
       <li>
-        <b>Shorter than for real:</b> every wait here is minutes. With real money it will be days.
+        <b>Shorter waiting periods:</b> minutes here, days with real money.
       </li>
     ) : null}
     <li>
       <b>Warnings:</b> <Reaches account={account} />
     </li>
     <li>
-      <b>Not covered:</b> money in trading, and what lies in your everyday wallet itself.
+      <b>Not covered:</b> your trading balance and the balance of your everyday wallet.
     </li>
     <li>
-      <b>Not checked:</b> no expert from outside has looked at the contract yet.
+      <b>Not audited:</b> no outside expert has reviewed the contract yet.
     </li>
   </ul>
 );
@@ -102,10 +102,10 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
   return (
     <div className="k-try">
       <div className="k-say">
-        <h1>A stolen everyday wallet gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
+        <h1>A stolen everyday wallet can withdraw {cash(choice.dollarsADay, false, 0)} a day at most</h1>
         <p>
-          Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your
-          phone, and your friends bring you back. {friendsWords(choice.friends)} {choice.friends < GOOD ? ONE_MORE : ''}
+          Your money moves to its own address. Your everyday wallet withdraws from it, up to your daily limit. The main key stays on your
+          phone. If you lose it, your friends recover the account. {friendsWords(choice.friends)} {choice.friends < GOOD ? ONE_MORE : ''}
         </p>
       </div>
       <div className="k-choose">
@@ -120,7 +120,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
           />
         </label>
         <label>
-          <small>Friends, four or more are best</small>
+          <small>Friends, four or more recommended</small>
           <Chips
             all={MANY}
             on={choice.friends}
@@ -138,7 +138,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
 /** Theirs stands already, and this browser doesn't know its key: after a sign-out, or when its page was closed before it said so. */
 const There = ({ small }: { small?: boolean }): JSX.Element => (
   <>
-    <p className="y-say">Have a protected account already? Its main key opens it here.</p>
+    <p className="y-say">Already have a protected account? Connect its main key.</p>
     <FindKey account={null} {...(small ? { small } : {})} />
   </>
 );
@@ -153,20 +153,20 @@ export function OnPhone({ link, offer }: { link: string; offer: Offer | null }):
     );
   return (
     <div className="y-form k-phone">
-      <p className="y-lead">Go on with your phone. Your main key is made there and never touches this computer.</p>
+      <p className="y-lead">Continue on your phone. Your main key is created there and never touches this computer.</p>
       <Square of={link} label="A code that opens this on your phone" />
       <ol className="k-steps">
         <li>
           <b>Point your phone’s camera here</b>
-          <small>and sign in as you</small>
+          <small>and sign in</small>
         </li>
         <li>
-          <b>Create the main key with your face or finger</b>
-          <small>asked twice, so that it is sure to come back</small>
+          <b>Create the main key with your face or fingerprint</b>
+          <small>asked twice, to check that the key works again</small>
         </li>
         <li>
           <b>Name your friends, and hold to protect</b>
-          <small>four are best, three the fewest, by @name or wallet address. What you chose here comes along</small>
+          <small>at least three, four recommended, by @name or wallet address. Your choices here carry over</small>
         </li>
       </ol>
       <p className="y-say k-wait">
@@ -232,7 +232,7 @@ export function Setting({
     setHeir(all.heir);
     if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
   };
-  if (!part) return <p className="y-say">It isn’t offered here.</p>;
+  if (!part) return <p className="y-say">Not available here.</p>;
   if (offer.notYet && (!take || heirOf))
     return (
       <div className="k-set">
@@ -258,9 +258,7 @@ export function Setting({
   return (
     <div className="k-set">
       {heirOf ? (
-        <p className="y-lead">
-          The wallet that is open here owns it from now on. Nothing from before counts any more, so say all of it again.
-        </p>
+        <p className="y-lead">The wallet open here will own this account. Earlier settings no longer apply, so set everything again.</p>
       ) : key ? (
         <KeyLine of={key} both={everyday !== null && offer.everydayHere} />
       ) : null}
@@ -285,31 +283,31 @@ export function Setting({
           {people.length < 3 ? FOUR : friendsWords(people.length)} {people.length === 3 ? ONE_MORE : ''}
         </p>
         <Friends all={people} set={(to) => typing({ people: to })} />
-        <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
+        <p className="y-say">Name different people, never yourself.</p>
       </div>
       <div className="k-part">
         <h3>
-          Heir <small>optional, gets it when you are gone</small>
+          Heir <small>optional, can claim the account when you are gone</small>
         </h3>
         <Friends all={heir} set={(to) => typing({ heir: to })} most={1} />
         {heir[0] && offer.heirLater ? (
           <p className="y-say">You can name them now. {NAMED_FOR_LATER}.</p>
         ) : heir[0] ? (
           <p className="y-say">
-            {heir[0].name ?? 'They'} can ask for it once your main key was silent for {long(offer.waits.silence)}, and get it{' '}
-            {long(offer.waits.notice)} later. One press from you ends that.
+            {heir[0].name ?? 'They'} can claim the account once your main key and everyday wallet haven’t been used for{' '}
+            {long(offer.waits.silence)}, and take it {long(offer.waits.notice)} later. You can end the claim with one press.
           </p>
         ) : take && start.heir ? (
           <p className="y-say">
-            It was {start.heir.name ? `${start.heir.name}, ` : ''}
-            {short(start.heir.address)}. Name them again if it still is.
+            Previously {start.heir.name ? `${start.heir.name}, ` : ''}
+            {short(start.heir.address)}. Name them again if that hasn’t changed.
           </p>
         ) : null}
       </div>
       {take && named ? (
         <div className="k-part">
           <h3>
-            Everyday wallet <small>optional, off until you name it</small>
+            Everyday wallet <small>optional, off by default</small>
           </h3>
           <label className="k-check">
             <input type="checkbox" checked={isPaying} onChange={(e) => letPay(e.target.checked)} />
@@ -324,25 +322,23 @@ export function Setting({
       {people.length >= 3 ? <Ends of={{ ...choice, everyday: everyday !== null }} waits={offer.waits} /> : null}
       {heirOf ? (
         offer.everydayHere ? null : (
-          <p className="y-say">Open the wallet they named you with first.</p>
+          <p className="y-say">Open the wallet they named first.</p>
         )
       ) : offer.notYet ? (
         <>
           <ByItself offer={offer} />
-          <p className="y-say">No everyday wallet is named now. You name it here once it can send.</p>
+          <p className="y-say">No everyday wallet yet. You can name one here once it can send.</p>
         </>
       ) : start.noEveryday ? (
-        <p className="y-say">
-          No everyday wallet was left, so none is named now. You can name one here afterwards, and never one that was stolen.
-        </p>
+        <p className="y-say">No everyday wallet is named. You can name one here afterwards. Never use one that was stolen.</p>
       ) : offer.everyday || take ? null : (
-        <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
+        <p className="y-say">Open the wallet you pay with first. It becomes the everyday wallet.</p>
       )}
-      {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
+      {dollar ? null : <p className="y-say">No supported dollar coin on this network, so no limit in dollars.</p>}
       <NotCovered waits={offer.waits} />
       <Order
         order={order}
-        hold={take ? 'Hold to take it back' : 'Hold to protect'}
+        hold={take ? 'Hold to take over' : 'Hold to protect'}
         phone={phone}
         done={done}
         off={people.length < 3 || (heirOf ? !offer.everydayHere : everyday === '') || !dollar}
@@ -354,7 +350,7 @@ export function Setting({
 }
 /** Signing a phone out ends what it does here. The wallet on it asks nobody of us before it signs, so nothing else is promised. */
 const STILL_SIGNS = (aDay: string): string =>
-  `Whoever holds your lost phone and unlocks it could then take up to ${aDay} a day. Signing it out isn’t enough: the wallet on it still signs.`;
+  `Anyone who unlocks your lost phone could then withdraw up to ${aDay} a day. Signing it out isn’t enough: the wallet on it can still sign.`;
 /** Every other device of theirs, in one press and on this page: nothing that they filled in is lost. */
 function Elsewhere(): JSX.Element | null {
   const { person } = usePlug(),
@@ -370,7 +366,7 @@ function Elsewhere(): JSX.Element | null {
         say('Signing out…');
         void person.do({ do: 'sign out the others' }).then(
           (out) => say('words' in out ? out.words : 'Not signed out. Open your account to try again.'),
-          () => say('No answer yet. Your account shows who is signed in.'),
+          () => say('No response yet. Your account shows who is signed in.'),
         );
       }}
     >
@@ -382,12 +378,12 @@ export const KeyLine = ({ of, both }: { of: MainKey; both?: boolean }): JSX.Elem
   <p className={`k-key${of.copied ? ' copied' : ''}`}>
     <Mark of={of.copied ? 'alarm' : 'finger'} />
     <span>
-      <b>{of.copied ? 'Your main key is on this phone, and it travels' : 'Your main key is on this phone'}</b>
+      <b>{of.copied ? 'Your main key is on this phone and syncs to others' : 'Your main key is on this phone'}</b>
       <small>
         {of.copied
-          ? 'Your Apple or Google account copies it to your other devices. Whoever gets into one of those, or into that account, has it too.'
-          : 'It is on no other device. That is why your friends matter.'}
-        {both ? ' Your everyday wallet is open on this phone too, so whoever unlocks it has both.' : ''}
+          ? 'Your Apple or Google account syncs it to your other devices. Anyone with access to one of them, or to that account, has it too.'
+          : 'It is on no other device. If you lose it, only your friends can recover the account.'}
+        {both ? ' Your everyday wallet is also open on this phone. Anyone who unlocks it has both.' : ''}
       </small>
     </span>
   </p>
@@ -396,7 +392,7 @@ function KeyFirst(): JSX.Element {
   const part = usePlug().protected,
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
-  if (!part) return <p className="y-say">It isn’t offered here.</p>;
+  if (!part) return <p className="y-say">Not available here.</p>;
   const make = async (): Promise<void> => {
     setBusy(true);
     say(null);
@@ -407,7 +403,8 @@ function KeyFirst(): JSX.Element {
   return (
     <div className="k-set">
       <p className="y-lead">
-        Your main key is made with your face or finger on this phone. We never see it, and nobody can bring you back but your friends.
+        Your main key is created on this phone with your face or fingerprint. We never see it. If you lose it, only your friends can recover
+        the account.
       </p>
       <p className="y-say">
         <b>Have four friends ready</b>, by @name or wallet address. {FOUR}
@@ -428,10 +425,12 @@ export function Friends({
   all,
   set,
   most = 10,
+  who = most === 1 ? 'Your heir' : 'A friend',
 }: {
   all: readonly Someone[];
   set(to: readonly Someone[]): void;
   most?: number;
+  /** What a screen reader calls them. */ who?: string;
 }): JSX.Element {
   const plug = usePlug(),
     part = plug.protected,
@@ -467,7 +466,7 @@ export function Friends({
     // Whatever was taken off or added while the name was looked up stays so.
     const now = list.current;
     if (now.some((one) => one.address.toLowerCase() === who.address.toLowerCase()))
-      return say({ refused: 'next.twice', words: `${who.name ?? short(who.address)} stands here already.` });
+      return say({ refused: 'next.twice', words: `${who.name ?? short(who.address)} is already listed.` });
     if (now.length >= most) return;
     set([...now, { address: who.address, name: called || who.name }]);
     type('');
@@ -497,7 +496,7 @@ export function Friends({
           <button
             type="button"
             className="k-off"
-            aria-label={`Take ${one.name ?? one.address} off`}
+            aria-label={`Remove ${one.name ?? one.address}`}
             onClick={() => set(all.filter((x) => x !== one))}
           >
             <Mark of="cross" />
@@ -517,7 +516,7 @@ export function Friends({
               value={typed}
               onChange={(e) => type(e.target.value)}
               placeholder={byName ? '@name, or 0x…' : 'Their wallet, 0x…'}
-              aria-label={`${most === 1 ? 'Your heir' : 'A friend'}: ${byName ? 'their @name or ' : ''}the address of their wallet`}
+              aria-label={`${who}: ${byName ? 'their @name or ' : ''}the address of their wallet`}
               autoCapitalize="none"
               autoComplete="off"
               spellCheck={false}
@@ -526,8 +525,8 @@ export function Friends({
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="What you call them"
-                aria-label={most === 1 ? 'What you call your heir' : 'What you call them'}
+                placeholder="Name for them"
+                aria-label={who === 'Your heir' ? 'Name for your heir' : 'Name for them'}
                 maxLength={40}
               />
             ) : null}

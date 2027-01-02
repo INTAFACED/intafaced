@@ -120,39 +120,39 @@ export function createCoinStops(deps: CoinStopsDeps) {
     const was = [...new Set(old.map((one) => canonical(one.triggerPrice!)))];
     const wasWords = was.map(shown).join(' and ');
 
-    if (draft.target !== 'keep') stop('target', `A target on a coin is an order to sell that waits: “sell ${base.toLowerCase()} at …”.`);
-    if (stops === null) stop('stop', 'Your stops on coins can’t be read right now, so none can be changed. Try again in a moment.');
+    if (draft.target !== 'keep') stop('target', `Take profit on a coin is a limit sell: “sell ${base.toLowerCase()} at …”.`);
+    if (stops === null) stop('stop', 'Your stop losses on coins can’t be read right now, so none can be changed. Try again in a moment.');
     if (old.some(tied))
       stop(
         'stop',
-        `Your ${base} has a stop and a target tied together from today’s desk. Cancel that pair there first, then set a new stop.`,
+        `Your ${base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.`,
       );
 
     let at: string | null = null;
-    if (draft.stop === 'keep') stop('stop', 'Say at which price it sells.');
+    if (draft.stop === 'keep') stop('stop', 'Enter a stop price.');
     else if (draft.stop === 'none') {
-      if (stops !== null && old.length === 0) stop('stop', `There is no stop on your ${base}.`);
+      if (stops !== null && old.length === 0) stop('stop', `No stop loss on your ${base}.`);
     } else {
       const even = draft.stop === 'entry' ? evenAt(size, now) : null;
-      if (draft.stop === 'entry' && even === null) stop('stop', `What your ${base} cost isn’t known here, so type the price.`);
+      if (draft.stop === 'entry' && even === null) stop('stop', `Your entry price for ${base} isn’t known here. Enter a stop price.`);
       const asked = draft.stop === 'entry' ? even : draft.stop;
       const price = dec(asked ?? undefined);
       if (size <= ZERO)
-        stop('market', now.has > ZERO ? `You have less than one step of ${shown(now.lot)} ${base}.` : `You have no ${base} here.`);
-      if (asked !== null && (price === null || price <= ZERO)) stop('stop', 'Set a price above zero.');
+        stop('market', now.has > ZERO ? `Your ${base} is below the smallest increment of ${shown(now.lot)}.` : `You have no ${base} here.`);
+      if (asked !== null && (price === null || price <= ZERO)) stop('stop', 'Enter a price above zero.');
       else if (asked !== null && price !== null) {
         const step = now.step(asked);
-        if (!onStep(asked, step)) stop('stop', `Prices in ${base} move in steps of ${shown(step)}.`);
+        if (!onStep(asked, step)) stop('stop', `${base} prices move in increments of ${shown(step)}.`);
         const nearest = dec(bid);
-        if (nearest === null) stop('stop', `There is no price for ${base} right now, so a stop can’t be checked. Try again in a moment.`);
+        if (nearest === null) stop('stop', `No ${base} price right now, so the stop loss can’t be checked. Try again in a moment.`);
         else if (price >= nearest)
-          stop('stop', `${shown(asked)} is not below the price of now, ${shown(bid!)}. To sell now, sell it at the price of now.`);
-        const least = dec(now.least);
-        if (size > ZERO && least !== null && mul(size, price, 'floor') < least)
           stop(
             'stop',
-            `At ${shown(asked)} all of it is worth less than ${shown(now.least!)} ${quote}, the smallest order the exchange takes.`,
+            `The stop price ${shown(asked)} has to be below the current price, ${shown(bid!)}. To sell now, use a market order.`,
           );
+        const least = dec(now.least);
+        if (size > ZERO && least !== null && mul(size, price, 'floor') < least)
+          stop('stop', `At ${shown(asked)} all of it is worth less than ${shown(now.least!)} ${quote}, the exchange’s minimum order.`);
         at = canonical(asked);
       }
       // The sale is turned down when the stop is reached, unless the wallet agreed to our fee by then. So both are asked for now, at once.
@@ -161,19 +161,19 @@ export function createCoinStops(deps: CoinStopsDeps) {
         stop('account', words, { next });
       }
       if (problems.length === 0 && now.allowed === null)
-        stop('account', 'It can’t be read right now whether we may sell for you. Try again in a moment.');
+        stop('account', 'We can’t check right now whether we have permission to sell for you. Try again in a moment.');
     }
 
     const sold = at === null || size <= ZERO ? null : soldAt(size, dec(at)!, now);
     const standing = deps.standing(draft.market);
     const words =
       at === null
-        ? `Take the stop at ${wasWords} away. Nothing sells your ${shown(str(size))} ${base} then when its price falls.`
+        ? `Remove the stop loss at ${wasWords}. Your ${shown(str(size))} ${base} is then unprotected if the price falls.`
         : [
-            `${was.length > 0 && was.join() !== at ? `Your stop goes from ${wasWords} to ${shown(at)}. ` : ''}As soon as ${base} trades at ${shown(at)} or lower, ${shown(str(size))} ${base} is sold at the market` +
+            `${was.length > 0 && was.join() !== at ? `Stop loss moves from ${wasWords} to ${shown(at)}. ` : ''}Once ${base} trades at ${shown(at)} or lower, ${shown(str(size))} ${base} is sold at market` +
               (sold?.brings ? `, for about ${getsCents(sold.brings)} ${quote} after fees of about ${paysCents(sold.fee!)} ${quote}` : '') +
               '.',
-            'The exchange has no stops for coins: our service watches the price for you, also when this page is closed. If a sale of yours holds the coin by then, that sale is cancelled first.',
+            'The exchange has no stop losses for coins. INTAFACED watches the price, also with this page closed. If an open sell order holds the coin by then, it is cancelled first.',
           ].join(' ');
     return {
       problems,
@@ -215,8 +215,8 @@ export function createCoinStops(deps: CoinStopsDeps) {
   async function drop({ coin, old, heard }: Old, sells: boolean): Promise<{ words: string; lost: boolean }[]> {
     const all = await Promise.all(
       old.map(async (one) => {
-        const name = `The stop in ${coin} at ${shown(canonical(one.triggerPrice ?? '0'))}`;
-        const over = sells ? { words: `${name} was over before that: its price was reached. Look at your ${coin}.`, lost: false } : null;
+        const name = `The ${coin} stop loss at ${shown(canonical(one.triggerPrice ?? '0'))}`;
+        const over = sells ? { words: `${name} had already triggered. Check your ${coin}.`, lost: false } : null;
         const gone = await heard(
           () => venue().cancelSpotOrder(one.id),
           (rows) => {
@@ -224,11 +224,11 @@ export function createCoinStops(deps: CoinStopsDeps) {
             return there && !stands(there) ? there : undefined;
           },
         );
-        if (gone === 'nothing') return { words: `${name} may still stand: there was no answer. Look at your ${coin}.`, lost: true };
+        if (gone === 'nothing') return { words: `${name} may still be active: no response. Check your ${coin}.`, lost: true };
         if ('row' in gone) return GONE.has(gone.row.status) ? null : over;
         if (gone.no.code === 'trade.spot_conditional_unknown') return null;
         if (gone.no.code === 'trade.spot_conditional_final') return over;
-        return { words: `${name} may still stand: ${refusedAs(gone.no).words}`, lost: false };
+        return { words: `${name} may still be active: ${refusedAs(gone.no).words}`, lost: false };
       }),
     );
     return all.filter((one) => one !== null);
@@ -246,7 +246,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
     const stood = (id: string): Outcome => ({ result: 'accepted', filled: '0', price: null, orders: [id], protected: true });
     const unheard: Outcome = {
       result: 'unanswered',
-      words: `No answer yet about the stop in ${coin} at ${shown(at)}. It may stand already: look at your ${coin} before you count on it.`,
+      words: `No response yet about the ${coin} stop loss at ${shown(at)}. It may already be active. Check your ${coin} before you rely on it.`,
     };
     const asWanted = (one: StopRow): boolean =>
       one.symbol === market && stands(one) && !tied(one) && sameAmount(one.triggerPrice, at) && sameAmount(one.quantity, size);
@@ -261,7 +261,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
       if (answer === 'nothing') return unheard;
       if ('row' in answer) return stood(answer.row.id);
       const why = refusedAs(answer.no);
-      return refused({ ...why, words: `${why.words} Your stop at ${shown(canonical(only.triggerPrice ?? '0'))} is as it was.` });
+      return refused({ ...why, words: `${why.words} Your stop loss at ${shown(canonical(only.triggerPrice ?? '0'))} is unchanged.` });
     }
     // The new one first, then the old ones go. Two together sell no more than there is.
     const terms = [owner.toLowerCase(), market, at, size].join(' ');
@@ -280,7 +280,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
         });
         if (!made.ok) return made;
         if (made.data.restsOn === 'engine') return { ok: true, data: made.data.conditional };
-        return { ok: false, reason: 'error', message: 'Our service answered with something else than a stop. None stands.' };
+        return { ok: false, reason: 'error', message: 'Unexpected response from our service. No stop loss is set.' };
       },
       (rows) => rows.find((one) => asWanted(one) && !old.some((each) => each.id === one.id)),
     );
@@ -289,14 +289,14 @@ export function createCoinStops(deps: CoinStopsDeps) {
     if ('no' in answer) return refused(refusedAs(answer.no));
     const { id, status } = answer.row;
     if (!WATCHES.has(status))
-      return refused(refusal('next.stop_over', `The stop in ${coin} at ${shown(at)} is over already. Look at your ${coin}.`));
+      return refused(refusal('next.stop_over', `The ${coin} stop loss at ${shown(at)} is no longer active. Check your ${coin}.`));
     const stays = await drop({ owner, coin, old: old.filter((one) => one.id !== id), heard }, false);
     const outcome = stood(id);
     if (stays.length === 0 || outcome.result !== 'accepted') return outcome;
     return {
       ...outcome,
       parts: [
-        { market, words: `The stop in ${coin} at ${shown(at)} stands.`, state: 'done' },
+        { market, words: `The ${coin} stop loss at ${shown(at)} is active.`, state: 'done' },
         ...stays.map((one) => ({ market, words: one.words, state: one.lost ? ('unanswered' as const) : ('refused' as const) })),
       ],
     };
@@ -307,13 +307,13 @@ export function createCoinStops(deps: CoinStopsDeps) {
     isMine,
     judge,
     glanceField: 'account',
-    notMine: refusal('next.not_for_coins', 'That can’t be done with a coin.'),
+    notMine: refusal('next.not_for_coins', 'Not available for coins.'),
     rejectCode: 'next.no_coin_stop',
     idTag: 'stop',
-    busyWords: (draft) => `Something else is being sent in ${coinOf(draft.market)} right now. Nothing was sent from here.`,
+    busyWords: (draft) => `Another ${coinOf(draft.market)} order is being sent right now. Nothing was sent from here.`,
     unheard: (draft) => ({
       result: 'unanswered',
-      words: `No answer yet about the stop on your ${coinOf(draft.market)}. Look at it before you set it again.`,
+      words: `No response yet about the stop loss on your ${coinOf(draft.market)}. Check it before you set it again.`,
     }),
     async sendOnce({ draft, owner, judged, write, answered, askUncertain }) {
       const { market } = draft;
@@ -323,18 +323,21 @@ export function createCoinStops(deps: CoinStopsDeps) {
       const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
       if (old.some(tied))
         return refused(
-          refusal('next.tied_stop', `A pair of a stop and a target was set in ${coin} meanwhile. Nothing was sent. Review it again.`),
+          refusal(
+            'next.tied_stop',
+            `A linked stop loss and take profit for ${coin} was set in the meantime. Nothing was sent. Review it again.`,
+          ),
         );
       const firing = old.find((one) => one.status === 'firing');
       if (firing)
         return refused(
           refusal(
             'next.stop_over',
-            `The stop in ${coin} at ${shown(canonical(firing.triggerPrice!))} is over already: its price was reached. Look at your ${coin}.`,
+            `The ${coin} stop loss at ${shown(canonical(firing.triggerPrice!))} has already triggered. Check your ${coin}.`,
           ),
         );
       if (!sameStops(judged.seen, old))
-        return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
+        return refused(refusal('next.stop_changed', 'Your stop losses changed since this review. Nothing was sent. Review them again.'));
       return write(async () => {
         /** Once an answer was lost, a refusal of the next try proves nothing about the first one: the service's list decides. */
         const heard: HeardFn = async (ask, shows) => {

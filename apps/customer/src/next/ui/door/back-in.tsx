@@ -1,5 +1,6 @@
 /** Getting back in: which way is lost, and one card for each. What a stranger may not learn, no card says. */
 import { useId, useState, type JSX, type ReactNode } from 'react';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here.ts';
 import { known, useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
 import { hour, when } from '../../base/locale.ts';
@@ -162,7 +163,9 @@ function Forgot({ enter, turn }: Card): JSX.Element {
       <Refusal no={no} />
       <Main busy={busy}>{busy ? 'Sending…' : 'Send reset link'}</Main>
       <footer>
-        <span>You can also sign in with a passkey or email code</span>
+        <span>
+          {isAppWithoutPasskeys() ? 'You can also sign in with an email code' : 'You can also sign in with a passkey or email code'}
+        </span>
         <ToSignIn turn={turn} />
       </footer>
     </form>
@@ -192,6 +195,8 @@ function NewPassword({ at, enter }: { at: At<'new password'>; enter: Enter }): J
         autoComplete="off"
         maxLength={200}
       />
+      {/* Whose password it is, as in about.tsx. */}
+      <input name="username" autoComplete="username" value={at.sentTo} readOnly hidden />
       <Secret label="New password" value={password} set={type(setPassword)} wrong={no?.field === 'password'} busy={busy} fresh />
       <Refusal no={no} />
       <Main busy={busy}>{busy ? 'Saving…' : 'Save and sign in'}</Main>
@@ -242,12 +247,14 @@ function Proof({ busy, passkey, children }: { busy: boolean; passkey(): void; ch
   return (
     <>
       <Main busy={busy}>{children}</Main>
-      <div className="dr-ways">
-        <button type="button" className="press quiet" disabled={busy} onClick={passkey}>
-          <Icon of="passkey" />
-          Use a passkey instead
-        </button>
-      </div>
+      {isAppWithoutPasskeys() ? null : (
+        <div className="dr-ways">
+          <button type="button" className="press quiet" disabled={busy} onClick={passkey}>
+            <Icon of="passkey" />
+            Use a passkey instead
+          </button>
+        </div>
+      )}
     </>
   );
 }

@@ -90,7 +90,7 @@ describe('the star of a market', () => {
   // only the page shows that nobody passed it on.
   it.each([
     ['refused', 'Ethereum: That wasn’t saved, so nothing changed. Try again.'],
-    ['no answer', 'Ethereum: No answer came, so it may be saved. Look at the list before you try again.'],
+    ['no answer', 'Ethereum: No response, so it may be saved. Check the list before you try again.'],
   ] as const)('goes back and says why: %s', async (how, words) => {
     const p = await page('u1');
     await p.press();

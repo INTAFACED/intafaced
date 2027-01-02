@@ -37,6 +37,8 @@ const waits = (market: string, amount: string, price: string, stop: string): Dra
 function counting() {
   const x = exchange();
   x.state.counts = true;
+  // Its 80,000 of shared money isn't the sum counted here, so it says no place where a trade would be closed.
+  x.state.tiers = false;
   return { x, tab: x.tab() };
 }
 /** Reads the review, compares it with the exchange, sends it, and compares again. */
@@ -372,7 +374,9 @@ describe('what orders ask for is never more than the exchange holds', () => {
     const exit = { ...rests('4', '4000'), remaining: '919.03', price: '136', locked: '0', reduceOnly: true };
     const all = (heldMore: string | null, orders = [exit]): Held => {
       const now = held('97448', '57288', orders, '13121.91034');
-      const summary = { ...now.summary!, heldAt: [{ symbol: BTC, heldMore, side: 'buy' as const }] };
+      // What a new order on the other side may use says nothing of it, and comes first here.
+      const beside = { symbol: BTC, heldMore: '-26768.44', side: 'sell' as const };
+      const summary = { ...now.summary!, heldAt: [beside, { symbol: BTC, heldMore, side: 'buy' as const }] };
       return { ...now, summary, positions: [trade as VenuePosition] };
     };
     // 54,400 for all it was sent with, less the position twice, less 1,387.735 that only a new order needs
@@ -385,6 +389,17 @@ describe('what orders ask for is never more than the exchange holds', () => {
     expect([asideShown(all), setAside(all)]).toEqual(['1600', '1800']);
     expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
     expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
+  });
+  // Catches: $458,208.01 set aside where the exchange holds $458,200.24, and "not known" beside orders that go past an open trade.
+  it('where the exchange says what the orders hold, that is the sum', () => {
+    const sums = held('3000', '1400', [small, { ...rests('3', '2'), symbol: COIN }], '100');
+    const said = (ordersHold?: string): Held => ({ ...sums, summary: { ...sums.summary!, ...(ordersHold ? { ordersHold } : {}) } });
+    expect([asideShown(said('992.25')), asideShown(said())]).toEqual(['1132.25', '1140']);
+    const unsaid = said('992.25');
+    const past = { ...rests('4', '9'), side: 'sell' as const };
+    const trade = { symbol: BTC, side: 'long', size: '1', leverageBps: 50_000 } as VenuePosition;
+    const beyond = { ...unsaid, orders: [past], positions: [trade] };
+    expect([setAside(beyond), asideShown(beyond)]).toEqual([null, '1092.25']);
   });
   it('and where it doesn’t say what an order may use, what may leave is not held', () => {
     const sums = held('3000', '1400', [

@@ -2,10 +2,11 @@ import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { pageAway } from '../../../data/page-away';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
-import { clearsWithAccount } from '../../../shared/account-stands';
+import { asksOnceConnected, clearsWithAccount, UNCONNECTED } from '../../../shared/account-stands';
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { standsAside } from '../../../shared/silent-line';
 import { canWaitForPolls, mayWait, untilBeat } from '../../../shared/together';
 import { heldReadSeconds, isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
@@ -652,17 +653,32 @@ export function reloadAllVenueReads() {
 function currentOtherChart(entry: Entry, asset: string): boolean {
   const other = /^next-past:([A-Z0-9]+)-(?:PERP|USDC) (?:15m|30m|2h|1d)$/.exec(entry.key)?.[1];
   if (!other || other === asset) return false;
-  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
-    return false;
   const data = entry.snapshot.data;
   const value = plain(data) ? data.value : null;
   if (!plain(value) || typeof value.close !== 'string' || !value.close) return false;
+  return keepsItsTurn(entry);
+}
+
+/** It was read well not long ago, and its next turn is set. */
+function keepsItsTurn(entry: Entry): boolean {
+  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
+    return false;
   return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
 }
 
+/**
+ * What an order can't change: money that came or went, who may act for them, other accounts, and what a withdrawal costs. The exchange counts each of these
+ * ten times as dear as a position, and read after every order they used up its minute, so that the next close was declined (intafaced#23141).
+ */
+const NOT_BY_AN_ORDER =
+  /^next-(?:arrivals|departures|deposits|withdrawals|withdrawal-terms|own-moves|vaults|programs|our-programs|sub-accounts-used|builder-fee):/;
+
 export function reloadAfterOrder(market: string) {
   const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
-  for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
+  for (const entry of entries.values()) {
+    const stays = (NOT_BY_AN_ORDER.test(entry.key) && keepsItsTurn(entry)) || (asset !== undefined && currentOtherChart(entry, asset));
+    if (!stays) restart(entry);
+  }
 }
 
 /** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */
@@ -670,6 +686,16 @@ export function reloadAccountReads(owner: string) {
   const who = owner.toLowerCase();
   for (const entry of entries.values()) if (entry.key.toLowerCase().split(':').includes(who)) restart(entry);
 }
+
+// What was asked before the wallet was connected is answered as of then, so that answer isn't waited for either.
+asksOnceConnected((who) => {
+  for (const entry of entries.values()) {
+    const wasTold = entry.snapshot.failure?.code === UNCONNECTED;
+    if (!wasTold && !(entry.inFlight && entry.key.toLowerCase().split(':').includes(who))) continue;
+    if (wasTold) publish(entry, newestOf(entry), null);
+    restart(entry);
+  }
+});
 
 /** A possible price alert is a hint only. Leave requests in progress, failed reads on backoff and hidden tabs alone. */
 export const refreshForAlert = (user: string) => askQuietly(...['watched', 'rang', 'inbox'].map((name) => `next-${name}:${user}`));
@@ -706,8 +732,9 @@ function missed(entry: Entry, failure: NonNullable<Failure>) {
 
 /**
  * The first answer. A call that hangs holds nothing up: the same is asked again beside it, by itself never more than two at a time, and whichever answers first
- * counts. None is ended early, so a service that is only slow still gets its answer in. Only silence waits for the other one, and says meanwhile that
- * nobody answered. When something else has just answered again (`beside`) one more goes, also of what is large or dear.
+ * counts. None is ended early while anything answers, so a service that is only slow still gets its answer in (a dead line: `shared/silent-line.ts`). Only
+ * silence waits for the other one, and says meanwhile that nobody answered. When something else has just answered again (`beside`) one more goes, also of
+ * what is large or dear.
  */
 function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, take: (answer: Answered, second: boolean) => void) {
   const byItself = !entry.live && every(entry, 'retryMs') <= NEEDED_WITHIN_MS;
@@ -743,6 +770,7 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
     };
     const ask = (send: Load<unknown>, second: boolean) => {
       const own = new AbortController();
+      standsAside(own.signal);
       if (second || canWaitForPolls(signal)) mayWait(own.signal);
       open.add(own);
       const from = Date.now();

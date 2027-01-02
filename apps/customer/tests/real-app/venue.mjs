@@ -6,6 +6,7 @@ import { expect, test as journeyTest } from './journey.mjs';
 import { api, ORIGIN, restartService, restartWithSetting, stackUrl, startService, toUnits, worldState } from './stack.mjs';
 
 import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
+import { askVenue } from './venue-read.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
@@ -152,20 +153,6 @@ export async function testVenue(path, body) {
   return testVenueAt(TEST_VENUE, path, body);
 }
 
-/**
- * A read sent again once when the keep-alive socket it went out on had already been closed by the venue
- * (`SocketError: other side closed`, as after a stack restart left the connection idle). Only a GET: it changes
- * nothing, so sending it twice can't double anything. A write is never sent again here.
- */
-async function venueFetch(url, init) {
-  try {
-    return await fetch(url, init);
-  } catch (err) {
-    if (init.method !== 'GET' || err?.cause?.code !== 'UND_ERR_SOCKET') throw err;
-    return fetch(url, init);
-  }
-}
-
 /** The stack's second TEST venue (local-test-stack.mjs PORTS['test-venue-b']), on with LOCAL_STACK_USER_VENUE=two. */
 export const TEST_VENUE_B = stackUrl('test-venue-b');
 
@@ -207,10 +194,10 @@ const JOURNEY_LANE = { 'x-venue-lane': 'person' };
  */
 const WEIGHT_RETRIES = 3;
 
-/** One call to either TEST venue by its base URL. */
-export async function testVenueAt(base, path, body) {
+/** One call to either TEST venue by its base URL. `read`: it changes nothing, so it may be asked again (venue-read.mjs). */
+export async function testVenueAt(base, path, body, { read = body === undefined } = {}) {
   for (let tries = 0; ; tries += 1) {
-    const out = await testVenueOnce(base, path, body);
+    const out = await testVenueOnce(base, path, body, read);
     const waitMs = weightWaitMs(out.status, out.body);
     if (waitMs === null || tries >= WEIGHT_RETRIES) return out;
     const refusedAt = Date.now();
@@ -220,8 +207,8 @@ export async function testVenueAt(base, path, body) {
   }
 }
 
-async function testVenueOnce(base, path, body) {
-  const res = await venueFetch(`${base}${path}`, {
+async function testVenueOnce(base, path, body, read) {
+  const init = {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       ...JOURNEY_CALLER,
@@ -230,8 +217,14 @@ async function testVenueOnce(base, path, body) {
       ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: res.status, body: await res.json() };
+  };
+  return askVenue(
+    async () => {
+      const res = await fetch(`${base}${path}`, init);
+      return { status: res.status, body: await res.json() };
+    },
+    { read },
+  );
 }
 
 /** One call to either TEST venue that must answer 200: its JSON answer (a refusal fails the step with its words). */
@@ -262,7 +255,7 @@ export async function venueRecord(owner, path, extra = {}, base = TEST_VENUE, su
   expect(at.body.label).toBe('TEST');
   const account = { venueId: at.body.venue.id, owner: owner.toLowerCase(), subAccount };
   if (base === `${stackUrl('bank')}/test-partner`) return partnerRecord(path, account);
-  const { status, body } = await testVenueAt(base, path, { account, ...extra });
+  const { status, body } = await testVenueAt(base, path, { account, ...extra }, { read: true });
   expect(status, JSON.stringify(body)).toBe(200);
   return body;
 }
@@ -322,16 +315,18 @@ export async function connectVenueWallet(who, privateKey) {
   return opened.body.result.data;
 }
 
+/** What a person's page may ask of the exchange in an untouched minute is 750. A desk that opens asks for about 550 of it, an order and its receipt for less. */
+const LIVE_DESK = 550;
+export const LIVE_STEP = 400;
+
 /**
- * Live only: waits until the box's venue weight window (packages/venue-hyperliquid/src/budget.ts, 60 s) no longer holds
- * the reads made since `sinceMs`. One desk open spends about 600 of the box's 1,050, so a step opening the desk again
- * within that minute has its reads refused ("the box's venue weight is spent"). Nothing reads the window's state, so this
- * waits out its length.
+ * Live only: waits until the adapter says that this minute still has `need` for a page, and never longer than a whole minute. Waiting out a whole
+ * minute before each step made one daily run take over an hour.
  */
-export async function venueMinutePassed(sinceMs) {
-  await expect
-    .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
-    .toBeGreaterThan(sinceMs + WEIGHT_WINDOW_MS);
+export async function venueRoom(need = LIVE_DESK) {
+  const since = Date.now();
+  const has = async () => Date.now() > since + WEIGHT_WINDOW_MS || (await venueOk(TEST_VENUE, '/weight')).left >= need;
+  await expect.poll(has, { timeout: 75_000, intervals: [1_000], message: "the venue's minute has room" }).toBe(true);
 }
 
 /** Room for one more desk and the page before it: three desks and a markets list spent the TEST venue's 20,000 (#16996). */
@@ -347,8 +342,8 @@ export async function testVenueMinuteHasRoom(weight = TEST_DESK_WEIGHT) {
   if (!onSimulator) return;
   const { status, body } = await testVenue('/test/switches', {});
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
-  const { spent, limit, endsInMs } = body.appWeightMinute;
-  if (limit === null || limit - spent >= weight) return;
+  const { left, endsInMs } = body.appWeightMinute;
+  if (left === null || left >= weight) return;
   journeyTest.setTimeout(journeyTest.info().timeout + endsInMs);
   const until = Date.now() + endsInMs;
   await expect
@@ -361,7 +356,7 @@ export async function testVenueMinuteHasRoom(weight = TEST_DESK_WEIGHT) {
  * spent, and `within(ms)` is how long to poll the venue's own record (both live only; venue-minute.mjs).
  */
 export function venuePace(test, venue) {
-  const pace = deskPace(venue.kind, { now: () => Date.now(), windowPassed: venueMinutePassed });
+  const pace = deskPace(venue.kind, { now: () => Date.now(), windowPassed: () => venueRoom() });
   test.afterEach(() => pace.closed());
   return { ready: pace.ready, within: (ms) => confirmWithin(venue.kind, ms) };
 }

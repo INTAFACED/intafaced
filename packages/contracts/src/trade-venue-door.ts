@@ -128,6 +128,8 @@ export const venueStatusSchema = z.union([
     exitsOnTriggerEntry: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     ownerSignsCloses: z.boolean().optional(),
+    /** While the account is frozen our service signs what only closes, for a few minutes after the wallet confirmed it once. */
+    serviceSignsCloses: z.boolean().optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
     withdrawalNetworks: z.array(venueWithdrawalNetworkSchema).optional(),
     scheduledCancel: z
@@ -526,7 +528,7 @@ export const venueHistoryPageSchema = z.object({
   venueId: z.string().optional(),
   account: accountRead,
   venueName: z.string().optional(),
-  orders: z.array(z.object({ order: venueOrderSchema, placedAt: isoTime })),
+  orders: z.array(z.object({ order: venueOrderSchema, placedAt: isoTime, endedAt: isoTime.optional() })),
   next: z.string().nullable(),
   asOf: isoTime,
 });
@@ -644,6 +646,8 @@ export const venueAccountSummarySchema = z.object({
   heldAt: z
     .array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable(), side: z.enum(['buy', 'sell']).optional() }))
     .optional(),
+  /** What the waiting orders for futures hold, as the exchange itself reckons it. Not there: its figures don't say. */
+  ordersHold: decimalSchema.optional(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
@@ -806,6 +810,20 @@ export const feeTiersSchema = z.object({
   volumeDays: z.number().int().positive(),
 });
 export type VenueFeeTiers = z.infer<typeof feeTiersSchema>;
+/** `GET /venue/fees`, for anybody: what trading costs somebody who has traded nothing yet, and our part of it. `ours` null: we take none. */
+export const venuePublicFeesSchema = z.object({
+  asOf: isoTime,
+  value: z.object({
+    schedule: feeTiersSchema,
+    ours: z
+      .object({ feeBps: decimalSchema, saleFeeBps: decimalSchema.nullable(), waitingFeeBps: decimalSchema, mostFeeBps: decimalSchema })
+      .nullable(),
+    markets: z.array(feeRatesSchema.extend({ symbol: z.string(), kind: z.enum(['spot', 'perpetual']) })),
+    /** What the exchange takes beside the amount, and what the network takes out of it. Both are paid. */
+    withdrawal: z.object({ asset: z.string(), fee: maybeKnown(decimalSchema), networkFee: maybeKnown(decimalSchema) }).nullable(),
+  }),
+});
+export type VenuePublicFees = z.infer<typeof venuePublicFeesSchema>;
 export const venueMarketStateSchema = z.object({
   symbol: z.string(),
   kind: z.enum(['spot', 'perpetual']),

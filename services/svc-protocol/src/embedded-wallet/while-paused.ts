@@ -2,6 +2,7 @@ import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
 import { closesOrTakesBack, paysLoanBack } from './closes-a-trade.js';
+import type { ClosesFor } from './closing-approval.js';
 import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
@@ -50,6 +51,8 @@ const TAKES_BACK: Readonly<Record<string, string>> = {
   TakeBack: 'bytes32 link',
   // A savings plan puts nothing in any more.
   StopSavings: 'address person,uint256 number',
+  // A single-use card, or one that somebody else holds, pays nothing any more.
+  EndCard: 'bytes32 cardId',
   // An order that waits.
   OrderCancellations: 'bytes[] orderUids',
 };
@@ -92,6 +95,8 @@ export function whilePaused(deps: {
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
+  /** Whether it is the permission with which our own service closes for them, for a few minutes (`closing-approval.ts`). Absent: no permission goes. */
+  readonly closesFor?: ClosesFor;
 }): MayLeave {
   const toKeeper = (act: Transaction): boolean =>
     isNothing(act.value) && act.to.toLowerCase() === deps.keeperOn(act.chainId)?.toLowerCase();
@@ -117,7 +122,7 @@ export function whilePaused(deps: {
     const now = (deps.now ?? Date.now)();
     if (takesBack(act, deps.isCoin) || (deps.isLent === true && paysLoanBack(act, now))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
-    if (known.now) return closesOrTakesBack(act, now) ? null : 'frozen';
+    if (known.now) return closesOrTakesBack(act, now) || (act.is === 'typed' && (await deps.closesFor?.(userId, act))) ? null : 'frozen';
     const isFresh = signIn !== null && now - Date.parse(signIn.since) <= FRESH_MS;
     return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };

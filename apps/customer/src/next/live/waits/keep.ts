@@ -39,10 +39,10 @@ function planOf(draft: Draft, held: Held | null, away: Away): WaitPlan | Refused
       return { do: 'stop', symbol: draft.market, side: held.side, price: draft.stop };
     case 'open': {
       if (draft.leverage !== undefined) return only('It goes out at the leverage on your ticket then. Leave the leverage out.');
-      if (draft.targets) return only('A trade that waits takes one target. Set the others once it is open.');
+      if (draft.targets) return only('A conditional order takes one take profit. Add more once it is open.');
       if (draft.trail) return only('A trade that waits takes a stop at a price. One that follows is set once it is open.');
       if (draft.when !== undefined || (draft.lasts ?? 'rests') !== 'rests' || draft.closesOnly || draft.slip !== undefined)
-        return only('A trade that waits takes a size, a price, a stop and a target, and nothing more.');
+        return only('A conditional order takes only a size, a price, a stop loss and a take profit.');
       const { size, stop, target } = draft;
       const order = {
         do: 'order' as const,
@@ -52,7 +52,6 @@ function planOf(draft: Draft, held: Held | null, away: Away): WaitPlan | Refused
         ...(target === 'none' ? {} : away.target ? { targetAway: away.target } : { target }),
       };
       const guard = stop === 'none' ? {} : away.stop ? { stopAway: away.stop } : { stop };
-      if (size.in === 'risk' && size.atReach !== undefined) return only('Choose a size for a waiting order.');
       if (size.in === 'risk') return stop === 'none' ? only('A size from a risk needs a stop.') : { ...order, risk: size.amount, ...guard };
       if (size.in === 'free') return only('Say the size in dollars, in coins or as a risk.');
       return { ...order, ...guard, ...(size.in === 'quote' ? { value: size.amount } : { size: size.amount }) };
@@ -73,7 +72,7 @@ export interface Around {
 /** What the service is asked to keep, or why not. */
 function toKeep(ask: WaitAsk, { owner, market, positions }: Around): WaitDraft | Refused {
   const { draft, when } = ask;
-  if (!owner) return no('wallet', 'Connect the wallet you trade with first.');
+  if (!owner) return no('wallet', 'Connect your trading wallet first.');
   if (when.is !== 'watch' && (dec(when.price) ?? ZERO) <= ZERO) return no('price', 'That isn’t a price.');
   if (when.is === 'close' && !isFrame(when.step)) return no('candle', 'It can wait for a candle of 1 hour, 4 hours or a day.');
   if (!draft) return no('tell', 'Only an order can wait here. A message without an order can’t be set from here.');

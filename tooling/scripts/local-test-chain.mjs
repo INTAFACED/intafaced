@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChainEvery } from './local-test-chain-kept.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChainEvery, watchChain } from './local-test-chain-kept.mjs';
+import { hasPaid, OtherTerms, paidList, sendOnce } from './local-test-chain-once.mjs';
 import { CHAIN_HOST, CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath } from './local-test-facts.mjs';
 
 const HOST = CHAIN_HOST;
@@ -14,6 +16,7 @@ const PROTOCOL_DIR = path.join(REPO, 'services', 'svc-protocol');
 export { CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath };
 const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
+export const PAYIN_AGAIN_URL = `http://${HOST}:${CHAIN_PORTS.relay}/payin-again`;
 export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
 const PQ_TURN_ON_SELECTOR = '0x12dec501';
 const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775', '0xed99f5dc', '0xbe0638c3', '0x88501301', '0xf885b381']);
@@ -156,6 +159,8 @@ export async function serveChain(env = process.env, { standalone = false } = {})
   const bin = anvilBin(env);
   if (!bin) throw new Error('no anvil binary (set LOCAL_STACK_ANVIL_BIN or put anvil on PATH)');
   const history = env.LOCAL_STACK_CHAIN_HISTORY;
+  // A chain that was never kept goes on from nothing, so a key for as long as it runs is enough.
+  payKey = env.LOCAL_STACK_CHAIN_PAYS_KEY ?? (standalone && !fs.existsSync(chainKeptPath()) ? randomBytes(32).toString('hex') : undefined);
   const anvils = new Set();
   let stopping = false;
 
@@ -202,6 +207,17 @@ export async function serveChain(env = process.env, { standalone = false } = {})
     file: chainKeptPath(),
     seeded: () => fs.existsSync(chainRecordPath()),
   });
+  // Asked directly: a journey may have shut the gate. One that stands still hears no SIGTERM, and its end is the crash the stack already goes on from.
+  // On the beta this process is only docker's client: the round that follows removes the container itself (`stopLeftoverAnvils`).
+  const stopWatching = watchChain({
+    ask: anvilRpc,
+    frozen: (ms) => {
+      console.error(
+        `anvil runs and has not answered for ${Math.round(ms / 1000)} s; it is ended, and the next start goes on from what was kept`,
+      );
+      primary.kill('SIGKILL');
+    },
+  });
 
   const gate = makeGate(CHAIN_PORTS.gate, CHAIN_PORTS.anvil);
   const second = makeGate(SECOND_CHAIN_PORTS.gate, SECOND_CHAIN_PORTS.anvil, { beforeConnect: ensureSecondAnvil });
@@ -231,7 +247,13 @@ export async function serveChain(env = process.env, { standalone = false } = {})
 
   const relayServer = http.createServer((req, res) => {
     const at = new URL(req.url, `http://${HOST}`).pathname;
-    void (at === '/payin-deliver' ? payinDeliver(req, res) : at === '/pq-relay' ? pqRelay(req, res) : notFound(res));
+    void (at === '/payin-deliver'
+      ? payinDeliver(req, res)
+      : at === '/payin-again'
+        ? payinAgain(req, res)
+        : at === '/pq-relay'
+          ? pqRelay(req, res)
+          : notFound(res));
   });
 
   const closeHttp = (server) =>
@@ -248,6 +270,7 @@ export async function serveChain(env = process.env, { standalone = false } = {})
     if (closePromise) return closePromise;
     stopping = true;
     stopKeeping();
+    stopWatching();
     closePromise = (async () => {
       await Promise.all([gate.close(), second.close(), closeHttp(controlServer), closeHttp(relayServer)]);
       const running = [...anvils];
@@ -399,7 +422,28 @@ function toUnits(amount, decimals) {
 
 const word = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
 
-const payinSent = new Map();
+/** This stack's key for payments with a name, and the list of them. Both belong to the stack that serves here. */
+let payKey;
+let list = null;
+const paid = () => (list ??= paidList(path.join(path.dirname(chainKeptPath()), 'test-chain-paid.jsonl')));
+const payNamed = ({ key, to, asset, amount }) =>
+  sendOnce({ ask: anvilRpc, mined: sendMined, token: PAYIN_TOKENS[asset], to, units: BigInt(amount), key, house: payKey });
+/** Pays each payment with a name that the chain, as it was put back, doesn't know. One round at a time. */
+let round = null;
+const payAgain = () =>
+  (round ??= paid()
+    .again({ has: ({ key, asset }) => hasPaid({ ask: anvilRpc, token: PAYIN_TOKENS[asset], key, house: payKey }), pay: payNamed })
+    .finally(() => (round = null)));
+async function payinAgain(req, res) {
+  req.resume();
+  const isAsked = req.method === 'POST';
+  const said = isAsked
+    ? await payAgain().catch((err) => ({ error: `payin.again_failed: ${err.message}` }))
+    : { error: 'payin.not_found: POST only' };
+  res.statusCode = !isAsked ? 404 : said.error || said.failed ? 502 : 200;
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify(said));
+}
 async function payinDeliver(req, res) {
   const answer = (status, body) => {
     res.statusCode = status;
@@ -426,19 +470,15 @@ async function payinDeliver(req, res) {
   if (call.key !== undefined && (typeof call.key !== 'string' || call.key.length < 8 || call.key.length > 160)) {
     return answer(400, { error: 'payin.bad_key' });
   }
-  if (call.key !== undefined) {
-    const terms = `${call.to.toLowerCase()}|${call.asset}|${units}`;
-    const prior = payinSent.get(call.key);
-    if (prior && prior.terms !== terms) return answer(409, { error: 'payin.key_conflict: this key was sent with other terms' });
-    const sending = prior ?? { terms, hash: send(token, call.to, units) };
-    if (!prior) payinSent.set(call.key, sending);
+  if (call.key !== undefined)
     try {
-      return answer(200, { hash: await sending.hash });
+      // The same sum always reads the same in the list, however it was written.
+      paid().put({ key: call.key, to: call.to, asset: call.asset, amount: String(units) });
+      return answer(200, { hash: await payNamed({ key: call.key, to: call.to, asset: call.asset, amount: String(units) }) });
     } catch (err) {
-      if (payinSent.get(call.key) === sending) payinSent.delete(call.key);
+      if (err instanceof OtherTerms) return answer(409, { error: `payin.key_conflict: ${err.message}` });
       return answer(502, { error: `payin.send_failed: ${err.message}` });
     }
-  }
   try {
     return answer(200, { hash: await send(token, call.to, units) });
   } catch (err) {

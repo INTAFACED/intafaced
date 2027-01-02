@@ -74,7 +74,9 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
         return { ...none, sign: 'shut', words: `${what} filled nothing`, more: asked ?? '' };
     }
   }
-  const by = { stop: ` by its ${stopNoun(d.side)}`, target: ' at its target', liquidation: ' by force', hand: '', unknown: '' }[s.by],
+  const by = { stop: ` by its ${stopNoun(d.side)}`, target: ' at take profit', liquidation: ' by liquidation', hand: '', unknown: '' }[
+      s.by
+    ],
     /** What was open before it, and so how much of that it took. */
     before = s.left === null ? null : add(s.left, s.size),
     /** The exchange takes whole steps only, so half of 0.97 is 0.48. */

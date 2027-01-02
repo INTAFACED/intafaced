@@ -34,6 +34,9 @@ it('says where each picture came from, and under which licence', () => {
 it('draws a logo where there is one, and two letters where there is none', () => {
   expect(logo('TAO')).toBe('/coins/tao.svg');
   expect(logo('SKHY', true)).toBe(logo('SKHX', true));
+  // Perplexity and a coin are both PERP.
+  expect(logo('PERP', true)).toBe('/coins/share-perplexity.svg');
+  expect(logo('PERP')).toBe('/coins/perp.svg');
   expect(logo('NOLOGO')).toBeNull();
   const letters = renderToStaticMarkup(createElement(Coin, { symbol: 'NOLOGO' }));
   expect(letters).toContain('>NO<');
@@ -42,9 +45,9 @@ it('draws a logo where there is one, and two letters where there is none', () =>
 
 /**
  * Their own marks could not be had from an open source or from a page of theirs that lets a reader in, so they keep their letters. OPENAI keeps them
- * because the brand scan lets no customer file hold that name.
+ * because the brand scan lets no customer file hold that name. THINK's own mark is an empty square, which looks like a picture that didn't come.
  */
-const LETTERS = ['xyz:MSTR', 'xyz:OPENAI', 'xyz:STRC', 'xyz:TWST', 'xyz:UMC'];
+const LETTERS = ['xyz:OPENAI', 'xyz:SSI', 'xyz:THINK', 'xyz:TWST'];
 
 it('has a logo for every market the exchange lists, but for the few named here', () => {
   expect(LISTED.length).toBeGreaterThan(300);

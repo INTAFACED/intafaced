@@ -1,0 +1,203 @@
+/* The payout desk. One payout or the desk lies in one pane, and beside it stands every other payout. */
+.glass main.rm[data-room='payouts'] {
+  display: grid;
+}
+.glass .po {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.2fr) minmax(340px, 1fr);
+  gap: 11px;
+  place-self: start center;
+  align-items: start;
+  width: min(100%, 1080px);
+  max-height: 100%;
+  min-height: 0;
+  & > .pane {
+    max-height: 100%;
+    overflow: hidden auto;
+  }
+  &.one {
+    grid-template-columns: minmax(0, 520px);
+    justify-content: center;
+  }
+}
+.rm .po-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px 22px;
+}
+.ph .rm .po-main {
+  padding: 16px 14px;
+}
+.rm .po-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rm :is(.po-main, .po-form) > h2 {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+}
+.rm .po-pad {
+  padding: 0 18px 10px;
+}
+.rm .po-bad {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.rm .po-line {
+  display: grid;
+  gap: 5px;
+  font-size: var(--rk-small);
+  color: var(--w3);
+  & .rk-field,
+  & textarea {
+    font-size: var(--rk-read);
+  }
+  & textarea {
+    width: 100%;
+    min-height: 132px;
+    max-height: 320px;
+    padding: 10px 12px;
+    border-radius: var(--r);
+    line-height: 1.5;
+    color: var(--w1);
+    background: rgba(var(--g0), 0.34);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
+    resize: vertical;
+    user-select: text;
+    white-space: pre;
+    overflow: auto;
+    &:focus-visible {
+      outline: 0;
+      box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+    }
+    &::placeholder {
+      color: var(--w4);
+    }
+  }
+}
+.ph .rm .po-line textarea {
+  font-size: 16px;
+}
+.rm .po-file {
+  align-self: flex-start;
+  cursor: pointer;
+  & input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  &:focus-within {
+    outline: 1.2px solid rgba(var(--t1), 0.6);
+    outline-offset: 2px;
+  }
+}
+.rm .po-sums {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--rk-read);
+  line-height: 1.4;
+  & div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  & dt {
+    flex: none;
+    color: var(--w3);
+  }
+  & dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--w1);
+    text-align: end;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.rm .po-link {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(var(--t3), 0.06);
+  & code {
+    font-size: var(--rk-small);
+    color: var(--w2);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+.rm .po-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  &:empty {
+    display: none;
+  }
+}
+.rm .po-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 10px;
+  & .po-sum {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  & [aria-current] {
+    background: rgba(var(--t3), 0.08);
+  }
+}
+.rm .po-people {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--rk-read);
+  & li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 14px;
+    padding: 8px 0;
+    border-top: var(--hl) solid rgba(var(--t3), 0.14);
+  }
+  & li > span {
+    display: grid;
+    min-width: 0;
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+    &:empty {
+      display: none;
+    }
+  }
+  & p {
+    grid-column: 1 / -1;
+  }
+}
+.rm .po-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  font-size: var(--rk-read);
+  color: var(--w1);
+}
+.ph .rm :is(.po-check, .po-file, .po-acts > button) {
+  min-height: 44px;
+}

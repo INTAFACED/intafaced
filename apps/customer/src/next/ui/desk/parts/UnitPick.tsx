@@ -11,12 +11,14 @@ export function UnitPick<U extends string>({
   value,
   choices,
   change,
+  anew = false,
 }: {
   label: string;
   value: U;
   choices: readonly UnitChoice<U>[];
   /** Only for another unit than the one that stands: the same one keeps the amount that was typed. */
   change: (unit: U) => void;
+  /** Nobody chose the unit that stands there yet, so choosing that one counts too. */ anew?: boolean;
 }) {
   const id = useId(),
     box = useRef<HTMLSpanElement>(null),
@@ -31,7 +33,7 @@ export function UnitPick<U extends string>({
     // Focus commits the old value, so do it before clearing. By the next frame someone may be typing a price.
     input?.focus();
     move(null);
-    if (unit !== value) change(unit);
+    if (anew || unit !== value) change(unit);
     input?.select();
   }
   /** The part of the list at a point. A finger keeps its events on the button it pressed, so the page is asked what lies there. */

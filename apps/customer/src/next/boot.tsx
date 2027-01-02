@@ -3,23 +3,24 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { createApiClient } from '../shared/api';
+import { catchTillLink } from './get-paid/came-with.ts';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { isApple } from './base/keys';
 import { openVeil } from './base/veil';
-import { askFirstChart, begin, comeAlong, Front } from './front';
+import { askFirstChart, askFirstHome, begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
 import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
 import { followChoice, speakChosen } from './speech/app/follow';
-import { chosen } from './speech/chosen';
+import { lang } from './speech/lang';
 
 /**
- * Whoever chose Spanish gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
+ * Whoever chose Spanish or Indonesian, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the other
  * one needs parts of this one and would wait for it in turn. Should it not come, the app stands in English, and English waits for nothing.
  */
-const spoken = chosen() === 'es' ? speakChosen() : null;
+const spoken = lang() !== 'en' ? speakChosen() : null;
 const onceSpoken = (draw: () => void): void => (spoken ? void spoken.then(draw) : draw());
 
 /**
@@ -44,6 +45,9 @@ export { comeAlong };
 /** The manual at its own address, for anybody. */
 export const openManual = (): Promise<void> => import('./manual/alone').then((page) => page.openAlone());
 
+/** Whether everything works, and what protects people here, each at its own address, for anybody. */
+export const openOpenPage = (): Promise<void> => import('./open').then((page) => page.openPage());
+
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
 export function standBy(askNow: () => void): () => void {
   const root = emptyPage();
@@ -59,6 +63,7 @@ export function standBy(askNow: () => void): () => void {
 export function open(visitor = false): void {
   const root = emptyPage();
   catchPayLink();
+  catchTillLink(location.href);
   document.documentElement.toggleAttribute('data-bars', !isApple());
   // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
   addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });
@@ -78,7 +83,10 @@ export function open(visitor = false): void {
   }
   begin();
   const { plug, door } = openPlug(visitor);
-  if (!plain()) askFirstChart(plug);
+  if (!plain()) {
+    askFirstChart(plug);
+    askFirstHome(plug);
+  }
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({

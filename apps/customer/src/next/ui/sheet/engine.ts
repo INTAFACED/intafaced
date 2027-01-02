@@ -338,7 +338,7 @@ export class Engine {
       p.veil.style.left = `${x}px`;
       p.veil.style.width = `${W1 - x}px`;
     } else p.veil.hidden = true;
-    const whole = m.is === 'then' ? this.worthAtTime(m.t) : m.is === 'if' && i ? n.all + i.change : null,
+    const whole = m.is === 'then' ? this.worthAtTime(m.t) : m.is === 'if' && i && !n.apart ? n.all + i.change : null,
       says =
         m.is === 'then'
           ? stamp(m.t, this.line.span)
@@ -367,16 +367,16 @@ export class Engine {
       put(
         p.words,
         [
-          gone.length ? `${list(gone)} would be force-closed.` : '',
-          i.unsure ? 'A forced close can’t be ruled out.' : '',
+          gone.length ? `${list(gone)} would be liquidated.` : '',
+          i.unsure ? 'Liquidation can’t be ruled out.' : '',
           stops.length
             ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}es` : `its ${guard}`}.`
             : '',
           targets.length
-            ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
+            ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their take profits' : 'its take profit'}.`
             : '',
           bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no ${guard} and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? `No ${guard} and no target is reached.` : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? `No ${guard} or take profit is hit.` : '',
         ]
           .filter(Boolean)
           .join(' '),
@@ -552,7 +552,11 @@ export class Engine {
           }
         }
       g.fillStyle = C.soft;
-      g.fillText(W2 < 300 ? 'If all prices move' : 'If every price moves, you make', X(-REACH), 29 * k);
+      g.fillText(
+        W2 < 300 ? 'If all prices move' : n.apart ? 'If every price moves, the open wallet makes' : 'If every price moves, you make',
+        X(-REACH),
+        29 * k,
+      );
       const a = dollars(all[0]![1], 0, true),
         b = dollars(all.at(-1)![1], 0, true),
         low = y(all[0]![1]),

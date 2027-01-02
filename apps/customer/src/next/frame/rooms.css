@@ -200,35 +200,35 @@ i b {
   box-shadow: 0 0 0 0.667px rgba(210, 224, 219, 0.17);
   color: inherit;
 }
-/* A visitor's first card. How high it is follows from its words, and those from the width (`ui/first/first.css`). */
+/* A stranger's two doors: how high the card is follows from its words (`ui/first/doors.css`). */
 .phone main {
   display: block;
   inset: calc(env(safe-area-inset-top, 0px) + 50px) 10px auto;
 }
 .phone b {
-  --big: clamp(19px, 5.35vw, 23px);
-  --what: 0px;
   display: block;
-  height: calc(286.54px + var(--what) + 1.28 * var(--big));
-  padding: calc(66.75px + var(--what)) 16px 0;
+  height: 431px;
+  padding: 60px 16px 0;
   border-radius: 8.5px;
-}
-/* What this is takes two lines there. */
-@media (max-width: 363px) {
-  .phone b {
-    --what: 18.75px;
-  }
-}
-@media (max-width: 339px) {
-  .phone b {
-    display: none;
-  }
 }
 strong {
   visibility: hidden;
-  font-size: var(--big);
+  font-size: 16px;
   font-weight: 570;
-  line-height: 1.28;
-  letter-spacing: -0.035em;
+  line-height: 20px;
+  letter-spacing: -0.012em;
   color: rgba(248, 250, 249, 0.97);
+}
+/* Only where the app takes its time: on a slow line these seconds looked like a page that is there and doesn't answer. */
+em {
+  display: block;
+  padding-top: 6px;
+  font: 400 13px/18px system-ui;
+  color: rgba(214, 226, 221, 0.62);
+  animation: late 0s 1.5s backwards;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
 }

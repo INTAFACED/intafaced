@@ -32,7 +32,7 @@ export async function twapFixture(page) {
     json = await response.json();
   const status = url.pathname === statusPath ? json : json.answers[pathsOf(url).indexOf(statusPath)]?.body;
   assert.ok(status?.test === true && status.venue?.proofLevel === 'simulator' && !status.walletReads, 'requires a TEST simulator');
-  const state = { position: false, mixed: false, extra: 0, filled: '0.2', writes: 0, schedules: 0 };
+  const state = { position: false, mixed: false, extra: 0, filled: '0.2', reduces: 0, writes: 0, schedules: 0 };
   const startedAt = new Date().toISOString(),
     endsAt = new Date(Date.now() + 1800000).toISOString();
   await page.route('**/api/v1/venue/**', (route) => {
@@ -54,6 +54,11 @@ export async function twapFixture(page) {
       endsAt,
       startsAt: null,
     }));
+    // The same 0.02108 BTC that can only reduce, in one order or in two.
+    if (state.reduces)
+      return sells
+        .slice(0, state.reduces)
+        .map((one) => ({ ...one, amount: state.reduces === 1 ? '0.02108' : '0.01054', filled: null, reduceOnly: true }));
     if (!state.mixed) return sells;
     return [
       { ...sells[0], amount: '0.015', filled: '0.005' },
@@ -72,7 +77,9 @@ export async function twapFixture(page) {
       },
     ];
   });
-  await page.exposeFunction('testLong', () => (state.position ? [long] : null));
+  await page.exposeFunction('testLong', () =>
+    state.position ? [state.reduces ? { ...long, size: '0.0042', margin: '25.2' } : long] : null,
+  );
   await page.addInitScript(
     ({ origin, venueId }) => {
       if (location.origin !== origin) return;
@@ -273,6 +280,16 @@ export async function checkTwaps(page, size, seen = () => {}) {
     await review();
     await visible(page.getByRole('dialog').last(), /position and TWAP fills were read separately.*could leave you short/);
     await seen(name);
+  }
+  // Half of the long stays open, 0.0021, and that is the most that either can still sell.
+  for (const [reduces, words] of [
+    [1, /A TWAP still sells up to 0\.0021 BTC.*makes your long smaller/],
+    [2, /2 TWAPs can sell up to 0\.0021 BTC together.*can make your long smaller/],
+  ]) {
+    state.reduces = reduces;
+    await reviewHalf();
+    await visible(page.getByRole('dialog').last(), words);
+    await seen(`reduce-only-${reduces}`);
   }
   assert.equal(state.writes, 0);
   return { size, ...state };

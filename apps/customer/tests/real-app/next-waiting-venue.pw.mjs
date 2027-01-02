@@ -61,8 +61,8 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   await expectFront(page, 'next');
   await markets(page);
   await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
-  await tab(page, 'At a price').click();
-  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+  await tab(page, 'Limit').click();
+  await page.getByRole('textbox', { name: /^Limit price/ }).fill('54000');
   const spend = page.getByRole('textbox', { name: /^You pay/ });
   await spend.fill('200');
   const review = await approvals(page);
@@ -147,7 +147,7 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   await expect(row).toHaveCount(1, wait);
   await expect(row).toContainText('Buy ' + size);
   await row.click();
-  await expect(page.getByRole('textbox', { name: /^At\b/ })).toHaveValue(/^54,?000(?:\.0+)?$/);
+  await expect(page.getByRole('textbox', { name: /^Limit price/ })).toHaveValue(/^54,?000(?:\.0+)?$/);
   await button(page, /^Cancel this order/).click();
   await button(page, /^Hold to cancel the order/i).click({ delay: 1200 });
   await expect.poll(orders, wait).toEqual([]);
@@ -174,8 +174,8 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   const orders = async () => (await venueRecord(owner, '/open-orders')).value;
   const start = doorCalls(page);
   await go();
-  await tab(page, 'At a price').click();
-  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+  await tab(page, 'Limit').click();
+  await page.getByRole('textbox', { name: /^Limit price/ }).fill('54000');
   const amount = page.getByRole('textbox', { name: /^You pay/ });
   await amount.fill('200');
   const review = await approvals(page);
@@ -220,7 +220,7 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   await page.route('**/venueAction.settle**', (route) => (release ? route.continue() : route.abort('connectionreset')));
   await hold.click({ delay: 1200 });
   await expect(page.getByRole('heading', { name: 'No answer yet' })).toBeVisible(wait);
-  await expect(page.getByText('We are finding out', { exact: true })).toBeVisible(wait);
+  await expect(page.getByText('Unconfirmed', { exact: true })).toBeVisible(wait);
   await expect(hold).toHaveCount(0);
   await expect.poll(orders, wait).toHaveLength(1);
   const [order] = await orders();

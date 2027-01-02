@@ -84,7 +84,7 @@ const STEPS = Number(process.env.STEPS ?? 35);
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const LOST = { definite: false, reason: 'timeout' } as const;
-const NOT_YET = 'the exchange has not said yet';
+const NOT_YET = 'the exchange hasn’t confirmed';
 const DUST = a('0.000001');
 
 function numbers(seed: number) {

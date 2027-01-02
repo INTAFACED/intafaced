@@ -240,7 +240,7 @@
     translate: 0 24px;
   }
 }
-.ph:has(> .tuner) .dock {
+.ph[data-tunes] .dock {
   translate: 0 70px;
   opacity: 0;
   pointer-events: none;

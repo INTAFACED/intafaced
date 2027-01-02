@@ -14,6 +14,8 @@ export const STAYS: readonly string[] = [
   'watchlist',
   // Cash a cashier took that the shop's book doesn't have yet: without it a customer's money would be missing there. Gone as soon as it is written down.
   'shop-cash',
+  'shop-cash-usd',
+  'till-shop', // Whether this browser is at a shop's till, no name and no amount. Without it a cashier could take the shop's money into a wallet of their own.
   'till-sound', // Only the on/off switch on this device, never a shop, receipt or amount.
   'desk:desk',
   'desk:boxes',
@@ -42,11 +44,13 @@ export const STAYS: readonly string[] = [
   // What they were told or have read already, as marks and times: without them it is said a second time.
   'tell-asks',
   'referral-no',
+  'till-unnamed', // That they want no name for their shop now. Yes or no, and no name.
   'one-line-noticed',
   'answers-read',
   'ideas-settled',
   'desk:here',
   'desk:gap-read',
+  'desk:by-hand', // How many orders they sent through the review, up to ten, and that they answered the one offer. No market and no amount.
   'desk:trade-read',
   'desk:trade-told',
   // Public prices from the moment they left, for what moved since.
@@ -169,17 +173,28 @@ function sweepMoves(): void {
   if (next < Infinity) later = setTimeout(() => sweep(null), Math.min(next - now, NEEDED_MS));
 }
 
-/** Something lay there: a yes, and no word where. Nothing did, or nobody can read it: nothing stays. */
-function onlyYes(key: string): void {
-  let was: unknown = null;
-  try {
-    was = JSON.parse(localStorage.getItem(key) ?? 'null');
-  } catch {
-    // It goes.
+/**
+ * Something lay there: a yes, and no word where. Nothing did, or nobody can read it: nothing stays. What is kept for each of their wallets
+ * (`<person> <wallet>`) becomes one yes for the person, so no address stays. It is newer than a yes from before.
+ */
+function onlyYes(keys: readonly string[]): void {
+  const all = new Map<string, { wallets: boolean; yes: boolean }>();
+  for (const key of keys) {
+    let was: unknown = null;
+    try {
+      was = JSON.parse(localStorage.getItem(key) ?? 'null');
+    } catch {
+      // It goes.
+    }
+    const [person, yes] = [key.split(' ')[0]!, was === true || (Array.isArray(was) && was.length > 0)],
+      [before, wallets] = [all.get(person), key !== person];
+    if (wallets) localStorage.removeItem(key);
+    if (!before || before.wallets === wallets) all.set(person, { wallets, yes: yes || before?.yes === true });
+    else if (wallets) all.set(person, { wallets, yes });
   }
-  if (was === true) return;
-  if (Array.isArray(was) && was.length > 0) localStorage.setItem(key, 'true');
-  else localStorage.removeItem(key);
+  for (const [key, { yes }] of all)
+    if (yes) localStorage.setItem(key, 'true');
+    else localStorage.removeItem(key);
 }
 
 /** Their own words are names in the list of when what changed, and not all of them stay (`ownWords`). */
@@ -199,17 +214,19 @@ export function sweep(who: string | null): void {
   clearTimeout(later);
   const left = who === null && was !== null;
   was = who;
+  const places: string[] = [];
   try {
     for (const key of Object.keys(localStorage)) {
       const [, first, second] = KEY.exec(key) ?? [],
         [, other, person] = OTHER.exec(key) ?? [],
-        [whose, name] = [first ?? person, second ?? other];
+        [whose, name] = [first ?? person?.split(' ')[0], second ?? other];
       if (!whose || !name || whose === who || NOBODYS.has(whose)) continue;
       if (name === 'command') trim(key);
       else if (name === 'setup') withoutWords(key);
-      else if (other && LEAVES_A_YES.has(other)) onlyYes(key);
+      else if (other && LEAVES_A_YES.has(other)) places.push(key);
       else if (!stays(name)) localStorage.removeItem(key);
     }
+    onlyYes(places);
     // A box that lay open wrote its line down as a visitor's when its person signed out.
     if (left) trim('intafaced.next.visitor.command');
     // The moves stand under a wallet, and while somebody is signed in it can be theirs.

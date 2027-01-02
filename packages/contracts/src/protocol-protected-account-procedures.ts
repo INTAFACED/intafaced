@@ -8,6 +8,8 @@ const seconds = z.number().int().positive();
 export const protectedAccountWaitsSchema = z.object({
   /** Raising a limit, paying above it, changing guardians or the heir. */
   slow: seconds,
+  /** The same once one guardian agrees to it, counted from the asking. Absent: an older contract, where nobody makes it shorter. */
+  agreed: seconds.optional(),
   /** Between the word of enough guardians and the new key. Until then the main key alone can stop it. */
   recovery: seconds,
   /** After such a stop nothing leaves for so long, so that more guardians can say who it belongs to. */
@@ -140,6 +142,24 @@ export const PROTOCOL_PROTECTED_ACCOUNT_FOLLOW = defineProcedure({
     { verdict: 'accept', input: ACCOUNT },
     { verdict: 'accept', input: { ...ACCOUNT, shown: { key: ACCOUNT.account, signature: `0x${'0b'.repeat(65)}` } } },
     { verdict: 'refuse', input: { ...ACCOUNT, shown: { key: ACCOUNT.account, signature: '0x' } } },
+    { verdict: 'refuse', input: { ...ACCOUNT, account: '0x12' } },
+  ],
+});
+
+/**
+ * Whether money sent there stays this person's own, so that no limit counts it. The wallet service decides it the same way right before a wallet signs. This
+ * tells the app beforehand, and opens nothing by itself. False as well when nobody can say, and for an account of somebody else.
+ */
+export const PROTOCOL_PROTECTED_ACCOUNT_STAYS = defineProcedure({
+  ...base,
+  name: 'protocol.protectedAccount.stays',
+  kind: 'query',
+  path: 'protectedAccount.stays',
+  refusals: {},
+  input: account,
+  output: z.object({ stays: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: ACCOUNT },
     { verdict: 'refuse', input: { ...ACCOUNT, account: '0x12' } },
   ],
 });

@@ -18,7 +18,7 @@ export function aimsOf({ target, targets, side }: { target: Dec | 'none'; target
   const all = targets?.length ? targets : target === 'none' ? [] : [{ at: target, share: '1' }];
   const at = (one: Aim) => dec(one.at) ?? ZERO;
   return all
-    .map((one, i) => ({ ...one, name: all.length > 1 ? `target ${i + 1}` : 'the target' }))
+    .map((one, i) => ({ ...one, name: all.length > 1 ? `take profit ${i + 1}` : 'the take profit' }))
     .sort((a, b) => (side === 'long' ? compare(at(a), at(b)) : compare(at(b), at(a))));
 }
 /** Whether they need an exchange that takes a target for a part. */
@@ -32,15 +32,15 @@ interface Wrong {
 /** What is wrong with their shares, before any size is known. Their prices are judged like that of a single one. */
 export function sharesWrong(aims: readonly Aimed[], offered: boolean): Wrong | null {
   if (!inParts(aims)) return null;
-  if (!offered) return { code: 'next.several_not_offered', words: 'The exchange takes one target here, for all of the trade.' };
-  if (aims.length > MOST_TARGETS) return { code: 'next.targets_too_many', words: `Set up to ${MOST_TARGETS} targets.` };
+  if (!offered) return { code: 'next.several_not_offered', words: 'One take profit per trade here, for the whole size.' };
+  if (aims.length > MOST_TARGETS) return { code: 'next.targets_too_many', words: `Set up to ${MOST_TARGETS} take profits.` };
   const none = aims.find((one) => (dec(one.share) ?? ZERO) <= ZERO);
   if (none) return { code: 'next.target_share', words: `Say how much of the trade ${none.name} closes.` };
   // A share worked out from a size may be rounded up by one at the last digit.
   if (sumOf(aims.map((one) => dec(one.share)!)) > SCALE + BigInt(aims.length))
-    return { code: 'next.targets_too_much', words: 'Together your targets close more than the whole trade. Make one of them smaller.' };
+    return { code: 'next.targets_too_much', words: 'Your take profits close more than the whole trade. Reduce one.' };
   const twice = aims.find((one, i) => i > 0 && compare(dec(one.at) ?? ZERO, dec(aims[i - 1]!.at) ?? ZERO) === 0 && dec(one.at));
-  return twice ? { code: 'next.targets_same', words: 'Two of your targets are at the same price. Move one, or take it off.' } : null;
+  return twice ? { code: 'next.targets_same', words: 'Two take profits are at the same price. Move or remove one.' } : null;
 }
 
 /** What each of them closes of this size. */
@@ -91,7 +91,7 @@ export function tooSmallFor(
   const closes = `${name[0]!.toUpperCase()}${name.slice(1)} would close ${shown(parts[at]!)} ${coin}`;
   return {
     code: 'next.target_too_small',
-    words: `${closes}, less than the smallest order the exchange takes. Give it more, use fewer targets, or make the trade bigger.`,
+    words: `${closes}, below the exchange’s minimum order. Increase its share, use fewer take profits, or increase the size.`,
   };
 }
 
@@ -116,10 +116,10 @@ export function entriesOf(exits: readonly ExitLeg[], size: string): readonly Ent
 export function entryTooSmall(entries: readonly EntryPart[], price: string, least: string | null, coin: string): Wrong | null {
   const small = entries.find((one) => least !== null && compare(times(dec(one.size) ?? ZERO, dec(price) ?? ZERO), dec(least) ?? ZERO) < 0);
   if (!small) return null;
-  const whose = small.target === null ? 'without a target' : `for the target at ${shown(small.target)}`;
+  const whose = small.target === null ? 'without a take profit' : `for the take profit at ${shown(small.target)}`;
   return {
     code: 'next.target_too_small',
-    words: `Each target here is an order of its own, and the ${shown(small.size)} ${coin} ${whose} is less than the smallest one. Give it more, use fewer targets, or make the trade bigger.`,
+    words: `Each take profit is a separate order here. The ${shown(small.size)} ${coin} ${whose} is below the minimum. Increase its share, use fewer take profits, or increase the size.`,
   };
 }
 
@@ -135,6 +135,6 @@ export function targetWords(exits: readonly ExitLeg[], size: string, coin: strin
   const rest = sub(dec(size) ?? ZERO, sumOf(parts.map((part) => dec(part) ?? ZERO)));
   return [
     `${all.length > 1 ? 'Take profits' : 'Take profit'}: ${said}.`,
-    ...(rest > ZERO ? [`The other ${shown(canonical(str(rest)))} ${coin} has no target.`] : []),
+    ...(rest > ZERO ? [`The other ${shown(canonical(str(rest)))} ${coin} has no take profit.`] : []),
   ];
 }

@@ -319,7 +319,7 @@ test.each([
   ['Confirm cancel BTC orders', { do: 'cancel', orders: 'all', market: 'BTC-PERP' }],
   ['Confirm cancel all orders', { do: 'cancel', orders: 'all' }],
   ['Remove BTC stop', { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' }],
-  ['Remove BTC target, set stop', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
+  ['Remove BTC take profit, set stop loss', { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'none' }],
   ['Set BTC stop to entry', { do: 'protect', market: 'BTC-PERP', stop: 'entry', target: 'keep' }],
 ] as const)('the last press names its scope: %s', async (label, draft) => {
   await show(draft);
@@ -441,6 +441,22 @@ test('a fresh Enter allows trading, then the desk asks separately for the order'
   expect(document.activeElement).toBe(go());
   await enter(true);
   expect(sent).toEqual([]);
+});
+
+// Catches: an Enter on its way to the review that ended another browser's permission unread.
+test('a permission that ends the one of another device waits for a press on its own button', async () => {
+  const start = vi.fn(async () => {});
+  refuses = {
+    refused: 'next.stops_not_allowed',
+    words: 'Chrome on Linux has to be allowed again after this.',
+    next: { words: 'Allow stops', ends: true, start },
+  };
+  await show(buy);
+  await pass(1000);
+  expect(go().textContent).toBe('Allow stops');
+  expect(document.activeElement).not.toBe(go());
+  await act(async () => go().click());
+  expect(start).toHaveBeenCalledTimes(1);
 });
 
 test('permission arriving does not steal focus from Dismiss', async () => {
@@ -734,6 +750,27 @@ describe('a press without an answer hears only its own', () => {
       for (const tell of readers) tell();
     });
     expect(said()).not.toContain('Unconfirmed');
+  });
+
+  // Catches: a line that is gone for good once its tick is taken away, because the next review doesn't know it any more (#23128).
+  test('a line taken out before walking away stays, and can be put back', async () => {
+    const all = ['a', 'b'].map((id) => ({ id, market: 'ETH-PERP', side: 'buy', size: '1', price: '2800' }) as const);
+    const review = async (one: Draft) => {
+      const read = await plug.review(one);
+      const left = one.do === 'leave' ? one.orders : [];
+      return 'refused' in read ? read : { ...read, preview: { ...read.preview, cancels: all.filter(({ id }) => left.includes(id)) } };
+    };
+    await show({ do: 'leave', orders: ['a', 'b'], stops: [] }, { ...plug, review });
+    await pass(1_000);
+    const ticks = () => [...document.querySelectorAll<HTMLInputElement>('dialog .goes input')];
+    for (const want of [
+      [false, true],
+      [true, true],
+    ]) {
+      await act(async () => ticks()[0]!.click());
+      await pass(1_000);
+      expect(ticks().map((one) => one.checked)).toEqual(want);
+    }
   });
 
   // Catches: "no answer yet" for good about a stop that is there, or that never came, after one press for several trades.
@@ -1663,7 +1700,7 @@ test('the desk checks the displayed order again at the press and only changes th
   expect(review.mock.calls).toEqual([[{ do: 'change order', orderId: 'a', size: '1' }]]);
 });
 
-// Catches: somebody who only looks around asks for a trade, and gets "Connect the wallet you trade with first" with nothing but the way back.
+// Catches: somebody who only looks around asks for a trade, and gets "Connect your trading wallet first" with nothing but the way back.
 test('a visitor learns what the trade comes to, and gets the door', async () => {
   refuses = { refused: 'next.no_wallet', words: 'TEST wallet first' };
   const visitor = {

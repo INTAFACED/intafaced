@@ -47,3 +47,25 @@ export async function createTradeDatabase(): Promise<TestDatabase> {
     }
   }
 }
+
+const ideasOf = new WeakMap<postgres.Sql, postgres.Sql>();
+/** The same database with the login an idea trades with (`quant/live-run/ideas-login.ts`): what a test does by it is refused wherever a server would refuse it. */
+export function ideasLogin(sql: postgres.Sql): postgres.Sql {
+  const { host, port, database } = sql.options;
+  const ideas =
+    ideasOf.get(sql) ??
+    postgres({
+      infer: true,
+      host: host[0] ?? '127.0.0.1',
+      port: port[0] ?? 5432,
+      database: database ?? '',
+      username: 'svc_trade_ideas',
+      password: 'svc_trade_ideas',
+      max: 4,
+      idle_timeout: 2,
+      connection: { search_path: 'trade,public' },
+      onnotice: () => undefined,
+    });
+  ideasOf.set(sql, ideas);
+  return ideas;
+}

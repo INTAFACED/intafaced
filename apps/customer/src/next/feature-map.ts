@@ -21,7 +21,7 @@ const NEXT = 'apps/customer/src/next';
 
 const states = {
   position: {
-    is: 'An open trade: side, size, entry, result, forced close.',
+    is: 'An open trade: side, size, entry, PnL, liquidation price.',
     places: [
       `${NEXT}/live/account.ts#positionOf`,
       'services/svc-trade/src/venue/user-venue-door.ts',
@@ -81,7 +81,7 @@ const states = {
       'crates/svc-bank/src/cards/reads.rs#spendable',
       'crates/svc-bank/src/cards/controls.rs#capacity',
     ],
-    never: 'A card reaches Spending alone, never trading.',
+    never: 'A card reaches what somebody put there to spend, never trading.',
   },
   transfer: {
     is: 'Money that left one place and hasn’t been seen in the other.',

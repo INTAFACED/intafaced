@@ -24,7 +24,6 @@ export default {
   'A part of this page is slow to arrive. The app opens by itself.': 'Una parte de esta página tarda en llegar. La app se abre sola.',
   'Our server is not answering for a moment. The app opens by itself.': 'Nuestro servidor no responde por un momento. La app se abre sola.',
   'Try now': 'Intentar ahora',
-  'Type the whole e-mail address of your account.': 'Escribe la dirección de correo completa de tu cuenta.',
   'That step is over. Start again.': 'Ese paso ya terminó. Empieza de nuevo.',
   'new password': 'nueva contraseña',
   'If that address has an account, we’ll email a reset link.':
@@ -33,12 +32,7 @@ export default {
     'Tu nueva contraseña está lista y se cerró la sesión en todos los demás dispositivos. Inicia sesión con ella.',
   'Your new password is set.': 'Tu nueva contraseña está lista.',
   'Your new password is set. Sign in with it.': 'Tu nueva contraseña está lista. Inicia sesión con ella.',
-  'No answer came, so your new password may be set already. Try to sign in with it.':
-    'No llegó respuesta, así que tu nueva contraseña puede estar ya activa. Intenta iniciar sesión con ella.',
-  'Press the link in the mail, or paste its code here.': 'Abre el enlace del correo o pega aquí su código.',
   'If {email} has an account, we’ll email your handle.': 'Si {email} tiene una cuenta, enviaremos tu usuario por correo.',
-  'Type your e-mail address or handle first.': 'Escribe primero tu correo o tu usuario.',
-  'Type your password, or use a passkey.': 'Escribe tu contraseña o usa una llave de acceso.',
   'A code is on its way.': 'Tu código está en camino.',
   'SMS is off. No text was sent. Before removal, cancel in Your account on any signed-in device. Signing in with your authenticator code also cancels removal.':
     'Los SMS están desactivados. No se envió ningún mensaje. Antes de la eliminación, cancela en Tu cuenta desde cualquier dispositivo con la sesión iniciada. Iniciar sesión con el código de tu autenticador también cancela la eliminación.',
@@ -46,8 +40,6 @@ export default {
     'Antes de la eliminación, cancela en Tu cuenta desde cualquier dispositivo con la sesión iniciada. Iniciar sesión con el código de tu autenticador también cancela la eliminación.',
   'Authenticator removal scheduled for {when}.': 'Eliminación del autenticador programada para {when}.',
   'Type the 6 digits from the mail.': 'Escribe los 6 dígitos del correo.',
-  'Write why it should be opened again.': 'Escribe por qué debería abrirse de nuevo.',
-  'Type your password, or use a passkey. It doesn’t sign you in.': 'Escribe tu contraseña o usa una llave de acceso. No inicia tu sesión.',
   'A different reviewer will check the freeze. We’ll email the decision. Your account stays frozen during review.':
     'Otra persona revisará el bloqueo. Te enviaremos la decisión por correo. Tu cuenta sigue bloqueada durante la revisión.',
   'Enter your email address.': 'Escribe tu dirección de correo.',
@@ -64,18 +56,11 @@ export default {
   'Authenticator and recovery codes removed. Sign in with your password, then set up a new second step in Your account.':
     'Autenticador y códigos de recuperación eliminados. Inicia sesión con tu contraseña y configura un nuevo segundo paso en Tu cuenta.',
   'Authenticator and recovery codes removed.': 'Autenticador y códigos de recuperación eliminados.',
-  'This link doesn’t work any more': 'Este enlace ya no funciona',
-  'It works only for a while. Write to us again, and use the new link.':
-    'Funciona solo por un tiempo. Escríbenos de nuevo y usa el enlace nuevo.',
   'Write to us': 'Escríbenos',
   'Sent.': 'Enviado.',
-  'Your invitation comes along.': 'Tu invitación te acompaña.',
   'You are in.': 'Ya entraste.',
-  'No answer came, and nobody was signed in. Try again.': 'No llegó respuesta y nadie inició sesión. Inténtalo de nuevo.',
   'This browser is new to your account.': 'Este navegador es nuevo para tu cuenta.',
   'recovery code': 'código de recuperación',
-  'This account asks for a second step that this way in can’t take. Use a code by mail.':
-    'Esta cuenta pide un segundo paso que esta vía de acceso no admite. Usa un código por correo.',
   'second step': 'segundo paso',
   'One more step.': 'Un paso más.',
   'Enter your email.': 'Escribe tu correo.',
@@ -91,15 +76,8 @@ export default {
   'Choose your nationality.': 'Elige tu nacionalidad.',
   'Choose the country you live in.': 'Elige el país donde vives.',
   'Choose the province you live in.': 'Elige la provincia donde vives.',
-  'Enter your email or handle.': 'Escribe tu correo o tu usuario.',
   'Enter your password.': 'Escribe tu contraseña.',
-  'Enter your email or handle, then select Passkey.': 'Escribe tu correo o tu usuario y luego elige Llave de acceso.',
-  'No wallet answered in this browser.': 'Ninguna billetera respondió en este navegador.',
-  'You turned it down in your wallet. Nobody was signed in.': 'Lo rechazaste en tu billetera. Nadie inició sesión.',
-  'Your wallet couldn’t sign. Nobody was signed in.': 'Tu billetera no pudo firmar. Nadie inició sesión.',
-  'Type the code first.': 'Escribe primero el código.',
   'the address on your account': 'la dirección de tu cuenta',
-  'Your account is open. Its wallet is being made.': 'Tu cuenta está abierta. Su billetera se está creando.',
   'That can’t be done here.': 'Eso no se puede hacer aquí.',
   'Go to your account': 'Ir a tu cuenta',
   'Sign in': 'Iniciar sesión',
@@ -110,63 +88,23 @@ export default {
   'Go to Home': 'Ir a Inicio',
   'Nothing was changed. The newest of these emails has a link that works.':
     'No cambió nada. El más reciente de estos correos tiene un enlace que funciona.',
-  'No answer came, so it may have happened. Press again: twice does no harm.':
-    'No llegó respuesta, así que puede haberse hecho. Vuelve a pulsar: hacerlo dos veces no causa ningún daño.',
-  'Emails about whether everything works': 'Correos sobre si todo funciona',
-  'Press Confirm, and we write to you when something stops working and when it works again.':
-    'Pulsa Confirmar y te escribimos cuando algo deje de funcionar y cuando vuelva a funcionar.',
   Confirm: 'Confirmar',
   'Stop these emails?': '¿Dejar de recibir estos correos?',
   'You can stop all of them here.': 'Aquí puedes detenerlos todos.',
-  'We then no longer write to you about whether everything works.': 'Entonces ya no te escribiremos sobre si todo funciona.',
   'Stop them': 'Detenerlos',
-  'You get these emails now': 'Ahora recibes estos correos',
-  'Each of them has a link that stops them.': 'Cada uno trae un enlace para detenerlos.',
-  'These emails are stopped': 'Estos correos se detuvieron',
-  'We no longer write to you about whether everything works.': 'Ya no te escribimos sobre si todo funciona.',
-  'Send your letter': 'Envía tu mensaje',
-  'Press Send, and Support has it. You read the answer on the page that opens then.':
-    'Pulsa Enviar y Soporte lo recibe. La respuesta la lees en la página que se abre después.',
   Send: 'Enviar',
   'Confirm your email address': 'Confirma tu dirección de correo',
-  'Press Confirm to say that this address is yours.': 'Pulsa Confirmar para decir que esta dirección es tuya.',
   'Your email address is confirmed': 'Tu dirección de correo está confirmada',
   'You can close this page, or go to your account.': 'Puedes cerrar esta página o ir a tu cuenta.',
   'Freeze your account': 'Bloquea tu cuenta',
-  'If the change in our mail wasn’t yours, freeze your account now. Every device is signed out and every key ends, and nobody can withdraw or change how you sign in until you open it again.':
-    'Si el cambio de nuestro correo no fue tuyo, bloquea tu cuenta ahora. Se cierra la sesión en todos los dispositivos y todas las claves dejan de valer, y nadie puede retirar ni cambiar cómo inicias sesión hasta que la abras de nuevo.',
   'Freeze my account': 'Bloquear mi cuenta',
   'Your account is frozen': 'Tu cuenta está bloqueada',
-  'Every device was signed out and every key ended. Sign in to look at it, and open it again once you are safe.':
-    'Se cerró la sesión en todos los dispositivos y todas las claves dejaron de valer. Inicia sesión para verla y ábrela de nuevo cuando estés a salvo.',
-  'It has been since {at}. Sign in to look at it, and open it again once you are safe.':
-    'Lo está desde {at}. Inicia sesión para verla y ábrela de nuevo cuando estés a salvo.',
   'Your account is not frozen now': 'Tu cuenta no está bloqueada ahora',
-  'This link froze it on {at}, and it was opened again since. If a change wasn’t yours, sign in and freeze it again.':
-    'Este enlace la bloqueó el {at} y después se abrió de nuevo. Si un cambio no fue tuyo, inicia sesión y bloquéala otra vez.',
   'That didn’t match. Try again or request an email code.': 'No coincide. Inténtalo de nuevo o pide un código por correo.',
   'Select Yes or No for US person status.': 'Elige Sí o No sobre la condición de persona estadounidense.',
   'That code didn’t match. Enter the latest code.': 'Ese código no coincide. Escribe el más reciente.',
   'Code expired. Request a new code.': 'El código venció. Pide uno nuevo.',
-  'That code didn’t match, or it was used already. Take another one.': 'Ese código no coincide o ya se usó. Usa otro.',
-  'Codes are switched off here. Use your password.': 'Aquí los códigos están desactivados. Usa tu contraseña.',
-  'Mail is switched off here, so no code can come. Use your password.':
-    'Aquí el correo está desactivado, así que no puede llegar ningún código. Usa tu contraseña.',
-  'Texts are switched off here. Use your e-mail address.': 'Aquí los SMS están desactivados. Usa tu dirección de correo.',
   'Code sent. Wait before requesting another.': 'Código enviado. Espera antes de pedir otro.',
-  'Passwords can’t be checked here right now. Take a code by mail.': 'Ahora no podemos comprobar contraseñas. Usa un código por correo.',
-  'The check before your password didn’t go through. Try again.':
-    'La comprobación previa a tu contraseña no se completó. Inténtalo de nuevo.',
-  'The check before your password took too long. Try again.': 'La comprobación previa a tu contraseña tardó demasiado. Inténtalo de nuevo.',
-  'The check before your password was used already. Try again.': 'La comprobación previa a tu contraseña ya se usó. Inténtalo de nuevo.',
-  'That request doesn’t count any more. Sign in again.': 'Esa solicitud ya no vale. Inicia sesión de nuevo.',
-  'That request was used already. Sign in again.': 'Esa solicitud ya se usó. Inicia sesión de nuevo.',
-  'Nobody has said yes yet. Do it on your other device, or type the code.':
-    'Nadie la ha aprobado todavía. Hazlo en tu otro dispositivo o escribe el código.',
-  'That took too long. Press Wallet again.': 'Tardó demasiado. Vuelve a pulsar Billetera.',
-  'Your wallet’s answer didn’t fit. Nobody was signed in.': 'La respuesta de tu billetera no coincide. Nadie inició sesión.',
-  'That kind of wallet can’t sign in here. Use your e-mail address.':
-    'Ese tipo de billetera no puede iniciar sesión aquí. Usa tu dirección de correo.',
   'Sign-up is closed. No account was created.': 'El registro está cerrado. No se creó ninguna cuenta.',
   'Sign-up isn’t open yet. No account was created.': 'El registro todavía no está abierto. No se creó ninguna cuenta.',
   'Sign-up is unavailable. No account was created.': 'El registro no está disponible. No se creó ninguna cuenta.',
@@ -184,49 +122,24 @@ export default {
   'Code already used. Your account may already exist. Try signing in.':
     'El código ya se usó. Tu cuenta puede existir ya. Intenta iniciar sesión.',
   'This address has an account already. Sign in.': 'Esta dirección ya tiene una cuenta. Inicia sesión.',
-  'New passwords by mail are switched off here. Nothing was sent.':
-    'Aquí está desactivado el envío de contraseñas nuevas por correo. No se envió nada.',
-  'That code doesn’t count any more, or it isn’t whole. Take the one from the newest mail.':
-    'Ese código ya no vale o está incompleto. Usa el del correo más reciente.',
   'You asked for as many mails as we send to one address. Nothing was sent. Try again later.':
     'Pediste el máximo de correos que enviamos a una dirección. No se envió nada. Inténtalo más tarde.',
-  'That is the password you have already. Take another.': 'Esa es la contraseña que ya tienes. Elige otra.',
-  'This is switched off here: we haven’t set how long the wait is. Write to us instead.':
-    'Esto está desactivado aquí: no hemos fijado cuánto dura la espera. Escríbenos.',
   'Your account has no proved address, so no code can be sent. Write to us instead.':
     'Tu cuenta no tiene una dirección comprobada, así que no se puede enviar ningún código. Escríbenos.',
   'This account has no authenticator. Go back and sign in with your password.':
     'Esta cuenta no tiene autenticador. Vuelve e inicia sesión con tu contraseña.',
   'Every change to signing in is locked on this account. Write to us instead.':
     'En esta cuenta está bloqueado todo cambio del inicio de sesión. Escríbenos.',
-  'You asked us already, and somebody still looks at it. We mail you what they decide.':
-    'Ya nos lo pediste y alguien lo está revisando. Te enviaremos la decisión por correo.',
-  'We haven’t set how long somebody can ask this, so it can’t be sent. Write to us instead.':
-    'No hemos fijado por cuánto tiempo se puede pedir esto, así que no se puede enviar. Escríbenos.',
-  'The time to ask us about this freeze is over.': 'El plazo para preguntarnos por este bloqueo terminó.',
   'We didn’t freeze this account. Sign in as always.': 'Nosotros no bloqueamos esta cuenta. Inicia sesión como siempre.',
   'We have no record of who froze it, so this can’t be sent. Write to us instead.':
     'No tenemos registro de quién la bloqueó, así que esto no se puede enviar. Escríbenos.',
   'This account isn’t frozen. Sign in as always.': 'Esta cuenta no está bloqueada. Inicia sesión como siempre.',
-  'This account is closed, and a closed one can’t be opened this way. Write to us instead.':
-    'Esta cuenta está cerrada y no se puede abrir de esta manera. Escríbenos.',
-  'You sent this already in other words. Load the page again to send another.':
-    'Ya enviaste esto con otras palabras. Recarga la página para enviar otro.',
-  'Too many letters from this address. Nothing was sent. Try again later.':
-    'Demasiados mensajes desde esta dirección. No se envió nada. Inténtalo más tarde.',
   'This browser can’t use a passkey here.': 'Este navegador no puede usar una llave de acceso aquí.',
   'Passkey sign-in incomplete. Try again or request an email code.':
     'El inicio con llave de acceso no se completó. Inténtalo de nuevo o pide un código por correo.',
   'Passkey sign-in failed. Try again or request an email code.':
     'El inicio con llave de acceso falló. Inténtalo de nuevo o pide un código por correo.',
   'Couldn’t read your passkey. Request an email code.': 'No pudimos leer tu llave de acceso. Pide un código por correo.',
-  'No account signs in with that wallet. Use your e-mail address, then link it in Your account.':
-    'Ninguna cuenta inicia sesión con esa billetera. Usa tu dirección de correo y luego vincúlala en Tu cuenta.',
-  'That took too long, so nobody was signed in. Start again.': 'Tardó demasiado, así que nadie inició sesión. Empieza de nuevo.',
-  'This account is frozen by us. Support can say why, and only they can open it.':
-    'Nosotros bloqueamos esta cuenta. Soporte puede decir por qué, y solo ellos pueden abrirla.',
-  'This account is closed, and a closed account can’t be opened again.':
-    'Esta cuenta está cerrada, y una cuenta cerrada no se puede volver a abrir.',
   'an hour': 'una hora',
   '{seconds} seconds': '{seconds} segundos',
   '{n} minutes': '{n} minutos',
@@ -236,7 +149,6 @@ export default {
   'We can’t open an account where you live. {reason} No account was created.':
     'No podemos abrir una cuenta donde vives. {reason} No se creó ninguna cuenta.',
   'We can’t open an account where you live. No account was created.': 'No podemos abrir una cuenta donde vives. No se creó ninguna cuenta.',
-  'No answer came. Try again.': 'No llegó respuesta. Inténtalo de nuevo.',
   'Too many tries. Try again in {minutes}.': 'Demasiados intentos. Inténtalo de nuevo en {minutes}.',
   '{name} invites you to {name2}. You join after this.': '{name} te invita a {name2}. Te unes después de esto.',
   'A leader invites you to {name}. You join after this.': 'Un líder te invita a {name}. Te unes después de esto.',
@@ -433,6 +345,9 @@ export default {
   'INTAFACED takes no part of a trade now, so {name} earns nothing from yours.':
     'INTAFACED no cobra nada por operación ahora, así que {name} no gana nada con las tuyas.',
   '{name} earns {exactly} each time you buy or sell for $1,000.': '{name} gana {exactly} cada vez que compras o vendes por $1,000.',
+  'New terms: {name} earns {exactly} each time you buy or sell for $1,000.':
+    'Condiciones nuevas: {name} gana {exactly} cada vez que compras o vendes por $1,000.',
+  'What a trade costs on the new terms': 'Cuánto cuesta una operación con las condiciones nuevas',
   'You agree to the app fee once: never more than {percentOf} on top of the exchange’s own fee.':
     'Aceptas la comisión de la app una sola vez: nunca más de {percentOf} además de la comisión del propio exchange.',
   'You agree to the app fee once: {percentOf} on a trade like this, and never more than {percentOf2} on any order.':

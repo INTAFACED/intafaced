@@ -84,6 +84,19 @@ it.each([
 ])('“%s” is the trade it says, or one question about it', (typed, is) => {
   for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
 });
+// Catches: a request that ends in "I don't understand that question", in a payment, or in a button that stops trading for the day.
+it.each([
+  ['what happened overnight', /^told: You are up .* since you left/],
+  ['should i buy btc', /^told: Nobody /],
+  ['should i close my eth', /^told: Nobody /],
+  ['is now a good time to buy eth', /^told: Nobody /],
+  ['show me eth on the 1h', /^(?:Your desk: Go on with “eth 1h”|On your phone: Ethereum, candles of 1h)/],
+  ['move 500 to savings', /: Money/],
+  ['unprotected trades', /^told: Every open trade has a stop/],
+  ['support level btc', /^No levels are drawn for you yet/],
+])('“%s” gets what was asked', (typed, is) => {
+  for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
+});
 // Catches: "I can't answer that yet" to whoever asks whether they can afford a trade: the questions about the account answered first (#22184).
 it.each([
   ['can i afford this?', /^Trade: .*Which trade\? Type it with its stop, and it says what you could lose/],
@@ -101,6 +114,16 @@ it.each([
   const [row] = desk.read().rows;
   expect(`Trade: ${row!.title} · ${row!.off ?? row!.note}`).toMatch(is);
   desk.close();
+});
+// Catches: “Who may act for you” taken for a question, so that Enter opened Activity (#22980).
+it('the whole name of a row is that row and no question', () => {
+  const who = { ...plug, person: { ...plug.person!, traders: live([]) } } as Plug;
+  for (const phone of [false, true]) {
+    for (const typed of ['who may act for you', 'Who may act for you?'])
+      expect(first(phone, typed, who)).toMatch(/^Do: Who may act for you ·/);
+    // Neither has a window for what this rule still asks, so the answer stays.
+    expect(first(phone, 'limit how many trades I open in a day', who)).toMatch(/^told: /);
+  }
 });
 // Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
 it('never makes coins of a sum that is put into a coin', () => {
@@ -376,7 +399,7 @@ it('knows what the rooms are called elsewhere', () => {
       also: '',
       tells: name,
     })),
-    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never }) },
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never, holds: live([]) }) },
     missed: string[] = [];
   for (const [typed, want] of [
     ['debit card', 'Room card'],
@@ -398,7 +421,7 @@ it('knows what the rooms are called elsewhere', () => {
     ['developers', 'Room ai'],
     ['merchant', 'Room till'],
     ['capital gains', 'Tax reports'],
-    ['forgot password', 'Make new recovery codes'],
+    ['forgot password', 'Create new recovery codes'],
     ['sessions', 'Your account'],
     ['kyc', 'Your account'],
   ] as const)
@@ -407,6 +430,21 @@ it('knows what the rooms are called elsewhere', () => {
       if (!said.includes(`: ${want}`)) missed.push(`“${typed}” → ${said}`);
     }
   expect(missed).toEqual([]);
+});
+// Catches: "share a card" answered with Cardano, and no way to the card (#22939).
+it.each([false, true])('leads to sharing a card, above any market (phone: %s)', (phone) => {
+  const visit = vi.fn(),
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live([]) }) },
+    { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit, onColours: () => {}, phone });
+  for (const typed of ['share a card', 'shared card', 'family card']) {
+    c.open();
+    c.type(typed);
+    const [first] = c.read().rows;
+    expect(first?.id, typed).toBe('place:my-card-share');
+    c.run(first!);
+    expect(visit.mock.calls.at(-1)?.[0], typed).toEqual({ room: 'more', part: 'card/share' });
+  }
+  c.close();
 });
 // Catches: "Your AI" twice in the list, and the second one opened the account (seen on the beta, 31 Dec 2026).
 it.each([
@@ -417,7 +455,7 @@ it.each([
     who: Plug = {
       ...plug,
       person: partial<NonNullable<Plug['person']>>({ ...plug.person, traders: live([]) }),
-      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS) }),
+      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live([]) }),
     },
     { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit, onColours: () => {}, phone }),
     found = (text: string): readonly Row[] => (c.type(text), c.read().rows);

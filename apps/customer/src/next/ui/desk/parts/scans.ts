@@ -144,6 +144,8 @@ function wordsOf({ when, which, floor, span, sort, up, chartLimit }: Settled): {
   ];
   return { main, all: [...main, `vs BTC over ${span}h`, `${SORTED[sort]}, ${up ? 'lowest' : 'highest'} first`] };
 }
+/** What it asks for, for whoever looks at a scan before they take it: the conditions first, then where it looks. */
+export const asksFor = (set: Settled): string[] => wordsOf(set).main;
 export const alike = (a: Settled, b: Settled): boolean => JSON.stringify(settled(a)) === JSON.stringify(settled(b));
 /** What a panel holds once this scan is opened in it. */
 export const opened = (scan: Scan): ScannerChosen => ({ ...scan.set, scan: scan.id });

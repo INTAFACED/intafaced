@@ -5,6 +5,7 @@
 #   sudo sh begin.sh owner.env copy       its copy for testing
 #   sudo sh begin.sh owner.env tools      only what the other lines need, to be ready beforehand
 #   sudo sh begin.sh sheet.txt back       a lost machine, from the recovery sheet; what follows goes to `host.mjs back`
+# It takes main's newest version that passed everything. `COMMIT=<commit> sh begin.sh …` names another one, which must have passed too.
 set -eu
 FILE=$(readlink -f "${1:?which file holds what the owner decided, or the recovery sheet?}")
 AS=${2:-production}
@@ -32,9 +33,9 @@ command -v git > /dev/null && command -v openssl > /dev/null && command -v curl 
 [ -d "$WHERE/.git" ] || git clone -q "${FROM:-https://github.com/INTAFACED/intafaced.git}" "$WHERE"
 cd "$WHERE"
 [ -z "${COMMIT:-}" ] || git checkout -q --detach "$COMMIT"
-# The node that the images are built on, out of its own image: nothing else has to be installed.
+# The node that the images are built on, out of that very image (its exact content is named in the Dockerfile): nothing else has to be installed.
 if ! /usr/local/bin/node -e 'process.exit(process.versions.node.split(".")[0] === require("fs").readFileSync(".node-version", "utf8").trim().split(".")[0] ? 0 : 1)' 2> /dev/null; then
-  box=$(docker create "node:$(cat .node-version)-bookworm-slim")
+  box=$(docker create "$(sed -n 's/^FROM \(node:[^ ]*@sha256:[0-9a-f]*\) .*/\1/p' Dockerfile | head -n 1)")
   docker cp -q "$box:/usr/local/bin/node" /usr/local/bin/node
   docker rm "$box" > /dev/null
 fi

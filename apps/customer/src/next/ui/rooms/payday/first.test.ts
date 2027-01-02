@@ -24,10 +24,15 @@ it('takes a bill off what is left once, and only while it isn’t set aside', ()
   expect(said(leftOver(lies('700'), two))).toContain('once Internet is set aside');
   expect(promised(two).sum).toBe('838.5');
   expect(said(promised(two))).toBe('$38.5 of it isn’t set aside yet');
+  // Catches: "No bill is waiting to be paid" over a rent that was noted as a reminder.
+  expect(said(promised([], 1))).toBe('Nothing set aside. Reminders aren’t counted');
+  expect(said(promised([]))).toBe('No bill is waiting to be paid');
 });
 it('names what is short instead of an amount below zero', () => {
   const told = leftOver(lies('20'), [bill('waiting', '38.50')]);
   expect(told).toMatchObject({ sum: '18.5', name: 'Still missing' });
+  // Catches: another sum for the same bill than beside an order, without a word about what it counts.
+  expect(said(leftOver(lies('20', { to: 'wallet' }), [bill('waiting', '38.50', 'Rent')]))).toBe('outside trading, for Rent');
 });
 it('tells the last part of a cent as missing, and never as there', () => {
   const missing = leftOver(lies('20.005'), [bill('waiting', '38.50')]);
@@ -54,6 +59,38 @@ it('doesn’t call Spending empty beside a copied account, nor a bill short of m
   // Somebody who has no Spending at all still hears that.
   const none = moneyOf(plan({}), known({ now: '5', atShop: null, stillComing: '0', bills: null, parts: [] }), { is: 'loading' });
   expect(leftOver(none, []).words).toBe('Nothing yet');
+});
+it('doesn’t say “to spend” while they have stopped payments, and does again once a part can go', () => {
+  const at = (today: string) =>
+      moneyOf(
+        { ...plan({}), paydayTo: 'wallet' },
+        known({ now: '50', today, stopped: true, atShop: null, stillComing: '0', bills: null, parts: [] }),
+        {
+          is: 'loading',
+        },
+      ),
+    stops = 'You stopped payments, so nothing goes out.';
+  for (const bills of [[], [bill('waiting', '5')], undefined]) expect(said(leftOver(at('0'), bills))).toBe(stops);
+  expect(leftOver(at('0'), []).sum).toBe('50');
+  expect(said(leftOver(at('20'), []))).toBe('to spend. Now, with payments stopped: $20');
+});
+// Catches: "$2,999.00 to spend" here, while Money says that the limit lets $1,000.00 go (#22998).
+it('says what the 24-hour limit lets go, as soon as that is less than what is left', () => {
+  const at = (today?: string) =>
+    moneyOf(
+      { ...plan({}), paydayTo: 'wallet' },
+      known({ now: '2999', ...(today ? { today } : {}), atShop: null, stillComing: '0', bills: null, parts: [] }),
+      { is: 'loading' },
+    );
+  expect(leftOver(at('1000'), []).sum).toBe('2999');
+  expect(said(leftOver(at('1000'), []))).toBe('to spend. Now, within your 24-hour limit: $1000');
+  expect(said(leftOver(at('1000'), undefined))).toBe('to spend, without knowing your bills. Now, within your 24-hour limit: $1000');
+  expect(said(leftOver(at('1000'), [bill('waiting', '800')]))).toBe('to spend, after Rent. Now, within your 24-hour limit: $1000');
+  // The bill leaves less than the limit lets go, so the limit holds nothing of it back.
+  expect(said(leftOver(at('1000'), [bill('waiting', '1999')]))).toBe('to spend, after Rent');
+  expect(said(leftOver(at(), []))).toBe('to spend');
+  // Spending isn't under the wallet's limit.
+  expect(said(leftOver({ ...at('1000'), to: 'spending' }, []))).toBe('free in Spending');
 });
 it('counts neither a paid nor a cancelled bill, and says while one is being checked', () => {
   expect(promised([bill('paid', '5'), bill('cancelled', '6'), bill('cancelling', '7')]).sum).toBe('0');

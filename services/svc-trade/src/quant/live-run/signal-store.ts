@@ -347,7 +347,11 @@ export interface SameRun {
 }
 
 export class SignalStore {
-  constructor(private readonly sql: Sql) {}
+  /** `limitsSql`: the login that may begin a run and set its limits, where `sql` can't (`ideas-login.ts`). Left out: one login does both. */
+  constructor(
+    private readonly sql: Sql,
+    private readonly limitsSql: Sql = sql,
+  ) {}
 
   /**
    * What the person chose, their limits, and the account, which no other run has until this one is over. The same start again changes nothing,
@@ -366,7 +370,7 @@ export class SignalStore {
     const holds = accountName(account);
     const agreed = terms.source === 'trader' ? JSON.stringify(terms.agreed) : null;
     if (!(await this.terms(terms))) {
-      const isFree = await this.sql.begin(async (tx) => {
+      const isFree = await this.limitsSql.begin(async (tx) => {
         if (wishOf(terms) !== null) {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_test:${userId}:${wishOf(terms)}`}, 0))`;
           const stands = await this.ofSame({ ...terms, beside }, tx);
@@ -744,7 +748,7 @@ export class SignalStore {
 
   /** Whatever is tighter holds at once. Whatever is looser holds in 24 hours, and a change in between ends it. */
   async changeLimits(run: RunKey, to: RunLimits, now: Date): Promise<LimitsNow | null> {
-    return claimRow(this.sql, {
+    return claimRow(this.limitsSql, {
       lock: (tx) => tx`SELECT run_id FROM trade.quant_signal_runs WHERE user_id = ${run.userId} AND run_id = ${run.runId} FOR UPDATE`,
       decide: async (rows, tx) => {
         const current = rows.length > 0 ? await this.limitsIn(tx, run, now) : null;

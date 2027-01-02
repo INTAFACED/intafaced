@@ -1,11 +1,30 @@
 // Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
 import * as m_abroad from './abroad.js';
+import * as m_cards from './cards.js';
+import * as m_passes from './passes.js';
 import * as m_procedures from './procedures.js';
 import * as m_spends from './spends.js';
 
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
 const part_abroad: readonly ProcedureRecord[] = [m_abroad.ABROAD_SHOP, m_abroad.ABROAD_PRICE, m_abroad.ABROAD_PAY, m_abroad.ABROAD_CODES];
+
+const part_cards: readonly ProcedureRecord[] = [
+  m_cards.HELD_CARDS_LIST,
+  m_cards.HELD_CARD_MAKE,
+  m_cards.HELD_CARD_SHARE,
+  m_cards.CARD_ASK_ANSWER,
+  m_cards.SHARED_CARDS_END,
+  m_cards.HELD_CARD_END,
+];
+
+const part_passes: readonly ProcedureRecord[] = [
+  m_passes.PASS_SHOPS,
+  m_passes.PASS_BUY,
+  m_passes.PASSES_LIST,
+  m_passes.PASS_CODE,
+  m_passes.PASS_USED,
+];
 
 const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PEOPLE_LOOKUP,
@@ -45,7 +64,9 @@ const part_procedures: readonly ProcedureRecord[] = [
 const part_spends: readonly ProcedureRecord[] = [
   m_spends.SPEND_OFFER,
   m_spends.SPEND_SEEN,
+  m_spends.SPEND_OFF,
   m_spends.SPEND_SAID,
+  m_spends.SPEND_TOLD,
   m_spends.SPEND_REFUND,
   m_spends.SPEND_REFUND_SIGNED,
   m_spends.SPENDS_LIST,
@@ -55,4 +76,10 @@ const part_spends: readonly ProcedureRecord[] = [
 ];
 
 /** Every call recorded in this package. */
-export const PERSONAL_PAY_PROCEDURES: readonly ProcedureRecord[] = [...part_abroad, ...part_procedures, ...part_spends];
+export const PERSONAL_PAY_PROCEDURES: readonly ProcedureRecord[] = [
+  ...part_abroad,
+  ...part_cards,
+  ...part_passes,
+  ...part_procedures,
+  ...part_spends,
+];

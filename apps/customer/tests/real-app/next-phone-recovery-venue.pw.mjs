@@ -5,7 +5,7 @@ import { toUnits, fromUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
 import { expectFront, openWallet } from './next-front.mjs';
-import { button, coin, allow, openReview } from './next-phone.mjs';
+import { button, coin, allow, inFull, openReview } from './next-phone.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
 import { answersOf, asksOf } from './gathered.mjs';
@@ -124,7 +124,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await entry.hold.click({ delay: 1200 });
   await expect.poll(() => lost, wait).toBe(1);
   await state(size, '57000', '63000');
-  await expect(page.getByRole('heading', { name: /^(No answer yet|There is an answer now|BTC long is open)$/ })).toBeVisible(wait);
+  await inFull(page, /^(No answer yet|There is an answer now|BTC long is open)$/, wait);
   try {
     await context.setOffline(true);
     await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
@@ -213,12 +213,13 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
         .filter({ has: page.getByRole('textbox', { name: /^Sell (if the mark price falls to|when the mark price reaches)/ }) }),
       edited,
     );
-    const { hold, dialog } = await confirm('set the ' + what, edited);
+    const name = what === 'stop' ? 'Stop loss' : 'Take profit';
+    const { hold, dialog } = await confirm('move ' + name.toLowerCase(), edited);
     await expect(
       dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop loss' : 'Take profit') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);
+    await inFull(page, name + ' placed', wait);
   };
   await move('stop', '58000');
   await state(size, '58000', '63000');
@@ -237,7 +238,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const shown = part ? `${amount} of ${fromUnits(size)}` : amount;
     await expect(dialog.locator('.lead')).toHaveText(`Close ${shown} BTC long · Market`);
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: part ? 'BTC position reduced' : 'BTC is closed', exact: true })).toBeVisible(wait);
+    await inFull(page, part ? 'BTC position reduced' : 'BTC is closed', wait);
   };
   await close(true);
   await state(size / 2n, '58000', '64000');
@@ -250,10 +251,11 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const search = page.getByRole('combobox', { name: 'Search or say what to do' });
     await search.fill('BTC no ' + what);
     await button(page, 'Review').tap(wait);
-    const { hold, dialog } = await confirm('take the ' + what + ' away', edited);
-    await expect(dialog).toContainText('This takes your ' + what + ' away.');
+    const name = what === 'stop' ? 'Stop loss' : 'Take profit';
+    const { hold, dialog } = await confirm('remove ' + name.toLowerCase(), edited);
+    await expect(dialog).toContainText('This removes your ' + name.toLowerCase() + '.');
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: 'The ' + what + ' is gone', exact: true })).toBeVisible(wait);
+    await inFull(page, name + ' removed', wait);
   };
   await remove('target');
   await state(size / 2n, '58000', null);

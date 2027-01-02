@@ -156,9 +156,9 @@ describe('Desk market address sync across watchlist switches and Activity re-ent
     renderDesk({ room: 'desk', market: 'BTC-PERP' });
     // A window opens over the desk, and goes.
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })));
-    expect(host.querySelector('.workArea')?.hasAttribute('inert')).toBe(true);
+    expect(host.querySelector('.workArea')?.hasAttribute('data-shut')).toBe(true);
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })));
-    expect(host.querySelector('.workArea')?.hasAttribute('inert')).toBe(false);
+    expect(host.querySelector('.workArea')?.hasAttribute('data-shut')).toBe(false);
     expect(drawn.desk).toBe(0);
 
     // Another market is something to draw.

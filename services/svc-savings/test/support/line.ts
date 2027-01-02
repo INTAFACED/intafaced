@@ -3,7 +3,7 @@ import { freePort } from '@intafaced/feature-test-kit';
 import { SAVINGS_ABI } from '@intafaced/savings-pool';
 import { decodeFunctionData, getAbiItem, keccak256, parseTransaction, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 
-type Method = 'eth_call' | 'eth_getBlockByNumber' | 'eth_estimateGas' | 'eth_sendRawTransaction';
+type Method = 'eth_call' | 'eth_getCode' | 'eth_getBlockByNumber' | 'eth_estimateGas' | 'eth_sendRawTransaction';
 interface Stop {
   /** Once a call like this has come in, and hasn't got further. */
   readonly here: Promise<void>;
@@ -20,10 +20,13 @@ type How = 'asOfNow' | undefined;
 export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll' | 'broughtBack'): Hex =>
   toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
 
-/** What only a move of exactly so much for this person has in it. Other people's moves, and an earlier one of theirs that goes out once more, haven't. */
-export const only = (who: { readonly wallet: { readonly address: Address } }, units: bigint): readonly Hex[] => [
+/**
+ * What only a move for this person has in it, and with `units` only one of exactly so much. An earlier test's people still have moves of their own. Held up
+ * instead, such a move takes along what the service asks in the same moment, and then it sees nothing until it gives up.
+ */
+export const only = (who: { readonly wallet: { readonly address: Address } }, units?: bigint): readonly Hex[] => [
   who.wallet.address,
-  toHex(units, { size: 32 }),
+  ...(units === undefined ? [] : [toHex(units, { size: 32 })]),
 ];
 
 /** Money that the service handed to the network to be moved: whose, which way, and when. */
@@ -85,7 +88,10 @@ export class Line {
     await new Promise<void>((ready) => line.server.listen(port, '127.0.0.1', ready));
     return line;
   }
-  /** Holds up the next call of this kind that has all of `data` in it. */
+  /**
+   * Holds up the next call of this kind that has all of `data` in it. The service gives up waiting after a while and asks again: then that one is held in
+   * its place, however slow the machine is.
+   */
   stopAt(method: Method, ...data: readonly string[]): Stop {
     let came = (): void => undefined;
     let goOn: Stop['goOn'] = () => undefined;
@@ -111,7 +117,7 @@ export class Line {
     for await (const part of req) parts.push(Buffer.from(part as Uint8Array));
     const asked: unknown = JSON.parse(Buffer.concat(parts).toString('utf8'));
     const all = (Array.isArray(asked) ? asked : [asked]) as Asked[];
-    const answers = await Promise.all(all.map((one) => this.one(one)));
+    const answers = await Promise.all(all.map((one) => this.one(one, res)));
     res.setHeader('content-type', 'application/json').end(JSON.stringify(Array.isArray(asked) ? answers : answers[0]));
   }
   private async send(asked: unknown): Promise<unknown> {
@@ -123,14 +129,20 @@ export class Line {
     });
     return answer.json();
   }
-  private async one(asked: Asked): Promise<unknown> {
+  private async one(asked: Asked, res: ServerResponse): Promise<unknown> {
     const words = JSON.stringify(asked.params ?? []).toLowerCase();
     const at = this.stops.findIndex((stop) => stop.method === asked.method && stop.data.every((one) => words.includes(one)));
     let its = asked;
     if (at >= 0) {
       const [stop] = this.stops.splice(at, 1);
       stop?.came();
-      if ((await stop?.until) === 'asOfNow') its = { ...asked, params: [asked.params?.[0], 'latest'] };
+      const left = new Promise<'left'>((ready) => res.once('close', () => ready('left')));
+      const how = await Promise.race([stop?.until, left]);
+      if (how === 'left') {
+        if (stop !== undefined) this.stops.push(stop);
+        throw new Error('nobody waits for this answer any more');
+      }
+      if (how === 'asOfNow') its = { ...asked, params: [asked.params?.[0], 'latest'] };
     }
     if (asked.method === 'eth_sendRawTransaction') {
       const one = handedOf(asked.params?.[0] as Hex);

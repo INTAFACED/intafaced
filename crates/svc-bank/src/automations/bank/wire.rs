@@ -20,6 +20,8 @@ pub(super) fn once_for_ever(answer: &Json) -> bool {
 pub struct Bank {
     port: u16,
     key: Vec<u8>,
+    /// What the market says, beside what the partner says.
+    pub(super) rate: Option<super::rate::Rate>,
 }
 
 pub(crate) fn field<'a>(v: &'a Json, name: &str) -> Result<&'a str, Refusal> {
@@ -106,20 +108,24 @@ impl Bank {
             .and_then(|s| s.parse::<u16>().ok())
             .filter(|p| *p > 0 && url == format!("http://127.0.0.1:{p}"))
             .ok_or_else(bad)?;
+        let rate = super::rate::Rate::setting(env)?;
         if read("BANK_TEST_PARTNER_WRITES") == "tools" {
             if !stack_target(env, port) {
                 return Err(bad());
             }
             return Ok(
-                stack_key(std::path::Path::new(read("RAIL_BANK_SECRET_FILE")))
-                    .map(|key| Self { port, key }),
+                stack_key(std::path::Path::new(read("RAIL_BANK_SECRET_FILE"))).map(|key| Self {
+                    port,
+                    key,
+                    rate,
+                }),
             );
         }
         let key = std::fs::read(read("RAIL_BANK_SECRET_FILE")).map_err(|_| bad())?;
         if key.len() != 32 {
             return Err(bad());
         }
-        Ok(Some(Self { port, key }))
+        Ok(Some(Self { port, key, rate }))
     }
     fn tag(&self, body: &str) -> Result<Tag, Refusal> {
         let mut tag = Tag::new_from_slice(&self.key).map_err(|_| unavailable())?;

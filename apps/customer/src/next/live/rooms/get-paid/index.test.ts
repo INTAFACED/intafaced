@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
-import type { Came, Morning, Offer, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
+import { expect, it, vi } from 'vitest';
+import type { Came, Morning, Offer, Page, Purchase, ToSend, ToSign } from '@intafaced/get-paid-contract';
 import type { SignRequest, SignResult } from '../../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
+import type { Paid } from '../../moves/sending/send';
 import type { Reading } from '../../services';
 import type { Store } from '../../store';
+import { isHeld } from '../../../base/renews.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
 import { createGetPaid } from './index.ts';
 
@@ -115,8 +117,16 @@ type Answers = (path: string, body: unknown) => ApiResult<unknown>;
 const MAY = { offSince: null as string | null, left: null as string | null, frees: [] };
 function room(
   answers: Answers,
-  { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null, ward = MAY } = {},
+  {
+    signs = { status: 'signed', signature: '0x11' } as SignResult,
+    morning = null as Morning | null,
+    ward = MAY,
+    paid = { is: 'sent', hash: '0xabc' } as Paid,
+    count = 7 as number | null,
+    /** The wallet that the app made: it sends without a window. */ quiet = false,
+  } = {},
 ) {
+  const sent: { call: unknown; owner: string; count: number }[] = [];
   const asked: { path: string; body: unknown }[] = [],
     signed: SignRequest[] = [];
   const rest = async (module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
@@ -132,14 +142,19 @@ function room(
       userId: store('user-1'),
       address: store(ME),
       sign: async (request) => (signed.push(request), signs),
+      reach: async () => null,
+      next: async () => count,
+      quiet: () => quiet,
+      pay: async (call, owner, number) => (sent.push({ call, owner, count: number }), paid),
       alone: async (_, work) => ({ done: await work() }),
       read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
       again: () => undefined,
       moved: () => undefined,
+      choose: () => undefined,
     },
     { origin: () => 'https://here.test', wait: async () => undefined },
   );
-  return { part, asked, signed };
+  return { part, asked, signed, sent };
 }
 const ok = (data: unknown): ApiResult<unknown> => ({ ok: true, data });
 const LOST: ApiResult<unknown> = { ok: false, reason: 'uncertain', message: 'gone' };
@@ -355,6 +370,127 @@ it('gives back to the wallet that paid and to no other', async () => {
   expect(signed).toHaveLength(0);
 });
 
+/** `transferWithAuthorization` as the service hands it out: who, to whom, how much, its days, its number and the signature. */
+async function handed(id: string, { to = OTHER, units = 50_000_000n, token = TOKEN } = {}): Promise<ToSend> {
+  const word = (of: bigint | string): string => (typeof of === 'bigint' ? of.toString(16) : of.slice(2)).padStart(64, '0');
+  const words = [ME, to, units, 0n, BigInt(seconds(Date.now()) + 600), await numberOf(id), 224n, 65n, 1n, 2n, 27n];
+  return { payment: id, chainId: network.chainId, to: token, data: `0xcf092995${words.map(word).join('')}` };
+}
+const refund = async () => {
+  const { toSign } = await sale({ to: OTHER });
+  const words = toSign.slice(0, 1).map((one) => {
+    const message = { ...one.typedData.message, validAfter: '0', validBefore: String(seconds(Date.now()) + 600) };
+    return { ...one, typedData: { ...one.typedData, message } };
+  });
+  return {
+    words,
+    payment: { id: IDS[1], wallet: OTHER, left: '50', backComing: '0', code: CODE, ownBack: true } as Came,
+    morning: { network } as Morning,
+  };
+};
+
+// Catches: a refund that stays lying here signed, or one whose wallet is asked for something else than what the seller read.
+it('what the seller gives back leaves their own wallet after one yes, and only exactly that', async () => {
+  const { words, payment, morning } = await refund();
+  const answers =
+    (send: ToSend | null): Answers =>
+    (path) =>
+      ok(
+        path.endsWith('/send') ? { back: { id: 'b' }, send } : path.endsWith('/back') ? { back: { id: 'b' }, toSign: words } : { id: 'b' },
+      );
+  const good = await handed(IDS[0]),
+    { part, asked, signed, sent } = room(answers(good), { morning });
+  expect(await part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
+  expect(signed).toHaveLength(1);
+  expect(asked.map((a) => a.path.split('/').at(-1))).toEqual(['back', 'sign', 'send']);
+  expect(sent).toEqual([{ call: { chainId: network.chainId, to: TOKEN, data: good.data, value: '0x0' }, owner: ME, count: 7 }]);
+  for (const other of [
+    await handed(IDS[0], { to: LEADER }),
+    await handed(IDS[0], { units: 50_000_001n }),
+    await handed(IDS[0], { token: OTHER }),
+    { ...good, data: (await handed(IDS[1])).data },
+    { ...good, chainId: 1 },
+  ]) {
+    const wrong = room(answers(other), { morning });
+    expect(await wrong.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.differs_send' });
+    expect(wrong.sent).toEqual([]);
+  }
+  // It is there already, so there is nothing to send.
+  const there = room(answers(null), { morning });
+  expect(await there.part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
+  expect(there.sent).toEqual([]);
+});
+
+// Catches: a refund that leaves while the sale can still be undone, one that is forgotten once it can't, and one that goes twice because the till looked
+// at it too, or because our service wasn't ready at the first try.
+it('given back before the sale is final it is only signed, and leaves by itself once it is', async () => {
+  const { words, payment, morning } = await refund(),
+    send = await handed(IDS[0]),
+    early: Came = { ...payment, final: false },
+    until = iso(Date.now() + 600_000);
+  let reads = 0,
+    tries = 0;
+  const answers: Answers = (path) => {
+    if (path.endsWith('/send'))
+      return ++tries === 1
+        ? { ok: false, reason: 'error', code: 'get_paid.refund_waits', message: 'It waits.' }
+        : ok({ back: { id: 'b' }, send });
+    if (path.endsWith('/back')) return ok({ back: { id: 'b' }, toSign: words });
+    if (path.endsWith('/sign')) return ok({ id: 'b' });
+    const waits = ++reads < 3;
+    return ok({
+      came: [
+        waits
+          ? { ...early, left: '0', toSend: null, waiting: [{ back: 'b', amount: '50' }] }
+          : { ...early, final: true, left: '0', toSend: { back: 'b', amount: '50', until, over: false } },
+      ],
+    });
+  };
+  const own = room(answers, { morning, quiet: true });
+  expect(await own.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });
+  expect([own.signed.length, own.sent.length]).toEqual([1, 0]);
+  own.part.follow?.(CODE);
+  // An old page that renewed itself now would forget it, and they are told that it leaves while the app is open.
+  expect(isHeld()).toBe(true);
+  const now = () => {
+    const is = own.part.leaving?.read();
+    return is && 'value' in is ? is.value : null;
+  };
+  // Turned away once, asked whether it may go, and handed out: three questions, and one payment.
+  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, []]));
+  await vi.waitFor(() => expect(isHeld()).toBe(false));
+  expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
+  // A wallet that they brought is never opened by itself.
+  const brought = room(answers, { morning });
+  expect(await brought.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });
+  brought.part.follow?.(CODE);
+  expect(brought.asked.map((a) => a.path.split('/').at(-1))).toEqual(['back', 'sign']);
+  expect([brought.signed.length, brought.sent.length]).toEqual([1, 0]);
+});
+
+// Catches: “refunded” for one that their wallet turned down or lost, and a second signature where the first still counts.
+it('one that their wallet didn’t send says so, and is sent later without signing it again', async () => {
+  const { words, payment, morning } = await refund(),
+    send = await handed(IDS[0]);
+  const answers: Answers = (path) =>
+    ok(path.endsWith('/send') ? { back: { id: 'b' }, send } : path.endsWith('/back') ? { back: { id: 'b' }, toSign: words } : { id: 'b' });
+  const no = room(answers, { morning, paid: { is: 'no', refused: 'next.wallet_rejected', words: 'No.' } });
+  expect(await no.part.giveBack(payment, '50')).toEqual({ refused: 'next.wallet_rejected', words: 'No.' });
+  const lost = room(answers, { morning, paid: { is: 'lost' } });
+  expect(await lost.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.refund_lost' });
+  const blind = room(answers, { morning, count: null });
+  expect(await blind.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.refund_unread' });
+  expect(blind.sent).toEqual([]);
+  const waiting = { ...payment, left: '0', toSend: { back: 'b', amount: '50', until: iso(Date.now() + 600_000), over: false } },
+    later = room(answers, { morning });
+  expect(await later.part.sendBack(waiting)).toEqual({ done: { id: 'b' } });
+  expect([later.signed.length, later.sent.length, later.asked.map((a) => a.path)]).toEqual([0, 1, ['/v1/backs/b/send']]);
+  expect(await later.part.sendBack({ ...waiting, toSend: null })).toMatchObject({ refused: 'next.no_refund' });
+  const left = { ...waiting, toSend: { ...waiting.toSend, from: `0x${'9'.repeat(40)}` } };
+  expect(await later.part.sendBack(left)).toMatchObject({ refused: 'next.other_wallet' });
+  expect(later.sent.length).toBe(1);
+});
+
 it('one link for each form, and the link says whom a leader brought', async () => {
   const { part, asked } = room(() => ok({}));
   const offer = { opened: 7, kind: 'member', title: 'Alpha', amount: '50', every: 'month' } as const;
@@ -455,4 +591,35 @@ it('a trading wallet signs its own address and its leader’s name, and only the
   const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
   expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
   expect(no.asked).toEqual([]);
+});
+
+// Catches: a wallet that signs to be paid for somebody else, and links that go on naming the old one without a word.
+it('the wallet that is open here signs its own address and the seller’s name, and only then are they paid into it', async () => {
+  const fields: Partial<Morning> = { network, paidInto: { wallet: OTHER, own: false, seller: 'maya' } },
+    morning = fields as Morning,
+    mine = { wallet: ME, own: true, seller: 'maya' };
+  const { part, asked, signed } = room(() => ok(mine), { morning });
+  expect(await part.payInto()).toEqual({ done: mine });
+  const [is] = signed;
+  expect(is?.kind === 'typedData' ? is.typedData : null).toMatchObject({
+    primaryType: 'PayInto',
+    message: { wallet: ME, seller: '@maya', what: expect.stringContaining('This moves no money.') },
+  });
+  expect(asked).toEqual([{ path: '/v1/paid-into', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
+  expect(await no.part.payInto()).toMatchObject({ refused: 'next.wallet_rejected' });
+  expect(no.asked).toEqual([]);
+});
+it('a refund of what another wallet was paid names that wallet, and signs nothing with this one', async () => {
+  const { toSign } = await sale({ to: OTHER });
+  const words = toSign.slice(0, 1).map((one) => {
+    const message = { ...one.typedData.message, from: LEADER };
+    return { ...one, typedData: { ...one.typedData, message } };
+  });
+  const { part, signed } = room(() => ok({ back: { id: 'b' }, toSign: words }), { morning: { network } as Morning });
+  expect(await part.giveBack({ id: IDS[0], wallet: OTHER, left: '50' } as never, '50')).toMatchObject({
+    refused: 'next.other_wallet',
+    words: expect.stringContaining('0x2222…2222'),
+  });
+  expect(signed).toEqual([]);
 });

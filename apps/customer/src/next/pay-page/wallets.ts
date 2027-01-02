@@ -110,7 +110,7 @@ export async function openWallet({ info, provider }: DiscoveredWallet, chainId: 
       await isThere(on);
       const done = await runSignRequest(provider, payer, { kind: 'transaction', to, data, value: '0x0' }, undefined, on);
       if (done.status === 'sent') return { sent: true };
-      if (done.status === 'rejected') return { no: say('Declined in your wallet. Nothing was sent.') };
+      if (done.status === 'rejected') return { no: say('Rejected in your wallet. Nothing was sent.') };
       // It was handed over, and a wallet that answers late or badly may have sent it all the same.
       return done.status === 'failed' && done.reason !== 'timeout' && done.reason !== 'wallet_error'
         ? { no: no('next.wallet_failed', done.message) }

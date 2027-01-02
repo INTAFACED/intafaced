@@ -223,7 +223,7 @@ const openActions = async () => {
   return [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act > span:first-child')].map((el) => el.textContent ?? '');
 };
 
-it('navigates to Lab with the desk market and to Stop what trades by itself with no actions or execution', async () => {
+it('navigates to Lab with the desk market and to Stop automated trading with no actions or execution', async () => {
   const { lab, alone, labSpies, aloneSpies, send } = makeSpies();
   const plug = makePlug({ lab, alone, nextDoor: live<readonly NextDoor[]>([{ name: 'lab' }]) }, { send });
   const before = aloneAsked.read();
@@ -245,7 +245,7 @@ it('navigates to Lab with the desk market and to Stop what trades by itself with
   // Stop what trades by itself keywords resolve and only navigate + set aloneAsked on Enter.
   for (const words of ['stop everything', 'stop all', 'what trades by itself', 'kill switch', 'autopilot']) {
     await renderSearch(plug, words);
-    expect(optionTexts()[0], words).toContain('Stop what trades by itself');
+    expect(optionTexts()[0], words).toContain('Stop automated trading');
   }
   const aloneActs = await openActions();
   expect(aloneActs).toEqual(['Open', 'Give it a short word…']);
@@ -260,7 +260,7 @@ it('navigates to Lab with the desk market and to Stop what trades by itself with
   for (const fn of [...Object.values(labSpies), ...Object.values(aloneSpies), send]) expect(fn).not.toHaveBeenCalled();
 });
 
-it('obeys availability absent states and keeps Stop what trades by itself reachable when lab testing is down', async () => {
+it('obeys availability absent states and keeps Stop automated trading reachable when lab testing is down', async () => {
   const { lab, alone } = makeSpies();
 
   // No plug.lab: neither entry is offered even if plug.alone and nextDoor lab exist.
@@ -268,14 +268,14 @@ it('obeys availability absent states and keeps Stop what trades by itself reacha
   await renderSearch(noLab, 'strategy');
   expect(optionTexts().some((t) => t.includes('Backtest an idea'))).toBe(false);
   await renderSearch(noLab, 'stop everything');
-  expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Stop automated trading'))).toBe(false);
 
   // No plug.alone: Lab is offered when running, stop view is absent.
   const noAlone = makePlug({ lab, nextDoor: live<readonly NextDoor[]>([{ name: 'lab' }]) });
   await renderSearch(noAlone, 'strategy');
   expect(optionTexts()[0]).toContain('Backtest an idea');
   await renderSearch(noAlone, 'stop everything');
-  expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Stop automated trading'))).toBe(false);
 
   // nextDoor missing, loading, unknown, old, or known without 'lab': Lab absent, stop view still reachable.
   const states: (Live<readonly NextDoor[]> | undefined)[] = [
@@ -293,7 +293,7 @@ it('obeys availability absent states and keeps Stop what trades by itself reacha
       `state ${i}`,
     ).toBe(false);
     await renderSearch(plug, 'stop everything', { key: `present-alone-${i}` });
-    expect(optionTexts()[0], `state ${i}`).toContain('Stop what trades by itself');
+    expect(optionTexts()[0], `state ${i}`).toContain('Stop automated trading');
   }
 });
 
@@ -339,7 +339,7 @@ it('blocks both entries when disconnected, borrowed, watching, or in replay', as
     for (const words of ['strategy', 'stop everything']) {
       const { go } = await renderSearch(one.plug, words, { connected: one.connected ?? true, key: `${one.name}:${words}` });
       expect(
-        optionTexts().some((t) => t.includes('Backtest an idea') || t.includes('Stop what trades by itself')),
+        optionTexts().some((t) => t.includes('Backtest an idea') || t.includes('Stop automated trading')),
         `${one.name}/${words}`,
       ).toBe(false);
       expect(go).not.toHaveBeenCalled();
@@ -359,7 +359,7 @@ it('matches room-command visitor and account behavior without executing anything
   expect(go).toHaveBeenCalledWith('lab', 'ETH-PERP', undefined);
 
   const { go: stopGo } = await renderSearch(visitor, 'stop everything', { key: 'visitor-alone' });
-  expect(optionTexts()[0]).toContain('Stop what trades by itself');
+  expect(optionTexts()[0]).toContain('Stop automated trading');
   await pressEnter();
   expect(aloneAsked.read()).toBe(before + 1);
   expect(stopGo).toHaveBeenCalledWith('lab', undefined, undefined);
@@ -369,7 +369,7 @@ it('matches room-command visitor and account behavior without executing anything
   await renderSearch(without, 'strategy', { key: 'switched-lab' });
   expect(optionTexts().some((t) => t.includes('Backtest an idea'))).toBe(false);
   await renderSearch(without, 'stop everything', { key: 'switched-alone' });
-  expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Stop automated trading'))).toBe(false);
 
   for (const fn of [...Object.values(labSpies), ...Object.values(aloneSpies), send]) expect(fn).not.toHaveBeenCalled();
 });
@@ -381,7 +381,7 @@ it('preserves trade and stop word meanings on the desk', async () => {
 
   // "stop everything 5%" stays a protect-all trade line rather than navigating to Lab.
   const { go: protectGo, review: protectReview } = await renderSearch(plug, 'stop everything 5%', { key: 'protect-all' });
-  expect(optionTexts()[0]).not.toContain('Stop what trades by itself');
+  expect(optionTexts()[0]).not.toContain('Stop automated trading');
   await pressEnter();
   expect(protectReview).toHaveBeenCalledTimes(1);
   expect(protectGo).not.toHaveBeenCalled();
@@ -389,22 +389,22 @@ it('preserves trade and stop word meanings on the desk', async () => {
 
   // "stop eth 5%" stays a single-market stop trade line.
   const { go: stopMarketGo } = await renderSearch(plug, 'stop eth 5%', { key: 'stop-eth' });
-  expect(optionTexts()[0]).not.toContain('Stop what trades by itself');
+  expect(optionTexts()[0]).not.toContain('Stop automated trading');
   expect(stopMarketGo).not.toHaveBeenCalled();
 
   // Bare "stop" stays a trade line prompt and is not hijacked by Stop what trades by itself.
   const { go: bareStopGo } = await renderSearch(plug, 'stop', { key: 'bare-stop' });
-  expect(optionTexts()[0]).not.toContain('Stop what trades by itself');
+  expect(optionTexts()[0]).not.toContain('Stop automated trading');
   await pressEnter();
   expect(bareStopGo).not.toHaveBeenCalled();
   expect(aloneAsked.read()).toBe(before);
 
   // "stop watching" is never hijacked by Stop what trades by itself.
   await renderSearch(plug, 'stop watching', { key: 'stop-watching' });
-  expect(optionTexts().some((t) => t.includes('Stop what trades by itself'))).toBe(false);
+  expect(optionTexts().some((t) => t.includes('Stop automated trading'))).toBe(false);
 });
 
-it('opens the cold LabRoom directly to What trades without you after Stop what trades by itself in Desk Search', async () => {
+it('opens the cold LabRoom directly to Automated trading after Stop automated trading in Desk Search', async () => {
   vi.resetModules();
   const { Commands: ColdCommands, useDeskReader: coldDeskReader } = await import('./Commands');
   const { Engine: ColdEngine, Shell: ColdShell } = await import('./core');
@@ -429,5 +429,5 @@ it('opens the cold LabRoom directly to What trades without you after Stop what t
   // Only now load LabRoom cold, as when navigating from Desk before Home/Lab ever loaded.
   const { LabRoom } = await import('../lab/index.tsx');
   await act(async () => root.render(<LabRoom plug={plug} door={() => {}} />));
-  expect(document.body.textContent).toContain('What trades without you');
+  expect(document.body.textContent).toContain('Automated trading');
 });

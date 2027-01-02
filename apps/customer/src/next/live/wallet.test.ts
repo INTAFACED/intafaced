@@ -204,7 +204,8 @@ it('says that the wallet they chose is closed, opens ours on a press, and opens 
     name: 'MetaMask',
     line: 'MetaMask is closed.',
     words: 'MetaMask is closed, so your balance can’t be read.',
-    other: { words: 'Use your INTAFACED wallet' },
+    other: { words: 'Use your INTAFACED wallet', ours: true },
+    asks: false,
   });
   unlock([]);
   expect(at.held).toBeNull();
@@ -234,6 +235,11 @@ it('has a way on beside a wallet that was never connected for trading', async ()
   await use(RABBY as never);
   const shut = neverConnected(get)!;
   expect(shut).toMatchObject({ words: 'Rabby isn’t connected for trading yet.', other: { words: 'Use your INTAFACED wallet' } });
+  // Why the last press changed nothing stands there, and not the same sentence as before it (seen with MetaMask on another network).
+  expect(neverConnected(get, 'Rabby is on another network.')).toMatchObject({
+    words: 'Rabby is on another network.',
+    other: { words: 'Use your INTAFACED wallet' },
+  });
   await shut.other.start();
   expect([at.held, at.choice]).toEqual([OURS, null]);
 });
@@ -309,7 +315,7 @@ it('has the wallet before sign one thing while the open one stays open', async (
   expect([first.asked, open.asked]).toEqual([[], []]);
 });
 
-// Catches: "You turned it down in your wallet" as the last word to somebody whose passkey is on another device.
+// Catches: "Rejected in your wallet" as the last word to somebody whose passkey is on another device.
 it.each([
   ['a second one is offered', 'offered' as const, true],
   ['none is', undefined, false],
@@ -394,4 +400,39 @@ it('gets a visitor their own address and nothing else from a wallet', async () =
   expect([at.connect.mock.calls, at.held]).toEqual([[], null]);
   at.user = 'TEST-user';
   expect(ownWallets()).toEqual([]);
+});
+
+// Catches: "Paying…" for minutes, while the question stands in MetaMask behind another window and nobody says so.
+it('says at once that a wallet they brought waits for their yes, and after no answer that its question may still stand there', async () => {
+  const ME = '0x1111111111111111111111111111111111111111',
+    open: ((signature: string) => void)[] = [],
+    theirs = {
+      info: METAMASK.info,
+      provider: {
+        request: async ({ method }: { method: string }) =>
+          method === 'eth_chainId' ? '0x14a34' : method === 'eth_accounts' ? [ME] : new Promise((yes) => open.push(yes)),
+      },
+    };
+  Object.assign(at, { held: theirs, address: ME });
+  const { askingThem, sign } = await import('./wallet'),
+    asks = (message: string) => sign({ kind: 'message', message }, 84532);
+  vi.useFakeTimers();
+  try {
+    const first = asks('one');
+    expect(askingThem.read()).toMatchObject({ value: { name: 'MetaMask', older: false } });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await first).toMatchObject({
+      reason: 'timeout',
+      message: expect.stringContaining('MetaMask didn’t answer in time. Nothing was sent. The question may still be open there'),
+    });
+    expect(askingThem.read()).toMatchObject({ value: null });
+    const next = asks('two');
+    expect(askingThem.read()).toMatchObject({ value: { older: true } });
+    await vi.advanceTimersByTimeAsync(1);
+    open[1]!('0x22');
+    expect(await next).toEqual({ status: 'signed', signature: '0x22' });
+    expect(askingThem.read()).toMatchObject({ value: null });
+  } finally {
+    vi.useRealTimers();
+  }
 });

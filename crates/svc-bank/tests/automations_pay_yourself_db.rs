@@ -15,6 +15,8 @@ mod bill_wait;
 mod friday;
 #[path = "automations_pay_yourself_db/monthly.rs"]
 mod monthly;
+#[path = "automations_pay_yourself_db/this_week.rs"]
+mod this_week;
 
 use crate::support;
 

@@ -897,7 +897,14 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         const its = sent.filter((one) => one.press === press && one.page === page && one.at >= run.began);
         // "More" is said of what came after a permission that was in a block, and no order can come of one that the network turned down.
         // The wallet itself can have sent that one once more for a higher fee.
-        const wasIn = (x: Sent): boolean => sent.some((y) => y.nonce === x.nonce && y.data === x.data && beenIn.has(y.hash));
+        // Where it speaks of orders alone, the same permission counts under any number: another device that went on with this press had sent it too.
+        const wasIn = (x: Sent): boolean =>
+          sent.some(
+            (y) =>
+              y.data === x.data &&
+              beenIn.has(y.hash) &&
+              (y.nonce === x.nonce || (x.places === null && y.press === x.press && ORDERS_ONLY.test(said.words))),
+          );
         const one = its.find((x) => canLand(x) && (x.places !== null || !wasIn(x)));
         if (one) wrong('told nothing', `${short(press)} hears “${said.words}”, and this very page sent its transaction ${one.nonce}`);
         const late = its.filter((x) => x.places !== null && !canLand(x) && !chain.mined.has(x.hash));
@@ -1524,7 +1531,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       fee: chain.at.price * 3n,
     });
     const no = chain.take(raw);
-    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as never;
+    if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing was sent.' } as never;
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);
@@ -2011,7 +2018,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     self.owner = async (unsigned, count) => {
       await clock.sleep(600 + roll() * 5_000);
       if (page.isOver) return never();
-      if (roll() < 0.04) return { ok: false, failure: 'passkey' };
+      // The dice fall either way, so that a story stays the same story. Once it is calm the passkey confirms, like everything else.
+      if (roll() < 0.04 && !isCalm) return { ok: false, failure: 'passkey' };
       const failure = await count();
       if (failure) return { ok: false, failure } as never;
       await clock.sleep(200);

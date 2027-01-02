@@ -2,12 +2,12 @@
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { centsOf, centsTo, nearest } from '../../base/cents.ts';
-import { stopCap, type ExitSide } from '../../base/stop-words.ts';
+import { metNoun, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import { splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
-import { inCents, madeInCents } from '../../base/total.ts';
+import { hasApart, hereOf, inCents, madeInCents } from '../../base/total.ts';
 import { cash, marketsBy, NEVER, priced, tone, useKnown, usePlug, seenOf, when } from '../columns/kit.tsx';
 import type { Ask, Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow, uncountedWords } from '../sheet/rows.ts';
@@ -73,7 +73,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const there =
     countedOf(plug) === 'all' &&
     'value' in account &&
-    account.value.everything != null &&
+    hereOf(account.value) !== null &&
     parts.every((s) => 'value' in s) &&
     !n.each.some((c) => c.asset !== 'USDC' && c.value === null);
   if (!there) return null;
@@ -84,7 +84,8 @@ function forecast(plug: Plug, { move, only }: Ask) {
   if (answer.trades == null || answer.change == null || (only && open === null)) return null;
   const cents = splitCents(answer.trades, answer.coins, answer.byIdeas ?? '0');
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
-  const total = only ? add(nearest(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
+  const [stands, apart] = [hereOf(account.value)!, hasApart(account.value)];
+  const total = only ? add(nearest(stands), cents.change) : add(stands, answer.change);
   // A trade that a waiting order opens on the way has a line in this sum like every other one.
   const then = [
     ...answer.ends,
@@ -158,7 +159,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
         h.where,
         h.where === 'trading' ? add(inCents(h)!, cents.trades, got) : add(inCents(h)!, h.where === 'ideas' ? cents.byIdeas : '0'),
       );
-    return { at, parts: cents, answer, total, ends, profit, coins, dollars };
+    return { at, parts: cents, answer, total, ends, profit, coins, dollars, apart };
   }
   // Apply the same rule to what remains in the account. A sale moves value from a coin to trading dollars.
   const proceeds = add(answer.trades, ...answer.own.map((c) => c.cash));
@@ -173,7 +174,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
     coin.value = values[i]!;
   });
   places.forEach((h, i) => dollars.set(h.where, values[coinRows.length + i]!));
-  return { at, parts: cents, answer, total, ends, profit, coins, dollars };
+  return { at, parts: cents, answer, total, ends, profit, coins, dollars, apart };
 }
 /** Why there is no answer. `reading`: it is still coming. Otherwise nobody can say it now, and it says so as the chart beside it does. */
 interface Missing {
@@ -191,7 +192,7 @@ function missingOf(plug: Plug): Missing {
   const waits =
     counted === 'reading' ||
     parts.some((one) => one.is === 'loading') ||
-    ('value' in account && account.value.everything == null && !(gaps && 'value' in gaps && gaps.value.some((one) => !one.aside)));
+    ('value' in account && hereOf(account.value) === null && !(gaps && 'value' in gaps && gaps.value.some((one) => !one.aside)));
   return waits
     ? { reading: true, words: 'Reading your prices and trades…' }
     : { reading: false, words: 'That can’t be counted right now.' };
@@ -250,7 +251,7 @@ function Opened({ result }: { result: NonNullable<View['result']> }): ReactNode 
           `${name}: the waiting order isn’t counted`
         ) : (
           <>
-            {name} {met.map((x) => `${x.what} at ${priced(m, x.price)}`).join(', ')}{' '}
+            {name} {met.map((x) => `${metNoun(x.what)} at ${priced(m, x.price)}`).join(', ')}{' '}
             <b className={tone(result.ends.get(market)?.change)}>{cash(result.ends.get(market)?.change, true)}</b>
           </>
         )}
@@ -265,7 +266,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
   const [whole, cents] = result ? cash(result.total).split('.') : [missing!.reading ? '…' : 'Not known'];
   return (
     <div className="hero-sum price-total">
-      {phone ? <h2>Projected account value</h2> : <PriceNotice />}
+      {phone ? <h2>{result?.apart ? 'The open wallet would have' : 'Projected account value'}</h2> : <PriceNotice />}
       <strong className={phone ? 't-fig' : undefined}>
         {whole}
         {cents ? <i>.{cents}</i> : null}
@@ -274,6 +275,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
         {result ? (
           <>
             <span className={tone(result.parts.change)}>{cash(result.parts.change, true)}</span>
+            {result.apart && !phone ? <span>Open wallet only</span> : null}
             <span>
               Trades <b className={tone(result.parts.trades)}>{cash(result.parts.trades, true)}</b>
             </span>

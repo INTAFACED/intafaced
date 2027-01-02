@@ -37,11 +37,14 @@ const bare = (title: string): string => title.replace(/^(Practice|Test) · /, ''
 const cap = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const coin = (market: string): string => market.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, '');
 const EXIT = { stop_loss: 'stop', take_profit: 'target', liquidation: 'liquidation' } as const;
-const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Closed by the exchange' } as const;
+const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Liquidated or closed by the exchange' } as const;
 
+/** The notice that asks how a letter to Support went. It opens that letter, where the question stands. */
+const ASKS_HOW = 'support.rate_request';
 function about(kind: string): Message['about'] {
-  if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
-  if (/^(wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
+  if (kind === ASKS_HOW) return 'support';
+  if (/^(identity|protocol\.protected_account|money\.guard)\./.test(kind)) return 'security';
+  if (/^(money|wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
   return 'news';
@@ -162,7 +165,7 @@ function warning({ kind, params }: Notification): Own | null {
     if (params.trying === 'to_close')
       return {
         title: `${name}: ${exit} still closing`,
-        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying, so place no second order.`,
+        words: `${fmtAmount(amount)} ${name} is not closed yet after the ${exit} at ${fmtPrice(price, null)}. We keep trying. Don’t place a second order.`,
       };
     if (params.trying === 'to_set')
       return {
@@ -171,7 +174,7 @@ function warning({ kind, params }: Notification): Own | null {
       };
     return {
       title: `${name}: ${exit} failed`,
-      words: `${fmtAmount(amount)} ${name} was left without the ${exit} at ${fmtPrice(price, null)}. Check your current exit orders.`,
+      words: `${fmtAmount(amount)} ${name} is no longer covered by the ${exit} at ${fmtPrice(price, null)}. Check your exit orders.`,
     };
   }
   const [level, reached, asked] = [of('level'), of('ratio'), of('asked')];
@@ -179,12 +182,12 @@ function warning({ kind, params }: Notification): Own | null {
   if (kind === 'trade.risk.margin_call')
     return {
       title: `${name}: margin call`,
-      words: `Margin ratio reached ${fmtAmount(reached)}%. Restoring your ${fmtAmount(level)}% threshold would have required ${dollars(asked)} more margin.`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Your alert level: ${fmtAmount(level)}%. Margin needed then to return to it: ${dollars(asked)}.`,
     };
   if (kind === 'trade.risk.liquidation')
     return {
       title: `${name}: liquidation risk`,
-      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation threshold: ${fmtAmount(level)}%. Reaching that threshold would have required ${dollars(asked)} more margin.`,
+      words: `Margin ratio reached ${fmtAmount(reached)}%. Liquidation at ${fmtAmount(level)}%. Margin needed then to return to that level: ${dollars(asked)}.`,
     };
   return null;
 }
@@ -193,16 +196,28 @@ function traderRead({ title, body, params }: Notification): Own | null {
   const at = Date.parse(text(params.askedAt) ?? '');
   return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
 }
-/** Protected money: the time from which something can happen, in the time of this device and no longer in UTC. */
+/** From when a seller's money goes to another wallet, in the time of this device. */
+function sellsTo({ kind, title, body, params }: Notification): Own | null {
+  const from = text(params.holdsFrom),
+    at = Date.parse(`${from?.replace(' ', 'T')}Z`);
+  return kind !== 'money.guard.paid_into_asked' || !from || Number.isNaN(at)
+    ? null
+    : { title: title.replace(`${from} (UTC)`, `${day(at)}, ${hour(at)}`), words: body.trim() };
+}
+/** Protected money, or a limit that goes up: the time from which something can happen, in the time of this device and no longer in UTC. */
 function ownTime({ kind, title, body, params }: Notification): Own | null {
   const [from, at] = [text(params.from), Date.parse(text(params.fromAt) ?? '')];
-  if (!kind.startsWith('protocol.protected_account.') || !from || Number.isNaN(at)) return null;
+  if (!/^(protocol\.protected_account|money\.guard)\./.test(kind) || !from || Number.isNaN(at)) return null;
   const isToday = new Date(at).toDateString() === new Date().toDateString();
   return { title, words: body.trim().replaceAll(from, isToday ? hour(at) : `${day(at)}, ${hour(at)}`) };
 }
 export function messageOf(one: Notification): Message {
   const own =
-      one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : (ownTime(one) ?? warning(one)),
+      one.kind === 'trade.fill'
+        ? fill(one)
+        : one.kind.startsWith('follow.look.')
+          ? traderRead(one)
+          : (sellsTo(one) ?? ownTime(one) ?? warning(one)),
     run = one.kind.startsWith('trade.strategy_run.') ? text(one.params.runId) : null,
     // It trades in every market, so it is about none of them.
     isCopy = run !== null && one.params.symbol === '*',
@@ -216,6 +231,13 @@ export function messageOf(one: Notification): Message {
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
+    ...(one.kind === ASKS_HOW && text(one.params.ticketId) ? { letter: text(one.params.ticketId)! } : {}),
+    ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
+    ...(one.kind === 'money.guard.higher_limit' ? { place: 'limits' } : {}),
+    ...(/^money\.guard\.(paid_into_|links_paused)/.test(one.kind) ? { place: 'get-paid/into' } : {}),
+    ...(one.kind === 'bank.shop.refund_asked' && text(one.params.saleId)
+      ? { place: `${one.params.dollars === 'yes' ? 'till' : 'shop'}/${text(one.params.saleId)!}` }
+      : {}),
     ...(run ? { [isCopy ? 'copy' : 'idea']: run } : {}),
     market,
     weight: weight(one),
@@ -268,7 +290,7 @@ export function createInbox(deps: {
   own: MakeOwn;
 }): MarketsPart['inbox'] & { anew(): void } {
   const { api, userId } = deps;
-  const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'What happened can’t be read right now.');
+  const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'Activity can’t be read right now.');
   /** What was fetched beyond the first page, and what was read here before the service has said so. Both belong to one person. */
   const more = cell<{
     of: string | null;

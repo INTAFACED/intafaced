@@ -8,13 +8,15 @@ export {
   freshKey,
   joinLiveSession,
   keyFor,
+  letGo,
+  signerHere,
   signWithSessionKey,
   unheldKey,
   type SessionView,
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';
 export { answerSessionKeyAsks, heldKey, keepKey, type HeldKey } from './embedded-wallet/session-key-channel';
-export { APP_CHAIN_ID, runSignRequest, type SignRequest, type SignResult, type TypedDataDocument } from './wallet/eip1193';
+export { APP_CHAIN_ID, asksOlder, runSignRequest, type SignRequest, type SignResult, type TypedDataDocument } from './wallet/eip1193';
 export {
   givesMoneyAway,
   isPlayMoneyDomain,
@@ -42,4 +44,10 @@ export { exactUnits } from './tokens/format';
 export { networkLabel } from './blockers';
 export { createEmbeddedWalletApi, lateDoor } from './embedded-wallet/embedded-wallet-api';
 export { walletMaker, type WalletMade } from './embedded-wallet/make-wallet';
-export { embeddedWalletClient, type ClientFailure, type NodeRead, type TicketFor } from './embedded-wallet/provider-client';
+export {
+  embeddedWalletClient,
+  walletSignerHere,
+  type ClientFailure,
+  type NodeRead,
+  type TicketFor,
+} from './embedded-wallet/provider-client';

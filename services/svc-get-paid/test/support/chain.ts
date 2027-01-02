@@ -35,6 +35,8 @@ const SPEND = parseAbi(['function transfer(address to, uint256 amount) returns (
 /** Anvil on this computer, or where only that is there, the container that our other chain tests use. */
 function anvilOn(port: string): { program: string; words: string[]; end: () => void } {
   const words = ['--port', port, '--chain-id', String(baseSepolia.id), '--silent', '--slots-in-an-epoch', String(FINAL_AFTER / 2)];
+  // Without this Anvil writes every old state to the disk and leaves it there. It must remember more than can be replaced.
+  words.push('--prune-history', String(FINAL_AFTER + 64));
   const own = join(homedir(), '.foundry', 'bin', 'anvil');
   const program = process.env.ANVIL ?? (existsSync(own) ? own : 'anvil');
   if (spawnSync(program, ['--version']).status === 0) return { program, words, end: () => undefined };
@@ -152,7 +154,9 @@ export async function startChain(): Promise<Chain> {
     },
     leftSince: async (from: Address, block: bigint, to?: Address) => {
       const args = to === undefined ? { from } : { from, to };
-      return (await read.getContractEvents({ address: USD, abi: TOKEN_ABI, eventName: 'Transfer', args, fromBlock: block + 1n })).length;
+      // Asked from the start: a newer anvil than ours refuses a first block that isn't there yet, and blocks are taken back here.
+      const all = await read.getContractEvents({ address: USD, abi: TOKEN_ABI, eventName: 'Transfer', args, fromBlock: 0n });
+      return all.filter((l) => l.blockNumber > block).length;
     },
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
     replace: (depth: number) => takeBack(url, depth),

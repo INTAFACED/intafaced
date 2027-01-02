@@ -13,6 +13,7 @@ import type { Bill, Dec, Known, Live, Trade, Who } from '../../../plug.ts';
 import type { Line, MoneyMove } from '../../../plug/lines.ts';
 import type { Move, Way } from '../../../plug/money.ts';
 import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plug/safe-money.ts';
+import { written } from '../../money/cents.ts';
 import type { Have } from '../../money/have.ts';
 import { isVenueOrderWorking } from '../../orders/order-status.ts';
 import { mmOf } from '../../risk/draft-impact.ts';
@@ -247,7 +248,7 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
     haveFresh,
     copied: haveVal?.copied === true,
     places: haveVal?.places ?? null,
-    holdings: haveVal?.holdings ?? null,
+    holdings: haveVal ? written(haveVal).holdings : null,
     gaps: haveVal?.gaps ?? null,
     accountMode: risked?.mode ?? null,
     tradingStays: deps.tradingStays(get),

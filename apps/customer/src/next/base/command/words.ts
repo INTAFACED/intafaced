@@ -1,4 +1,5 @@
 /** A draft in a few words, as a row and as what it means. */
+import { leaveTitle } from '../leave-words.ts';
 import type { Aim, Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '../../plug.ts';
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
 import { assertNever } from '../exhaustive.ts';
@@ -57,7 +58,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           d.spread ? 'in pieces' : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
-          d.targets ? `targets ${aimWords(d.targets, at)}` : d.target !== 'none' && `target ${at(d.target)}`,
+          d.targets ? `take profits ${aimWords(d.targets, at)}` : d.target !== 'none' && `take profit ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
@@ -70,7 +71,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
           d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
-          d.target !== 'none' && `target ${at(d.target)}`,
+          d.target !== 'none' && `take profit ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
@@ -112,7 +113,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           ? `Close ${part}${names(d.only)}`
           : d.except?.length
             ? `Close ${part}everything except ${names(d.except)}`
-            : `Close ${part}everything`,
+            : `Close ${part}everything${d.orders ? ', cancel all orders' : ''}`,
         note: 'at market',
       };
     }
@@ -123,12 +124,14 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           d.stop !== 'keep' &&
             (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}${behind(d.trail)}`),
           d.targets
-            ? `targets ${aimWords(d.targets, at)}`
-            : d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
+            ? `take profits ${aimWords(d.targets, at)}`
+            : d.target !== 'keep' && (d.target === 'none' ? 'no take profit' : `take profit ${at(d.target)}`),
         ]
           .filter(Boolean)
           .join(' · '),
       };
+    case 'leave':
+      return { title: leaveTitle(d), note: 'before you walk away' };
     case 'protect all': {
       const each = d.stops.map(({ market, stop }) => {
         const x = by.get(market);
@@ -172,7 +175,7 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
     there = each.filter((p) => p.placed),
     bare = there.filter((p) => p.state !== 'done').length,
     filled = cmp(o.filled, '0') > 0 ? `${m ? size(o.filled, m.sizeStep) : o.filled}${m ? ` ${m.base}` : ''} filled at once` : null;
-  if (!each.length) return 'Not every order is known to be there. Look at your orders.';
+  if (!each.length) return 'Not every order is confirmed. Check your orders.';
   const said =
     there.length === count
       ? filled
@@ -180,7 +183,9 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
         : `All ${count} orders ${bare ? 'are in' : 'wait'}.`
       : `${there.length} of ${count} orders ${there.length === 1 ? 'is' : 'are'} in${filled ? `, and ${filled}` : ''}. The rest ${count - there.length === 1 ? 'was' : 'were'} not placed.`;
   // Whatever ends a ladder ends it at once, so this is about one of them at most. Its stop can be missing, or have been set by itself afterwards.
-  return bare ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get its stop or target the way you asked: look at it.` : said;
+  return bare
+    ? `${said} ${there.length === 1 ? 'It' : 'One of them'} didn’t get the stop loss or take profit you asked for. Check it.`
+    : said;
 }
 /** What happened, in the past tense. Never "closed" while a part is open, and never silent about a stop that doesn't stand. */
 export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, m: Market | undefined): string {
@@ -215,6 +220,8 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.change === 'add' ? 'The margin is in.' : 'The margin is out.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
+    case 'leave':
+      return 'Done. Check whether you can go.';
     case 'protect all': {
       // Only those that were sent: one that the review left as it was may have no stop.
       const set = new Set(o.parts?.map((p) => p.market)).size;

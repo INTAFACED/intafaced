@@ -1,5 +1,5 @@
 import { overviews } from '@intafaced/savings-contract/examples';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -7,11 +7,33 @@ import type { Move } from '../../plug/money.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Wallets } from '../../plug/person.ts';
-import type { Account } from '../../plug/protected.ts';
-import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { Account, Allowance } from '../../plug/protected.ts';
+import type { BankHome, BankOrder } from '../../plug/rooms/bank.ts';
+import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 
+// The rent below falls due on 2 January 2027, and this is the day before it. Once it is due the app rightly says other words.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1, 12) }));
+afterAll(() => void vi.useRealTimers());
+// Catches: somebody who freezes and isn't told that the exchange still takes orders from a key their wallet allowed.
+it('names what can still trade at the exchange, until when, and never the permission for the stops', () => {
+  const until = (hour: number) => Date.UTC(2027, 0, 1, hour),
+    of = (frozen: boolean, ...traders: { id: string; ends: number | null }[]) => leftOf({ traders: known(traders) }, frozen),
+    app = { id: 'app', ends: until(18) };
+  expect(of(false, app, { id: 'stops', ends: null }).runs).toMatchObject([
+    { name: 'A trading permission at the exchange', at: { room: 'account', part: 'keys' } },
+  ]);
+  expect(of(true, app, { id: 's2.1', ends: until(20) }).decide).toMatchObject([
+    {
+      name: '2 trading permissions at the exchange',
+      more: expect.stringMatching(/until Fri 1 Jan, \d\d:00, but not withdraw. Only your wallet/),
+    },
+  ]);
+  expect(of(true, app, { id: '0xabc', ends: null }).decide[0]?.more).toContain('can trade until you end it');
+  expect(of(true, { id: 'app', ends: until(11) }, { id: 'stops', ends: null })).toMatchObject({ decide: [], runs: [] });
+  expect(leftOf({ traders: { is: 'unknown', why: '' } }, true).unread).toEqual(['your trading permissions']);
+});
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
   paid = (more: Partial<PayItem>): PayItem => ({
     id: 'p1',
@@ -74,7 +96,7 @@ describe('what a freeze leaves', () => {
       expect([decide.map((x) => x.id), runs, waits]).toEqual([['paid due', 'paid asked'], [], []]);
       expect(decide[0]).toMatchObject({
         name: '$40 to @maya · Dinner',
-        more: `Not paid: your account was frozen. ${now} Nothing happens by itself.`,
+        more: `Not paid: your account was frozen. ${now} Nothing happens automatically.`,
         at: { room: 'more', part: 'pay' },
       });
     }
@@ -98,13 +120,52 @@ describe('what a freeze leaves', () => {
     const unread = { is: 'unknown', why: '' } as const;
     expect(names(leftOf({ moves, card: unread, bills: unread }, true)).runs).toHaveLength(3);
   });
+  // Catches: a payment from their own wallet that is still under way, missing from what goes on, or the same one twice, once more as the bank's.
+  it('names a payment from the wallet that waits at a partner, once, and says what can still become of it', () => {
+    const until = Date.parse('2027-01-01T16:00:00Z'),
+      one = (id: string, state: UnderWay['state'], payee = 'Warung Ibu Sari'): UnderWay => ({ id, state, payee, amount: '2.47', until }),
+      underWay = known([one('b1', 'sending', 'Rent'), one('o1', 'held'), one('s1', 'unclear')]),
+      from: LeftFrom = {
+        underWay,
+        bills: bills(bill({})),
+        bank: known({
+          payees: [],
+          orders: [
+            { id: 'o1', plan: 'o1', cadence: 'once', debit: '247', dueMs: '1', stage: 'on_way', shop: 'Warung Ibu Sari' } as BankOrder,
+          ],
+        }),
+        moves: known([
+          { id: 'spent:bill:o1', kind: 'send', words: 'To the shop', state: 'moving', canStop: false, now: { words: 'It waits.' } } as Move,
+        ]),
+      };
+    const { runs, waits, decide } = leftOf(from, true);
+    expect([waits, decide]).toEqual([[], []]);
+    expect(runs.map((x) => [x.id, x.name])).toEqual([
+      ['spend b1', '$2.47 to Rent'],
+      ['spend o1', '$2.47 to Warung Ibu Sari'],
+      ['spend s1', '$2.47 to Warung Ibu Sari'],
+    ]);
+    expect(runs[0]!.more).toMatch(/may already be sent.*needs your approval again/);
+    expect(runs[1]!.more).toMatch(/has left your wallet.*returns to your wallet automatically, from /);
+    expect(runs[2]!.more).toMatch(/can’t tell right now/);
+    // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
+    expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it. It may already be sent.');
+    // Nobody here holds dollars that went straight to a partner, so nobody says that they come back by themselves.
+    const straight = (dollars: 'there' | 'returning' | 'kept', backBy: number | null = null) =>
+      leftOf({ underWay: known([{ ...one('d1', 'held'), straight: { dollars, backBy } }]) }, false).runs[0]!.more;
+    expect(straight('there')).toBe('Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.');
+    expect(straight('returning')).toBe('Not paid. The partner is sending it back to your wallet.');
+    expect(straight('returning', 1_800_000_000_000)).toMatch(/back to your wallet, by .* at the latest\.$/);
+    expect(straight('kept')).toBe('Not paid. The shop’s money is with the partner in your name.');
+    expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
+  });
   // Catches: somebody who freezes everything and believes that nothing costs them anything any more.
   it('says that a loan goes on, and where it is paid back', () => {
     for (const frozen of [true, false])
       expect(leftOf({ loan: known('149.5') }, frozen).runs).toMatchObject([
         {
           name: '$149.50 you borrowed on your coins',
-          more: expect.stringMatching(/interest.*pay it back.*with the dollars in your trading account.*no coins can be sold/),
+          more: expect.stringMatching(/Interest.*repay at any time with dollars in your trading account.*no coins can be sold/),
           at: { part: 'borrow' },
         },
       ]);
@@ -114,8 +175,8 @@ describe('what a freeze leaves', () => {
   it('says that it can’t tell what was borrowed while trading isn’t read', () => {
     const place = (read: 'known' | 'unknown', amount?: string) =>
       known([{ where: 'trading' as const, read, stuck: amount ? [{ why: 'loan' as const, words: '', amount, until: null }] : [] }]);
-    expect(leftOf({ loan: loanOf({ is: 'unknown', why: 'no answer' }) }, true).unread).toEqual(['what you borrowed']);
-    expect(leftOf({ loan: loanOf(place('unknown')) }, true).unread).toEqual(['what you borrowed']);
+    expect(leftOf({ loan: loanOf({ is: 'unknown', why: 'no answer' }) }, true).unread).toEqual(['your borrowed amount']);
+    expect(leftOf({ loan: loanOf(place('unknown')) }, true).unread).toEqual(['your borrowed amount']);
     expect(loanOf({ is: 'loading' })).toEqual({ is: 'loading' });
     expect(loanOf(place('known'))).toBeUndefined();
     expect(names(leftOf({ loan: loanOf(place('known', '-0.01')) }, true)).runs).toEqual(['$0.01 you borrowed on your coins']);
@@ -144,7 +205,7 @@ describe('what a freeze leaves', () => {
     const due = bill({ pause: '1798848000000' });
     for (const frozen of [true, false]) expect(names(leftOf({ bills: bills(due) }, frozen)).decide).toEqual(['$800 for Rent']);
     const [open] = leftOf({ bills: bills(due) }, false).decide;
-    expect(open!.more).toMatch(/Nothing happens by itself/);
+    expect(open!.more).toMatch(/Nothing happens automatically/);
     // Exactly that bill, with the freeze it fell into: a second freeze makes it another question.
     expect(open!.missed!.bill).toEqual({ kind: 'bill', id: 'b1', name: 'Rent', amount: '800', dueAt: due.dueAt, pause: due.pause });
     expect(leftOf({ bills: bills(due) }, true).decide[0]!.missed).toBeUndefined();
@@ -176,7 +237,7 @@ describe('what a freeze leaves', () => {
     expect(leftOf({ bills: bills(missed) }, false, now).decide[0]!.missed!.to).toBe('Rent');
     // Its day came while the account is frozen, and the bank says no more yet.
     expect(leftOf({ bills: bills(bill({ pause: 'paused' })) }, true, now).waits[0]!.more).toMatch(/^It was due on .*frozen\.$/);
-    expect(leftOf({ bills: bills(bill({ stage: 'checking' })) }, true, now).runs[0]!.more).toMatch(/may have been paid already/);
+    expect(leftOf({ bills: bills(bill({ stage: 'checking' })) }, true, now).runs[0]!.more).toMatch(/may already be paid/);
   });
   // Catches: a payment that somebody else left behind for a later day, opened together with the account because nobody showed it.
   it('shows everything that is set for a later day, to whom, when, and how it is stopped', () => {
@@ -226,7 +287,7 @@ describe('what a freeze leaves', () => {
     ]);
     expect(left.waits[0]!.more).toMatch(/^Set for Fri 8 Jan\. /);
     expect(left.waits[1]!.more).toMatch(/^Next on Fri 8 Jan\. /);
-    expect(names(left).decide).toEqual(['$9 to somebody we can’t name right now']);
+    expect(names(left).decide).toEqual(['$9 to a recipient we can’t name right now']);
   });
   // Catches: the promise that something never goes by itself, given for a bill where nobody has said so.
   it('never says of an ordinary bill what becomes of it after the freeze', () => {
@@ -242,7 +303,7 @@ describe('what a freeze leaves', () => {
       unread: false,
     });
     // Opening the account brings no stop back.
-    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no stop loss any more']);
+    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC no longer has a stop loss']);
     const left = leftOf(
       {
         standing,
@@ -255,21 +316,25 @@ describe('what a freeze leaves', () => {
       true,
     );
     expect(names(left).decide).toEqual([
-      'BTC has no stop loss any more',
+      'BTC no longer has a stop loss',
       'Your order to buy 0.5 ETH at 2,100 can still fill',
-      '1 repeated buy from your own wallet',
+      '1 recurring buy from your own wallet',
     ]);
     expect(names(left).runs).toEqual(['Stop losses that protect a coin in your wallet']);
   });
   // Catches: a stop that still sells in a frozen account and that nobody hears of, or one said without its coin, its price or the way to end it.
   it('says which stop on a coin goes on, why, and that it can be taken away', () => {
-    const standing = known({ stops: [], orders: [], keeps: [{ id: 'k', coin: 'BTC', size: '0.01', price: '60000' }], unread: false });
+    const kept = { id: 'k', market: 'BTC-USDC', coin: 'BTC', size: '0.01', price: '60000' };
+    const standing = known({ stops: [], orders: [], keeps: [kept], unread: false });
     const [frozen, before] = [true, false].map((is) => leftOf({ standing }, is));
     expect([names(frozen!), names(before!)]).toEqual(Array(2).fill({ runs: ['Your stop loss on BTC at 60,000'], decide: [], waits: [] }));
     expect(frozen!.runs[0]!.more).toBe(
-      'It goes on, because you set it more than a day before the freeze. At that price it sells up to 0.01 BTC into dollars in your own trading account, and nothing else. You can take it away at any time.',
+      'Still active, because you set it more than a day before the freeze. At that price it sells up to 0.01 BTC into dollars in your own trading account, and nothing else. You can cancel it at any time.',
     );
-    expect(before!.runs[0]!.more).toMatch(/^It goes on\. At that price/);
+    expect(before!.runs[0]!.more).toMatch(/^Still active\. At that price/);
+    // Catches: a press on that line that leads somewhere it can't be ended (the nightly walk, 2 Jan 2027)
+    const ends = { k: 'sure', draft: { do: 'protect', market: 'BTC-USDC', stop: 'none', target: 'keep' } };
+    expect([frozen!.runs[0]!.page, before!.runs[0]!.page]).toEqual([ends, ends]);
   });
   // Catches: an order that is out and can trade for days, said without its coin, its price or its end, and one that is held said as if it could trade.
   it('names an order from their own wallet that is out, says until when, and never says that one is safe with us', () => {
@@ -302,7 +367,7 @@ describe('what a freeze leaves', () => {
     for (const more of [{ unsent: true }, { state: 'unsure' }, { state: 'not there' }] as const) {
       const maybe = leftOf({ orders: known([order(more)]), alone: alone('0xab') }, true);
       expect(names(maybe)).toEqual({ runs: [], decide: ['Your order to buy ETH for $50.00 at 2,100 may still trade'], waits: [] });
-      expect(maybe.decide[0]!.more).toMatch(/If it (got out before that|has), it can trade until/);
+      expect(maybe.decide[0]!.more).toMatch(/If it was(?: sent before that)?, it can fill until/);
     }
     // Called back and still out: only the network ends it, so no press here says that it does.
     const back = leftOf({ orders: known([order({ state: 'stopping', may: ['rule out'] })]), alone: alone('0xab') }, true);
@@ -310,7 +375,7 @@ describe('what a freeze leaves', () => {
     expect(back.decide[0]!.stop).toBeUndefined();
     // Where it can be ended for certain is its own page, and the list of Activity doesn’t hold it.
     expect(back.decide[0]!.page).toEqual({ k: 'fromwallet', id: '0xAB' });
-    expect(back.decide[0]!.more).toMatch(/Only your wallet can make certain that it can’t\./);
+    expect(back.decide[0]!.more).toMatch(/Only your wallet can cancel it for certain\./);
     const down = order({ state: 'stopping', may: ['rule out'], turnedDown: true });
     expect(leftOf({ orders: known([down]) }, true).decide[0]!.more).toMatch(/turned down/);
     const sells = order({ side: 'sell', gives: { asset: 'ETH', amount: '0.5' }, price: null, do: 'now' });
@@ -338,6 +403,15 @@ describe('what a freeze leaves', () => {
         more: 'It stays open. Its stop loss at 49,883 lies at the exchange and still closes it.',
       }),
     ]);
+    // Catches: "its stop loss lies at the exchange, but waits on our server and not at the exchange", right where somebody decides on a freeze.
+    const ours = known([trade('BTC-PERP', { stop: { ...trade('BTC-PERP').stop!, unsure: 'server' } })]);
+    expect(leftOf({ trades: ours }, false).runs[0]).toMatchObject({
+      face: 'alarm',
+      more: 'It stays open. Its stop loss at 49,883 waits on our server. A freeze tries to move it to the exchange. If that fails, it ends and nothing closes the trade. You can close it.',
+    });
+    expect(leftOf({ trades: ours }, true).decide[0]!.more).toBe(
+      'It stays open. Its stop loss at 49,883 isn’t confirmed at the exchange. You can close it.',
+    );
     const all = [
         trade('BTC-PERP'),
         trade('ETH-PERP', { stop: null, side: 'short', size: '2' }),
@@ -357,7 +431,7 @@ describe('what a freeze leaves', () => {
       keeps: [],
       unread: false,
     });
-    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no stop loss any more']);
+    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH no longer has a stop loss']);
     // A coin sells only once the account is open. A trade closes in both.
     const coin = known({
       stops: [{ id: 'c', coin: 'ETH-USDC', holds: 'coin' as const, size: '2', price: '2900' }],
@@ -365,7 +439,7 @@ describe('what a freeze leaves', () => {
       keeps: [],
       unread: false,
     });
-    expect(leftOf({ standing: coin }, true).decide[0]!.more).toMatch(/To sell it, open your account again\.$/);
+    expect(leftOf({ standing: coin }, true).decide[0]!.more).toMatch(/To sell it, unfreeze your account\.$/);
     expect(leftOf({ standing: coin }, false).decide[0]!.more).toMatch(/You can sell it\.$/);
     expect(leftOf({ standing }, true).decide[0]!.more).toMatch(/You can close it now\.$/);
     expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
@@ -401,10 +475,10 @@ describe('what a freeze leaves', () => {
         true,
       );
     expect(left.runs.map((x) => [x.id, x.more])).toEqual([
-      ['paid there', 'It has arrived already.'],
-      ['paid taken', 'Somebody has collected it already.'],
-      ['paid taking', 'Somebody is collecting it, and it can’t be taken back any more.'],
-      [`paid weekly ${day - 7 * 86_400_000}`, 'It left before you froze your account.'],
+      ['paid there', 'Already arrived.'],
+      ['paid taken', 'Already collected.'],
+      ['paid taking', 'It is being collected and can no longer be taken back.'],
+      [`paid weekly ${day - 7 * 86_400_000}`, 'Sent before you froze your account.'],
     ]);
     expect(left.waits.map((x) => x.id)).toEqual(['paid open link', 'paid weekly']);
   });
@@ -424,39 +498,64 @@ describe('what a freeze leaves', () => {
           next: null,
           heir: null,
           waiting: [],
+          allowances: [],
+          now: 0,
           ...more,
         }),
       opens = (opens: 'passkey' | 'sign-in') => known({ made: partial<NonNullable<Wallets['made']>>({ address: '0xday', opens }) }),
       of = (more?: Partial<Account>, frozen = true) => leftOf({ kept: known([one(more)]), wallets: opens('sign-in') }, frozen);
     const [line] = of().decide;
     expect(line).toMatchObject({ off: '0xacc', at: { room: 'account', part: 'kept:kept money:0xacc' } });
-    expect(line!.more).toContain('take up to $99.99 today');
+    expect(line!.more).toContain('withdraw up to $99.99 today');
     // Without the key on this device it leads to the page, before the press it only says so.
     expect(of({ key: null }).decide[0]!.off).toBeUndefined();
-    expect(of({}, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
+    expect(of({ key: null }, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
+    // The press that freezes ends it too where this device has a key for it, so nobody reads there that it goes on.
+    expect(of({ key: null }, false).runs[0]!.ends).toBeUndefined();
+    for (const more of [{}, { key: null, everydayHere: true }]) {
+      expect(of(more, false).runs[0]!.ends).toBe(true);
+      expect(of(more).decide[0]!.off).toBe('0xacc');
+    }
+    const asked = { everyday: null, waiting: [{ id: '1', deed: { what: 'unknown' as const }, from: 1, until: 2 }] };
+    expect(of(asked).decide.map((x) => [x.id, x.off])).toEqual([['kept asks 0xacc', '0xacc']]);
+    expect(
+      of(asked, false)
+        .runs.filter((x) => !x.ends)
+        .map((x) => x.id),
+    ).toEqual(['kept 0xacc']);
+    // Catches: a freeze that seems to end an allowance, which somebody goes on taking through the network.
+    const given = { everyday: null, allowances: [partial<Allowance>({ until: 9, total: '5' })] };
+    expect(of(given).decide.map((x) => [x.id, x.off])).toEqual([['kept gives 0xacc', '0xacc']]);
+    expect(of(given, false).runs.map((x) => [x.id, x.ends])).toContainEqual(['kept gives 0xacc', true]);
+    expect(of({ ...given, now: 9 }).decide).toEqual([]);
+    const claim = partial<NonNullable<Account['next']>>({ by: 'guardians' });
+    expect(
+      of({ next: claim }, false)
+        .runs.filter((x) => !x.ends)
+        .map((x) => x.id),
+    ).toEqual(['kept asks 0xacc']);
     expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
     expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
-    // Catches: "whoever has your main key" to an heir whose wallet owns the account, and a wallet of ours that seems to be open to a thief.
-    expect(line!.more).toContain('The wallet we made for you gives nothing away either');
-    expect(line!.more).toContain('if you brought your everyday wallet, or took its key out');
-    expect(of({ everyday: null }).runs[0]!.more).toContain('Whoever has your main key can go');
+    // Catches: "whoever has your main key" to an heir whose wallet owns the account.
+    expect(line!.more).toContain('The wallet we made for you is frozen too');
+    expect(of({ everyday: null }).runs[0]!.more).toContain('Anyone with your main key can withdraw');
     for (const key of ['wallet', 'wallet, closed'] as const) {
       const owned = of({ everyday: null, key }).runs[0]!.more;
-      expect(owned).toContain('The wallet that owns it gives nothing away either, if we made it for you');
+      expect(owned).toContain('If we made the wallet that owns it, that wallet is frozen too');
       expect(owned).not.toContain('main key');
     }
-    // Catches: "gives nothing away" about a wallet whose keeper obeys its passkey and not us.
+    // Catches: "frozen too" about a wallet whose keeper obeys its passkey and not us.
     for (const wallets of [opens('passkey'), undefined])
       for (const more of [{}, { everyday: null, key: 'wallet' }] as const) {
         const { runs, decide } = leftOf({ kept: known([one(more)]), wallets }, true);
         const { more: said } = [...runs, ...decide].find(({ id }) => id === 'kept 0xacc')!;
-        expect(said).toMatch(/hoever has the passkey or the key of/);
-        expect(said).not.toContain('gives nothing away');
+        expect(said).toMatch(/nyone with the passkey or key of/);
+        expect(said).not.toContain('frozen too');
       }
     const own = (frozen: boolean) =>
       leftOf({ wallets: opens('passkey') }, frozen).runs.map(({ id, more: said }) => [id, said.split('. ')[1]]);
-    expect(own(true)).toEqual([['wallet', 'If that may be somebody else, unfreeze your account and send your money to another wallet.']]);
-    expect(own(false)).toEqual([['wallet', 'If that may be somebody else, send your money to another wallet first.']]);
+    expect(own(true)).toEqual([['wallet', 'If someone else might have it, unfreeze your account and send your money to another wallet.']]);
+    expect(own(false)).toEqual([['wallet', 'If someone else might have it, send your money to another wallet first.']]);
     expect(leftOf({ wallets: opens('sign-in') }, true).runs).toEqual([]);
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
@@ -475,10 +574,10 @@ describe('what a freeze leaves', () => {
       [it] = of(now('on', '401.459')).runs;
     // To the cent below: nobody reads a cent that isn't there.
     expect(it!.name).toBe('$401.45 in savings');
-    expect(it!.more).toMatch(/Nothing goes in and nothing comes back by itself\. Switch savings off, and it comes back to your wallet\.$/);
+    expect(it!.more).toMatch(/No automatic deposits or withdrawals\. Switch savings off to return it to your wallet\.$/);
     expect(it!.at).toEqual({ room: 'more', part: 'savings' });
     // Catches: "nothing comes back by itself" and "switch it off" to somebody who had switched it off, while it was still coming back.
-    expect(of(now('stopping', '401.45')).runs[0]!.more).toMatch(/^It’s off\. .* still comes back to your wallet by itself/);
+    expect(of(now('stopping', '401.45')).runs[0]!.more).toMatch(/^Savings are off\. .* returns to your wallet as soon as the pool can pay/);
     // Without a yes that still holds nothing can be brought back by a press, so nobody is told that it can.
     expect(of(now('must_sign', '401.45')).runs[0]!.more).not.toMatch(/Switch/);
     for (const state of ['on', 'stopping', 'must_sign'] as const)
@@ -506,7 +605,7 @@ describe('what a freeze leaves', () => {
       },
       true,
     );
-    expect(left.unread).toEqual(['repeated buys', 'your card purchases', 'your payments to people', 'what waits at the exchange']);
+    expect(left.unread).toEqual(['repeated buys', 'your card purchases', 'your payments to people', 'open orders at the exchange']);
     expect(left.loading).toBe(true);
     expect(names(left).runs).toEqual(['$40 to @maya · Dinner']);
     expect(listed(left.unread.slice(0, 2))).toBe('repeated buys and your card purchases');

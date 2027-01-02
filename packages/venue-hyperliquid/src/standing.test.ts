@@ -1,0 +1,257 @@
+import { describe, expect, it } from 'vitest';
+import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
+import type { FetchLike, Json } from './core.js';
+import type { MarketStreamSocket } from './market-stream.js';
+import { HyperliquidTestnetUserVenue } from './venue.js';
+
+class Probe extends HyperliquidTestnetUserVenue {
+  read(body: Record<string, Json>) {
+    return this.info(body);
+  }
+  of(body: Record<string, Json>) {
+    return this.trueAt(body)?.getTime() ?? 0;
+  }
+  sends(action: string) {
+    this.forgetReads([ME], action);
+  }
+}
+
+class FakeSocket implements MarketStreamSocket {
+  sent: Array<{ method: string; subscription?: Record<string, unknown> }> = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  send(data: string) {
+    const asked = JSON.parse(data) as FakeSocket['sent'][number];
+    this.sent.push(asked);
+    if (asked.method === 'subscribe') this.push('subscriptionResponse', asked);
+    if (asked.method === 'ping') this.push('pong', null);
+  }
+  close() {}
+  push(channel: string, data: unknown) {
+    this.onmessage?.({ data: JSON.stringify({ channel, data }) });
+  }
+}
+
+const ME = `0x${'a'.repeat(40)}`;
+const OTHER = `0x${'b'.repeat(40)}`;
+const START = Date.parse('2027-01-02T08:00:00.000Z');
+const ORDER = { coin: 'ETH', side: 'A', limitPx: '1900', sz: '1', oid: 7, isTrigger: true };
+const STATE = { type: 'clearinghouseState', user: ME };
+const ORDERS = { type: 'frontendOpenOrders', user: ME };
+const FILLS = { type: 'userFillsByTime', user: ME, startTime: START - 3_600_000 };
+
+function setup({ held = false } = {}) {
+  let now = START;
+  const calls: string[] = [];
+  const sockets: FakeSocket[] = [];
+  const later: Array<{ readonly at: number; readonly run: () => void }> = [];
+  const ticks = new Set<() => void>();
+  const caller: { lane: VenueLane } = { lane: 'person' };
+  const account = { cash: '100.0', orders: [ORDER] as Json[] };
+  const answers: Record<string, () => Json> = {
+    clearinghouseState: () => ({
+      marginSummary: { accountValue: account.cash, totalRawUsd: account.cash },
+      assetPositions: held ? [{ type: 'oneWay', position: { coin: 'ETH', szi: '1' } }] : [],
+      time: now,
+    }),
+    frontendOpenOrders: () => account.orders,
+  };
+  const fetch: FetchLike = async (_url, init) => {
+    const type = String((JSON.parse(init.body) as Record<string, Json>).type);
+    calls.push(type);
+    return { ok: true, status: 200, text: async () => JSON.stringify(answers[type]?.() ?? []) };
+  };
+  const venue = new Probe({
+    appEnv: 'test',
+    fetch,
+    clock: () => new Date(now),
+    shareReads: true,
+    budget: BOX_WEIGHT_BUDGET,
+    lane: () => caller.lane,
+    warn: () => {},
+    marketStream: {
+      connect: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        queueMicrotask(() => socket.onopen?.());
+        return socket;
+      },
+      every: (_ms, tick) => (ticks.add(tick), () => void ticks.delete(tick)),
+      after: (ms, run) => {
+        later.push({ at: now + ms, run });
+        return () => {};
+      },
+    },
+  });
+  /** Time goes by, and the connection says something now and then, as it does. */
+  const pass = async (ms: number, { isSilent = false } = {}) => {
+    for (const end = now + ms; now < end;) {
+      now = Math.min(end, now + 1_000);
+      for (const one of later.splice(0)) (one.at <= now ? one.run : () => later.push(one))();
+      if (!isSilent) sockets.at(-1)?.push('pong', null);
+      await Promise.resolve();
+    }
+  };
+  /** What a page asks for over and over. Gives back what was really sent for it. */
+  const look = async (...bodies: Record<string, Json>[]) => {
+    calls.length = 0;
+    for (const body of bodies) await venue.read(body);
+    return [...calls];
+  };
+  const trade = (...users: string[]) => sockets.at(-1)?.push('trades', [{ coin: 'ETH', time: now, tid: now, px: '2000', sz: '1', users }]);
+  /** Long enough for every list to be read once while the trades are followed. */
+  const settle = async () => {
+    for (let i = 0; i < 2; i += 1) {
+      await look(STATE, ORDERS, FILLS);
+      await pass(16_000);
+    }
+    await look(STATE, ORDERS, FILLS);
+    await pass(3_000);
+  };
+  return { venue, account, caller, sockets, pass, look, trade, settle, now: () => now };
+}
+
+describe('an account that nothing happens to', () => {
+  // Catches: every open page costing the same as a trader's, so that the address is out of requests with a handful of people.
+  it('is asked for its money now and then, and its orders and trades are not asked for again', async () => {
+    const s = setup();
+    await s.settle();
+    const sent: string[] = [];
+    for (let i = 0; i < 11; i += 1) {
+      sent.push(...(await s.look(STATE, ORDERS, FILLS)));
+      await s.pass(2_000);
+    }
+    expect(sent.filter((type) => type !== 'clearinghouseState')).toEqual([]);
+    expect(sent.length).toBeLessThanOrEqual(4);
+  });
+
+  // Catches: a figure that is known to be right and looks old, and one that looks new and is not.
+  it('says of when it is: money of the last moment for which that is known, orders of when they were read', async () => {
+    const s = setup();
+    await s.settle();
+    expect(await s.venue.read(STATE)).toMatchObject({ time: s.now() });
+    const orders = async () => {
+      await s.venue.read(ORDERS);
+      return s.venue.of(ORDERS);
+    };
+    const readAt = await orders();
+    expect(readAt).toBeLessThan(s.now());
+    await s.pass(12_000);
+    expect(await orders()).toBe(readAt);
+  });
+
+  // Catches: a stop that was taken back on the exchange's own page, which no trade tells of, and that still counts as protection.
+  it.each(['background', 'watch', 'order', 'exit'] as const)('has its orders read for whoever is no page (%s)', async (lane) => {
+    const s = setup();
+    await s.settle();
+    await s.pass(15_000);
+    s.account.orders = [];
+    s.caller.lane = lane;
+    await s.look(STATE);
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.venue.read(ORDERS)).toEqual([]);
+  });
+
+  it('shows a page an order list again for five minutes at most, however full the minute is', async () => {
+    const s = setup();
+    await s.settle();
+    const readAt = [s.now()];
+    for (const from = s.now(); s.now() - from < 900_000; await s.pass(4_000)) {
+      for (let i = 0; i < 2; i += 1) await s.venue.read({ type: 'meta', i: s.now() + i }).catch(() => null);
+      if ((await s.look(STATE, ORDERS)).includes('frontendOpenOrders')) readAt.push(s.now());
+    }
+    const gaps = readAt.slice(1).map((at, n) => at - (readAt[n] ?? 0));
+    expect(Math.max(...gaps)).toBeGreaterThan(100_000);
+    expect(Math.max(...gaps, s.now() - (readAt.at(-1) ?? 0))).toBeLessThanOrEqual(304_000);
+  });
+
+  // Catches: a stop that went off, and a page that still shows it waiting, or a position that is gone.
+  it.each([
+    ['a trade that names them', (s: ReturnType<typeof setup>) => s.trade(OTHER, ME)],
+    ['something we sent for them', (s: ReturnType<typeof setup>) => s.venue.sends('order')],
+  ])(
+    'is asked for everything again after %s, also once more when the first answer came so soon that it may be from before',
+    async (_, happens) => {
+      const s = setup();
+      await s.settle();
+      happens(s);
+      await s.pass(1_000);
+      const all = ['clearinghouseState', 'frontendOpenOrders', 'userFillsByTime'];
+      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(all);
+      await s.pass(16_000);
+      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(all);
+      await s.pass(16_000);
+      expect(await s.look(ORDERS, FILLS)).toEqual([]);
+    },
+  );
+
+  it('is left alone when others trade', async () => {
+    const s = setup();
+    await s.settle();
+    s.trade(OTHER, OTHER);
+    await s.pass(20_000);
+    expect(await s.look(ORDERS, FILLS)).toEqual([]);
+  });
+
+  // Catches: an order judged by money that left the account a minute ago, which no trade tells of.
+  it.each(['order', 'exit'] as const)('is asked for its money itself before an %s', async (lane) => {
+    const s = setup();
+    await s.settle();
+    expect(await s.look(STATE)).toEqual([]);
+    s.caller.lane = lane;
+    expect(await s.look(STATE)).toEqual(['clearinghouseState']);
+  });
+
+  // Catches: a trade that went by while the connection was gone, and is never heard of.
+  it.each([
+    ['their money is the same as before', '100.0', []],
+    ['their money changed', '99.5', ['frontendOpenOrders', 'userFillsByTime']],
+  ])('after the connection was gone: %s', async (_, cash, again) => {
+    const s = setup({ held: true });
+    await s.settle();
+    s.sockets.at(-1)!.onclose?.();
+    s.account.cash = cash;
+    await s.pass(4_000);
+    await s.look(STATE);
+    await s.pass(16_000);
+    expect(await s.look(STATE, ORDERS, FILLS)).toEqual(['clearinghouseState', ...again]);
+  });
+
+  it('after the connection was gone is asked for its orders again, unless its money was read since', async () => {
+    const s = setup();
+    await s.settle();
+    s.sockets.at(-1)!.onclose?.();
+    await s.pass(4_000);
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+  });
+
+  // Catches: a connection that is open and says nothing, which proves nothing about the last ten seconds.
+  it('is asked for its orders again when the connection fell silent', async () => {
+    const s = setup();
+    await s.settle();
+    await s.pass(10_000, { isSilent: true });
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+  });
+
+  // Catches: money that came in, and a list of payments that doesn't know it.
+  it('is asked for everything again once its money is another', async () => {
+    const s = setup();
+    await s.settle();
+    s.account.cash = '150.0';
+    await s.pass(16_000);
+    expect(await s.look(STATE)).toEqual(['clearinghouseState']);
+    expect(await s.look(ORDERS, FILLS)).toEqual(['frontendOpenOrders', 'userFillsByTime']);
+  });
+
+  // Catches: what a position is worth standing still while its price moves.
+  it('has its positions read as often as before', async () => {
+    const s = setup({ held: true });
+    await s.settle();
+    for (let i = 0; i < 3; i += 1) {
+      expect(await s.look(STATE)).toEqual(['clearinghouseState']);
+      await s.pass(2_000);
+    }
+  });
+});

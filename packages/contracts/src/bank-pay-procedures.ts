@@ -27,8 +27,16 @@ const order = price.extend({
   billLabel: z.string().optional(),
   // The name of a shop that was paid at its till.
   shop: z.string().optional(),
+  // Paid from their own wallet and not from Spending. Its number there is this order's own.
+  fromWallet: z.literal(true).optional(),
+  // The dollars went straight to the partner. Nobody here can promise them back, so nobody is told to pay another way.
+  straight: z.literal(true).optional(),
+  // At `returning`: until when the partner says that they are back.
+  backByMs: z.string().optional(),
   // Dollars of it that came back: the shop gave it back, or they had paid another way too.
   backCents: unit.optional(),
+  // Dollars that the shop gave back and that aren't with them yet. `sinceMs`: when the partner had its rupiah.
+  backOnWay: z.object({ cents: unit, sinceMs: z.string() }).optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
   // Their first bill at this shop: what of it comes back to them. `none`: the sale went back, and this with it.
@@ -54,6 +62,9 @@ const order = price.extend({
     'stopped',
     'returned',
     'review',
+    // Only of `straight`. The shop has nothing: the dollars are on their way back to the wallet, or its rupiah lie with the partner in the guest's name.
+    'returning',
+    'kept',
   ]),
   missing: z
     .string()
@@ -83,6 +94,8 @@ export const BANK_PAY_HOME = defineProcedure({
   path: 'bankPay.home',
   output: z.object({
     monthlyBills: z.boolean().optional(),
+    /** Nothing of theirs is in Spending, so a bill is paid from their own wallet or not at all. */
+    onlyWallet: z.boolean().optional(),
     unavailable: z.boolean().optional(),
     directory: z.array(destination.extend({ currency })),
     payees: z.array(payee),
@@ -167,20 +180,25 @@ export const BANK_PAY_SHOP_ELSEWHERE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
-/** What a shop gives back of one sale. `checking`: the partner hasn't said yet. Only with `done` whoever paid has their dollars. */
+/**
+ * What a shop gives back of one sale. Only with `done` whoever paid has their dollars, since `atMs`. `checking` with `onWayMs`: the partner has its rupiah since
+ * then, and the dollars are on their way. `checking` without it: the partner hasn't said yet.
+ */
 const tillRefund = z.object({
   id,
   sale: id,
   minor: unit,
   state: z.enum(['checking', 'done', 'refused']),
   atMs: z.string().nullable(),
+  onWayMs: z.string().optional(),
 });
 /** One sale at somebody's own till, in whole rupiah. The shop is told nothing about what its customer paid with. */
 const tillSale = z.object({
   id,
   minor: unit,
   what: z.string(),
-  code: shopCode,
+  // In dollars it is the end of the page's address that guests pay on.
+  code: z.string().regex(/^[\x20-\x7e]{12,512}$/),
   madeMs: z.string(),
   // Null: not seen yet. The receipt number is the same as the customer's.
   arrivedMs: z.string().nullable(),
@@ -191,6 +209,16 @@ const tillSale = z.object({
   split: z.object({ id, minor: unit }).nullable(),
   // The shop called its code off, and nobody can pay it any more.
   closed: z.boolean(),
+  // In dollars: somebody is paying it, and then it is in and could still be taken back. Only with `arrivedMs` it is paid.
+  onWay: z.enum(['busy', 'received']).nullish(),
+  // In dollars: a payment was refused, and until then nobody can pay this code.
+  refusedUntilMs: z.string().nullish(),
+  // In rupiah: somebody has said yes to this code, and nobody knows yet whether the shop gets it. It says nothing of who or with what.
+  paying: z.boolean().optional(),
+  // Whoever is behind this code gives guests nothing back, so the shop does it in cash. It reads that before anybody pays.
+  cashBack: z.boolean().optional(),
+  // In rupiah, of the last payment for this code. `missed`: it never got to the shop, so the code can be paid again. `reversed`: it was paid, and taken back later.
+  unpaid: z.enum(['missed', 'reversed']).nullish(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
@@ -217,12 +245,19 @@ const tillShop = z.object({
   name: z.string().regex(/^[!-~](?:[ -~]{0,23}[!-~])?$/),
   city: z.string().regex(/^[!-~](?:[ -~]{0,13}[!-~])?$/),
 });
+/** In dollars `city` and `number` are empty. */
+const tillShopNow = z.object({ name: z.string(), city: z.string(), number: z.string() });
+/**
+ * Which of the caller's two shops. Missing: the one in rupiah, where `minor` is whole rupiah. `usd`: the one in dollars, where every `minor` is cents and what
+ * guests pay lies in the owner's own wallet. Each has its own name, cashiers, drawer and days, and nothing of one is ever added into the other.
+ */
+const which = { till: z.literal('usd').optional() };
 export const BANK_PAY_TILL = defineProcedure({
   ...write,
   name: 'bank.bankPay.till',
   path: 'bankPay.till',
   // All parts of one bill together are never more than the bill.
-  input: z.object({ id, minor: unit, what: z.string().max(60), split: z.object({ id, minor: unit }).optional() }),
+  input: z.object({ id, minor: unit, what: z.string().max(60), split: z.object({ id, minor: unit }).optional(), ...which }),
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId, minor: '16000', what: 'Coffee' } },
@@ -234,15 +269,50 @@ export const BANK_PAY_TILL_REFUND = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillRefund',
   path: 'bankPay.tillRefund',
-  input: z.object({ id, sale: id, minor: unit }),
+  // In dollars only what was paid in cash. The rest goes back from the owner's wallet, which signs it.
+  input: z.object({ id, sale: id, minor: unit, ...which }),
   output: tillRefund,
   samples: [
     { verdict: 'accept', input: { id: testId, sale: testId, minor: '100000' } },
     { verdict: 'refuse', input: 42 },
   ],
 });
+/** What a cashier wants to have given back of one sale. Only the owner gives it, with this `id` as the refund's. `no`: they won't. `agreed`: in dollars they have
+ * signed a refund of this sale, which leaves once the sale is final. */
+const tillAsk = z.object({ id, sale: id, minor: unit, by: z.string(), atMs: z.string(), no: z.boolean(), agreed: z.boolean().optional() });
+/** Asked again after a lost answer, it stays one. It answers with what this cashier is waiting for. */
+export const BANK_PAY_TILL_ASK = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillAsk',
+  path: 'bankPay.tillAsk',
+  input: z.object({ id, sale: id, minor: unit, ...which }),
+  output: z.array(tillAsk),
+  samples: [
+    { verdict: 'accept', input: { id: testId, sale: testId, minor: '100000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** The owner's no. */
+export const BANK_PAY_TILL_ASK_NO = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillAskNo',
+  path: 'bankPay.tillAskNo',
+  input: z.object({ id, ...which }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** What waits for the caller's yes in both of their shops. `sells` false: nobody works for them, so nobody asks. */
+export const BANK_PAY_TILL_ASKS = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.tillAsks',
+  path: 'bankPay.tillAsks',
+  output: z.object({ sells: z.boolean(), asks: z.array(tillAsk.extend({ till: z.literal('usd').optional() })) }),
+});
 /** Cash at the till. `staff`: the cashier who did it, missing for the owner. It has to be who stands there when it arrives. */
-const hand = { staff: id.optional() };
+const hand = { staff: id.optional(), ...which };
 /** Opens the drawer with what lies in it. One is open at a time, and the day closes it. */
 export const BANK_PAY_TILL_DRAWER = defineProcedure({
   ...write,
@@ -283,6 +353,7 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillSales',
   path: 'bankPay.tillSales',
+  input: z.object(which).nullish(),
   // `checked` false: nobody could say what came in, so a sale that looks open may have been paid.
   // `shop` null: they haven't named it yet, and sell nothing before that. `me`: a cashier on shift, who reads what they sold themselves.
   output: z.object({
@@ -297,13 +368,20 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
       .regex(/^\d{1,15}$/)
       .nullish(),
     staff: tillStaff,
-    shop: tillShop.extend({ number: z.string() }).nullable(),
+    shop: tillShopNow.nullable(),
     sales: z.array(tillSale),
     // The drawer that is open now. Null: none is. `last`: its newest line, which a count names so that no sale slips in beside it.
     drawer: z.object({ openedMs: z.string(), openedBy: z.string().nullable(), last: id, countedMs: z.string().nullable() }).nullish(),
     // Cash never came from the partner, so it is no part of `sales`. A cashier reads their own.
     cash: z.array(tillCashSale).nullish(),
+    // What cashiers ask the owner to give back, the newest first. A cashier reads their own, and a no to them.
+    asks: z.array(tillAsk).nullish(),
   }),
+  samples: [
+    { verdict: 'accept', input: { till: 'usd' } },
+    { verdict: 'accept', input: null },
+    { verdict: 'refuse', input: { till: 'eur' } },
+  ],
 });
 const whole = z.string().regex(/^\d{1,15}$/);
 const signed = z.string().regex(/^-?\d{1,15}$/);
@@ -343,6 +421,8 @@ const tillDays = z.object({
   open: tillDay,
   // Payments and refunds that the partner's statement has otherwise. Null: it doesn't say. Either way the day stays open.
   gaps: z.array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable() })).nullable(),
+  // On its way back and in no day yet, so the day waits for it. Only in dollars.
+  going: whole.nullish(),
   // The newest first.
   days: z.array(tillDay),
   // All the rupiah that lie with the partner for this shop.
@@ -352,7 +432,13 @@ export const BANK_PAY_TILL_DAYS = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillDays',
   path: 'bankPay.tillDays',
+  input: z.object(which).nullish(),
   output: tillDays,
+  samples: [
+    { verdict: 'accept', input: { till: 'usd' } },
+    { verdict: 'accept', input: null },
+    { verdict: 'refuse', input: { till: 'eur' } },
+  ],
 });
 /** Closes what came since the last close, if every rupiah is explained. The same `id` is the same day. */
 export const BANK_PAY_TILL_CLOSE = defineProcedure({
@@ -360,7 +446,7 @@ export const BANK_PAY_TILL_CLOSE = defineProcedure({
   name: 'bank.bankPay.tillClose',
   path: 'bankPay.tillClose',
   // With a drawer open: what was counted in it, and its newest line by then.
-  input: z.object({ id, counted: counted.optional(), last: id.optional() }),
+  input: z.object({ id, counted: counted.optional(), last: id.optional(), ...which }),
   output: tillDays,
   samples: [
     { verdict: 'accept', input: { id: testId } },
@@ -379,6 +465,7 @@ export const BANK_PAY_TILL_BOOK = defineProcedure({
       .optional(),
     fromMs: whole.optional(),
     toMs: whole.optional(),
+    ...which,
   }),
   output: z.array(
     z.object({
@@ -455,7 +542,7 @@ export const BANK_PAY_TILL_VOID = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillVoid',
   path: 'bankPay.tillVoid',
-  input: z.object({ id }),
+  input: z.object({ id, ...which }),
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId } },
@@ -467,8 +554,8 @@ export const BANK_PAY_TILL_SHOP = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillShop',
   path: 'bankPay.tillShop',
-  input: tillShop,
-  output: tillShop.extend({ number: z.string() }),
+  input: z.union([z.object({ till: z.literal('usd'), name: z.string().trim().min(1).max(64) }), tillShop]),
+  output: tillShopNow,
   samples: [
     { verdict: 'accept', input: { name: 'Kopi Satu', city: 'Ubud' } },
     { verdict: 'refuse', input: 42 },
@@ -479,7 +566,7 @@ export const BANK_PAY_TILL_HIRE = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillHire',
   path: 'bankPay.tillHire',
-  input: z.object({ id, name: z.string().min(1).max(40), pin }),
+  input: z.object({ id, name: z.string().min(1).max(40), pin, ...which }),
   output: tillStaff,
   samples: [
     { verdict: 'accept', input: { id: testId, name: 'Made', pin: '123456' } },
@@ -491,7 +578,7 @@ export const BANK_PAY_TILL_FIRE = defineProcedure({
   ...write,
   name: 'bank.bankPay.tillFire',
   path: 'bankPay.tillFire',
-  input: z.object({ id }),
+  input: z.object({ id, ...which }),
   output: tillStaff,
   samples: [
     { verdict: 'accept', input: { id: testId } },
@@ -537,6 +624,16 @@ export const BANK_PAY_QUOTE = defineProcedure({
         leavesMs: z.string().optional(),
         // A shop's partner can't pay it at this moment, so nobody is asked to.
         notNow: z.literal(true).optional(),
+        // `rate`: nobody can confirm the partner's rate for rupiah, or it is too far from the market's.
+        // `guest`: the partner takes the guest's own dollars, and only from somebody whom it knows.
+        why: z.enum(['rate', 'guest']).optional(),
+        // The dollars go straight from the wallet to the partner. Then `payer` has to be named, and Spending can't pay it.
+        straight: z.literal(true).optional(),
+        // Where it can be paid from somebody's own wallet: the address of whoever makes it.
+        wallet: z
+          .string()
+          .regex(/^0x[0-9a-fA-F]{40}$/)
+          .optional(),
         // At a shop: cents of `debit` that are ours. `free`: cents left this month on which somebody who trades here pays us nothing.
         ours: cents.optional(),
         free: cents.optional(),
@@ -568,6 +665,13 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     warned: numberEnd.optional(),
     /** The cents they read would come back to them. If that has changed, nothing is paid. */
     back: unit.optional(),
+    /** A shop, or a bill paid now, straight from their own wallet: nothing leaves by this, their wallet signs next. Asked again after that, it goes on and says how it stands. */
+    from: z.literal('wallet').optional(),
+    /** The wallet that signs, where the price says `straight`: the partner gives its address for that one alone. */
+    payer: z
+      .string()
+      .regex(/^0x[0-9a-fA-F]{40}$/)
+      .optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,

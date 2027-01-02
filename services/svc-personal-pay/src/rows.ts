@@ -6,6 +6,7 @@ import type { Terms } from './network.js';
 
 /** As a `problem`: it waits on the network, because the fee rose after it went out, its own or that of one in front of it. */
 export const FEE = 'fee';
+export type HeldFor = 'wallet' | null;
 type Outcome = 'paid' | 'stopped' | 'missed' | 'declined' | 'withdrawn';
 export interface PaymentRow {
   readonly id: string;
@@ -61,6 +62,14 @@ export interface PaymentRow {
   readonly is_signed: boolean;
   /** When it was kept back because its owner had frozen their account. Its signature was dropped then. */
   readonly held_at: Date | null;
+  /** Why, where it wasn't a freeze: not that wallet, or not that connection, any more. Then no new yes sends it either. */
+  readonly kept_back_why: HeldFor;
+  /** It leaves a wallet that they brought, and not the one the app made for them. */
+  readonly brought: boolean;
+  /** Under which connection they got its words. Under another one it never goes. Null: not known, or the wallet isn't a brought one. */
+  readonly brought_since: Date | null;
+  /** Somebody signed it at some time, whatever became of that. From then on it stays with that wallet. */
+  readonly signed_once: boolean;
   /** The question that svc-money had said yes to before it was kept back. It still keeps the money free under it, so a new yes is asked for by the same. */
   readonly kept_no: bigint | null;
   readonly created_at: Date;
@@ -119,7 +128,9 @@ export interface LinkRow {
 }
 export interface LinkView extends LinkRow {
   readonly owner_now: string | null;
+  /** Whose wallet it went to. Only for telling them that it was them: what others may hear of it is `collector_handle`. */
   readonly collector: string | null;
+  /** Null as well where it didn't go through us (`collectedHere`). */
   readonly collector_handle: string | null;
 }
 
@@ -145,9 +156,13 @@ export const linkTermsOf = (l: LinkRow) => ({
 export const isStill = <T extends PaymentRow | LinkRow>(now: T | undefined, then: T, termsFor: (one: T) => unknown): now is T =>
   now !== undefined && now.request_hash === then.request_hash && isDeepStrictEqual(termsFor(now), termsFor(then));
 
-/** Kept back in a freeze, and nobody has said a new yes to it since. */
+/** Kept back, in a freeze or because of its wallet, and nobody has said a new yes to it since. */
 export const isHeld = (row: Pick<PaymentRow | LinkRow, 'held_at' | 'is_signed' | 'seen'>): boolean =>
   row.held_at !== null && !row.is_signed && row.seen === null;
+
+/** Another connection than the one they got its words under. */
+export const isAnew = (row: Pick<PaymentRow, 'brought_since'>, since: Date | null): boolean =>
+  row.brought_since !== null && row.brought_since.getTime() !== since?.getTime();
 
 /** What this person calls it: their own id where they made it, and ours otherwise. */
 export const paymentId = (p: Pick<PaymentRow, 'id' | 'given' | 'creator'>, me: string): string =>
@@ -161,8 +176,10 @@ export const paymentsWhere = (db: Db, where: ReturnType<Db>, most = 200) => db<P
   FROM payments p LEFT JOIN people f ON f.user_id = p.from_user LEFT JOIN people t ON t.user_id = p.to_user LEFT JOIN bills b ON b.id = p.bill_id
     LEFT JOIN repeats r ON r.id = p.repeat_id
   WHERE ${where} ORDER BY p.created_at DESC, p.place, p.id LIMIT ${most}`;
+/** Collected here, by somebody who was signed in: `collect` wrote down that wallet, and the network says the same. Only then a name belongs to it. */
+export const collectedHere = (db: Db) => db`(l.collect_to IS NOT NULL AND coalesce(l.seen_to, l.collect_to) = l.collect_to)`;
 export const linksWhere = (db: Db, where: ReturnType<Db>) => db<LinkView[]>`
-  SELECT l.*, o.handle AS owner_now, c.user_id AS collector, c.handle AS collector_handle
+  SELECT l.*, o.handle AS owner_now, c.user_id AS collector, CASE WHEN ${collectedHere(db)} THEN c.handle END AS collector_handle
   FROM links l LEFT JOIN people o ON o.user_id = l.owner
     LEFT JOIN LATERAL (SELECT user_id, handle FROM people WHERE wallet = coalesce(l.seen_to, l.collect_to) ORDER BY seen_at DESC LIMIT 1) c ON true
   WHERE ${where} ORDER BY l.created_at DESC LIMIT 200`;

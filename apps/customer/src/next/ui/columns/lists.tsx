@@ -12,7 +12,7 @@ import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { AGAIN, useAgain } from './again.ts';
-import { aloneBut, staysWords, useAlone } from './alone.ts';
+import { aheadOf, aloneBut, staysWords, useAlone } from './alone.ts';
 import { stopToSet } from './one-line.ts';
 import { NOT_PUBLISHED, PENDING, booked, listed } from './cents.ts';
 import {
@@ -53,19 +53,10 @@ import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
 import { Made, SinceMoved, SoonRow, swapOf, swapped, byTime, useSoon, waitingFor } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
-import { brought, onlyPaid } from './trade-line.ts';
+import { briefTrade, brought, onlyPaid } from './trade-line.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.tsx';
 
-/** In a list, the short way to say how a trade ended. */
-const brief = (t: string): string =>
-  t
-    .replace('closed at its target', 'hit its target')
-    .replace('closed by its auto-sell', 'hit its stop loss')
-    .replace('closed by its auto-close', 'hit its stop loss')
-    .replace(/closed by its stop(?: loss)?/, 'hit its stop loss')
-    .replace(/ at [\d.,]+$/, '')
-    .replace(/ · \d+ h$/, '');
 const KIND: Record<string, string> = {
   deposit: 'in',
   withdrawal: 'out',
@@ -120,14 +111,14 @@ export function Activity(): JSX.Element {
                 id={`line:${l.id}`}
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
-                name={x ?? plain(brief(l.words)) + byForce(l)}
+                name={x ?? plain(briefTrade(l.words)) + byForce(l)}
                 b={
                   x ? (
                     ''
                   ) : l.pending ? (
                     <span className="dim">{PENDING}</span>
                   ) : (
-                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />
+                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} savings={l.savings} />
                   )
                 }
                 c={<span className="old">{hour(l.at)}</span>}
@@ -307,7 +298,7 @@ export function Next(): JSX.Element {
     <>
       <Head face={<Sign of="clock" />} name="Upcoming" sub="Scheduled activity and price triggers" />
       <div className="body">
-        {leaving ? <Words>{(staysWords(leaving, walk) + aloneBut(walk)).trim()}</Words> : null}
+        {leaving ? <Words>{(staysWords(leaving, walk) + aloneBut(walk) + aheadOf(walk)).trim()}</Words> : null}
         {press ? <Row id="stop" to={press.page} face={<Sign of="shield" />} name={press.act} /> : null}
         {timed.length ? (
           <>
@@ -442,9 +433,9 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}`}
         sub={
           o.closesOnly
-            ? 'It can only make your trade smaller'
+            ? 'Reduce only'
             : stopEntry(o)
-              ? `Stop entry, goes by itself once the price ${o.side === 'buy' ? 'rises' : 'falls'} there`
+              ? `Stop entry, triggers once the mark price ${o.side === 'buy' ? 'rises' : 'falls'} there`
               : 'Waits for its price'
         }
         figure={<Price live id={o.market} />}

@@ -117,8 +117,9 @@ test('on Hyperliquid’s test network a large order goes in by pieces, each with
 
   await quiet();
   await fillTicket(page, { market: SYMBOL, side: 'long', size, stop, minutes: 5 });
-  // TEST: ten pieces above the exchange's smallest order are worth more than the daily wallet holds at 1×.
-  await ticketLeverage(page, '3');
+  // TEST: ten pieces above the exchange's smallest order are worth about 130. At 5× that fits into what each walk may count on
+  // (hl-daily-needs.mjs, TRADING_NEEDS). At 3× it took 44, and on 2 January 2027 the wallet held 38.
+  await ticketLeverage(page, '5');
   await reviewedAndSent(page, theTrade(page), [size, stop]);
   const pieces = async () => {
     const all = (await exchange.fills(owner, began)).filter((one) => one.opens);

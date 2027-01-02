@@ -450,7 +450,7 @@ async function captureScreenFigures(page) {
     .evaluate(() => {
       const figures = {};
       const wallet = document.querySelector('section.wallet');
-      if (wallet && wallet.offsetParent !== null && !wallet.closest('[hidden],[inert]')) {
+      if (wallet && wallet.offsetParent !== null && !wallet.closest('[hidden],[inert],[data-shut]')) {
         const eq = wallet.querySelector('strong data');
         if (eq) figures.deskEquity = eq.getAttribute('value') || eq.innerText.trim();
         for (const pair of wallet.querySelectorAll('.pair')) {

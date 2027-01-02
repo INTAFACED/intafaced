@@ -32,6 +32,7 @@ export default {
     'apps/customer/src/next/plug/person.ts',
     'apps/customer/src/next/ui/door/index.tsx',
     'apps/customer/src/next/ui/glass/door.tsx',
+    'apps/customer/src/shared/passkeys-here.ts',
     'services/svc-identity/src/auth/auth-service.ts',
   ],
   proof: [

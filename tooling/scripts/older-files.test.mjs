@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import zlib from 'node:zlib';
 import { serveCustomer } from './local-test-site.mjs';
-import { keepOlderFiles, olderFiles, printOf } from './older-files.mjs';
+import { KEPT, keepOlderFiles, olderFiles, printOf } from './older-files.mjs';
 import { removedAtExit } from './temp-dir.test-util.mjs';
 
 const HOUR = 3_600_000;
@@ -93,6 +93,11 @@ test('older versions go after a week or beyond the room they are given, the olde
   assert.deepEqual(kept(), [3, 4]);
   beta.update(room(6), { now: START + 6 * HOUR + 7 * 24 * HOUR });
   assert.deepEqual(kept(), [5]);
+});
+
+// Catches: a trade that can't be closed in a page left open overnight, because a busy day's updates pushed its files out.
+test('there is room for two busy days: a hundred updates a day, nine megabytes each', () => {
+  assert.ok(KEPT.bytes >= 2 * 100 * 9 * 1024 * 1024);
 });
 
 test('an older file takes no second place on the disk', () => {

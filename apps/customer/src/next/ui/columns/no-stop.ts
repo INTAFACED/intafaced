@@ -28,13 +28,13 @@ export function withoutStop(dangers: readonly Danger[] | null | undefined, { mar
   const lost = loss(dangers, market);
   return lost
     ? `Without a ${guard} you can lose ${lost}.`
-    : `Without a ${guard} only the exchange ends this trade, by force. What that can cost isn’t known right now.`;
+    : `Without a ${guard} only liquidation closes this trade. The possible loss is unknown right now.`;
 }
 /** The same after the words "Without one". */
 export const withoutOne = (dangers: readonly Danger[] | null | undefined, { market, value, coin }: Open): string => {
   if (coin) return value ? `all of ${cash(value)} can go` : 'all of it can go';
   const lost = loss(dangers, market);
-  return lost ? `you can lose ${lost}` : 'what it can cost isn’t known now';
+  return lost ? `you can lose ${lost}` : 'the possible loss is unknown right now';
 };
 
 /**

@@ -40,7 +40,7 @@ export function PayLine({ x }: { x: PayItem }): JSX.Element {
     ask = needsMe(x);
   return (
     <Line
-      className={`pay-line${ask ? ' need' : ''}`}
+      className={`pay-line${x.kind === 'bill' ? ' bill' : ''}${ask ? ' need' : ''}`}
       to={{ k: 'paid', id: x.id }}
       face={x.kind === 'link' && !x.who ? <Sign of="link" /> : x.kind === 'bill' ? <Sign of="people" /> : <Face of={x.who} />}
       name={says.title}

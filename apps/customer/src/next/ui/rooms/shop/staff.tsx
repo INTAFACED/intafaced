@@ -3,10 +3,11 @@ import { useState, type JSX } from 'react';
 import type { Cashier, ShopPart } from '../../../plug/rooms/shop.ts';
 import { useOne } from '../family.tsx';
 import { Code } from '../till/ticket.tsx';
+import { useShopMoney } from './money.tsx';
 
 /** The end of a cashier's own address in this room. */
 export const WORK = 'work-';
-const linkOf = (id: string): string => `${location.origin}/my/shop/${WORK}${id}`;
+const linkOf = (id: string, usd: boolean): string => `${location.origin}/my/${usd ? 'till' : 'shop'}/${WORK}${id}`;
 const isPin = (typed: string): boolean => /^\d{6,8}$/.test(typed);
 
 function Pin({ value, set, busy, shown }: { value: string; set(to: string): void; busy: boolean; shown?: boolean }): JSX.Element {
@@ -18,7 +19,7 @@ function Pin({ value, set, busy, shown }: { value: string; set(to: string): void
         inputMode="numeric"
         autoComplete="off"
         maxLength={8}
-        placeholder="6 to 8 digits"
+        placeholder={useShopMoney().say('6 to 8 digits')}
         disabled={busy}
         value={value}
         onChange={(e) => set(e.target.value.replace(/\D/g, ''))}
@@ -29,11 +30,13 @@ function Pin({ value, set, busy, shown }: { value: string; set(to: string): void
 
 export function Cashiers({
   engine,
+  hands = '',
   staff,
   again,
   back,
 }: {
   engine: ShopPart;
+  /** What their link says behind its #, where no server sees it. */ hands?: string | undefined;
   staff: readonly Cashier[];
   again(): Promise<unknown>;
   back(): void;
@@ -44,6 +47,7 @@ export function Cashiers({
     [id, next] = useState(() => crypto.randomUUID()),
     [open, show] = useState<string | null>(null),
     { busy, bad, run, hush } = useOne(),
+    { say, heard, usd } = useShopMoney(),
     who = name.trim(),
     one = staff.find((each) => each.id === open);
   if (one)
@@ -52,12 +56,14 @@ export function Cashiers({
         <header>
           <h2>{one.name}</h2>
           <p>
-            {one.name} opens this link on their own phone, signs in with an INTAFACED account of their own, or creates one, and types the
-            PIN you chose.
+            {say(
+              '{name} opens this link on their own phone, signs in with an INTAFACED account of their own, or creates one, and types the PIN you chose.',
+              { name: one.name },
+            )}
           </p>
         </header>
-        <Code url={linkOf(one.id)} words="Or scan it with the camera." />
-        {bad ? <p role="alert">{bad}</p> : null}
+        <Code url={linkOf(one.id, usd) + hands} words={say('Or scan it with the camera.')} />
+        {bad ? <p role="alert">{heard(bad)}</p> : null}
         <button
           type="button"
           className="till-back"
@@ -70,18 +76,18 @@ export function Cashiers({
             })
           }
         >
-          {busy ? 'Removing…' : `Remove ${one.name}`}
+          {busy ? say('Removing…') : say('Remove {name}', { name: one.name })}
         </button>
         <button type="button" className="till-back" onClick={() => show(null)}>
-          All cashiers
+          {say('All cashiers')}
         </button>
       </>
     );
   return (
     <>
       <header>
-        <h2>Cashiers</h2>
-        <p>They take payments and see their own sales. Nothing else in your account opens for them.</p>
+        <h2>{say('Cashiers')}</h2>
+        <p>{say('They take payments and see their own sales. Nothing else in your account opens for them.')}</p>
       </header>
       {staff.length ? (
         <ul className="till-staff">
@@ -95,7 +101,7 @@ export function Cashiers({
                 }}
               >
                 <b>{each.name}</b>
-                <span>Link</span>
+                <span>{say('Link')}</span>
               </button>
             </li>
           ))}
@@ -117,7 +123,7 @@ export function Cashiers({
         }}
       >
         <label>
-          Name
+          {say('Name')}
           <input
             maxLength={40}
             placeholder="Made"
@@ -141,13 +147,13 @@ export function Cashiers({
             set(to);
           }}
         />
-        {bad ? <p role="alert">{bad}</p> : null}
+        {bad ? <p role="alert">{heard(bad)}</p> : null}
         <button className="press" disabled={!who || !isPin(pin) || !!busy}>
-          {busy ? 'Adding…' : 'Add cashier'}
+          {say(busy ? 'Adding…' : 'Add cashier')}
         </button>
       </form>
       <button type="button" className="till-back" onClick={back}>
-        Back to the till
+        {say('Back to the till')}
       </button>
     </>
   );
@@ -156,12 +162,13 @@ export function Cashiers({
 /** What a cashier's link opens. */
 export function Begin({ engine, staff, done }: { engine: ShopPart; staff: string; done(): Promise<void> }): JSX.Element {
   const [pin, set] = useState(''),
-    { busy, bad, run, hush } = useOne();
+    { busy, bad, run, hush } = useOne(),
+    { say, heard } = useShopMoney();
   return (
     <>
       <header>
-        <h2>Open the till</h2>
-        <p>Type the PIN that the shop’s owner gave you. It lasts twelve hours on this phone.</p>
+        <h2>{say('Open the till')}</h2>
+        <p>{say('Type the PIN that the shop’s owner gave you. It lasts twelve hours on this phone.')}</p>
       </header>
       <form
         className="till-form"
@@ -186,9 +193,9 @@ export function Begin({ engine, staff, done }: { engine: ShopPart; staff: string
             set(to);
           }}
         />
-        {bad ? <p role="alert">{bad}</p> : null}
+        {bad ? <p role="alert">{heard(bad)}</p> : null}
         <button className="press" disabled={!isPin(pin) || !!busy}>
-          {busy ? 'Opening…' : 'Open the till'}
+          {say(busy ? 'Opening…' : 'Open the till')}
         </button>
       </form>
     </>

@@ -9,7 +9,8 @@ import { waitScope, whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { staysWords } from '../../columns/alone.ts';
 import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
-import type { Leaving, WaitLook, When } from '../../../plug/waits';
+import { leaveTitle } from '../../../base/leave-words.ts';
+import type { Leaving, WaitLook, Walk, When } from '../../../plug/waits';
 import {
   base,
   Buffered,
@@ -209,8 +210,7 @@ export function LeavingLine() {
     source = p.walkAway ?? p.leaving,
     read = useFeed<Leaving | null>(source ?? nothing),
     l = val(read),
-    all = useFeed(p.dangers),
-    open = useFeed(p.positions);
+    all = useFeed(p.dangers);
   // Whoever asks gets an answer, also while there is none yet.
   // An answer of before is none: "You can go" would stand there while nobody knows whether the stops still do.
   if (!l || read.is === 'old')
@@ -244,28 +244,52 @@ export function LeavingLine() {
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
         </p>
       )}
+      {w?.ahead && <p>{w.ahead}</p>}
       {(!w || l.words !== '') && <p className={w && 'muted'}>{staysWords(l, w)}</p>}
-      {d && !there && canOfferFix(open, d) && !watching && (
-        <button className="minor" onClick={() => review(d)}>
-          {'market' in d && d.market
-            ? coversRest(currentPosition(open, d.market), d)
-              ? `Cover all of ${base(d.market)}`
-              : d.do === 'close'
-                ? shrinkButton(base(d.market), d.share)
-                : d.do === 'protect' && w?.fixLoss
-                  ? tightenButton(
-                      base(d.market),
-                      w.fixLoss,
-                      w.fixLossCount ?? Math.max(w.tighten?.length ?? 1, val(open)?.length ?? 1),
-                      w.tighten?.length ?? 1,
-                    )
-                  : d.do === 'protect'
-                    ? `Review ${stopNoun(currentPosition(open, d.market)?.side)} for ${base(d.market)}`
-                    : 'Review cancelling'
-            : 'Review cancelling'}
-        </button>
-      )}
+      {!watching && <WalkFix w={w} fix={there ? null : d} then={review} />}
     </div>
+  );
+}
+
+/** The press that repairs it: all of it at once where one press can, or else the first thing that is missing. */
+export function WalkFix({
+  w,
+  fix: d,
+  then,
+}: {
+  w: Pick<Walk, 'ready' | 'fixLoss' | 'fixLossCount' | 'tighten'> | undefined;
+  fix: Draft | null;
+  then: (draft: Draft) => void;
+}) {
+  const open = useFeed(usePlug().positions);
+  if (w?.ready) {
+    const { orders, stops } = w.ready;
+    return (
+      <button className="minor" onClick={() => then({ do: 'leave', orders, stops })}>
+        {leaveTitle({ orders, stops })}
+      </button>
+    );
+  }
+  if (!d || !canOfferFix(open, d)) return null;
+  return (
+    <button className="minor" onClick={() => then(d)}>
+      {'market' in d && d.market
+        ? coversRest(currentPosition(open, d.market), d)
+          ? `Cover all of ${base(d.market)}`
+          : d.do === 'close'
+            ? shrinkButton(base(d.market), d.share)
+            : d.do === 'protect' && w?.fixLoss
+              ? tightenButton(
+                  base(d.market),
+                  w.fixLoss,
+                  w.fixLossCount ?? Math.max(w.tighten?.length ?? 1, val(open)?.length ?? 1),
+                  w.tighten?.length ?? 1,
+                )
+              : d.do === 'protect'
+                ? `Review ${stopNoun(currentPosition(open, d.market)?.side)} for ${base(d.market)}`
+                : 'Review cancelling'
+        : 'Review cancelling'}
+    </button>
   );
 }
 

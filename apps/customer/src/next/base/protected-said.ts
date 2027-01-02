@@ -1,6 +1,6 @@
 /** What is said of protected money in one line, by every screen and every refusal: only about an amount that is in there, and which date ends what. */
 import type { Dec } from '../plug.ts';
-import type { Account } from '../plug/protected.ts';
+import type { Account, Allowance } from '../plug/protected.ts';
 import { cmp } from './dec.ts';
 
 /** `sum`: how that screen writes dollars. Without friends somebody who loses the key loses the money, and that is no protection. */
@@ -8,65 +8,63 @@ export const protectedWords = (
   { inside, guardians, whole }: Pick<Account, 'inside' | 'guardians' | 'whole'>,
   sum: (of: Dec) => string,
 ): string => {
-  if (inside === null) return 'What is protected can’t be read right now';
+  if (inside === null) return 'Protected balance can’t be read right now';
   if (cmp(inside, '0.01') < 0) return 'Nothing is protected yet';
   const much = whole ? sum(inside) : `At least ${sum(inside)}`;
-  return guardians.length > 0 ? `${much} is protected` : `${much} is in it, and no friend can bring you back`;
+  return guardians.length > 0 ? `${much} is protected` : `${much} inside, no friends for recovery`;
 };
 
 /** Said where the account is made, and at the account for as long as it is so. */
-export const UNWARNED = 'Our warnings about it aren’t on yet, not even while the app is open.';
+export const UNWARNED = 'Our warnings for it aren’t on yet, not even with the app open.';
 /**
  * How far a warning about their own reaches with the app closed. `here`: to this device, `elsewhere`: to another one of theirs. `off`: notifications are off.
  * `cant`: this device or our service has no way to. `unproven`: on, but our service doesn't know by its key that the account is theirs, and tells nobody else.
  */
 export type Reach = 'here' | 'elsewhere' | 'off' | 'cant' | 'unproven' | 'unread';
-const OTHERS_OPEN = 'Friends and heir hear of it only while their app is open.';
+const OTHERS_OPEN = 'Friends and your heir are warned only while their app is open.';
 /** Said wherever somebody would count on a warning. */
 export const REACHES: Readonly<Record<Reach, string>> = {
-  here: `They reach this device with the app closed too. ${OTHERS_OPEN}`,
-  elsewhere: `With the app closed they reach your other device, not this one. ${OTHERS_OPEN}`,
-  off: `Notifications are off on this device, so they reach you only while the app is open. ${OTHERS_OPEN}`,
-  cant: `This device can’t show them while the app is closed, so they reach you only while it is open. ${OTHERS_OPEN}`,
-  unproven: `They reach you only while the app is open until you connect the main key here once. ${OTHERS_OPEN}`,
-  unread: `While the app is open. Whether they reach this device with the app closed can’t be read right now. ${OTHERS_OPEN}`,
+  here: `Warnings reach this device, also with the app closed. ${OTHERS_OPEN}`,
+  elsewhere: `With the app closed, warnings reach your other device, not this one. ${OTHERS_OPEN}`,
+  off: `Notifications are off on this device. Warnings reach you only while the app is open. ${OTHERS_OPEN}`,
+  cant: `This device can’t show warnings with the app closed. They reach you only while it is open. ${OTHERS_OPEN}`,
+  unproven: `Warnings reach you only while the app is open, until you connect the main key here once. ${OTHERS_OPEN}`,
+  unread: `Warnings reach you while the app is open. Whether they do with the app closed can’t be read right now. ${OTHERS_OPEN}`,
 };
 /** The same for whoever helps, or inherits. */
 export const ONLY_OPEN_FRIEND =
-  'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';
+  'We can warn you only while the app is open. With it closed nothing reaches you, so your friend has to call you.';
 /** While they have frozen everything: what our service holds back until they open it again, and what works all the same. */
 export const FROZEN_HOLDS =
-  'You froze everything. Until you open it again, our app takes nothing out of your protected money and loosens nothing.';
-export const FROZEN_WORKS = 'You can still stop something, switch the everyday wallet off and get back in with your friends.';
-/** A freeze is ours and the network knows nothing of it, so nobody may count on more. */
-const AROUND_US =
-  'Whoever has your main key and goes to the network without our app isn’t stopped by this: they can take your limit a day, and more after the wait if you don’t stop it.';
-/** `isHeld`: the wallet we made opens with their sign-in, so it asks our service before it signs. */
+  'Your account is frozen. Until you unfreeze it, our app withdraws nothing from your protected money and loosens none of its limits.';
+export const FROZEN_WORKS = 'You can still use “Stop everything”, which also works on the network, and recover with your friends.';
+/** A freeze is ours and the network knows nothing of it, so nobody may count on more. `isHeld`: the wallet we made opens with their sign-in, so it asks our service before it signs. */
 export const frozenReach = (isHeld: boolean): string =>
-  isHeld
-    ? `The wallet we made for you gives nothing away meanwhile. ${AROUND_US} The same goes for a wallet that you brought, or whose key you took out. If somebody may have that one, switch it off as well.`
-    : `${AROUND_US} The same goes for a wallet that opens with a passkey, one that you brought, or one whose key you took out. If somebody may have that one, switch it off as well.`;
+  `A freeze only covers our app. On the network, someone with your main key can take your daily limit, and more after the wait unless you stop it. ${
+    isHeld
+      ? 'The wallet we made for you sends nothing while frozen. A wallet you connected, or one whose key you exported, still can.'
+      : 'The same goes for a passkey wallet, a wallet you connected, or one whose key you exported.'
+  } “Stop everything” works on the network too.`;
 /** Its keeper obeys its passkey and not us, so a freeze holds only what our own pages ask of it. */
 export const passkeyReach = (frozen: boolean): string =>
-  `A freeze doesn’t lock it: whoever can use its passkey can still send from it without our app. If that may be somebody else, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
+  `A freeze doesn’t lock this wallet: anyone who can use its passkey can still send from it without our app. If someone else might have it, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
-export const NOT_YET = 'Your wallet can’t send yet. Protected money begins with it as soon as it can.';
+export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */
-export const BROUGHT_LATER =
-  'For now protected money goes only with the wallet we make for you here; for one that you bring, it comes later.';
+export const BROUGHT_LATER = 'Protected money works only with the wallet we make for you. Wallets you connect aren’t supported yet.';
 /** To the heir, while no wallet can own an account yet. */
-export const HEIR_LATER = 'Asking for an account as its heir isn’t open yet; it comes later.';
+export const HEIR_LATER = 'An heir can’t request an account yet.';
 /** To whoever names one meanwhile. */
-export const NAMED_FOR_LATER = 'They can’t ask for it yet: that part comes later';
+export const NAMED_FOR_LATER = 'Heirs can’t request an account yet';
 /** Two networks can go by one name and number: ours for trying things, and the public one that a wallet somebody brought asks. Between them nothing arrives. */
 export const elsewhereWords = (network: string): string =>
-  `The wallet that is open here is on another network than protected money, though both are called ${network}. What it sends never arrives here, so nothing goes out from it. Open the wallet we made with you instead.`;
+  `The wallet open here is on a different network, though both are called ${network}. Nothing it sends would arrive, so nothing was sent. Open your INTAFACED wallet instead.`;
 /** On the way back into an account that stands, which goes on without that wallet. */
 export const BY_ITSELF =
-  'Your everyday wallet isn’t open here or can’t send yet. This goes on without it. If your main key has too little for the network’s fee, the next step says so.';
-export const NOT_OPEN = 'Open your everyday wallet here first. Protected money begins with a wallet that is open and can send.';
+  'Your everyday wallet isn’t open here or can’t send yet. You can continue without it. If your main key can’t cover the network fee, the next step says so.';
+export const NOT_OPEN = 'Open your everyday wallet here first. Protected money needs an open wallet that can send.';
 
 const UNITS = [
   [86_400, 'day'],
@@ -97,9 +95,9 @@ export function closedWords({
   waiting,
   everyday,
 }: Pick<Account, 'next' | 'heir' | 'restsUntil' | 'waiting' | 'everyday'>): string | null {
-  if (next) return 'Somebody is to take this account over. Deposit nothing before that is over.';
-  if (heir?.opens != null) return 'Your heir has asked for this account. Show first that you are there, and deposit nothing before that.';
-  if (restsUntil !== null) return 'It isn’t settled yet whose account this is, so nothing leaves it. Deposit nothing before that is over.';
+  if (next) return 'A takeover of this account is pending. Don’t deposit until it is settled.';
+  if (heir?.opens != null) return 'Your heir requested this account. Confirm that you are here before you deposit.';
+  if (restsUntil !== null) return 'Ownership of this account is disputed, and nothing can be withdrawn. Don’t deposit until it is settled.';
   const goes = waiting.some(
     ({ deed }) =>
       deed.what === 'leave' ||
@@ -107,7 +105,7 @@ export function closedWords({
       deed.what === 'unknown' ||
       (deed.what === 'pay' && deed.to.address.toLowerCase() !== everyday?.toLowerCase()),
   );
-  return goes ? 'A pending request can take the money out again. Confirm or stop it first, and deposit nothing before that.' : null;
+  return goes ? 'A pending request can withdraw this money. Confirm or stop it before you deposit.' : null;
 }
 
 /**
@@ -119,9 +117,34 @@ export function restsWords(
   at: (ms: number) => string,
 ): string | null {
   if (restsUntil === null) return null;
-  if (next?.by !== 'guardians') return `The claim was stopped. Nothing leaves until ${at(restsUntil)}.`;
-  const lapses = `a claim that nobody finishes lapses on ${at(next.until)}`;
+  if (next?.by !== 'guardians') return `The claim was stopped. No withdrawals until ${at(restsUntil)}.`;
+  const lapses = `the claim expires on ${at(next.until)}`;
   return now < next.from
-    ? `Nothing leaves now. The new key can take the account over from ${at(next.from)}. If it doesn’t, ${lapses}.`
-    : `Nothing leaves until the new key takes the account over. It can now. If it doesn’t, ${lapses}.`;
+    ? `Withdrawals are blocked. The new key can take over the account from ${at(next.from)}. Otherwise ${lapses}.`
+    : `Withdrawals are blocked until the new key takes over the account. It can now. Otherwise ${lapses}.`;
 }
+
+/** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. Allowances that
+ *  couldn't be read may be there: a stop too many does no harm. */
+export const toStop = (one: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next' | 'allowances' | 'now'>): boolean =>
+  (one.inside === null || cmp(one.inside, '0.01') >= 0) &&
+  (one.everyday !== null || one.waiting.length > 0 || one.next?.by === 'main key' || one.allowances === null || running(one).length > 0);
+/** The allowances that can still take something, today or later. */
+export const running = ({ allowances, now }: Pick<Account, 'allowances' | 'now'>): readonly Allowance[] =>
+  allowances?.filter((one) => one.until > now && cmp(one.total, '0') > 0) ?? [];
+/** Whether the everyday wallet pays now: one is named, and neither is its time over nor the coin another one than its terms are for. */
+export const paysDaily = (
+  { everyday, everydayUntil, everydayFor, now }: Pick<Account, 'everyday' | 'everydayUntil' | 'everydayFor' | 'now'>,
+  asset?: string,
+): boolean =>
+  everyday !== null &&
+  (everydayUntil === undefined || (everydayUntil > now && (asset === undefined || everydayFor?.includes(asset) !== false)));
+/** What this device stops it with first: the everyday wallet itself, which asks for no face and is there when a passkey isn't, else the key that owns it.
+ *  Null: with nothing. `onlySigns`: the wallet here can't send. */
+export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns: boolean): 'main key' | 'wallet' | null {
+  if (one.everydayHere && !onlySigns) return 'wallet';
+  return one.key === 'main' ? 'main key' : one.key === 'wallet' && !onlySigns ? 'wallet' : null;
+}
+/** Only the key that owns it ends with its stop what friends began. From the everyday wallet their claim goes on. */
+export const endsClaim = ({ key, next }: Pick<Account, 'key' | 'next'>): boolean =>
+  (key === 'main' || key === 'wallet') && next?.by === 'guardians' && !next.overrules;

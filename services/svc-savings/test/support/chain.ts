@@ -36,6 +36,8 @@ const MINT = parseAbi([
 /** Anvil on this computer, or where only that is there, the container that our other chain tests use. */
 function anvilOn(port: string): { program: string; words: string[]; end: () => void } {
   const words = ['--port', port, '--chain-id', String(baseSepolia.id), '--silent', '--slots-in-an-epoch', String(FINAL_AFTER / 2)];
+  // Without this Anvil writes every old state to the disk and leaves it there. It must remember more than can be replaced.
+  words.push('--prune-history', String(FINAL_AFTER + 64));
   const own = join(homedir(), '.foundry', 'bin', 'anvil');
   const program = process.env.ANVIL ?? (existsSync(own) ? own : 'anvil');
   if (spawnSync(program, ['--version']).status === 0) return { program, words, end: () => undefined };
@@ -78,6 +80,8 @@ export interface Chain {
 
 /** How many blocks lie on top of one that nothing can take back. */
 export const FINAL_AFTER = 8;
+/** More than anything here needs. */
+const GAS = 3_000_000n;
 
 export async function startChain(): Promise<Chain> {
   const url = `http://127.0.0.1:${await freePort()}`;
@@ -114,7 +118,9 @@ export async function startChain(): Promise<Chain> {
   /** Everything that the test sent and that wasn't final when it was last looked at. */
   let sent: { hash: Hex; to: Address; data: Hex }[] = [];
   const send = async (to: Address, data: Hex) => {
-    const receipt = await landed(await rich.sendTransaction({ to, data }));
+    // Asked first, so what the network refuses never goes out. What it says is no limit: in the next second the same can cost more.
+    await read.estimateGas({ account: rich.account, to, data });
+    const receipt = await landed(await rich.sendTransaction({ to, data, gas: GAS }));
     sent.push({ hash: receipt.transactionHash, to, data });
     return receipt;
   };
@@ -152,7 +158,7 @@ export async function startChain(): Promise<Chain> {
     automine: (on: boolean) => anvil.setAutomine(on),
     as: async (who, to, data) => {
       if ((await read.getBalance({ address: who.address })) === 0n) await anvil.setBalance({ address: who.address, value: 10n ** 20n });
-      await landed(await createWalletClient({ ...at, account: who }).sendTransaction({ to, data, gas: 3_000_000n }));
+      await landed(await createWalletClient({ ...at, account: who }).sendTransaction({ to, data, gas: GAS }));
     },
     stop: () => {
       process.removeListener('exit', last);

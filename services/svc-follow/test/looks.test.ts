@@ -303,12 +303,11 @@ it('an answer that nobody can say has no figure in its notes, whether it is new 
   const theirMoney = {
     what: 'their_money',
     count: 1,
-    words:
-      'How much money stood behind their futures when they opened 1 position: some of it came or left without a word, or much of it was in coins or somewhere else.',
+    words: 'Their account size when they opened 1 position: money moved without a record, or much of it was in coins or elsewhere.',
   };
   expect(answer?.unknown).toContainEqual(theirMoney);
   const notes = JSON.stringify(answer?.unknown);
-  for (const wrong of [/\$\d/, /\d%/, /\bends?\b/, /At worst it/]) expect(notes).not.toMatch(wrong);
+  for (const wrong of [/\$\d/, /\d%/, /\bends?\b/, /\brange\b/, /At worst/]) expect(notes).not.toMatch(wrong);
 
   // As it was kept until now, word for word.
   const others = (answer?.unknown ?? []).filter(({ what }) => what !== 'their_money');
@@ -893,7 +892,10 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   const { id: lookId, answer, terms } = await ready('anna', (await create('anna', HOLDER, { terms: { stop: '0.1' } })).id);
   // The stop belongs to what they were shown.
   expect(terms).toMatchObject({ stop: '0.1' });
-  expect(answer?.assumed.find(({ what }) => what === 'stop')).toMatchObject({ value: '0.1', words: expect.stringContaining('10% away') });
+  expect(answer?.assumed.find(({ what }) => what === 'stop')).toMatchObject({
+    value: '0.1',
+    words: expect.stringContaining('10% from its price'),
+  });
   expect(answer?.orders?.stopped).toBeGreaterThanOrEqual(0);
   const few = answer?.unknown.some(({ what }) => what === 'few_trades') ?? false;
   const yes = { verdict: answer?.verdict, few };
@@ -912,17 +914,17 @@ it('somebody follows only by a yes to exactly what they were shown', async () =>
   const shown = lookSchema.parse(other);
   expect(Follows.cannot(shown)).toBeNull();
   const often = shown.answer?.orders && { ...shown.answer, orders: { ...shown.answer.orders, tooSmall: 90 * 301 } };
-  expect(Follows.cannot({ ...shown, answer: often ?? null })).toContain('too late');
+  expect(Follows.cannot({ ...shown, answer: often ?? null })).toContain('always be late');
   expect(Follows.cannot({ ...shown, terms: { ...shown.terms, atStart: 'join' } })).toContain('next trades');
   // Without a stop nobody knows what one trade can lose.
-  expect(Follows.cannot({ ...shown, terms: { ...shown.terms, stop: undefined } })).toContain('without a stop');
+  expect(Follows.cannot({ ...shown, terms: { ...shown.terms, stop: undefined } })).toContain('no stop loss');
   const from = new Date(Date.parse(shown.readAt ?? '') - 5 * 86_400_000).toISOString();
   const trader = { made: null, onYourMoney: null };
   const soFar = { from, madeSince: from, trades: 5 * 301, markets: 1, lastTradeAt: null, trader };
-  expect(Follows.cannot({ ...shown, soFar })).toContain('too late');
+  expect(Follows.cannot({ ...shown, soFar })).toContain('always be late');
   expect(Follows.cannot({ ...shown, answer: shown.answer && { ...shown.answer, cannot: 'vault' } })).not.toBeNull();
-  // Under "You can’t follow them" stands no button that starts a copy.
-  expect(Follows.cannot({ ...shown, answer: shown.answer && { ...shown.answer, cannot: 'not_here' } })).toContain('can’t be traded here');
+  // Under "This trader can’t be copied" stands no button that starts a copy.
+  expect(Follows.cannot({ ...shown, answer: shown.answer && { ...shown.answer, cannot: 'not_here' } })).toContain('aren’t available here');
   // Nobody else finds out that it exists, and a run of somebody else can't be fed by it.
   expect(await ask('boris', 'GET', `/v1/follows/${id}`)).toMatchObject({ status: 404, body: { code: 'follow.follow_not_found' } });
   expect((await ask('anna', 'GET', `/v1/follows/${id}`)).body).toEqual(made.body);

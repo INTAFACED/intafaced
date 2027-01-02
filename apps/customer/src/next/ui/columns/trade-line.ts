@@ -14,8 +14,8 @@ export const brought = (l: Pick<Event, 'what' | 'amount' | 'effect'>): Dec | nul
 export const onlyPaid = (l: Pick<Line, 'effect' | 'fee'>): boolean =>
   !!l.effect && !!l.fee && !isZero(l.fee) && cmp(l.effect, neg(l.fee)) === 0;
 /**
- * "ETH hit its stop loss": of the line that ended a trade, where the exchange says that its own stop did it. Null: something else ended it, it ended
- * nothing, or nobody can say, and then the line keeps its own words. `b`: what the coin is called.
+ * "ETH hit its stop loss" or "ETH liquidated": of the line that ended a trade, where the exchange says that its own stop did it or that it closed it by
+ * force. Null: something else ended it, it ended nothing, or nobody can say, and then the line keeps its own words. `b`: what the coin is called.
  */
 export function byItsStop(
   l: Pick<Line, 'id' | 'what'> & Partial<Pick<Line, 'parts'>>,
@@ -24,5 +24,13 @@ export function byItsStop(
 ): string | null {
   if (l.what !== 'trade') return null;
   const t = trades?.find((x) => x.closingFillId !== undefined && (x.closingFillId === l.id || !!l.parts?.includes(x.closingFillId)));
-  return t?.ended === 'stop' ? `${b} hit its ${stopNoun(t.side)}` : null;
+  return t?.ended === 'stop' ? `${b} hit its ${stopNoun(t.side)}` : t?.ended === 'liquidation' ? `${b} liquidated` : null;
 }
+
+/** Older activity can still arrive with the previous exit names. */
+export const briefTrade = (text: string): string =>
+  text
+    .replace(/closed at its (?:target|take profit)/, 'hit its take profit')
+    .replace(/closed by its (?:auto-sell|auto-close|stop(?: loss)?)/, 'hit its stop loss')
+    .replace(/ at [\d.,]+$/, '')
+    .replace(/ · \d+ h$/, '');

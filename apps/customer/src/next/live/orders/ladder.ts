@@ -339,13 +339,13 @@ function otherLeverage(draft: Ladder, then: Facts, now: Facts): Refusal | null {
   if (was && !is)
     return {
       refused: 'next.leverage_unread',
-      words: `Your leverage in ${coin} can't be read right now. Nothing was sent. Review it again.`,
+      words: `${coin} leverage can't be read right now. Nothing was sent. Review it again.`,
     };
   const same = was?.leverageBps === is?.leverageBps && was?.marginMode === is?.marginMode;
   if (same && (leverageFor(draft, then).changes || !leverageFor(draft, now).changes)) return null;
   return {
     refused: 'next.leverage_changed',
-    words: `Your leverage or margin in ${coin} has changed since your review. Nothing was sent. Review it again.`,
+    words: `${coin} leverage or margin has changed since your review. Nothing was sent. Review it again.`,
   };
 }
 
@@ -441,7 +441,7 @@ function pastStop(draft: Ladder, rungs: readonly Rung[], f: Facts): Found | null
     const { at } = endOf(draft, rungs.slice(0, many), f);
     if (at === null || !stopPastLiquidation({ side: sideOf(draft), stop, liquidation: at, reduceOnly: false })) continue;
     const some = many === 1 ? 'the first of these orders has' : `the first ${many} of these orders have`;
-    const early = `Once only ${some} filled, the exchange would close the trade near ${shown(at)}, before your stop can fill.`;
+    const early = `Once only ${some} filled, the trade would be liquidated near ${shown(at)}, before your stop loss can fill.`;
     return stopping('stop', PAST_END, many === rungs.length ? pastEnd(at) : early);
   }
   return null;
@@ -559,8 +559,6 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
 /** The same, with its stop fixed. */
 function judgeBand(draft: Ladder, f: Facts): Judged<LadderOrder> {
   const none = (problems: readonly Found[]): Judged<LadderOrder> => ({ problems, order: null, preview: { ...blank(f), problems } });
-  if (draft.size.in === 'risk' && draft.size.atReach !== undefined)
-    return none([stopping('size', 'next.loss_single_order', 'Choose a size for a ladder. This loss amount is for one order.')]);
   const smallest = (price: string): Rung => ({ price, size: f.market.lotSize });
   const prices = pricesOf(draft, f);
   if ('code' in prices) {
@@ -612,11 +610,11 @@ function wordsOf(draft: Ladder, { side, rungs, exits }: LadderOrder, made: Previ
       ? coverWords({ closes: dec(stops.covers)!, of: dec(stops.of)! }, coin, true, 'they fill', draft.side)
       : null;
   let protection: string;
-  if (stop && target) protection = `Each has its own ${guard} at ${shown(stop)} and target at ${shown(target)}.`;
+  if (stop && target) protection = `Each has its own ${guard} at ${shown(stop)} and take profit at ${shown(target)}.`;
   else if (stop) protection = `Each has its own ${guard} at ${shown(stop)}.`;
-  else if (target && covers) protection = `They bring no ${guard} of their own. ${covers} Each has its own target at ${shown(target)}.`;
-  else if (target) protection = `Each has its own target at ${shown(target)}, with no ${guard}.`;
-  else if (covers) protection = `They bring no ${guard} of their own. ${covers}`;
+  else if (target && covers) protection = `No ${guard} on these orders. ${covers} Each has its own take profit at ${shown(target)}.`;
+  else if (target) protection = `Each has its own take profit at ${shown(target)}, with no ${guard}.`;
+  else if (covers) protection = `No ${guard} on these orders. ${covers}`;
   else protection = `They have no ${guard}.`;
   return [
     `${side === 'buy' ? 'Buy' : 'Sell'} ${shown(made.size!)} ${coin} with ${rungs.length} orders between ${shown(low)} and ${shown(high)}.`,
@@ -624,7 +622,7 @@ function wordsOf(draft: Ladder, { side, rungs, exits }: LadderOrder, made: Previ
     protection,
     ...(cover?.taken && cover.still ? [stillWords(guard)] : []),
     ...(cover?.why ? [cover.why] : []),
-    'They are sent one after another; if one is refused or has no answer, the rest are not sent.',
+    'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.',
   ].join(' ');
 }
 
@@ -637,7 +635,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;
-  if (!wanted.leverage) return no('next.leverage_unread', `Your leverage in ${coin} can't be read right now. Try again in a moment.`);
+  if (!wanted.leverage) return no('next.leverage_unread', `${coin} leverage can't be read right now. Try again in a moment.`);
   const before = steps.map((step) => step.words);
   // One name for the ladder and one for each order in it, both fixed here: whatever is sent, asked about or tried again later goes by these.
   const name = newDraft();

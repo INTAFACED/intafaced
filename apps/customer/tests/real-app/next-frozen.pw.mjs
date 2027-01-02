@@ -76,7 +76,7 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   await button(page, 'Send report').click();
   const answer = await saved;
   expect(answer.ok()).toBe(true);
-  await expect(page.getByText('We have your report.', { exact: true })).toBeVisible(wait);
+  await expect(page.getByText('Report received.', { exact: true })).toBeVisible(wait);
   const replay = await page.request.fetch(answer.request());
   expect(replay.ok()).toBe(true);
   expect((await replay.json()).result.data.noteId === (await answer.json()).result.data.noteId).toBe(true);

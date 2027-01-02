@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
 import { askAhead } from './ask-ahead';
+import { asksAround } from './asks-around';
 import { watchFiles } from './late-files';
-import { comesNew } from './comes-new';
-import { MANUAL, NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
+import { MANUAL, NARROW, NEXT_PATHS, OPEN_PAGES, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
 type PageFiles = Readonly<Record<NextPage, readonly string[]>>;
@@ -90,19 +90,20 @@ export const bootScript = (
   around: readonly string[] = [],
   aroundPhone?: string,
   keys = '',
+  spanish: readonly string[] = [],
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
   var files = ${JSON.stringify(files)};
   var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
-  if (${MANUAL}.test(path)) return;
+  if (${MANUAL}.test(path) || ${OPEN_PAGES}.test(path)) return;
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
-  // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
+  // Whoever asks for it is shown around first, over the desk that this ends at.
   // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.
   var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around[0] ?? '')};
   if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
-    isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
+    isNew = window.__ifcAround = (${asksAround})(location);
     // It begins at the beginning, also where this tab was in the middle of it.
     if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
@@ -254,6 +255,19 @@ export const bootScript = (
     hint.setAttribute('href', href);
     document.head.append(hint);
   }
+  // What stands there before the app does is said in the language of the app (\`next/speech/lang.ts\`), and only Spanish has words for it (\`next/speech/app/spanish/ahead.ts\`).
+  try {
+    var spoken = localStorage.getItem('if.speech');
+    if (!/^(en|es|id)$/.test(spoken)) spoken = (navigator.languages || []).map(function (one) { return one.slice(0, 2).toLowerCase(); }).find(function (one) { return /^(en|es|id)$/.test(one); });
+    if (spoken === 'es') ${JSON.stringify(spanish)}.forEach(function (href, i) {
+      var says = document.createElement(i ? 'link' : 'script');
+      if (i) says.rel = 'modulepreload';
+      else says.type = 'module';
+      says.crossOrigin = '';
+      says.setAttribute(i ? 'href' : 'src', href);
+      document.head.append(says);
+    });
+  } catch (e) {}
   if (!held) (${watchFiles})(!!window.__ifcFrame || isNew);
 })();
 `;
@@ -274,9 +288,11 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
 const REST = /\/src\/next\/frame\/run\.ts$/;
 /** What shows somebody their own last picture. Only where one is kept, so a first visit never loads it. */
 const LAST = /\/src\/next\/frame\/last-run\.ts$/;
-/** The welcome to somebody new. Nobody else ever loads it. */
+/** The way around, for whoever asks for it. Nobody else ever loads it. */
 const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
 const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
+/** What says those in Spanish. Only whoever chose it loads this file. */
+const SPANISH = /\/src\/next\/speech\/app\/spanish\/ahead\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -490,6 +506,10 @@ export function pageBoot(
       const phones = filesOf(bundle, AROUND_PHONE).scripts;
       if (phones.length > 1)
         return this.error(`page-boot: the way around on a phone needs ${phones.join(', ')}, so it would come a step later`);
+      const spanish = filesOf(bundle, SPANISH).scripts;
+      const waits = spanish.find((name) => start.includes(base + name));
+      if (waits)
+        return this.error(`page-boot: the Spanish of the first picture needs ${waits}, so it would come no sooner than the app itself`);
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
       const source = small(
@@ -502,6 +522,7 @@ export function pageBoot(
           firsts.map((name) => base + name),
           phones[0] && base + phones[0],
           await keys(),
+          spanish.map((name) => base + name),
         ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;

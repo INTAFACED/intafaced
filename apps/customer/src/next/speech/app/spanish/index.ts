@@ -1,50 +1,14 @@
 /** The whole app in Spanish. Only whoever chose it loads this file, before the first page is drawn. */
-import { readInk } from '../../../base/ink.ts';
-import { NAMES } from '../../../live/markets/words.ts';
-import { Fragment, speakThrough } from '../jsx.ts';
-import { propsSaid, saidBy, type Said } from '../says.ts';
-import { ALL } from './all.ts';
+import { aloud } from '../aloud.ts';
+import { said } from './said.ts';
+import { orderInSpanish } from './order.ts';
+import { inEnglish } from './typed.ts';
 
-const said: Said = saidBy(ALL, Object.values(NAMES));
-/** Beside a candle these are four prices, and on a button something to press. */
-const CANDLE: Readonly<Record<string, string>> = { Open: 'Apertura', High: 'Máximo', Low: 'Mínimo', Close: 'Cierre' };
-
-/** Words that are written into the page without React go through two setters. They are laid once, and in English they hand on what they get. */
-let speaking = false,
-  laid = false;
-function byHand(): void {
-  if (laid) return;
-  laid = true;
-  for (const [of, name] of [
-    [Node.prototype, 'textContent'],
-    [Document.prototype, 'title'],
-  ] as const) {
-    const was = Object.getOwnPropertyDescriptor(of, name);
-    if (!was?.set) continue;
-    const { set } = was;
-    Object.defineProperty(of, name, {
-      ...was,
-      set(this: unknown, text: unknown) {
-        set.call(this, speaking && typeof text === 'string' ? said.late(text) : text);
-      },
-    });
-  }
-}
-
-export function speakSpanish(): void {
-  speakThrough((type, props) => propsSaid(type, props, said, Fragment));
-  speaking = true;
-  byHand();
-  readInk('says', (_, words) => CANDLE[words] ?? said.late(words));
-  document.documentElement.lang = 'es';
-  // A walk reads here what is still English (`tooling/walk`).
-  Object.assign(globalThis, { stillEnglish: said.missed });
-}
-export function speakEnglish(): void {
-  speakThrough(null);
-  speaking = false;
-  readInk('says', null);
-  document.documentElement.lang = 'en';
-}
-/** For Search: what somebody typed in Spanish is looked for in what stands there in Spanish. */
-export const inSpanish = said;
+/** Beside a candle these are four prices, and on a button something to press. Search understands the questions, and finds what stands there by its Spanish name. */
+export const speakSpanish = aloud(
+  'es',
+  said,
+  { Open: 'Apertura', High: 'Máximo', Low: 'Mínimo', Close: 'Cierre' },
+  { line: inEnglish, name: said.whole, order: (line) => orderInSpanish(line, inEnglish) },
+);
+export { speakEnglish } from '../aloud.ts';

@@ -97,6 +97,8 @@ export class World {
   money: Money | null = null;
   private town: ChildProcess | null = null;
   private apart: ChildProcess | null = null;
+  /** What svc-ledger says of payments for everybody. Null: it says nothing. */
+  halted: boolean | null = false;
   /** Everything that the service as a program of its own has written. */
   log = '';
   private constructor(
@@ -157,6 +159,7 @@ export class World {
       GET_PAID_DISCORD_BACK: chat,
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
+      LEDGER_URL: at,
       PROTOCOL_URL: at,
       INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
     });
@@ -168,12 +171,13 @@ export class World {
   }
 
   /** From the next start on it promises what our own people sign at svc-money. */
-  async withMoney(): Promise<Money> {
+  async withMoney(how: { readonly pollMs?: number } = {}): Promise<Money> {
     this.money = await Money.on(await this.postgres.database('money_test'), {
       network: { url: this.chain.url, token: USD },
       identity: this.env.IDENTITY_URL ?? '',
       secret: this.env.INTERNAL_SERVICE_SECRET ?? '',
       front: this.door.settings,
+      ...how,
     });
     Object.assign(this.env, this.money.settings);
     return this.money;
@@ -226,6 +230,7 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.url === '/health') return void (this.halted === null ? res.destroy() : say(200, { ok: true, postingEnabled: !this.halted }));
       const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
       if (owned !== undefined) {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
@@ -464,6 +469,14 @@ export class World {
   async wait(seconds: bigint): Promise<void> {
     const time = await this.chain.wait(seconds);
     await until('the service to see the new time', () => this.app.head?.time ?? 0n, { good: (now) => now >= time, everyMs: 5 });
+  }
+  /** They were told of the wallet they asked for and a day went by, so it counts. */
+  async nextWalletCounts({ id }: Human): Promise<void> {
+    const { sql } = this.app;
+    await sql`UPDATE notices SET told_at = now() WHERE user_id = ${id} AND told_at IS NULL`;
+    await sql`UPDATE paid_into_asks SET counts_at = now() WHERE user_id = ${id} AND ended_at IS NULL`;
+    const open = () => sql`SELECT 1 FROM paid_into_asks WHERE user_id = ${id} AND ended_at IS NULL`;
+    await until('the next wallet to count', open, { good: (rows) => rows.length === 0 });
   }
   /** One round of the service that began after this. */
   async rounds(count = 2): Promise<void> {

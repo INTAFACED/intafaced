@@ -21,6 +21,8 @@ export async function previewBill(
     if (answer.code === 'bank.personal_transfer_daily_limit_exceeded') return { id, dueAt, refused: 'day' };
     if (answer.code === 'bank.account_frozen_self') return { id, dueAt, refused: 'frozen' };
     if (answer.code === 'bank.security_locked') return { id, dueAt, refused: 'locked' };
+    // The bank has no account of theirs to set a bill aside in.
+    if (answer.code === 'bank.pay_in_unset') return { id, dueAt, refused: 'spending' };
     if (answer.code === 'bank.validation_failed') return { id, dueAt, refused: 'date' };
     return null;
   }
@@ -41,6 +43,13 @@ export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply
       const weekday = WEEKDAYS.find((w) => w === change.weekday);
       if (!weekday) return false;
       const answer = await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap: change.cap, skip: change.skip });
+      return answer.ok && userId.read() === who;
+    }
+    if (change.kind === 'early') {
+      const weekday = WEEKDAYS.find((w) => w === change.weekday);
+      const { earnings, cap } = change;
+      if (!weekday || (earnings !== 'fixed' && earnings !== 'share')) return false;
+      const answer = await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap, earnings, now: 'week' });
       return answer.ok && userId.read() === who;
     }
     if (change.kind === 'wallet') {

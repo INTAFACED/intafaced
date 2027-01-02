@@ -8,8 +8,8 @@ import { still } from './known.ts';
 import { useLive } from './use-live.ts';
 
 /** `danger`: they put off the sentence about a trade without a stop. `home`: they opened the app from the home screen it asked for.
- * `protected`: at their protected money, where a warning is the whole protection. */
-export type Moment = 'alert' | 'trade' | 'wait' | 'danger' | 'home' | 'protected';
+ * `protected`: at their protected money, where a warning is the whole protection. `leave`: they walk away from their trades. */
+export type Moment = 'alert' | 'trade' | 'wait' | 'danger' | 'home' | 'protected' | 'leave';
 
 const hears = new Set<(moment: Moment) => void>();
 let places = 0;
@@ -28,9 +28,11 @@ export const tellHere = {
   isAsked: (): boolean => places > 0,
 };
 
+/** Their own chat with our bot gets every alert that rings. */
+export const inTheirChat = (told: Telling | null): boolean => !!told?.ways.some((one) => one.way === 'telegram' && one.state === 'on');
 /** An alert that rings gets to them outside the app. What nobody could read promises nothing. */
 export const reachesClosed = (told: Telling | null): boolean =>
-  !!told?.about.some((one) => one.id === 'price_alerts' && one.on.some((way) => way !== 'app'));
+  inTheirChat(told) || !!told?.about.some((one) => one.id === 'price_alerts' && one.on.some((way) => way !== 'app'));
 const toldNow = (live: Live<Telling> | undefined): Telling | null => {
   const now = live?.read();
   return now && 'value' in now ? now.value : null;

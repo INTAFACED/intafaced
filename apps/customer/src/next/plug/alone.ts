@@ -157,7 +157,7 @@ export interface AloneResult {
 /** One thing that may still trade without them. */
 export interface AloneActs {
   readonly id: string;
-  readonly kind: 'strategy' | 'recurring_buy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'armed_entry' | 'wallet' | 'elsewhere';
+  readonly kind: 'strategy' | 'order_in_parts' | 'agent_plan' | 'assistant' | 'armed_entry' | 'wallet' | 'elsewhere';
   readonly name: string | null;
   /**
    * `on`: it may open something. `leaving`: it is stopped, and an order that had left before has no answer yet, so it may still open something.

@@ -181,7 +181,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           Their {stopNoun(t.side)} covers only {units(t.stop.part.covers)} of {units(t.stop.part.of)} {m.base}.
         </p>
       )}
-      {t.stop?.late && <p className="warn">Their position would be closed by force before it reaches that {stopNoun(t.side)}.</p>}
+      {t.stop?.late && <p className="warn">Their position would be liquidated before that {stopNoun(t.side)}.</p>}
       {taking.is === 'no' ? (
         <>
           <p className="warn">{dollars(taking.words)}</p>
@@ -359,7 +359,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
           : !m.open
             ? 'Market closed'
             : target && !valid(target)
-              ? 'Check target price'
+              ? 'Check take profit price'
               : [stop, target].some((v) => v && cmp(toStep(v, step(v), 'floor'), v) !== 0)
                 ? 'Check the price step'
                 : null;

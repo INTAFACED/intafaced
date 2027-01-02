@@ -2,7 +2,7 @@
  * "From my wallet" on the phone: a choice where somebody buys or sells a coin, its review, the page of one order, and what the wallet has allowed. What an
  * order can be and what is said of it are shared with the Mac (form.ts, acts.ts, words.ts).
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { FromWallet, WalletAsk, WalletOrder } from '../../plug/from-wallet.ts';
@@ -148,12 +148,12 @@ function WalletForm({
         <Top
           face={<Face of={a.symbol} />}
           name={`${buys ? 'Buy' : 'Sell'} ${a.name ?? a.symbol}`}
-          sub={buys ? 'It lands in your wallet' : 'Dollars land in your wallet'}
+          sub={buys ? 'Goes to your wallet' : 'Dollars go to your wallet'}
           market={a.own ?? a.main}
         />
         {pick}
         <Amount
-          label={buys ? (f.way === 'repeat' ? 'You pay each time' : 'You pay') : 'You sell'}
+          label={buys ? (f.way === 'repeat' ? 'Each order' : 'You pay') : 'You sell'}
           unit={buys ? '$' : a.symbol}
           text={f.text}
           set={f.type}
@@ -188,7 +188,7 @@ function WalletForm({
           <>
             <div className="fw-price">
               <End
-                name={f.way === 'stop' ? 'Sells if it falls to' : buys ? 'At or below' : 'At or above'}
+                name={f.way === 'stop' ? 'Stop price' : 'Limit price'}
                 on={false}
                 pick={() => {}}
                 text={f.price}
@@ -234,9 +234,9 @@ function WalletForm({
         ) : null}
         <div className="facts">
           {f.way === 'repeat' ? (
-            <Fact name="All of them together">{f.together ? <b>{short({ asset: unit, amount: f.together })}</b> : '–'}</Fact>
+            <Fact name="Total">{f.together ? <b>{short({ asset: unit, amount: f.together })}</b> : '–'}</Fact>
           ) : (
-            <Fact name={f.way === 'stop' ? 'You get about, if it falls there' : 'You get about'}>
+            <Fact name={f.way === 'stop' ? 'Est. received if triggered' : 'Est. received'}>
               {f.gets ? <b>{about(f.gets)}</b> : f.reading ? 'Asking' : '–'}
             </Fact>
           )}
@@ -261,7 +261,7 @@ function WalletForm({
         step={f.step}
         note={
           f.proves
-            ? 'One signature. It is free and moves nothing.'
+            ? 'One signature. Free, and it moves nothing.'
             : hasThere && f.now?.network
               ? `${hasThere} on ${f.now.network}`
               : hasThere
@@ -281,6 +281,8 @@ export const PhoneSureWallet = (p: { ask: WalletAsk; at: number }): JSX.Element 
   </Anew>
 );
 function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const open = useOpens(),
     s = useSureWallet(ask, (id) => afterLift(() => open({ k: 'fromwallet', id, sent: ask.coin }, at))),
     { r } = s,
@@ -296,11 +298,11 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
           <small>
             {s.no
               ? s.unsure
-                ? 'Not certain yet'
+                ? 'Unconfirmed'
                 : 'Not ordered'
               : first
-                ? 'Look at this one first'
-                : (s.asks ?? 'From your wallet. Look once, then hold')}
+                ? 'Check this one first'
+                : (s.asks ?? 'From your wallet. Review, then hold')}
           </small>
         </span>
       </div>
@@ -325,7 +327,7 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
               Check it
             </button>
             <button type="button" className="press" onClick={s.goOn}>
-              Order it again anyway
+              Place it again anyway
             </button>
           </div>
         ) : s.no && s.step ? (
@@ -333,8 +335,8 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
             {s.step.words}
           </button>
         ) : (
-          <Hold thumb off={!s.ready || s.state !== 'read'} go={s.go}>
-            {s.state !== 'read' ? 'Look at your wallet' : ask.side === 'buy' ? 'Hold to buy' : 'Hold to sell'}
+          <Hold thumb off={!s.ready || s.state !== 'read'} unsent={s.state === 'read' ? unsent : undefined} go={s.go}>
+            {s.state !== 'read' ? 'Check your wallet' : ask.side === 'buy' ? 'Hold to buy' : 'Hold to sell'}
           </Hold>
         )}
       </div>
@@ -349,7 +351,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
     open = useOpens();
   const allows = (
     <button type="button" className="press" onClick={() => open({ k: 'fromwallet' }, at)}>
-      What my wallet allows
+      Wallet permissions
     </button>
   );
   if (x === undefined) return <p className="words">Reading it.</p>;
@@ -397,7 +399,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
           <p className="note">{more.says}</p>
           <div className="fw-acts nodrag">
             <button type="button" className="press" disabled={!!a.busy} onClick={() => a.raise(x)}>
-              {a.busy === 'raise' ? 'Look at your wallet' : more.press}
+              {a.busy === 'raise' ? 'Check your wallet' : more.press}
             </button>
           </div>
         </>
@@ -405,7 +407,7 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
       {x.may.includes('go on') ? (
         <div className="hold-box nodrag">
           <Hold thumb off={!!a.busy} go={() => a.act(x, 'go on')}>
-            {a.busy ? 'Look at your wallet' : x.state === 'half way' ? 'Hold to go on' : 'Hold to try it again'}
+            {a.busy ? 'Check your wallet' : x.state === 'half way' ? 'Hold to continue' : 'Hold to retry'}
           </Hold>
         </div>
       ) : null}
@@ -414,12 +416,12 @@ export function PhoneWalletOrder({ id, at }: { id: string; at: number }): JSX.El
           .filter((k) => x.may.includes(k))
           .map((k) => (
             <button key={k} type="button" className="press" disabled={!!a.busy || a.went(x)} onClick={() => a.act(x, k)}>
-              {a.busy === k ? 'Look at your wallet' : DOES[k]}
+              {a.busy === k ? 'Check your wallet' : DOES[k]}
             </button>
           ))}
         {x.proof ? (
           <a className="press" href={x.proof} target="_blank" rel="noreferrer">
-            See it on the network
+            View on the network
           </a>
         ) : null}
         {allows}
@@ -483,13 +485,13 @@ export function PhoneFromWallet(): JSX.Element | null {
       <Line
         to={{ k: 'fromwallet' }}
         face={<Sign of="wallet" />}
-        name="What it allows"
+        name="Permissions"
         sub={
           p.permits === null || p.permits === undefined
             ? 'Not read right now'
             : held
-              ? `${held === 1 ? 'One permission' : `${held} permissions`} to take money for your orders`
-              : 'Nothing. Nobody may take anything'
+              ? `${held === 1 ? 'One permission' : `${held} permissions`} for your orders`
+              : 'No permissions'
         }
       />
     </Pane>
@@ -521,7 +523,7 @@ export function PhoneWalletPlace(): JSX.Element {
       {p.items.map((x) => (
         <WalletLine key={x.id} x={x} />
       ))}
-      <h3>What it allows</h3>
+      <h3>Permissions</h3>
       {p.permits?.length ? (
         <div className="facts">
           {p.permits.map((x) => {
@@ -538,7 +540,7 @@ export function PhoneWalletPlace(): JSX.Element {
           })}
         </div>
       ) : (
-        <p className="note">{p.permits ? 'Nothing. Nobody may take anything out of it.' : 'Not read right now.'}</p>
+        <p className="note">{p.permits ? 'No permissions. Nothing can be taken from it.' : 'Can’t be read right now.'}</p>
       )}
       {a.bad ? (
         <p className="note warn" role="alert">
@@ -550,11 +552,11 @@ export function PhoneWalletPlace(): JSX.Element {
           <div className="fw-acts nodrag">
             {spare ? (
               <button type="button" className="press" disabled={!!a.busy} onClick={() => a.allow('needed')}>
-                {a.busy === 'needed' ? 'Look at your wallet' : 'Take away what nothing needs'}
+                {a.busy === 'needed' ? 'Check your wallet' : 'Revoke unused permissions'}
               </button>
             ) : null}
             <button type="button" className="press" disabled={!!a.busy} onClick={() => a.allow('nothing')}>
-              {a.busy === 'nothing' ? 'Look at your wallet' : 'Take everything away'}
+              {a.busy === 'nothing' ? 'Check your wallet' : 'Revoke all'}
             </button>
           </div>
           <p className="note">{TAKES_AWAY}</p>
@@ -564,7 +566,7 @@ export function PhoneWalletPlace(): JSX.Element {
               <div className="fw-acts nodrag">
                 {others.each.map(({ p: x, to, press }) => (
                   <button key={press} type="button" className="press" disabled={!!a.busy} onClick={() => a.cut(x, to)}>
-                    {a.busy === `cut ${x.asset} ${x.for}` ? 'Look at your wallet' : press}
+                    {a.busy === `cut ${x.asset} ${x.for}` ? 'Check your wallet' : press}
                   </button>
                 ))}
               </div>
@@ -574,7 +576,7 @@ export function PhoneWalletPlace(): JSX.Element {
       ) : null}
       {p.aside.length ? (
         <>
-          <h3>Can come back to your wallet</h3>
+          <h3>Can be withdrawn to your wallet</h3>
           <p className="note">{liesApart(p.aside)}</p>
           {too ? (
             <div className="fw-ends">
@@ -586,12 +588,12 @@ export function PhoneWalletPlace(): JSX.Element {
           ) : null}
           <div className="fw-acts nodrag">
             <button type="button" className="press" disabled={!!a.busy} onClick={() => a.bringBack(p.aside)}>
-              {a.busy === 'back' ? 'Look at your wallet' : 'Bring it back to my wallet'}
+              {a.busy === 'back' ? 'Check your wallet' : 'Withdraw to my wallet'}
             </button>
           </div>
         </>
       ) : null}
-      <h3>If we’re ever gone</h3>
+      <h3>If INTAFACED shuts down</h3>
       <p className="note">{GONE}</p>
       <div className="fw-acts nodrag">
         <SaveWayHome className="press" />

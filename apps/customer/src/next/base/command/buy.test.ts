@@ -33,12 +33,10 @@ const markets = live([
   market('BTC-PERP', 'BTC', 'Bitcoin', 'perp'),
   market('BTC-USDC', 'BTC', 'Bitcoin', 'spot'),
   market('xyz:NVDA-PERP', 'NVDA', 'NVIDIA', 'perp'),
+  market('SOL-PERP', 'SOL', 'Solana', 'perp'),
 ]);
-const quotes = live(
-  Object.fromEntries(
-    (['BTC-PERP', 'BTC-USDC', 'xyz:NVDA-PERP'] as const).map((id) => [id, partial<Quote>({ mark: '50000', bid: '50000', ask: '50000' })]),
-  ),
-);
+const at = (price: string) => partial<Quote>({ mark: price, bid: price, ask: price });
+const quotes = live({ 'BTC-PERP': at('50000'), 'BTC-USDC': at('50000'), 'xyz:NVDA-PERP': at('50000'), 'SOL-PERP': at('60') });
 const plug = partial<Plug>({
   mode: 'test',
   markets,
@@ -160,6 +158,30 @@ it('asks the same of a number that only its place in the sentence makes dollars,
   }
   for (const text of ['buy 1.000 of btc', 'buy btc with 1.000', 'buy btc for 1.000', 'kauf btc für 1.000', 'kaufe für 1.000 bitcoin'])
     expect(said(text, true)[0]?.off, text).toMatch(/^Type 1 or 1000\.$|^Dollars or coins\? \$1, \$1000, or 1 BTC/);
+});
+
+// Catches: "1.500 sol" of somebody who means fifteen hundred, prepared as one and a half; "stop 45.000" that is refused, or that goes on as 45; and a ladder
+// from 48 to 49 dollars for Bitcoin, which would sell at once and a thousand times too much.
+it('asks which number of coins is meant where both are possible, and reads a price as the one that lies near the market', () => {
+  for (const owns of [false, true]) {
+    const box = new Command(plug, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+    box.open();
+    box.type('long 1.500 sol stop 2%');
+    expect(box.read().rows).toMatchObject([{ title: 'Check the number', off: 'Type 1.5 or 1500.' }]);
+    expect(typed('long exactly 1.500 sol stop 2%', owns).draft).toMatchObject({ size: { in: 'base', amount: '1.5' } });
+    // A thousand times that much is more than all they have could hold, so there is one reading.
+    expect(typed('long 1.002 btc stop 2%', owns).draft).toMatchObject({ size: { in: 'base', amount: '1.002' } });
+    for (const [text, draft] of [
+      ['long btc $100 stop 45.000', { stop: '45000' }],
+      ['long btc $100 at 48.068 stop 45,000 target 58.068', { price: '48068', stop: '45000', target: '58068' }],
+      ['scale into btc $1000 3 orders from 48.000 to 47.000 stop 46.000', { do: 'ladder', from: '48000', to: '47000', stop: '46000' }],
+    ] as const)
+      expect(typed(text, owns).draft, `${text} ${owns}`).toMatchObject(draft);
+    expect(typed('scale into btc $1000 3 orders from 48 to 47 stop 46', owns)).toMatchObject({
+      draft: null,
+      off: /^48 is far from the price/,
+    });
+  }
 });
 
 // Catches: "buy $99.75 btc" with "It is yours" on the Mac beside a grey "-PERP" that Tab takes, and a question about two markets on the phone.
@@ -335,7 +357,7 @@ it('never puts an amount into the line that nobody said', () => {
   // A stop that was said is never dropped: a coin can't take one, and the line says so.
   expect(typed('buy btc $500 no wait $300 stop 2%', true)).toMatchObject({
     draft: null,
-    off: 'A coin gets its stop once it is yours. Buy it without, or go long with it?',
+    off: 'A coin gets its stop loss once it is yours. Buy it without, or go long with it?',
   });
   // The desk asks which of the two, and keeps the amount that was meant.
   expect(typed('buy 500 of btc, no wait, 300', false)).toMatchObject({

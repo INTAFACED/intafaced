@@ -8,6 +8,7 @@ import {
   answerUserVenue,
   HL_TESTNET_WALLET_CHAIN_ID,
   requestCaller,
+  requestLane,
   startHyperliquidVenueServer,
   userVenueAnswerJson,
   userVenueHandler,
@@ -48,6 +49,13 @@ describe('the recorded TEST order (hl-recorded)', () => {
 });
 
 describe('the venue protocol over HTTP (answerUserVenue)', () => {
+  it('says what is left of the minute for a page, and null where nothing is counted', async () => {
+    const ask = async (more: object) =>
+      (await answerUserVenue(recorded(), { ...info, ...more }, { method: 'GET', path: '/weight', rawBody: '' }))[1];
+    expect(await ask({ weightLeft: () => 420 })).toEqual({ left: 420 });
+    expect(await ask({})).toEqual({ left: null });
+  });
+
   // Catches: a previous amount or a different account's fill sent after a trade, and a new row disappearing behind an old list.
   it('carries unchanged frozen fills across new lists and writes exactly the fresh amounts and times', async () => {
     const base = recorded();
@@ -641,6 +649,31 @@ describe('a user-signed action over HTTP', () => {
     expect(submitted).toBe(200);
     expect(outcome).toMatchObject({ definite: true, accepted: true });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('the lane a caller names', () => {
+  // Catches: a close, a cancel or a stop that loses the room kept for it, because its lane is not known here and counts as a job of our own.
+  it('is the one its reads are counted in, an exit too, and an unknown one is the last in line', async () => {
+    const heard: string[] = [];
+    const venue = Object.assign(recorded(), {
+      openOrders: async () => {
+        heard.push(requestLane());
+        return { venueId: 'TEST', value: [], asOf: new Date(0), reportedAt: null };
+      },
+    });
+    const server = http.createServer(userVenueHandler(venue, info));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/open-orders`;
+    const body = JSON.stringify(encodeVenueWire({ account: RECORDED_ORDER_ACCOUNT }));
+    try {
+      for (const lane of ['exit', 'order', 'person', 'watch', 'background', 'TEST'])
+        await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', [VENUE_LANE_HEADER]: lane }, body });
+      expect(heard).toEqual(['exit', 'order', 'person', 'watch', 'background', 'background']);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

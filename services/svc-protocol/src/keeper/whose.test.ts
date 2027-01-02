@@ -43,7 +43,7 @@ type Parts = Record<keyof typeof SAFE_CODE_HASHES, { address: Address; code: Hex
 const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Parts;
 const URL_ = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
-const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
 const HOUR = 3_600;
 /** So late can what we handed in land, and nobody of ours takes it back. */
 const LATEST = HOUR;
@@ -489,7 +489,13 @@ class Takes extends Around {
       places: this.places,
       open: () => keeperClient(SERVICE_NODE),
       since: async () => null,
-      whileFrozen: { heldFor: free, isHeld: async () => false, protects: async () => false, getsThrough: async () => false },
+      whileFrozen: {
+        heldFor: free,
+        heldForTaker: async () => null,
+        isHeld: async () => false,
+        protects: async () => false,
+        getsThrough: async () => false,
+      },
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: () => known([made]), all: () => known([made, brought]) }),
       sends: memorySendNotes(),

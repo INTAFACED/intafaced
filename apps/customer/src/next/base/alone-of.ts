@@ -1,5 +1,5 @@
 /** What trades without somebody, as Search leads there. It opens the page and stops nothing: only a press on that page does. */
-export const ALONE_TITLE = 'Stop what trades by itself';
+export const ALONE_TITLE = 'Stop automated trading';
 export const ALONE_CALLED = [
   'stop everything',
   'stop it all',

@@ -7,7 +7,7 @@ import type { ComponentType, JSX, ReactNode } from 'react';
 import { bareOf, forAll, several } from '../../base/cover.ts';
 import { useLive } from '../../base/use-live.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
-import { firedWay } from '../../base/fired.ts';
+import { firedWay, stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
@@ -207,6 +207,7 @@ export function GuardedNow({
           </One>
         </>
       ) : null}
+      {p.targetFired ? <One name="Take profit fired">{stillGoes({ side: p.side, fired: p.targetFired }, b, (x) => many(x, 8))}</One> : null}
       {p.target && p.guardsRead === 'known' ? <One name="Take profit">{covers(p.target, 'target')}</One> : null}
     </>
   );

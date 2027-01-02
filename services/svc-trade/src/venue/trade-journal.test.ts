@@ -230,6 +230,49 @@ describe('trade journal: the read and its own record', () => {
     expect(await btc(stopAt(at('10:02:00')), store)).toMatchObject(none);
   });
 
+  // Catches: every open page asked the venue for a person's whole order history again and again without one new trade, and a tenth of what one address may
+  // ask went there. What the trades say must stay the same without that read.
+  it('reads the order history for a new trade and not again for the trades it knows', async () => {
+    const store = new InMemoryTradeJournalStore();
+    let reads = 0;
+    const read = (fills: UserVenueFill[]) =>
+      answered(
+        readTradeJournal(
+          deps(
+            venue({
+              fills: async () => ({ ...account, asOf: clock, value: fills }),
+              positions: async () => ({ ...account, asOf: clock, value: [] }),
+              orderHistory: async () => {
+                reads += 1;
+                return { ...account, asOf: clock, value: [trigger('BTC-PERP', 'sell', 'stop_loss', '96', at('10:02:00'), null)] };
+              },
+            }),
+            store,
+          ),
+          input,
+          'user-1',
+        ),
+      );
+    const before = clock;
+    try {
+      await read(btcFills);
+      await read(btcFills);
+      // Just closed: the venue may not list its last stop yet.
+      expect(reads).toBe(2);
+      clock = at('10:30:00');
+      const asked = await read(btcFills);
+      expect(reads).toBe(3);
+      expect(asked.trades[0]).toMatchObject({ plannedStop: '96', risk: null, rMissing: 'no_stop_when_opened' });
+      const again = await read(btcFills);
+      expect(reads).toBe(3);
+      expect(again.trades).toEqual(asked.trades);
+      await read([...btcFills, ...ethFills]);
+      expect(reads).toBe(4);
+    } finally {
+      clock = before;
+    }
+  });
+
   // Catches: the chart is complete before the last funding period is published. The same fills must give the same result as a fresh read.
   it('includes each newly reported funding period once and keeps the original replay', async () => {
     const store = new InMemoryTradeJournalStore();

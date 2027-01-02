@@ -10,6 +10,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useInsertionEffect,
   useMemo,
   useRef,
@@ -47,13 +48,15 @@ import { outcomeWaits } from './base/recorded';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
-import { onceSeen } from './base/windows';
+import { beside, onceSeen } from './base/windows';
+import { renewsItself } from './base/renews';
 import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
+import { holdsLong } from '../shared/together';
 import { freeMoments, thinLine } from './base/free';
 import { askNow } from './base/ask-ahead';
-import { askPublic, publicRead } from './base/figures';
+import { askPublic, figuresRead } from './base/figures';
 import { manual } from './base/manual';
 import { lendFold, RESULT, whenDeskHere } from './base/fold-desk';
 import type { Way } from './desk-way';
@@ -237,7 +240,7 @@ function Picking({ plug }: { plug: Plug }) {
 }
 const openAt = (to: Visit): void => location.assign(hrefOf(to));
 /** Whoever is signed in is asked once for a way to be told with the app closed. The first page goes before it. */
-function Tells({ plug }: { plug: Plug }) {
+function Tells({ plug, desk }: { plug: Plug; desk: boolean }) {
   const [soon, come] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => come(true), REST_AFTER_MS);
@@ -245,7 +248,7 @@ function Tells({ plug }: { plug: Plug }) {
   }, []);
   return soon ? (
     <Suspense fallback={null}>
-      <TellHost plug={plug} go={openAt} />
+      <TellHost plug={plug} desk={desk} go={openAt} />
     </Suspense>
   ) : null;
 }
@@ -369,7 +372,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       home = async (): Promise<void> => {
         await bring('home');
         // An empty one would fill in the middle of the way there.
-        await publicRead(plug, FIGURES_MS, over.signal);
+        await figuresRead(plug, FIGURES_MS, over.signal, !visitor);
         if (!over.signal.aborted) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
       };
     let soon: ReturnType<typeof setTimeout> | undefined;
@@ -652,6 +655,22 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
+  // Nothing that only this page holds: the door, a way around, an account they look at, a window of a chart, an order or a payment without its answer.
+  const quiet = useEffectEvent((): boolean => {
+    if (atDoor || shown || guided || borrowed || beside.size || manual.read() || plug.mode === 'watching') return false;
+    const who = plug.who.read();
+    if (!('value' in who)) return false;
+    if (who.value.as === 'visitor') return true;
+    const holds = plug.holds.read(),
+      moves = plug.money?.moves.read();
+    return (
+      holds.is === 'known' &&
+      !holds.value.length &&
+      // Where no page has asked for them, none was sent from here.
+      !(moves && 'value' in moves && moves.value.some((move) => move.state === 'asking'))
+    );
+  });
+  useEffect(() => renewsItself(() => quiet()), []);
   const out = useCallback(() => leaveAccount(plug), [plug]);
   // A freeze signed this device out. An open sheet would still name whom they were paying, so the page starts again at the door, which says why. Of where
   // they were only the room goes along.
@@ -718,7 +737,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           </>
         )}
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
-        {userId && !atDoor ? <Tells key={userId} plug={plug} /> : null}
+        {userId && !atDoor ? <Tells key={userId} plug={plug} desk={now.is === 'desk'} /> : null}
       </Suspense>
       {atDoor ? null : <Explains is={now.is} size={now.is === 'desk' && size ? 1 / size : 1} leave={leave} />}
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
@@ -816,4 +835,32 @@ export function askFirstChart(plug: Plug): void {
     if (saved && (saved.is !== 'known' || saved.value !== null)) return;
     for (const panel of linked) askNow(plug.candles(market, panel.step, 'chart'), true);
   });
+}
+
+/** The long lists wait no longer than this for the total. */
+const TOTAL_FIRST_MS = 2_500;
+/**
+ * What Home says first is asked for as soon as the app knows whose Home it is, and not only once it stands there without it: on a busy computer the page's
+ * first picture took over a second, and only then the account was asked. They look at it already, so nothing is asked that they don't see.
+ */
+export function askFirstHome(plug: Plug): void {
+  if (pageSession.getState().session === null || visitAt(location).room !== 'home') return;
+  const { money } = plug;
+  holdsLong(
+    new Promise((over) => {
+      let off: (() => void) | null = null;
+      const end = (): void => {
+          clearTimeout(late);
+          off?.();
+          over();
+        },
+        late = setTimeout(end, TOTAL_FIRST_MS),
+        look = (): void => {
+          if (plug.holdings.read().is !== 'loading') end();
+        };
+      off = plug.holdings.watch(look);
+      look();
+    }),
+  );
+  for (const feed of [plug.holdings, plug.account, plug.positions, plug.dangers, plug.events, money?.ways, money?.moves]) askNow(feed);
 }

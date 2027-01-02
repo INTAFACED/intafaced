@@ -1,5 +1,6 @@
 // Written by `procedures:write` (scripts/procedure-registry.mjs) from every `defineProcedure` in src/. Do not edit by hand.
 import * as m_procedures from './procedures.js';
+import * as m_room from './room.js';
 
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 
@@ -34,5 +35,21 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.WEBHOOK_RESEND,
 ];
 
+const part_room: readonly ProcedureRecord[] = [
+  m_room.ROOM_READ,
+  m_room.ROOM_OPEN,
+  m_room.ROOM_APPROVER,
+  m_room.ROOM_JOIN_READ,
+  m_room.ROOM_JOIN,
+  m_room.ROOM_PAYOUT_MAKE,
+  m_room.ROOM_PAYOUT_READ,
+  m_room.ROOM_PAYOUT_LIST,
+  m_room.ROOM_PAYOUT_ASK,
+  m_room.ROOM_PAYOUT_SIGN,
+  m_room.ROOM_PAYOUT_WITHDRAW,
+  m_room.ROOM_PAYOUT_GO_ON,
+  m_room.ROOM_MOVED,
+];
+
 /** Every call recorded in this package. */
-export const PAYOUT_DESK_PROCEDURES: readonly ProcedureRecord[] = [...part_procedures];
+export const PAYOUT_DESK_PROCEDURES: readonly ProcedureRecord[] = [...part_procedures, ...part_room];

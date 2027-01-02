@@ -90,6 +90,13 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
             }),
         ));
     }
+    out.push((
+        "Shops switched off",
+        Box::new(move || {
+            door.end_alarms_of_closed_shops()
+                .map_err(|_| "An alarm about shops that are switched off still rings.".to_owned())
+        }),
+    ));
     if timers::weekly_enabled(env) {
         out.push((
             "Dated bills",
@@ -169,14 +176,7 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
                 let p = p.with_journal(Box::new(Postgres(pool)));
                 Some(match env.str("BANK_MONEY_URL") {
                     Some(url) => {
-                        let signer = match env.str("BANK_MONEY_SIGNING") {
-                            // Too short a word would be refused at every payment, so the bank says it at its start.
-                            Some(word) if word.len() < 32 => {
-                                return Err("BANK_MONEY_SIGNING needs 32 characters or more".into());
-                            }
-                            Some(word) => CallSigner::new("svc-bank", "svc-money", word, None),
-                            None => signs_for(env, "svc-money")?,
-                        };
+                        let signer = money_signer(env, "svc-money")?;
                         p.asking(MoneyHttp::new(url, signer, Box::new(UreqFetch::new())))
                     }
                     None => p,
@@ -431,6 +431,18 @@ fn earn_settings(env: &BankEnv) -> earn::Settings {
     }
 }
 
+/// For the rooms of people's wallets: by the word the bank shares with them alone, where there is one.
+fn money_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
+    match env.str("BANK_MONEY_SIGNING") {
+        // Too short a word would be refused at every payment, so the bank says it at its start.
+        Some(word) if word.len() < 32 => {
+            Err("BANK_MONEY_SIGNING needs 32 characters or more".into())
+        }
+        Some(word) => Ok(CallSigner::new("svc-bank", audience, word, None)),
+        None => signs_for(env, audience),
+    }
+}
+
 fn call_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -596,7 +608,13 @@ fn pay_and_own_moves_wiring(
             .map(|d| Box::new(d) as Box<dyn automations::own_moves::delivery::Delivery>),
         sanctions: env.str("BANK_DESTINATION_SANCTIONS").map(str::to_owned),
         deposits: None,
+        at_home: timers::dollars_at_home(env),
     };
+    if let Some(url) = env.str("BANK_WALLET_URL").filter(|url| !url.is_empty()) {
+        let signer = money_signer(env, "svc-personal-pay")?;
+        let fetch = Box::new(UreqFetch::new());
+        wiring.spends = Some(automations::bank::Spends::new(url, signer, fetch));
+    }
     Ok(wiring)
 }
 

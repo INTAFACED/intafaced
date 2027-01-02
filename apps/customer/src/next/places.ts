@@ -54,6 +54,8 @@ const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
   'account/keys': '/uc/safe/api-keys',
   'account/compromised': '/uc/safe/compromised',
+  'account/freeze': '/uc/safe?at=freeze',
+  'account/break': '/uc/safe?at=break',
   'agents/new': '/agents/new',
   'money/move': '/money/move',
   // The words of shared/move-ask.ts, so that an older link means the same here.
@@ -61,6 +63,8 @@ const PARTS: Readonly<Record<string, string>> = {
   'money/send': '/money/move?do=send',
   'money/withdraw': '/money/move?do=withdraw',
 };
+/** What the security page opens at once. */
+const SAFE_AT: ReadonlySet<string> = new Set(['compromised', 'codes', 'freeze', 'break']);
 const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal|completePasswordReset|recover-account)(\/|$)/;
 const ASKED: Readonly<Record<string, string>> = { deposit: 'add', send: 'send', withdraw: 'withdraw' };
 
@@ -101,7 +105,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:account|uc|uc\/trade|view|notifications|notice|announcement)(?:\/|$)/, { room: 'account' }],
   [/^\/developers(?:\/|$)/, { room: 'account', part: 'keys' }],
   [/^\/(?:support|help|helplist|helpdetail)(?:\/|$)/, { room: 'account', part: 'support' }],
-  [/^\/fees(?:\/|$)/, nowhere('fees')],
+  [/^\/fees(?:\/|$)/, { room: 'more', part: 'fees' }],
 ];
 const KEPT: ReadonlySet<string> = new Set(['protect', 'key lost', 'key taken', 'help friend', 'helped', 'hand over']);
 /** What this address asks for. */
@@ -158,7 +162,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path.startsWith(NEXT_MY)) return { room: 'more', part: path.slice(NEXT_MY.length) };
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
-    return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
+    return { room: 'account', part: at !== null && SAFE_AT.has(at) ? at : 'security' };
   }
   if (path === PARTS['account/compromised']) return { room: 'account', part: 'compromised' };
   if (path === PATHS.door) return { room: 'door' };

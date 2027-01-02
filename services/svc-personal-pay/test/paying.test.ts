@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { hexOf } from '@intafaced/feature-kit';
+import { claimCall } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { signWith, until, usd, World, type Human } from './support/world.js';
@@ -164,15 +165,56 @@ it('pays an address: confirmed once, without a fee, and only the one who pays ha
   );
 });
 
+// Catches: dollars out of a wallet that somebody else connected, by another wallet's signature, twice, or out of the wallet we made instead.
+it('pays from another wallet of theirs once, and from nobody else’s', async () => {
+  const [uma, max] = [await w.person('uma', { dollars: 20 }), await w.person('max', { dollars: 20 })];
+  const own = { ...uma, wallet: privateKeyToAccount(generatePrivateKey()) };
+  const from = own.wallet.address;
+  const to = `0x${'a6'.repeat(20)}` as const;
+  await w.chain.mint(from, usd(150));
+  const make = (who: Human, more: object = {}) => ({ body: { id: randomUUID(), from, to, amount: '150', note: '', ...more } });
+  // Nobody showed yet that it is theirs, then it was so long ago, and then somebody else names it.
+  expect(await w.no(uma, call.SENDS_CREATE, make(uma))).toBe('404 personal_pay.not_your_wallet');
+  w.brought.set(uma.id, [{ address: from, status: 'expired' }]);
+  expect(await w.no(uma, call.SENDS_CREATE, make(uma))).toBe('404 personal_pay.not_your_wallet');
+  w.brought.set(uma.id, [{ address: from, status: 'live' }]);
+  expect(await w.no(max, call.SENDS_CREATE, make(max))).toBe('404 personal_pay.not_your_wallet');
+
+  const one = make(uma);
+  const at = { id: one.body.id };
+  const made = await w.ok(uma, call.SENDS_CREATE, one);
+  const words = made.toSign[0]?.typedData.message ?? {};
+  expect([words['from'], words['to'], words['value']].map((one) => String(one).toLowerCase())).toEqual([
+    from.toLowerCase(),
+    to,
+    '150000000',
+  ]);
+  // The same id for the same payment out of another wallet is another payment.
+  const { from: _, ...plain } = one.body;
+  expect(await w.no(uma, call.SENDS_CREATE, { body: plain })).toBe('409 personal_pay.id_used');
+  // The wallet we made for them can't say it for the other one.
+  expect(await w.no(uma, call.PAYMENT_SIGN, { at, body: await w.sign(uma, made.toSign) })).toMatch(/personal_pay\.signature_wrong$/);
+  const sign = { at, body: await w.sign(own, made.toSign) };
+  await Promise.all([1, 2, 3].map(() => w.ok(uma, call.PAYMENT_SIGN, sign)));
+  await until('it to arrive', () => w.chain.transfers(from, to), { good: (all) => all.length > 0 });
+  await w.chain.finish();
+  await paid(uma, at.id);
+  // Whatever became of the connection since, what was made before is told and never made anew.
+  w.brought.delete(uma.id);
+  expect((await w.ok(uma, call.SENDS_CREATE, one)).toSign).toEqual([]);
+  await w.rounds();
+  expect(await w.chain.transfers(from, to)).toEqual([usd(150)]);
+  expect([await w.balance(own), await w.balance(uma)]).toEqual([0n, usd(20)]);
+});
+
 // Catches: money that nobody can ever get back out, sent to a contract or past a mistyped letter.
 it('refuses an address where the money would be lost', async () => {
   const yan = await w.person('yan', { dollars: 20 });
   const at = (to: string) => w.no(yan, call.SENDS_CREATE, { body: { id: randomUUID(), to, amount: '1', note: '' } });
   const { token, addresses } = (await w.ok(yan, call.OVERVIEW_READ)).standing;
   expect(addresses).toBe(true);
-  const mistyped = yan.wallet.address.replace(/[a-fA-F](?=[^a-fA-F]*$)/, (c) =>
-    c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
-  );
+  // A fixed address, its last letter typed big. One in 4,000 random ones has no other capital than the one that changes, and nothing is wrong with one in small letters.
+  const mistyped = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD';
   for (const to of [token, w.app.network.vault, `0x${'0'.repeat(40)}`, mistyped])
     expect(await at(to)).toBe('400 personal_pay.address_wrong');
   expect(await at(yan.wallet.address)).toBe('400 personal_pay.yourself');
@@ -371,6 +413,75 @@ it('nobody sees another person’s payments, and nothing counts but what the fro
     await w.ok(max, call.PEOPLE_LOOKUP, { at: { handle: 'nobody_at_all' } }),
   );
   expect(await w.balance(oda)).toBe(usd(20));
+});
+
+// Catches: somebody the app offers by name, whom nobody can be paid by because strangers don't find them, and a stranger who finds them that way.
+it('whoever somebody has to do with already can be paid by name, also while strangers don’t find them', async () => {
+  const [ona, per, guy] = [
+    await w.person('ona', { dollars: 20 }),
+    await w.person('per', { dollars: 20 }),
+    await w.person('guy', { dollars: 20 }),
+  ];
+  const hide = (who: typeof ona) => [...w.names.values()].forEach((card) => card.human === who && (card.hidden = true));
+  const look = (who: typeof ona, handle: string) => w.ok(who, call.PEOPLE_LOOKUP, { at: { handle } });
+  const sends = (to: string) => ({ body: { id: randomUUID(), to, amount: '1', note: '' } });
+  await w.send(ona, { to: 'per', amount: '5' });
+  await until('it to arrive', () => w.balance(per), { good: (x) => x === usd(25) });
+  hide(per);
+  hide(ona);
+  expect(await look(ona, 'per')).toMatchObject({ found: true, canBePaid: true, paidBefore: true, changed: null });
+  await w.send(ona, { to: 'per', amount: '1' });
+  // The one who was paid sees who it came from, and pays them back.
+  await until('it to stand in the list', () => w.ok(per, call.OVERVIEW_READ), { good: (o) => o.received.length === 2 });
+  await w.send(per, { to: 'ona', amount: '2' });
+  expect(await look(guy, 'per')).toEqual({ found: false });
+  expect(await w.no(guy, call.SENDS_CREATE, sends('per'))).toBe('404 personal_pay.nobody');
+  // A new name of theirs is said before anything goes, and their old one leads to them.
+  w.rename(per, 'per_two');
+  const now = await look(ona, 'per');
+  expect(now).toMatchObject({ found: true, person: { handle: 'per_two' }, changed: { what: 'renamed', typed: 'per' } });
+  expect(await w.no(ona, call.SENDS_CREATE, sends('per'))).toBe('409 personal_pay.name_changed');
+  await w.send(ona, { to: 'per_two', amount: '1' });
+  // An account that was closed is nobody's any more.
+  w.names.delete('per_two');
+  expect(await look(ona, 'per_two')).toEqual({ found: false });
+  expect(await w.no(ona, call.SENDS_CREATE, sends('per_two'))).toBe('404 personal_pay.nobody');
+  await until('all of it to arrive', () => w.balance(per), { good: (x) => x === usd(25) });
+  expect([await w.balance(ona), await w.balance(guy)]).toEqual([usd(15), usd(20)]);
+});
+
+// Catches: a name beside a link that was collected without us.
+it('says who collected a link only where they did it here, signed in', async () => {
+  const [ira, kay, lou] = [await w.person('ira', { dollars: 20 }), await w.person('kay'), await w.person('lou')];
+  for (const card of w.names.values()) if (card.human === kay || card.human === lou) card.hidden = true;
+  const look = (handle: string) => w.ok(ira, call.PEOPLE_LOOKUP, { at: { handle } });
+  // This one goes past us.
+  const link = await newLink(ira, { amount: '1' });
+  const { claim } = await w.ok(kay, call.LINK_READ, { at: { code: link.code } });
+  if (claim === null) throw new Error('it can’t be collected');
+  await w.chain.stranger(
+    w.app.network.vault,
+    claimCall(hexOf(claim.message['link'] ?? ''), kay.wallet.address, await signWith(link.key, claim)),
+  );
+  await w.chain.finish();
+  expect(await w.until('it to be collected', () => w.link(ira, link.code), 'collected')).toMatchObject({
+    collectedBy: { handle: null, handleThen: null, me: false },
+  });
+  expect(await w.balance(kay)).toBe(usd(1));
+  expect(await look('kay')).toEqual({ found: false });
+  expect((await w.ok(kay, call.OVERVIEW_READ)).links).toEqual([]);
+  w.rename(kay, 'kay_two');
+  for (const handle of ['kay', 'kay_two']) expect(await look(handle)).toEqual({ found: false });
+  // Whoever collects one here is known to its sender, and the other way round.
+  const second = await newLink(ira, { amount: '2' });
+  await w.ok(lou, call.LINK_COLLECT, await collecting(lou, second));
+  await until('the money to be there', () => w.balance(lou), { good: (x) => x === usd(2) });
+  await w.chain.finish();
+  expect(await w.until('it to be collected', () => w.link(ira, second.code), 'collected')).toMatchObject({
+    collectedBy: { handle: 'lou' },
+  });
+  expect(await look('lou')).toMatchObject({ found: true, canBePaid: true });
+  expect((await w.ok(lou, call.OVERVIEW_READ)).links).toMatchObject([{ state: 'collected', collectedBy: { me: true } }]);
 });
 
 it('refuses what can’t work before anything is signed', async () => {

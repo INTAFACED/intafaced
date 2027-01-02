@@ -140,7 +140,9 @@ import * as m_trade_account_controls_procedures from './trade-account-controls-p
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
+import * as m_trade_big_dates_procedures from './trade-big-dates-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
+import * as m_trade_closing_approval_procedures from './trade-closing-approval-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
@@ -160,7 +162,6 @@ import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
 import * as m_trade_practice_runs_procedures from './trade-practice-runs-procedures.js';
 import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.js';
-import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_replay_procedures from './trade-replay-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
@@ -174,6 +175,7 @@ import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js
 import * as m_trade_venue_freeze_procedures from './trade-venue-freeze-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
 import * as m_trade_venue_own_actions_procedures from './trade-venue-own-actions-procedures.js';
+import * as m_trade_walk_away_procedures from './trade-walk-away-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
 
@@ -250,6 +252,7 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   m_bank_ops_procedures.BANK_OPS_PARTNER_PAY_IN_RECON,
   m_bank_ops_procedures.BANK_OPS_SHOP_RAIL,
   m_bank_ops_procedures.BANK_OPS_SHOP_ALARMS,
+  m_bank_ops_procedures.BANK_OPS_SETTLE_SHOP_ALARM,
   m_bank_ops_procedures.BANK_OPS_SHOP_DAYS,
   m_bank_ops_procedures.BANK_OPS_SHOP_MONEY,
   m_bank_ops_procedures.BANK_OPS_TRANSFER_DETAIL,
@@ -278,6 +281,9 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_SHOP_ELSEWHERE,
   m_bank_pay_procedures.BANK_PAY_TILL,
   m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
+  m_bank_pay_procedures.BANK_PAY_TILL_ASK,
+  m_bank_pay_procedures.BANK_PAY_TILL_ASK_NO,
+  m_bank_pay_procedures.BANK_PAY_TILL_ASKS,
   m_bank_pay_procedures.BANK_PAY_TILL_DRAWER,
   m_bank_pay_procedures.BANK_PAY_TILL_CASH,
   m_bank_pay_procedures.BANK_PAY_TILL_COUNT,
@@ -1009,6 +1015,7 @@ const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FILL,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_STAYS,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
 ];
 
@@ -1017,6 +1024,7 @@ const part_protocol_protected_account_use_procedures: readonly ProcedureRecord[]
   m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_HELD,
   m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_CHECK,
   m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_SEND,
+  m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_PAID,
   m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_LANDED,
   m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_VOUCHED,
   m_protocol_protected_account_use_procedures.PROTOCOL_PROTECTED_ACCOUNT_ASKING,
@@ -1161,12 +1169,16 @@ const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   m_trade_admin_procedures.TRADE_ADMIN_CUSTOMER_ORDERS,
 ];
 
+const part_trade_big_dates_procedures: readonly ProcedureRecord[] = [m_trade_big_dates_procedures.TRADE_BIG_DATES];
+
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
   m_trade_builder_mode_procedures.TRADE_BUILDER_ACCOUNT_MODE,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY_RECORD,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY_WITHDRAW,
 ];
+
+const part_trade_closing_approval_procedures: readonly ProcedureRecord[] = [m_trade_closing_approval_procedures.TRADE_CLOSING_APPROVAL];
 
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [m_trade_coin_facts_procedures.TRADE_COIN_FACTS];
 
@@ -1249,17 +1261,6 @@ const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [
   m_trade_profit_lock_procedures.PROFIT_LOCK_DECLINE,
 ];
 
-const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
-  m_trade_recurring_procedures.RECURRING_CREATE,
-  m_trade_recurring_procedures.RECURRING_SUBMIT_PERMISSION,
-  m_trade_recurring_procedures.RECURRING_GET,
-  m_trade_recurring_procedures.RECURRING_LIST,
-  m_trade_recurring_procedures.RECURRING_UPDATE,
-  m_trade_recurring_procedures.RECURRING_TERMINATE,
-  m_trade_recurring_procedures.RECURRING_PAUSE,
-  m_trade_recurring_procedures.RECURRING_RESUME,
-];
-
 const part_trade_replay_procedures: readonly ProcedureRecord[] = [
   m_trade_replay_procedures.REPLAY_SCENARIOS,
   m_trade_replay_procedures.REPLAY_SCENARIO,
@@ -1325,6 +1326,8 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_trade_venue_own_actions_procedures: readonly ProcedureRecord[] = [m_trade_venue_own_actions_procedures.VENUE_OWN_ACTIONS_LIST];
+
+const part_trade_walk_away_procedures: readonly ProcedureRecord[] = [m_trade_walk_away_procedures.WALK_AWAY_START];
 
 /** Every call recorded in this package. */
 export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
@@ -1469,7 +1472,9 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_account_copy_procedures,
   ...part_trade_account_trades_procedures,
   ...part_trade_admin_procedures,
+  ...part_trade_big_dates_procedures,
   ...part_trade_builder_mode_procedures,
+  ...part_trade_closing_approval_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_cool_down_procedures,
   ...part_trade_daily_loss_procedures,
@@ -1489,7 +1494,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_past_prices_procedures,
   ...part_trade_practice_runs_procedures,
   ...part_trade_profit_lock_procedures,
-  ...part_trade_recurring_procedures,
   ...part_trade_replay_procedures,
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
@@ -1503,4 +1507,5 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_freeze_procedures,
   ...part_trade_venue_order_labels_procedures,
   ...part_trade_venue_own_actions_procedures,
+  ...part_trade_walk_away_procedures,
 ];

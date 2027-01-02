@@ -218,7 +218,7 @@ export class Tests {
       if (widest !== null && parseAmount(stopPercent) > parseAmount(widest))
         throw new Refusal(
           'lab.stop_too_wide',
-          `on ${coin} only the money set aside for a trade stands behind it, so the exchange can close it by force before a stop at ${stopPercent}% is met. There a stop holds up to ${widest}%`,
+          `${coin} trades on isolated margin, so liquidation can come before a stop loss at ${stopPercent}%. A stop loss works there up to ${widest}% away`,
           { problems: [{ line: null, text: '', why: `on ${coin} a stop holds up to ${widest}%` }] },
         );
       const { costs, appFee, specHash } = this.specOf(strategy.hash, request, spanMs);

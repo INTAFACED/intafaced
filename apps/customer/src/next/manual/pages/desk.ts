@@ -14,6 +14,8 @@ export default {
     'shortcuts',
     'keyboard shortcuts',
     'hotkeys',
+    'chart keys',
+    'type interval',
     'panels',
     'panel',
     'second screen',
@@ -76,10 +78,21 @@ export default {
       ],
     },
     {
+      title: 'Typing on a chart',
+      has: [
+        `Press a chart: its frame shows that it has the keyboard. ${key('15')} ${key('Enter')} gives 15-minute candles, ${key('SOL')} ${key('Enter')} opens SOL. Your order hears nothing until ${key('Esc')}.`,
+        'For a limit order press the price scale, then type a size.',
+      ],
+    },
+    {
       title: 'What can surprise you',
       has: [
         {
           facts: [
+            [
+              'After an order nothing opens over your desk.',
+              'What it did stands in the line at the foot for a few seconds. A refusal, a part fill, a missing stop or a lost answer stays there until you dismiss it. Press it to read all of it. On the phone it is a row at the foot.',
+            ],
             [
               'One-click trading sends without a review.',
               'It is off until you switch it on. You choose the largest order, and whether market orders go too. On the phone it is a hold, for limit orders, switched on in Pro.',

@@ -2,7 +2,7 @@ import type { LeaderPart, Recipient, RefusalCode } from '@intafaced/partner-desk
 import { instant, type Context, type Tx } from '../context.js';
 import type { PartnerDeskEnv } from '../env.js';
 import { Refusal } from '../errors.js';
-import { sharePercent, shrunk, splitOf } from './split.js';
+import { sharePercent, shrunk, splitOf, type Split } from './split.js';
 import { sure } from '@intafaced/feature-kit';
 
 const DAY_MS = 86_400_000;
@@ -129,8 +129,8 @@ export function begunPart(row: EarlyRow, later: number, now: number): LeaderPart
 }
 
 /**
- * The end of a leader's early time, in one step for all their desks: each split that gives out more than the later share gets a new
- * version that gives out exactly that. Members who had accepted the split accept this one with it, because they were told of it when
+ * The end of a leader's early time, in one step for all their desks: each split in use that gives out more than the later share gets a
+ * new version that gives out exactly that. Members who had accepted the split accept this one with it, because they were told of it when
  * they did: the fee, their maximum and who is paid stay the same. Orders that were signed before keep what was signed.
  */
 export async function endEarlyTimes(ctx: Context, now: number): Promise<void> {
@@ -142,16 +142,32 @@ export async function endEarlyTimes(ctx: Context, now: number): Promise<void> {
       const [row] = await tx<EarlyRow[]>`SELECT * FROM partner_desk.early_leaders WHERE leader = ${leader} AND ended_ms IS NULL FOR UPDATE`;
       if (!row) return;
       const desks = await tx<{ id: string }[]>`SELECT id FROM partner_desk.desks WHERE leader = ${leader} ORDER BY id FOR UPDATE`;
-      for (const { id } of desks) {
-        const split = await splitOf(tx, id);
-        const recipients = shrunk(split.recipients, row.later_share);
-        if (recipients.every((r, i) => r.share === sure(split.recipients[i]).share)) continue;
-        await insertSplit(tx, { deskId: id, split: { ...split, version: split.version + 1, recipients }, sinceMs: now });
-        await tx`UPDATE partner_desk.members SET accepted_version = ${split.version + 1}
-                 WHERE desk_id = ${id} AND left_at IS NULL AND accepted_version = ${split.version}`;
-      }
+      for (const { id } of desks) await lowerDesk(tx, { deskId: id, most: row.later_share, now });
       await tx`UPDATE partner_desk.early_leaders SET ended_ms = ${now} WHERE leader = ${leader}`;
     });
+}
+
+/**
+ * Every split that an active member accepted, and the newest one. INTAFACED's own app goes by what a member accepted, so an older split
+ * that stayed as it is would give out the larger part for good. The newest is written last: it stays the one to join and to accept.
+ */
+async function lowerDesk(tx: Tx, { deskId, most, now }: { deskId: string; most: number; now: number }): Promise<void> {
+  const newest = await splitOf(tx, deskId);
+  const older = await tx<{ version: number }[]>`
+    SELECT DISTINCT accepted_version AS version FROM partner_desk.members
+    WHERE desk_id = ${deskId} AND left_at IS NULL AND accepted_version <> ${newest.version} ORDER BY version`;
+  const splits = [];
+  for (const { version } of older) splits.push(await splitOf(tx, deskId, version));
+  const givesTooMuch = (split: Split) => split.recipients.reduce((sum, r) => sum + r.share, 0) > most;
+  const tooMuch = splits.filter(givesTooMuch);
+  if (tooMuch.length === 0 && !givesTooMuch(newest)) return;
+  let version = newest.version;
+  for (const split of [...tooMuch, newest]) {
+    version += 1;
+    await insertSplit(tx, { deskId, split: { ...split, version, recipients: shrunk(split.recipients, most) }, sinceMs: now });
+    await tx`UPDATE partner_desk.members SET accepted_version = ${version}
+             WHERE desk_id = ${deskId} AND left_at IS NULL AND accepted_version = ${split.version}`;
+  }
 }
 
 /** Whether this desk's split gives out more than it may by now, so it has to be brought down before anything is prepared with it. */
@@ -174,8 +190,8 @@ export async function insertSplit(
     sinceMs: number;
   },
 ): Promise<void> {
-  await tx`INSERT INTO partner_desk.desk_splits (desk_id, version, builder, fee_tenths_bp, since_ms)
-           VALUES (${deskId}, ${split.version}, ${split.builder}, ${split.feeTenthsBp}, ${sinceMs})`;
+  await tx`INSERT INTO partner_desk.desk_splits (desk_id, version, builder, fee_tenths_bp, since_ms, made_no)
+           VALUES (${deskId}, ${split.version}, ${split.builder}, ${split.feeTenthsBp}, ${sinceMs}, nextval('partner_desk.look_no'))`;
   for (const [position, r] of split.recipients.entries())
     await tx`INSERT INTO partner_desk.desk_split_recipients (desk_id, version, position, address, share)
              VALUES (${deskId}, ${split.version}, ${position}, ${r.address}, ${r.share})`;

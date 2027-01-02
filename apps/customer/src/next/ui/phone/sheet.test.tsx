@@ -592,6 +592,8 @@ function orderSheet(
     quote = partial<Quote>({ mark: '60' }),
     price = live(quote),
     plug = partial<Plug>({
+      who: live({ as: 'person', name: 'A', blocked: null } as never),
+      fills: live([]),
       markets: live([market, spot]),
       quotes: live({ [market.id]: quote, [spot.id]: quote }),
       quote: () => price,
@@ -647,7 +649,7 @@ it.each([
       const field = (name: string) => box.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!.value;
       const buys = ask.from === 'USDC';
       expect(field(buys ? 'You pay' : 'You sell')).toBe(ask.give);
-      expect(field(buys ? 'At or below, a price' : 'At or above, a price')).toBe(ask.at);
+      expect(field('Limit price, a price')).toBe(ask.at);
       expect(swap).toHaveBeenLastCalledWith(ask);
       expect(opened).toEqual([]);
     },
@@ -666,7 +668,7 @@ it('lets the limit take a drag only after selection, and reviews the edited pric
       // The test plot runs from 200 to zero, one dollar per pixel. The limit at 55 is 145 pixels down.
       expect(touch('touchstart', 145)).toBe(false);
       touch('touchcancel', 145);
-      act(() => box.querySelector<HTMLInputElement>('[aria-label="At or below, a price"]')!.focus());
+      act(() => box.querySelector<HTMLInputElement>('[aria-label="Limit price, a price"]')!.focus());
       expect(touch('touchstart', 145)).toBe(true);
       touch('touchmove', 155);
       touch('touchend', 155);

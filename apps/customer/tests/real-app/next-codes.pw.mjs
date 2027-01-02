@@ -6,6 +6,7 @@ import { expectFront, expectSignedIn } from './next-front.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
+import { serviceDb } from './support-request.mjs';
 
 const wait = { timeout: 30_000 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -141,8 +142,77 @@ test('J-identity-02 #6 signing in with an authenticator spends that code', async
   await expectSignedIn(page, who);
   await again();
   await prompt.fill(first.code);
-  await expect(notice(page)).toContainText('used already', wait);
+  await expect(notice(page)).toContainText('already used', wait);
   expect(await session(page)).toBe(false);
   await prompt.fill((await nextCode(totp, auth.secret, first.step)).code);
   await expectSignedIn(page, who);
+});
+
+// Catches a lock on sign-in changes that opens before its wait is over, one of Support's offered to whoever sits at the page, and a page that says neither.
+test('J-identity-04 #5 my own lock on sign-in changes opens only after its wait, and one Support set is never mine to open', async ({
+  page,
+}) => {
+  const sql = await serviceDb('svc_identity');
+  try {
+    const who = await create(page);
+    const { secret, step } = await enrolOnAccount(page, totp);
+    const [{ id }] = await sql`SELECT id FROM users WHERE lower(email) = lower(${who.email})`;
+    const kept = async () =>
+      (await sql`SELECT set_by, unlock_requested_at, unlocks_at FROM account_security_locks WHERE user_id = ${id}`)[0];
+    const line = page.locator('.y-row', { hasText: 'Sign-in changes are locked' });
+    const account = async () => {
+      await page.goto('/uc/account');
+      await expectFront(page, 'next');
+    };
+    const refusedAt = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await account();
+      await button(page, /^Password/).click(wait);
+      await page.getByLabel(/^Current password/).fill(who.password);
+      await page.getByLabel(/^New password/).fill('TEST-' + randomBytes(12).toString('hex') + '-9a');
+      const reply = page.waitForResponse((r) => r.url().includes('auth.changePassword'));
+      await button(page, 'Save password').click();
+      expect((await reply).status()).toBe(412);
+      await expect(page.getByRole('alert')).toContainText('Sign-in changes are locked, so nothing changed.', wait);
+    };
+    await sql`INSERT INTO account_security_locks (user_id, set_by, set_by_user_id) VALUES (${id}, 'self', ${id})`;
+    await refusedAt(1440, 900);
+    await expect(line.first()).toContainText('You locked them.');
+    await line.first().click();
+    await button(page, 'Go on').click(wait);
+    const next = await nextCode(totp, secret, step);
+    await field(page, 'Authenticator code').fill(next.code);
+    const asked = page.waitForResponse((r) => r.url().includes('securityLock.requestUnlock'));
+    await button(page, 'Confirm').click();
+    const answer = await asked;
+    expect(answer.ok()).toBe(true);
+    const row = await kept();
+    expect(row.unlocks_at - row.unlock_requested_at).toBe(86_400_000);
+    expect(new Date((await answer.json()).result.data.unlocksAt).getTime()).toBe(row.unlocks_at.getTime());
+    await expect(page.getByRole('status').filter({ hasText: 'The waiting period has started. The lock ends' })).toBeVisible(wait);
+    for (const [width, height] of [
+      [390, 844],
+      [1440, 900],
+    ]) {
+      await refusedAt(width, height);
+      await expect(line.first()).toContainText('You locked them and asked to unlock. The lock ends');
+      await expect(line.getByText('Unlock', { exact: true })).toHaveCount(0);
+    }
+    expect((await kept()).unlocks_at.getTime()).toBe(row.unlocks_at.getTime());
+
+    await sql`UPDATE account_security_locks SET set_by = 'support', unlock_requested_at = NULL, unlocks_at = NULL WHERE user_id = ${id}`;
+    for (const [width, height] of [
+      [390, 844],
+      [1440, 900],
+    ]) {
+      await refusedAt(width, height);
+      await expect(line.first()).toContainText('Support locked them. Only Support can unlock them.');
+      await expect(line.getByText('Unlock', { exact: true })).toHaveCount(0);
+    }
+    await line.first().click();
+    await expect(page.getByRole('radiogroup', { name: 'Topic' })).toBeVisible(wait);
+    expect(await kept()).toMatchObject({ set_by: 'support', unlocks_at: null });
+  } finally {
+    await sql.end();
+  }
 });

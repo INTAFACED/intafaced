@@ -1,7 +1,10 @@
 /** The six things that make this answer honest, held on the service's own three examples and on what real traders gave. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
-import { add, sub } from '../../base/dec.ts';
+import { CENT, noBetter } from '../../base/cents.ts';
+import { add, sub, toAtoms } from '../../base/dec.ts';
 import { addressIn } from '../../base/follow-of.ts';
 import { answerOf, lookOf } from '../../live/follow/shape.ts';
 import type { FollowAnswer } from '../../plug/follow.ts';
@@ -9,6 +12,7 @@ import {
   aheadOf,
   allDrawnWords,
   apartWords,
+  costs,
   atTheirsWords,
   cannotWords,
   elsewhereWords,
@@ -95,11 +99,11 @@ describe('both ends', () => {
       isWhole: true,
     });
     expect(laterWords(open)).toBe(
-      'In their last 40 trades, since 28 Dec, the price 31 seconds later was 0.06% worse for you on average. That is less than the gain can bear.',
+      'In their last 40 trades, since 28 Dec, the price 31 seconds later was 0.06% worse for you on average. That is less than the profit can absorb.',
     );
     const later = { ...open.later!, worse: '0.0031', seconds: 151 };
     expect(laterWords({ ...open, later })).toContain(
-      'about 3 minutes later was 0.31% worse for you on average. That is more than the gain can bear.',
+      'about 3 minutes later was 0.31% worse for you on average. That is more than the profit can absorb.',
     );
     expect(laterWords({ ...open, later: { ...later, worse: '-0.0004' } })).toMatch(/was 0\.04% better for you on average\.$/);
     expect(laterWords({ ...open, later: null })).toBe('');
@@ -142,7 +146,7 @@ describe('both ends', () => {
     expect(drawnWords(lost)).toEqual({ says: '$793 to $897', more: 'a loss even at their prices', tone: 'down' });
     expect(drawnWords(open).more).toBe('not sure even at their prices');
     expect(drawnWords(lucky).says).toBe('Too few trades');
-    expect(drawnWords(machine)).toEqual({ says: 'Nobody can say', more: '', tone: '' });
+    expect(drawnWords(machine)).toEqual({ says: 'Unknown', more: '', tone: '' });
     expect(drawnWords({ ...lost, atTheirs: null }).more).toBe('by the worst and the best price');
     const row = (one: NonNullable<Parameters<typeof drawnWords>[0]>, n: number) => ({
         ...one,
@@ -155,16 +159,16 @@ describe('both ends', () => {
       all = [gone, lost, bears, open, machine, lucky, lost, lost, lost, lost].map(row);
     const [rule, counts] = allDrawnWords({ from: 885, of: 50, rows: all });
     expect(rule).toBe(
-      '885 traders were drawn by lot. These 50 can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part. 10 are read so far.',
+      'Random sample of 885 traders. 50 can be copied with $1,000: listed markets, enough trades, sizes above the minimum order. Results were not a criterion. 10 loaded so far.',
     );
     expect(counts).toBe(
-      '5 would have lost you money even at their exact prices. 2 would have made some there, and for 1 of those it is gone if your prices are 0.1% worse. For 3 nobody can say which. They themselves: 5 of the 6 whose own result is known lost money.',
+      'At the traders’ own prices, 5 would have lost you money. 2 would have made a profit. With fills 0.1% worse, 1 of those loses it. 3 unclear. Of the 6 traders with a known result, 5 lost money.',
     );
     // A share of nine is told to nobody, and once all are read nobody says how many.
-    expect(allDrawnWords({ from: 885, of: 50, rows: all.slice(1) })).toEqual([expect.stringMatching(/ 9 are read so far\.$/)]);
+    expect(allDrawnWords({ from: 885, of: 50, rows: all.slice(1) })).toEqual([expect.stringMatching(/ 9 loaded so far\.$/)]);
     expect(allDrawnWords({ from: 9, of: 1, rows: all.slice(1, 2) })).toEqual([
-      expect.stringMatching(/ played no part\.$/),
-      '1 would have lost you money even at its exact prices. None would have made any. They themselves: 0 of the 1 whose own result is known lost money.',
+      expect.stringMatching(/ not a criterion\.$/),
+      'At the traders’ own prices, 1 would have lost you money. None would have made a profit. Of the 1 traders with a known result, 0 lost money.',
     ]);
   });
   // Catches: a cent or a tenth of a percent more than it was, and a range that says one thing twice.
@@ -176,12 +180,12 @@ describe('both ends', () => {
   });
   // Catches: money that holding brought in a list of costs as if it had been paid, and the other way round.
   it('says which way holding went', () => {
-    expect(heldWords('0.2182')).toEqual(['Holding brought you', '+$0.21']);
-    expect(heldWords('-50.129')).toEqual(['Holding cost', '$50.12']);
-    expect(heldWords('0')).toEqual(['Holding cost', '$0']);
+    expect(heldWords('0.2182')).toEqual(['Funding received', '+$0.21']);
+    expect(heldWords('-50.129')).toEqual(['Funding paid', '$50.13']);
+    expect(heldWords('0')).toEqual(['Funding paid', '$0']);
     // What isn't known is no zero, and a part of it isn't all of it.
-    expect(heldWords('0', false)).toEqual(['Holding cost', 'Unknown']);
-    expect(heldWords('-50.129', false)).toEqual(['Holding cost, as far as known', '$50.12']);
+    expect(heldWords('0', false)).toEqual(['Funding', 'Unknown']);
+    expect(heldWords('-50.129', false)).toEqual(['Funding paid, as far as known', '$50.13']);
   });
   // Catches: a gain in green where the lower end is a loss.
   it('have no colour while one of them is a gain and the other a loss', () => {
@@ -198,17 +202,61 @@ describe('a result that looks impossible', () => {
   // Catches: "you gained, they lost" without the reason, which makes a trader stop believing the page.
   it('says why, with the amount, the largest first', () => {
     expect(reasonsOf(strange, terms)).toEqual({
-      begins: 'What you would have been spared',
+      begins: 'Avoided',
       all: [
-        { step: 'start', words: 'what they lost on trades they were in before you came', amount: '$498.40' },
-        { step: 'not_followed', words: 'what they lost with money and markets you can’t follow', amount: '$12.10' },
+        { step: 'start', words: 'losses on positions opened before you started', amount: '$498.40' },
+        { step: 'not_followed', words: 'losses on coins and markets you can’t copy', amount: '$12.10' },
       ],
     });
     expect(reasonsOf(holder, terms)?.all[0]).toEqual({
       step: 'exchange_fee',
       words: 'the exchange’s fee, higher than theirs',
-      amount: '$36.11',
+      amount: '$36.12',
     });
+  });
+  // Catches: bars that miss the result by a cent, each of them cut by itself (#22455).
+  it('has bars that add up to the result, in the same cents as the sentence', () => {
+    const inCents = (says: string): number =>
+      Number(says.replace(/[$,+]/g, '').replace('−', '-').replace('.', '')) * (says.includes('.') ? 1 : 100);
+    for (const a of [holder, scalper, strange]) {
+      const rows = wayOf(a, terms),
+        steps = rows.filter((one) => !['theirs', 'yours', 'bitcoin'].includes(one.key)),
+        reasons = reasonsOf(a, terms)!.all;
+      expect(reasons.length).toBeGreaterThan(0);
+      for (const { step, amount } of reasons) expect(steps.find((one) => one.key === step)?.says.slice(1)).toBe(amount);
+      const made = [rows[0]!, ...steps].reduce((sum, one) => sum + inCents(one.says), 0);
+      expect(made).toBe(Number(toAtoms(noBetter(sub(a.left!, a.money))) / CENT));
+    }
+  });
+  // Catches: "Copy the answer" with a fee a cent apart from its bar (#23177).
+  it('is copied with the amounts of the bars', () => {
+    for (const a of [holder, scalper]) {
+      const bars = wayOf(a, terms).map((one) => one.says.replace(/^[−+]/, ''));
+      const told = [...toldWords(a).matchAll(/^Largest .*?(\$[\d,.]+)\.$/gm)].map(([, amount]) => amount);
+      expect(told.length).toBeGreaterThan(0);
+      for (const amount of told) expect(bars).toContain(amount);
+    }
+  });
+  // Catches: one fee as $36.11 in the sentence and −$36.12 on its bar (#22443).
+  it('gives each amount the same cents as its bar, and no cost smaller than it was', () => {
+    let seen = 0;
+    for (const a of [holder, scalper, strange])
+      for (const { step } of a.steps) {
+        // Alone, so that it is among the two that are told, whatever its size beside the others.
+        const only = { ...a, steps: a.steps.filter((one) => one.step === step) },
+          told = reasonsOf(only, terms)?.all[0];
+        if (!told) continue;
+        seen++;
+        expect(told.amount).toBe(
+          wayOf(only, terms)
+            .find((one) => one.key === step)!
+            .says.replace(/^[−+]/, ''),
+        );
+      }
+    expect(seen).toBeGreaterThan(5);
+    const fee = (amount: string) => reasonsOf({ ...holder, steps: [{ step: 'exchange_fee', amount }] }, terms)?.all[0]?.amount;
+    expect([fee('-36.1101'), fee('-36.11')]).toEqual(['$36.12', '$36.11']);
+    expect([costs('36.1101'), costs('36.11'), costs('0')]).toEqual(['$36.12', '$36.11', '$0']);
   });
   // Catches: a cost that is said to have spared somebody money.
   it('never calls a cost something that spared them money', () => {
@@ -262,18 +310,16 @@ describe('a result nobody can be sure of', () => {
   // Catches: two lucky trades in green at the top of the page and in the list.
   it('begins with how few trades there are, and is green nowhere', () => {
     expect(headOf(few)).toEqual({ begins: '', lit: 'Too few trades to tell', tone: '', ends: '' });
-    expect(verdictWords(few)).toMatch(
-      /^2 finished trades may just as well be luck\. By them your \$1,000 would have become \$1,014\.03 to/,
-    );
+    expect(verdictWords(few)).toMatch(/^2 closed trades may be luck\. Your \$1,000 would have become \$1,014\.03 to/);
     expect(row(few)).toEqual({ says: 'Too few trades', tone: '' });
     expect(wayOf(few, terms).find((one) => one.key === 'yours')?.tone).toBe('');
-    expect(factsOf(few)[1]).toMatchObject({ more: 'days surely ended above $1,000, by the same few trades', heed: true });
+    expect(factsOf(few)[1]).toMatchObject({ more: 'days ended above $1,000, by the same few trades', heed: true });
     // The control: the same with enough trades.
     expect(headOf(strange).tone).toBe('up');
     expect(row(strange)).toEqual({ says: '$1,014.03 to $1,067.26', tone: 'up' });
     expect(wayOf(strange, terms).find((one) => one.key === 'yours')?.tone).toBe('up');
     // One from before copies had only their own money tells nothing, and "nobody can say" isn't true of it.
-    expect(row(null)).toEqual({ says: 'Open to read again', tone: '' });
+    expect(row(null)).toEqual({ says: 'Open to refresh', tone: '' });
     // A loss on few trades stays one.
     const lost = { ...few, verdict: 'less' as const, between: { least: '900', most: '950' } };
     expect(headOf(lost)).toMatchObject({ lit: '$900 to $950', tone: 'down' });
@@ -282,13 +328,13 @@ describe('a result nobody can be sure of', () => {
   it('says why, and never that it is a gain', () => {
     const unsure = { ...strange, verdict: 'unclear' as const, unsure: ['funding', 'sub_accounts'] as const };
     expect(verdictWords(unsure)).toBe(
-      'A gain by what is known, and nobody can say for sure, because what holding cost isn’t known for all of it, and they trade with other accounts beside this one.',
+      'A gain on known data, but uncertain: funding is unknown for part of it, and they also trade from other accounts.',
     );
     expect(headOf(unsure).tone).toBe('');
     const forced = { ...unsure, unsure: ['forced'] as const, between: { least: '0', most: '1067.261' } };
-    expect(verdictWords(forced)).toContain('may have closed everything by force');
+    expect(verdictWords(forced)).toContain('everything may have been liquidated');
     expect(headOf(forced).lit).toBe('$0 to $1,067.26');
-    expect(verdictWords(strange)).toBe('A gain after every cost, and more than Bitcoin.');
+    expect(verdictWords(strange)).toBe('A gain after costs, and more than Bitcoin.');
   });
   // Catches: "closed everything, and then nothing is left" beside a range that begins above the money, and "…, and for 3 more reasons" after a colon.
   it('says of a position that can end alone only that, and how many reasons more there are in a sentence of its own', () => {
@@ -298,13 +344,13 @@ describe('a result nobody can be sure of', () => {
       unsure: ['forced', 'own_margin', 'funding', 'their_money', 'sub_accounts'] as const,
     };
     expect(verdictWords(alone)).toBe(
-      'A gain by what is known, and nobody can say for sure, because the exchange may have closed a position by force on the way, and what holding cost isn’t known for all of it. There are 2 more reasons.',
+      'A gain on known data, but uncertain: a position may have been liquidated on the way, and funding is unknown for part of it. There are 2 more reasons.',
     );
     expect(verdictWords({ ...alone, few: true })).toMatch(
-      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\), and not even that is sure: the exchange may have closed a position .+\. There are 2 more reasons\.$/,
+      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\)\. That is uncertain: a position may have been liquidated .+\. There are 2 more reasons\.$/,
     );
     const all = { ...alone, between: { least: '0', most: '1067.261' } };
-    expect(verdictWords(all)).toContain('closed everything by force on the way, and then nothing is left');
+    expect(verdictWords(all)).toContain('everything may have been liquidated on the way, leaving nothing');
   });
   // Catches: a day counted as won because the likely figure was above, though the worst one was below.
   it('counts a beginning only where the gain is sure', () => {
@@ -331,16 +377,16 @@ describe('a result nobody can be sure of', () => {
     expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 by what is known, none of them surely.']);
     expect(startRests(unsure, open)).toBe(' by what is known');
     expect(startRests(unsure, lost)).toBe(' by what is known');
-    expect(slowerWords(unsure)).toBe('If slower, at worst by what is known');
+    expect(slowerWords(unsure)).toBe('By delay, at worst by what is known');
     // Also where the answer is sure and only this one day isn't.
     expect(startRests(strange, open)).toBe(' by what is known');
     // The control: where all of it is known, the worst is the worst. Few trades make no price less known.
     for (const known of [strange, { ...strange, few: true, unsure: ['few_trades'] as const }]) {
       expect([startRests(known, sure), startRests(known, lost)]).toEqual(['', '']);
-      expect(slowerWords(known)).toBe('If you were slower, at worst');
-      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days surely ended above $1,000.']);
+      expect(slowerWords(known)).toBe('By delay, at worst');
+      expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days ended above $1,000.']);
     }
-    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days surely ended above $1,000.']);
+    expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days ended above $1,000.']);
   });
 });
 
@@ -356,7 +402,7 @@ describe('every sentence says what the figure beside it says', () => {
       'Your loss limit of 10% most likely ended it on 15 Nov.',
     );
     expect(endedWords({ ...lost, forcedAt: at, between: { least: '0', most: '0' } })).toMatch(
-      /^The exchange would have closed everything by force on 15 Nov/,
+      /^Everything would have been liquidated on 15 Nov: not enough margin left\./,
     );
   });
   // Catches: "at most $1,000 in each market" for somebody who chose fifty times that.
@@ -409,18 +455,15 @@ describe('every sentence says what the figure beside it says', () => {
         const a = { ...strange, steps, ...more, orders: { ...holder.orders!, ...counts } };
         return [reasonsOf(a, how)?.all[0]?.words, wayOf(a, how).find((one) => one.key === 'limits')?.name];
       };
-    expect(said({}, { limited: 9, stopped: 0 })).toEqual(['trading without borrowed money', 'No borrowed money']);
-    expect(said({}, { limited: 9, stopped: 3 })).toEqual([
-      'trading without borrowed money and your stops',
-      'No borrowed money and your stops',
-    ]);
+    expect(said({}, { limited: 9, stopped: 0 })).toEqual(['trading without leverage', 'No leverage']);
+    expect(said({}, { limited: 9, stopped: 3 })).toEqual(['trading without leverage and your stops', 'No leverage and your stops']);
     expect(said({ stoppedAt: at }, { limited: 9, stopped: 3 })).toEqual([
-      'trading without borrowed money, your stops and your loss limit',
-      'No borrowed money and your limits',
+      'trading without leverage, your stops and your loss limit',
+      'No leverage and your limits',
     ]);
     const ahead = aheadOf({ money: '1000', days: 90, atStart: 'leave', ...how }).find((one) => one.step === 'limits')!;
-    expect(ahead.name).toBe('No borrowed money and your loss limit');
-    expect(ahead.why).toMatch(/^No borrowed money: /);
+    expect(ahead.name).toBe('No leverage and your loss limit');
+    expect(ahead.why).toMatch(/^No leverage: /);
     expect(`${ahead.name} ${ahead.why}`).not.toContain('exchange');
   });
   it('nor are limits that are off announced while it is read', () => {
@@ -430,18 +473,18 @@ describe('every sentence says what the figure beside it says', () => {
   });
   // Catches: ten seconds blamed for a range that the hour, or money that came and left, made.
   it('why the two ends are apart', () => {
-    expect(apartWords(terms, strange)).toContain('whole hour');
-    expect(apartWords(terms, strange)).not.toMatch(/10 seconds|both sizes/);
-    expect(apartWords(terms, { guessed: 3, unsure: [] })).toContain('both sizes that 3 positions can have had');
-    expect(apartWords(terms, { guessed: 0, unsure: ['funding'] })).toContain('unknown hours');
+    expect(apartWords(terms, strange)).toContain('or an hour');
+    expect(apartWords(terms, strange)).not.toMatch(/10 seconds|both possible sizes/);
+    expect(apartWords(terms, { guessed: 3, unsure: [] })).toContain('both possible sizes of 3 positions');
+    expect(apartWords(terms, { guessed: 0, unsure: ['funding'] })).toContain('hours without data');
   });
 });
 
 // Catches: the gain alone on the page, without what speaks against it.
 it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answer', () => {
   expect(factsOf(scalper)).toEqual([
-    { name: 'In Bitcoin return', value: '$1,287.19', more: 'bought once and left alone', heed: true },
-    { name: 'Other start dates', value: '0 of 12', more: 'days surely ended above $1,000', heed: true },
+    { name: 'In Bitcoin return', value: '$1,287.19', more: 'buy and hold', heed: true },
+    { name: 'Other start dates', value: '0 of 12', more: 'days ended above $1,000', heed: true },
     { name: 'Max drawdown', value: '−17.6%', more: 'from your highest point' },
     expect.objectContaining({ name: 'Closed trades', heed: false }),
   ]);
@@ -459,15 +502,15 @@ it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answ
 // Catches: "nobody can say" about somebody nobody can follow at all, one that looks like a fault, or one without a reason and a next step.
 it('"you can’t follow them" and "nobody can say" are whole answers with their reason', () => {
   expect(machine.verdict).toBe('cannot');
-  expect(headOf(machine)).toMatchObject({ lit: 'You can’t follow them', ends: '.', tone: '' });
-  expect(headOf({ ...machine, cannot: 'not_here' })).toMatchObject({ lit: 'You can’t follow them' });
+  expect(headOf(machine)).toMatchObject({ lit: 'This trader can’t be copied', ends: '.', tone: '' });
+  expect(headOf({ ...machine, cannot: 'not_here' })).toMatchObject({ lit: 'This trader can’t be copied' });
   // An empty address of somebody who trades from another one.
   const elsewhere = [{ address: `0x${'c'.repeat(40)}`, lastTradeAt: 1 }];
   expect(headOf({ ...machine, cannot: 'no_trades', elsewhere })).toMatchObject({ lit: 'They trade from another account', ends: '.' });
-  expect(elsewhereWords({ elsewhere }).join(' ')).toMatch(/this one belongs to the same person/);
-  expect(elsewhereWords({ elsewhere: [...elsewhere, ...elsewhere] }).join(' ')).toMatch(/these belong to the same person/);
+  expect(elsewhereWords({ elsewhere }).join(' ')).toMatch(/links this account to the same trader/);
+  expect(elsewhereWords({ elsewhere: [...elsewhere, ...elsewhere] }).join(' ')).toMatch(/links these accounts to the same trader/);
   // Not knowing is another answer.
-  expect(headOf({ ...machine, cannot: 'no_worth' })).toMatchObject({ lit: 'Nobody can say', tone: '' });
+  expect(headOf({ ...machine, cannot: 'no_worth' })).toMatchObject({ lit: 'Result unknown', tone: '' });
   const [why, next] = cannotWords(machine.cannot);
   expect(why).not.toBe('');
   expect(next).not.toBe('');
@@ -504,10 +547,10 @@ it('a loss of their own is never told smaller than it was, and a gain never larg
       knownOf({ from: at, madeSince: at, trades: 9, markets: 1, lastTradeAt: at, trader }, 'missing_trades', at)[0],
     way = (trader: typeof lost) => wayOf({ ...holder, trader, began: add(holder.money, trader.onYourMoney) }, terms)[0]!.says;
   expect(known(lost)).toMatchObject({ value: '−3.6%', more: '−$35.77 on your money' });
-  expect(theirsWords(lost)).toBe('They themselves lost 3.6%, which is $35.77 on your money.');
+  expect(theirsWords(lost)).toBe('The trader lost 3.6%, or $35.77 on your money.');
   expect(way(lost)).toBe('−$35.77');
   expect(known(won)).toMatchObject({ value: '+3.5%', more: '+$35.76 on your money' });
-  expect(theirsWords(won)).toBe('They themselves made 3.5%, which is $35.76 on your money.');
+  expect(theirsWords(won)).toBe('The trader made 3.5%, or $35.76 on your money.');
   expect(way(won)).toBe('+$35.76');
   // What came out even, or is a whole figure, stays what it is.
   expect(known({ made: '0', onYourMoney: '0' })).toMatchObject({ value: '0%', more: '$0 on your money' });
@@ -529,7 +572,7 @@ it('nothing is green under an answer that nobody can be sure of', () => {
 // Catches: two amounts under one name.
 it('the fee that was paid and what it changed have two names', () => {
   const names = wayOf(holder, terms).map((one) => one.name);
-  expect(names).toContain('What INTAFACED’s fee changed');
+  expect(names).toContain('Effect of INTAFACED’s fee');
   expect(names).not.toContain('Paid to INTAFACED');
 });
 
@@ -550,18 +593,18 @@ it('says their trades on their own where their result is unknown or is about ano
     some = { from, madeSince: from, trades: 7, markets: 2, lastTradeAt, trader: { made: null, onYourMoney: null } },
     lost = { made: '-0.1148', onYourMoney: '-114.8' };
   expect(certainWords(some, now)).toBe(
-    'They made 7 trades on 2 markets since 1 Oct 2026, the last one 5 hours ago. What they made themselves isn’t in the exchange’s record.',
+    'They made 7 trades on 2 markets since 1 Oct 2026, the last one 5 hours ago. The trader’s own PnL isn’t in the exchange’s record.',
   );
   expect(certainWords({ ...some, trades: 1, markets: 1, lastTradeAt: null }, now)).toMatch(
     /^They made 1 trade on 1 market since 1 Oct 2026\. /,
   );
   expect(certainWords({ ...some, trader: lost }, now)).toBe(
-    'They themselves lost 11.5%, which is $114.80 on your money. That took 7 trades on 2 markets since 1 Oct 2026, the last one 5 hours ago. All of that is theirs.',
+    'The trader lost 11.5%, or $114.80 on your money. Trader’s own trades: 7 trades on 2 markets since 1 Oct 2026, the last one 5 hours ago.',
   );
   expect(certainWords({ ...some, from: Date.UTC(2026, 11, 25), trader: lost }, now)).toBe(
-    'They themselves lost 11.5%, which is $114.80 on your money. That counts since 1 Oct 2026. Of their trades only the newest are still told of: 7 trades on 2 markets since 25 Dec 2026, the last one 5 hours ago. All of that is theirs.',
+    'The trader lost 11.5%, or $114.80 on your money. PnL counts from 1 Oct 2026. The exchange lists only their newest trades: 7 trades on 2 markets since 25 Dec 2026, the last one 5 hours ago.',
   );
-  expect(certainWords({ ...some, trades: 0, markets: 0, lastTradeAt: null }, now)).toBe('No trade of theirs is known in this time.');
+  expect(certainWords({ ...some, trades: 0, markets: 0, lastTradeAt: null }, now)).toBe('No known trades in this period.');
 });
 
 // Catches: "it usually takes 3 to 10 minutes" in an hour in which the last ones took twenty, or when nobody knows.
@@ -569,29 +612,25 @@ it('says how long the last ones took, and no time where nobody knows it', () => 
   const words = (ms: number, before: number, lately: [looks: number, least: number, most: number] | null) =>
     tookWords(ms, { before, lately: lately && { looks: lately[0], least: lately[1], most: lately[2] } }).trim();
   expect(words(0, 0, null)).toBe('');
-  expect(words(0, 3, null)).toBe('They are read one after the other.');
-  expect(words(60_000, 0, [5, 130, 1_190])).toBe('The last 5 took 2 to 20 minutes each, once it was their turn.');
-  expect(words(1_191_000, 0, [5, 130, 1_190])).toBe(
-    'The last 5 took 2 to 20 minutes each, once it was their turn. This one is taking longer.',
-  );
+  expect(words(0, 3, null)).toBe('Traders load one at a time.');
+  expect(words(60_000, 0, [5, 130, 1_190])).toBe('The last 5 took 2 to 20 minutes each.');
+  expect(words(1_191_000, 0, [5, 130, 1_190])).toBe('The last 5 took 2 to 20 minutes each. This one is taking longer.');
   // Whoever stands behind others waits for them as well, so nobody says that theirs takes longer.
-  expect(words(1_191_000, 2, [2, 20, 200])).toBe(
-    'They are read one after the other. The last 2 took up to 4 minutes each, once it was their turn.',
-  );
-  expect(words(0, 0, [1, 250, 251])).toBe('The last one took about 4 minutes, once it was its turn.');
-  expect(words(0, 0, [2, 120, 120])).toBe('The last 2 took 2 minutes each, once it was their turn.');
-  expect(words(0, 0, [3, 4, 50])).toBe('The last 3 took less than a minute each, once it was their turn.');
+  expect(words(1_191_000, 2, [2, 20, 200])).toBe('Traders load one at a time. The last 2 took up to 4 minutes each.');
+  expect(words(0, 0, [1, 250, 251])).toBe('The last one took about 4 minutes.');
+  expect(words(0, 0, [2, 120, 120])).toBe('The last 2 took 2 minutes each.');
+  expect(words(0, 0, [3, 4, 50])).toBe('The last 3 took less than a minute each.');
 });
 
 // Catches: a mistyped address that is sent off, or a refusal that doesn't say what is wrong with it.
 it('says what is wrong with what somebody pasted', () => {
   expect(wrongWords('')).toMatch(/^Paste/);
-  expect(wrongWords(`0x${'a'.repeat(38)}`)).toBe('2 characters are missing: an address has 40 after the 0x.');
-  expect(wrongWords(`0x${'a'.repeat(41)}`)).toBe('That is 1 character too long: an address has 40 after the 0x.');
+  expect(wrongWords(`0x${'a'.repeat(38)}`)).toBe('2 characters missing. An address has 40 after the 0x.');
+  expect(wrongWords(`0x${'a'.repeat(41)}`)).toBe('1 character too long. An address has 40 after the 0x.');
   // Catches: one letter too many cut off without a word, and another trader read in their place.
   for (const letter of ['a', 'g', 'z']) expect(addressIn(`0x${'1'.repeat(40)}${letter}`), letter).toBeNull();
   expect(addressIn(`(0x${'1'.repeat(40)})`)).toBe(`0x${'1'.repeat(40)}`);
-  expect(wrongWords('vitalik.eth')).toMatch(/^A name/);
+  expect(wrongWords('vitalik.eth')).toMatch(/^Names/);
   expect(wrongWords(`0x${'g'.repeat(40)}`)).toMatch(/digits/);
 });
 
@@ -599,4 +638,12 @@ it('says what is wrong with what somebody pasted', () => {
 it('passes on the answer without the address', () => {
   expect(toldWords(holder)).toContain('$1,026.29');
   expect(toldWords(holder)).not.toMatch(/0x/);
+});
+
+// Catches: on a laptop the longest line about a random trader runs out of the narrow list and its amount is cut off, as it did (#23106).
+it('lets a long line about a random trader take another line, so that its amount stays whole', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'follow.css'), 'utf8'),
+    both = /& \.fo-both \{([^{}]*)/.exec(css)?.[1];
+  expect(both).toMatch(/white-space: normal;/);
+  expect(both).toMatch(/min-width: 0;/);
 });

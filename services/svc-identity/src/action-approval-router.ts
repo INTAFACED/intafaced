@@ -10,6 +10,7 @@ import {
   isInteractiveFounderPrincipal,
   isOperatorPrincipal,
   isTradeOpsOperatorPrincipal,
+  mayDecide,
   type ApprovalSubject,
 } from './auth/action-approval-audience.js';
 import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
@@ -112,6 +113,18 @@ export function createActionApprovalRouter(
     return false;
   }
 
+  async function assertMayDecide(principal: Parameters<typeof isOperatorPrincipal>[0], subject: ApprovalSubject | null): Promise<void> {
+    if (subject === null || svc.audienceFor(subject, 'default') !== 'operator') return;
+    if (privilegedUserIds.some((id) => id.toLowerCase() === principal.userId.toLowerCase())) return;
+    if (!mayDecide(principal.scopes, subject)) {
+      throw new ActionApprovalError('this kind of request is decided by another desk', 'action_approval.operator_only');
+    }
+  }
+
+  async function assertStaffSession(principal: { readonly sid: string; readonly userId: string }): Promise<void> {
+    await deps.assertStaffSessionLive?.(principal.sid, principal.userId);
+  }
+
   return router({
     actionApproval: router({
       propose: mountRecord(
@@ -119,6 +132,8 @@ export function createActionApprovalRouter(
         async ({ ctx, input }) => {
           try {
             await assertAudienceFor(ctx.principal, input);
+            requireMfa(ctx.principal);
+            await assertStaffSession(ctx.principal);
             return await svc.propose(ctx.principal.userId, input);
           } catch (err) {
             toTrpc(err);
@@ -132,7 +147,10 @@ export function createActionApprovalRouter(
         async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
-            await assertAudienceFor(ctx.principal, await svc.subjectOf(input.approvalId));
+            const subject = await svc.subjectOf(input.approvalId);
+            await assertAudienceFor(ctx.principal, subject);
+            await assertMayDecide(ctx.principal, subject);
+            await assertStaffSession(ctx.principal);
             return await svc.approve(ctx.principal.userId, input.approvalId, input.expectedPayloadHash);
           } catch (err) {
             toTrpc(err);
@@ -146,7 +164,10 @@ export function createActionApprovalRouter(
         async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
-            await assertAudienceFor(ctx.principal, await svc.subjectOf(input.approvalId), 'default');
+            const subject = await svc.subjectOf(input.approvalId);
+            await assertAudienceFor(ctx.principal, subject, 'default');
+            await assertMayDecide(ctx.principal, subject);
+            await assertStaffSession(ctx.principal);
             return await svc.reject(ctx.principal.userId, input.approvalId);
           } catch (err) {
             toTrpc(err);
@@ -229,9 +250,7 @@ export function createActionApprovalRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
-            if (deps.assertStaffSessionLive) {
-              await deps.assertStaffSessionLive(ctx.principal.sid, ctx.principal.userId);
-            }
+            await assertStaffSession(ctx.principal);
             if (input.targetService !== 'svc-edge') {
               throw new TRPCError({
                 code: 'FORBIDDEN',

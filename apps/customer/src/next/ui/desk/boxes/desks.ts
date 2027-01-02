@@ -1011,7 +1011,7 @@ export function freeName(d: Desks, name: string): string {
   for (let n = 2; ; n++) if (!has(`${base} ${n}`)) return `${base} ${n}`;
 }
 /** Never a number that counts on: another tab counts the same, and then two desks have one name in the browser. */
-const ownId = (): string => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+export const ownId = (): string => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 export function keepAs(d: Desks, name: string, width: Width, desk: Desk): Desks {
   const id = ownId();
   return { ...d, on: id, all: [...d.all, { id, name: freeName(d, name), made: null, at: { [width]: asKept(desk) } }] };

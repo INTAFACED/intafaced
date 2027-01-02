@@ -194,7 +194,7 @@ export default function guide(): void {
     }
     goes();
     // The button they pressed is gone with its page, and the keyboard goes on in this one.
-    if (document.activeElement?.closest('[inert]')) glass.focus({ preventScroll: true });
+    if (document.activeElement?.closest('[inert],[data-shut]')) glass.focus({ preventScroll: true });
     // The one they came from is seen until it is out of sight, and stands at its start when they come back to it.
     place(was > 0 && at > 0 && !calm());
     keep(at);
@@ -291,7 +291,7 @@ export default function guide(): void {
     'click',
     (e) => {
       const button = (e.target as Element).closest('button');
-      if (slid || !button || button.closest('[inert]')) return;
+      if (slid || !button || button.closest('[inert],[data-shut]')) return;
       const to = button.dataset['to'];
       if (!to) return does[button.dataset['do']!]?.();
       if (Number(to) === at) plays(0);

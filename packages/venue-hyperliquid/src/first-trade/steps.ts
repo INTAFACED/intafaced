@@ -340,7 +340,9 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   const paid = (await venue.fundingPayments(account, began)).value
     .filter((f) => f.symbol === plan.symbol)
     .reduce((all, f) => add(all, f.amount), ZERO);
-  const made = sum(trades, (f) => f.settledPnl ?? f.realisedPnl ?? ZERO);
+  // External: the exchange works out each fill's own result from an average price it has rounded, and books what was really paid and got.
+  // Nothing was open before and nothing is now, so that is what the sells brought less what the buys cost.
+  const made = sum(trades, (f) => (f.side === 'sell' ? mul(f.amount, f.price) : -mul(f.amount, f.price)));
   const cost = sum(trades, (f) => add(f.venueFee, f.builderFee));
   const expected = add(sub(add(before.total, made), cost), paid);
   say(`the trade made ${show(made)} and cost ${show(cost)}${paid === ZERO ? '' : `, funding ${show(paid)}`}`);
@@ -429,9 +431,15 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     );
     const call = lower(to, account.owner) ? circleDepositCall(ask, signature, nowSec) : circleRehearsalCall(ask, signature, nowSec, to);
     const hash = await owner.send(call, route.chainId, `Deposit ${show(amount)} USDC`);
-    if (!(await chain.mined(hash))) stop(`the deposit ${hash} failed on ${route.network}, and the money is still in the wallet`);
-    say(`deposited ${show(amount)} USDC on ${route.network} in ${hash}`);
     const units = 10n ** BigInt(18 - route.tokenDecimals);
+    if (!(await chain.mined(hash))) {
+      // The coin takes each permission once. So after a lost answer and a second press the first one has paid, and this one took nothing.
+      if (sub(wallet, await chain.holds(route.token, account.owner)) * units !== amount)
+        return stop(
+          `the deposit ${hash} failed on ${route.network} and took nothing. An earlier try may have paid: look at the account before you send another`,
+        );
+      say(`deposited ${show(amount)} USDC on ${route.network}: an earlier press paid, and ${hash} took nothing`);
+    } else say(`deposited ${show(amount)} USDC on ${route.network} in ${hash}`);
     same('left the wallet', amount, sub(wallet, await chain.holds(route.token, account.owner)) * units);
     const landed = await until(
       'the deposit',
@@ -507,7 +515,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   }
 }
 
-const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
+export const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
   parseAmount(
     priceStepOf(
       { tickSize: formatAmount(market.tickSize), priceSignificantFigures: market.priceSignificantFigures ?? null },
@@ -515,7 +523,7 @@ const stepAt = (market: UserVenueMarket, price: Amount): Amount =>
     ),
   );
 /** That far under a price, on a step the exchange takes. */
-function worse(market: UserVenueMarket, price: Amount, bps: number): Amount {
+export function worse(market: UserVenueMarket, price: Amount, bps: number): Amount {
   const under = sub(price, mulBps(price, bps, 'floor'));
   return down(under, stepAt(market, under));
 }

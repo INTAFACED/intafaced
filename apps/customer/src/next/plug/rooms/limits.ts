@@ -6,7 +6,9 @@ export interface Ward {
   readonly offSince: Time | null;
   /** The most that may leave in 24 hours. Null: there is no limit. */
   readonly day: Dec | null;
-  /** The app's own, which nobody gets above. */
+  /** What everybody has who has said nothing. Null: there is none. */
+  readonly start: Dec | null;
+  /** The app's own, which nobody gets above. More than `start`, where they can raise theirs. */
   readonly most: Dec | null;
   /** What went in the last 24 hours together with what can still go beside it. It may not have left yet. */
   readonly wentOut: Dec;
@@ -14,7 +16,7 @@ export interface Ward {
   readonly left: Dec | null;
   /** When more can go again, the first one first, and how much more than before. */
   readonly frees: readonly { readonly from: Time; readonly amount: Dec }[];
-  /** A higher one that was asked for, and from when on it holds. `day` null: the app's own. */
+  /** A higher one that was asked for, and from when on it holds. `day` null: none at all. */
   readonly next: { readonly day: Dec | null; readonly from: Time } | null;
 }
 export interface Paid {
@@ -27,7 +29,7 @@ export interface Paid {
    * `signed`: the wallet signed it for somebody else to hand in, and no part of the app says what it is for. `sent`: the wallet was let send it itself, and
    * the network has shown nothing of it. It can have been turned down on its way.
    */
-  readonly kind: 'person' | 'link' | 'purchase' | 'membership' | 'refund' | 'saving' | 'signed' | 'sent';
+  readonly kind: 'person' | 'link' | 'purchase' | 'membership' | 'refund' | 'saving' | 'payout' | 'signed' | 'sent';
   readonly amount: Dec;
   /** `on its way`: signed, and the network shows nothing of it. `later`: it can't be taken before `from`. `over`: it never left, and can't any more. */
   readonly state: 'later' | 'on its way' | 'arrived' | 'over';

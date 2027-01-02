@@ -185,6 +185,7 @@ const BACK: Readonly<Record<string, Act>> = {
   'a signed payment': typed('CancelAuthorization', 'address authorizer,bytes32 nonce'),
   'the money in a link': typed('TakeBack', 'bytes32 link'),
   'a savings plan': typed('StopSavings', 'address person,uint256 number'),
+  'a card': typed('EndCard', 'bytes32 cardId'),
   'an order that waits': typed('OrderCancellations', 'bytes[] orderUids'),
 };
 

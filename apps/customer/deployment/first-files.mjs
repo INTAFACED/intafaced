@@ -203,9 +203,29 @@ async function weighCommit(commit) {
     git('worktree', 'remove', '--force', tree);
   }
 }
+/** Weighs `commit`, or the first of `earlier()` that builds when it doesn't. If none does, its own fault is the answer. */
+export async function firstThatBuilds(commit, weighOne, earlier) {
+  try {
+    return await weighOne(commit);
+  } catch (fault) {
+    for (const one of earlier()) {
+      const was = await weighOne(one).catch(() => null);
+      if (was === null) continue;
+      console.log(`::notice::${commit} doesn't build, so this is weighed against ${one}.`);
+      return was;
+    }
+    throw fault;
+  }
+}
+/** What main was before, up to twenty commits back. */
+function beforeIt(commit) {
+  if (git('rev-parse', '--is-shallow-repository') === 'true') git('fetch', '--quiet', '--depth=21', 'origin', commit);
+  return git('rev-list', '--first-parent', '--max-count=21', commit).split('\n').slice(1);
+}
 async function compared(commit) {
   await built(ROOT); // first, so the other tree finds in the cache what both share
-  const [now, was] = await Promise.all([weigh(ROOT), weighCommit(commit)]);
+  // A main that doesn't build would otherwise refuse its own repair.
+  const [now, was] = await Promise.all([weigh(ROOT), firstThatBuilds(commit, weighCommit, () => beforeIt(commit))]);
   const pages = grown(now.pages, was.pages);
   const lines = pages.map(({ page, now: is, by }) => `${page.padEnd(6)} ${is} bytes, ${by < 0 ? '−' : '+'}${Math.abs(by)}`);
   return { most: pages[0], lines, sources: from(now.parts[pages[0].page], was.parts[pages[0].page] ?? {}).slice(0, 12) };

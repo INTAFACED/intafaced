@@ -100,7 +100,7 @@ it.each([
   ['a trade on a laptop', <TradeOnLaptop key="d" id="ETH" market="ETH-PERP" side="long" amount="50" />],
 ])('says that the account is frozen, and offers nothing that is refused then, for %s', async (_, form) => {
   const frozen = await says('frozen', form);
-  expect(frozen.text).toContain('Your account is frozen, so no new order can be sent. You can open it again in your account.');
+  expect(frozen.text).toContain('Your account is frozen, so no new order can be sent. You can unfreeze it in your account.');
   expect(frozen.allows).toBe(false);
   const open = await says('open', form);
   expect(open.text).not.toContain('frozen');

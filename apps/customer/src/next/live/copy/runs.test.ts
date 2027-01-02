@@ -120,8 +120,8 @@ it('begins again once, keeps the account from before, and brings it back', async
   await pass(0);
   state.holds = 'still_open';
   await pass();
-  expect(one.now().holds).toContain('First close what is open');
-  expect(await one.part.begin('10000')).toMatchObject({ result: 'refused', words: expect.stringContaining('First close what is open') });
+  expect(one.now().holds).toContain('Close open positions');
+  expect(await one.part.begin('10000')).toMatchObject({ result: 'refused', words: expect.stringContaining('Close open positions') });
   state.holds = null;
   await pass();
   const [mine, other] = [one.part.begin('25000'), two.part.begin('50000')];
@@ -152,7 +152,7 @@ it('waits for a deposit in another tab before it leaves an account, and adds dol
   state.moves = new Promise((end) => (done = end));
   const held = one.part.begin('25000');
   await pass(6_000);
-  expect(await held).toEqual({ result: 'refused', words: expect.stringContaining('Money is on its way') });
+  expect(await held).toEqual({ result: 'refused', words: expect.stringContaining('A transfer to or from this account is pending') });
   const waits = one.part.begin('25000');
   await pass(1_000);
   expect(sent).toEqual([]);
@@ -160,7 +160,7 @@ it('waits for a deposit in another tab before it leaves an account, and adds dol
   state.unanswered = true;
   done();
   await pass(0);
-  expect(await waits).toEqual({ result: 'refused', words: expect.stringContaining('hasn’t said yet whether your last deposit went out') });
+  expect(await waits).toEqual({ result: 'refused', words: expect.stringContaining('Your last deposit is still unconfirmed') });
   expect(sent).toEqual([]);
   const more = one.part.add('5000');
   await pass(0);

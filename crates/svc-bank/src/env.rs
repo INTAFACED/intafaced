@@ -267,7 +267,9 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.opt_string("BANK_TEST_PARTNER_LABEL");
     // Who counts what leaves the wallets. Left out: the bank's own daily limit stands alone.
     o.url("BANK_MONEY_URL", None);
-    // What those two share alone, where they don't speak by the word of every service.
+    // Who keeps the payments out of people's own wallets. Left out: a shop is paid from Spending only.
+    o.url("BANK_WALLET_URL", None);
+    // What the bank shares with those two alone, where they don't speak by the word of every service.
     o.opt_string("BANK_MONEY_SIGNING");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
     o.choice("BANK_ONRAMP_RATES", &ONRAMP_RATES, "none");
@@ -317,6 +319,11 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         "BANK_SPACE_UNLOCK_WAIT_HOURS",
         "BANK_INCOME_SORTER_MIN_CREDIT",
         "BANK_SHARED_POT_INVITE_MINUTES",
+        // A second source for the rupiah. Left out: no shop is paid.
+        "BANK_SHOP_RATE_SOURCE",
+        "BANK_SHOP_RATE_OLD_SECONDS",
+        "BANK_SHOP_RATE_APART_BP",
+        "BANK_SHOP_RATE_JUMP_BP",
     ] {
         o.opt_string(k);
     }

@@ -96,7 +96,7 @@ export const coinRead =
   (holdings: Live<readonly Holding[]>, may: (get: Get, what: 'stops' | 'fee') => boolean | null, most: () => string | null = () => null) =>
   (get: Get, symbol: string): { row: VenueMarket; up: VenueUp | null; read: Omit<Read, 'bid'> } | { why: string } => {
     const row = get(listing).data?.value.find((one) => one.symbol === symbol);
-    if (!row) return { why: 'What can be traded here is still being read.' };
+    if (!row) return { why: 'Markets are still loading.' };
     const [balances, how] = [account.balances(get), account.mode(get)];
     const why = (one: Answer<unknown>) => ({ why: 'why' in one ? one.why : 'Your balance is still being read.' });
     if (!has(balances)) return why(balances);
@@ -186,7 +186,7 @@ export function endsOf(
   sales: readonly VenueOrder[],
   makerRate: Scaled | null,
   /** Since when this coin is theirs. Null: not known. */ boughtAt: number | null = null,
-): Pick<Owned, 'stop' | 'guards' | 'target' | 'failed'> {
+): Pick<Owned, 'stop' | 'guards' | 'target' | 'failed' | 'sold'> {
   const whole = downTo(size, now.lot);
   const exit = (id: string, at: string, sold: Scaled, bps: Scaled | null): Exit => {
     const all = sold >= whole;
@@ -207,17 +207,16 @@ export function endsOf(
     .filter((one) => one.side === 'sell' && one.triggerPrice !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   // However long ago it was set: it counts until another one stands, unless what it was for has been sold since and this was bought later.
-  const failed =
-    !first &&
-    last?.status === 'failed' &&
-    whole > ZERO &&
-    mul(whole, dec(last.triggerPrice!)!, 'ceil') >= (dec(now.least) ?? ZERO) &&
-    !(boughtAt !== null && boughtAt > Date.parse(last.createdAt));
+  const rest = !!last && whole > ZERO && mul(whole, dec(last.triggerPrice!)!, 'ceil') >= (dec(now.least) ?? ZERO);
+  const failed = !first && last?.status === 'failed' && rest && !(boughtAt !== null && boughtAt > Date.parse(last.createdAt));
+  // Our service calls it fired only once the exchange has filled its sale. One with a limit may still wait there.
+  const sold = (now.stops ?? []).filter((one) => one.side === 'sell' && one.status === 'fired' && one.kind === 'stop_market');
   return {
     guards: live.map((one) => ({ price: canonical(one.triggerPrice!), size: str(sells([one], whole)) })),
     stop: first ? exit(first.id, first.triggerPrice!, sells(live, whole), now.bps) : null,
     target: sale ? exit(account.orderId(sale), sale.price, held < whole ? held : whole, makerRate) : null,
     ...(failed ? { failed: { stop: canonical(last.triggerPrice!), words: last.failure ? said(last.failure) : '' } } : {}),
+    ...(!first && sold.length > 0 ? { sold: { orders: sold.map((one) => one.id), rest } } : {}),
   };
 }
 
@@ -230,7 +229,7 @@ const failedOf = ({ asset, market, failed }: Owned): Danger[] =>
           market,
           title: `${asset} you own: its stop loss didn’t sell`,
           words:
-            `Your stop loss on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
+            `Your stop loss on ${asset} at ${shown(failed.stop)} triggered and didn’t sell, so you still hold it. ${failed.words}`.trim(),
           cost: null,
           fix: { do: 'close', market, share: '1', kind: 'market' },
         },

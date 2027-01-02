@@ -3,8 +3,10 @@ import { partial } from '@intafaced/service-kit/testing';
 import type {
   UserVenue,
   UserVenueAccount,
+  UserVenueLoan,
   UserVenueMarket,
   UserVenueOrder,
+  UserVenueOwnMove,
   UserVenuePosition,
   VenueCandle,
 } from '@intafaced/venue-contracts';
@@ -17,6 +19,8 @@ import {
   REST_AGAIN_MS,
   UrgentNoticeWatch,
   WORST_DAY_ERROR_RETRY_MS,
+  type LoanNearEvent,
+  type LoanSoldEvent,
   type UnwatchedEvent,
   type UrgentNoticeEvent,
 } from './urgent-notice-watch.js';
@@ -69,6 +73,20 @@ function makeStop(over: Partial<UserVenueOrder> = {}): UserVenueOrder {
   };
 }
 
+/** BTC behind a debt. `fall`: how far it has to fall until the exchange sells of it. Null: its price isn't known. */
+function makeLoan(fall: string | null, owed = '596.58', changes = 1): UserVenueLoan {
+  return partial<UserVenueLoan>({
+    asset: 'USDC',
+    owed: parseAmount(owed),
+    changes,
+    coins: [
+      partial<UserVenueLoan['coins'][number]>({ asset: 'BTC', pledged: parseAmount('0.05') }),
+      partial<UserVenueLoan['coins'][number]>({ asset: 'HYPE', pledged: parseAmount('0') }),
+    ],
+    sells: owed === '0' ? null : { fall: fall === null ? null : parseAmount(fall), price: parseAmount('15908.266666666666666667') },
+  });
+}
+
 function dailyCandles(nowMs: number): VenueCandle[] {
   return Array.from({ length: 14 }, (_, i) => ({
     openAt: new Date(nowMs - (14 - i) * DAY_MS),
@@ -98,6 +116,14 @@ function makeHarness(state: {
   failCandlesTimes?: number;
   failSummary?: boolean;
   failPositions?: boolean;
+  failLoanNotice?: boolean;
+  failLoans?: boolean;
+  /** How old the list of orders is that the exchange's server gives. */
+  ordersOldMs?: number;
+  moves?: Record<string, UserVenueOwnMove[]>;
+  failSoldNotice?: boolean;
+  /** What is owed on coins. Left out: this exchange lends nothing. */
+  loans?: Record<string, UserVenueLoan>;
 }) {
   let nowMs = START;
   let candleFailuresLeft = state.failCandlesTimes ?? 0;
@@ -105,6 +131,10 @@ function makeHarness(state: {
   const candleLanes: Array<string | null> = [];
   const published: UrgentNoticeEvent[] = [];
   const unwatched: UnwatchedEvent[] = [];
+  const loans: LoanNearEvent[] = [];
+  const loanKeys: string[] = [];
+  const sold: LoanSoldEvent[] = [];
+  const soldKeys: string[] = [];
   const store = new InMemoryUrgentNoticeStore();
 
   const venue = partial<UserVenue>({
@@ -117,6 +147,19 @@ function makeHarness(state: {
       if (state.failPositions) throw new Error('TEST the exchange did not answer');
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
     }),
+    ...(state.loans
+      ? {
+          loan: async (a: UserVenueAccount) => {
+            if (state.failLoans) throw new Error('TEST the loan did not answer');
+            return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.loans?.[a.owner.toLowerCase()] ?? makeLoan(null, '0') };
+          },
+        }
+      : {}),
+    ownMoves: vi.fn(async (a: UserVenueAccount) => ({
+      venueId: VENUE_ID,
+      asOf: new Date(nowMs),
+      value: state.moves?.[a.owner.toLowerCase()] ?? [],
+    })),
     markets: async () => ({
       venueId: VENUE_ID,
       asOf: new Date(nowMs),
@@ -132,7 +175,7 @@ function makeHarness(state: {
     }),
     openOrders: vi.fn(async (a: UserVenueAccount) => {
       calls.openOrders++;
-      return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.orders[a.owner.toLowerCase()] ?? [] };
+      return { venueId: VENUE_ID, asOf: new Date(nowMs - (state.ordersOldMs ?? 0)), value: state.orders[a.owner.toLowerCase()] ?? [] };
     }),
     accountSummary: vi.fn(async (a: UserVenueAccount) => {
       calls.accountSummary++;
@@ -184,10 +227,25 @@ function makeHarness(state: {
       published.push(notice);
     },
     unwatched: async (notice) => void unwatched.push(notice),
+    loanNear: async (notice) => {
+      loanKeys.push(notice.noticeKey);
+      if (state.failLoanNotice) throw new Error('TEST nothing takes it');
+      loans.push(notice);
+    },
+    loanSold: async (notice) => {
+      soldKeys.push(notice.noticeKey);
+      if (state.failSoldNotice) throw new Error('TEST nothing takes it');
+      sold.push(notice);
+    },
     now: () => new Date(nowMs),
   });
 
   return {
+    loans,
+    loanKeys,
+    sold,
+    soldKeys,
+    now: () => new Date(nowMs),
     unwatched,
     watch,
     calls,
@@ -301,6 +359,218 @@ describe('a forced close that gets nearer', () => {
   });
 });
 
+describe('a loan on coins', () => {
+  const owing = () => {
+    const state = {
+      positions: {},
+      orders: {},
+      loans: { [WALLET_A]: makeLoan('0.5') } as Record<string, UserVenueLoan>,
+      failPositions: false,
+      failLoanNotice: false,
+    };
+    const h = makeHarness(state);
+    const at = async (fall: string | null, owed?: string, changes?: number) => {
+      state.loans[WALLET_A] = makeLoan(fall, owed, changes);
+      h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+      const before = h.loans.length;
+      await h.watch.tick();
+      return h.loans.slice(before).map((one) => [one.distancePct, one.worse]);
+    };
+    return { state, h, at };
+  };
+
+  // Catches: the coins sold at night without a word, and a phone that rings each time the price crosses the same step.
+  it('tells its owner once at each step, not again while the price hovers there, and anew after it was well away', async () => {
+    const { h, at } = owing();
+    await h.watch.tick();
+    expect(await at('0.1')).toEqual([]);
+    expect(await at('0.0999')).toEqual([['9.9', undefined]]);
+    expect(h.loans[0]).toMatchObject({ userId: ALICE, coin: 'BTC', price: '15,909' });
+    for (const fall of ['0.101', '0.0999', '0.149', '0.051', '0.0999']) expect(await at(fall)).toEqual([]);
+    expect(await at('0.049')).toEqual([['4.9', 2]]);
+    for (const fall of ['0.051', '0.049', '0.12', '0.049']) expect(await at(fall)).toEqual([]);
+    expect(await at('0.011')).toEqual([['1.1', 3]]);
+    // A part was sold, and what is left stands further away for a moment.
+    for (const fall of ['0.13', '0.011', '0']) expect(await at(fall, '477.27', 2)).toEqual([]);
+    expect(await at('0.15')).toEqual([]);
+    expect(await at('0.011')).toEqual([['1.1', undefined]]);
+    expect(new Set(h.loans.map((one) => one.noticeKey)).size).toBe(4);
+    // Paid back, and borrowed again.
+    expect(await at(null, '0')).toEqual([]);
+    await h.watch.tick();
+    h.advance(REST_AGAIN_MS);
+    expect(await at('0.08')).toEqual([['8', undefined]]);
+    expect(h.calls.openOrders).toBe(0);
+  });
+
+  // Catches: an account without a trade that is looked at once an hour while its coins fall.
+  it('is looked at as often as a trade, and every minute while it is near', async () => {
+    const { h, at } = owing();
+    await h.watch.tick();
+    const looks = async (ms: number) => {
+      const before = h.calls.positions;
+      h.advance(ms);
+      await h.watch.tick();
+      return h.calls.positions - before;
+    };
+    expect(await looks(NEAR_POS_AGAIN_MS + 1_000)).toBe(0);
+    expect(await looks(ACTIVE_POS_AGAIN_MS)).toBe(1);
+    await at('0.08');
+    expect(await looks(NEAR_POS_AGAIN_MS + 1_000)).toBe(1);
+  });
+
+  // Catches: silence while nobody knows the price, which reads as "all is well". Or the same message again every two hours of it.
+  it.each([
+    ['its price is missing', (state: ReturnType<typeof owing>['state']) => void (state.loans[WALLET_A] = makeLoan(null))],
+    ['the exchange doesn’t answer', (state: ReturnType<typeof owing>['state']) => void (state.failPositions = true)],
+  ])('says once that nobody can look when %s', async (_, breaks) => {
+    const { state, h, at } = owing();
+    await h.watch.tick();
+    breaks(state);
+    for (let i = 0; i < 14; i++) {
+      h.advance(60_000);
+      await h.watch.tick();
+    }
+    expect(h.unwatched).toEqual([]);
+    for (let i = 0; i < 200; i++) {
+      h.advance(60_000);
+      await h.watch.tick();
+    }
+    expect(h.unwatched.map((one) => [one.userId, one.minutes, one.loan])).toEqual([[ALICE, 15, true]]);
+    state.failPositions = false;
+    expect(await at('0.04')).toEqual([['4', undefined]]);
+  });
+
+  // Catches: another person's loan on this phone, and one of two warnings that stands in for the other.
+  it('tells nobody else, and a trade beside it keeps its own warning', async () => {
+    const state = {
+      accounts: [
+        { userId: ALICE, owner: WALLET_A, subAccount: null },
+        { userId: BOB, owner: WALLET_B, subAccount: null },
+      ],
+      positions: {
+        [WALLET_A]: [makePosition({ liquidationPrice: { known: true, value: parseAmount('46000') } })],
+        [WALLET_B]: [] as UserVenuePosition[],
+      },
+      orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })], [WALLET_B]: [] },
+      loans: { [WALLET_A]: makeLoan('0.011') },
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    expect(h.loans.map((one) => [one.userId, one.distancePct])).toEqual([[ALICE, '1.1']]);
+    expect(h.published.map((one) => [one.userId, one.symbol, one.distancePct])).toEqual([[ALICE, 'BTC-PERP', '8']]);
+    state.positions[WALLET_A] = [];
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    expect([h.loans.length, h.published.length]).toEqual([1, 1]);
+  });
+
+  // Catches: a trade that closes by force unannounced, because only the loan beside it couldn't be read.
+  it('still warns of a trade while the loan can’t be read, says so once, and doesn’t repeat the loan’s step after it', async () => {
+    const near = makePosition({ liquidationPrice: { known: true, value: parseAmount('46000') } });
+    const safe = makePosition({ liquidationPrice: { known: true, value: parseAmount('20000') } });
+    const state = {
+      positions: { [WALLET_A]: [safe] },
+      orders: { [WALLET_A]: [makeStop({ price: parseAmount('49900') })] },
+      loans: { [WALLET_A]: makeLoan('0.08') },
+      failLoans: false,
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    expect([h.loans.length, h.published.length]).toEqual([1, 0]);
+    state.failLoans = true;
+    state.positions[WALLET_A] = [near];
+    for (let i = 0; i < 40; i++) {
+      h.advance(60_000);
+      await h.watch.tick();
+    }
+    expect(h.published.map((one) => [one.userId, one.symbol])).toEqual([[ALICE, 'BTC-PERP']]);
+    expect(h.unwatched.map((one) => [one.userId, one.minutes, one.loan])).toEqual([[ALICE, 15, true]]);
+    state.failLoans = false;
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    expect([h.loans.length, h.published.length]).toEqual([1, 1]);
+  });
+
+  // Catches: coins that are gone in the morning without a word, one sale told twice, and somebody else's.
+  it('tells its owner once what was sold, also when everything was, and after a message that didn’t leave', async () => {
+    const state = {
+      accounts: [
+        { userId: ALICE, owner: WALLET_A, subAccount: null },
+        { userId: BOB, owner: WALLET_B, subAccount: null },
+      ],
+      positions: {},
+      orders: {},
+      loans: { [WALLET_A]: makeLoan('0.5'), [WALLET_B]: makeLoan('0.5') } as Record<string, UserVenueLoan>,
+      moves: {} as Record<string, UserVenueOwnMove[]>,
+      failSoldNotice: false,
+    };
+    const h = makeHarness(state);
+    const look = async () => {
+      h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+      const before = h.sold.length;
+      await h.watch.tick();
+      return h.sold.slice(before).map((one) => [one.userId, one.sold, one.paid, one.before, one.owed]);
+    };
+    const move = (no: number, asset: string, amount: string, debt: string): UserVenueOwnMove =>
+      partial<UserVenueOwnMove>({
+        moveId: `own-move:loan-sale:${no}:${asset}`,
+        with: 'loan',
+        direction: 'out',
+        asset,
+        amount: parseAmount(amount),
+        debt: parseAmount(debt),
+        movedAt: h.now(),
+      });
+    // The loan itself, and a part of it paid back: neither is a sale.
+    state.moves[WALLET_A] = [move(1, 'USDC', '100', '-100')];
+    await h.watch.tick();
+    state.loans[WALLET_A] = makeLoan('0.3', '596.58', 2);
+    expect(await look()).toEqual([]);
+    state.moves[WALLET_A].push(move(2, 'BTC', '0.00898701', '-119.316'));
+    state.loans[WALLET_A] = makeLoan('0.2', '477.264', 3);
+    state.failSoldNotice = true;
+    expect(await look()).toEqual([]);
+    state.failSoldNotice = false;
+    expect(await look()).toEqual([[ALICE, [{ coin: 'BTC', amount: '0.00898701' }], '119.32', '596.58', '477.27']]);
+    expect(h.soldKeys).toEqual([h.soldKeys[0], h.soldKeys[0]]);
+    expect(await look()).toEqual([]);
+    // A crash takes all of it, of two coins in one go. Nothing is owed any more.
+    state.moves[WALLET_A].push(move(3, 'BTC', '0.04', '-400'), move(3, 'HYPE', '2', '-77.264'));
+    state.loans[WALLET_A] = makeLoan(null, '0', 4);
+    const both = [
+      { coin: 'BTC', amount: '0.04' },
+      { coin: 'HYPE', amount: '2' },
+    ];
+    expect(await look()).toEqual([[ALICE, both, '477.26', '477.27', '0.00']]);
+    expect(await look()).toEqual([]);
+    expect(h.soldKeys.at(-1)).not.toBe(h.soldKeys[0]);
+    // Two sales between two looks, and a part paid back after them: each says what was owed at its own time, and the second starts where the first ended.
+    state.moves[WALLET_B] = [move(4, 'BTC', '0.00898701', '-119.316')];
+    h.advance(1_000);
+    state.moves[WALLET_B].push(move(5, 'BTC', '0.0072', '-95.4528'));
+    h.advance(1_000);
+    state.moves[WALLET_B].push(move(6, 'USDC', '100', '-100'));
+    state.loans[WALLET_B] = makeLoan('0.3', '281.8112', 6);
+    expect((await look()).map(([, , , ...owed]) => owed)).toEqual([
+      ['596.58', '477.27'],
+      ['477.27', '381.82'],
+    ]);
+  });
+
+  // Catches: a warning that got lost on its way, and one that rings twice because it was sent again under another name.
+  it('sends a warning that didn’t leave again under the same name', async () => {
+    const { state, h, at } = owing();
+    await h.watch.tick();
+    state.failLoanNotice = true;
+    expect(await at('0.08')).toEqual([]);
+    state.failLoanNotice = false;
+    expect(await at('0.08')).toEqual([['8', undefined]]);
+    expect(await at('0.08')).toEqual([]);
+    expect(h.loanKeys).toEqual([h.loanKeys[0], h.loanKeys[0]]);
+  });
+});
+
 describe('UrgentNoticeWatch', () => {
   it('fires once per unprotected trade using past-year worst day, stays silent on repeat ticks, and rearms only after a valid stop is added', async () => {
     const state = {
@@ -344,6 +614,27 @@ describe('UrgentNoticeWatch', () => {
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);
+  });
+
+  // Catches: a stop that was taken back at the exchange, still counted from a list that was read before that, so that its person hears nothing.
+  it('takes no stop from an old list, looks again, and says what it then sees', async () => {
+    const state: Parameters<typeof makeHarness>[0] = {
+      positions: { [WALLET_A]: [makePosition()] },
+      orders: { [WALLET_A]: [makeStop()] },
+      ordersOldMs: 5 * 60_000,
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    // It counted for nothing, so it is asked for again with every look and not in five minutes.
+    expect(h.calls.openOrders).toBe(2);
+    expect(h.published).toHaveLength(0);
+    state.ordersOldMs = 0;
+    state.orders[WALLET_A] = [];
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    expect(h.published).toMatchObject([{ userId: ALICE, symbol: 'BTC-PERP', danger: 'no_stop' }]);
   });
 
   // Catches: a loss of $687 sent to somebody whose account holds $300, because the read of what it holds failed.

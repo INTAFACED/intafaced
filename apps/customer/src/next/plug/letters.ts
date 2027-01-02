@@ -27,6 +27,9 @@ export interface Letters {
   write(about: LetterAbout, words: string): Promise<Answer & { id?: string }>;
   answer(id: string, words: string): Promise<Answer>;
   /** It is settled for them. */ settle(id: string): Promise<Answer>;
+  /** What they said of a letter that is settled or over. It is said once, and stays. */
+  rated(id: string): Live<'helped' | 'did not help' | 'not said'>;
+  rate(id: string, helped: boolean): Promise<Answer>;
 }
 /** The longest letter our service takes. */
 export const LETTER_MOST = 10_000;

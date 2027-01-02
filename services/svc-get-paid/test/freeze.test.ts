@@ -15,6 +15,7 @@ beforeAll(async () => {
 afterEach(() => {
   w.frozen.clear();
   w.silent = false;
+  w.halted = false;
 });
 afterAll(() => w.stop());
 
@@ -29,6 +30,41 @@ async function member() {
   await w.until('the first week', sam, id, (p) => p.state === 'on');
   return { maya, sam, offer, id };
 }
+
+describe('payments are stopped for everybody', () => {
+  // Catches: a week that is taken all the same, twice afterwards, or kept back for good.
+  it.each([true, null])('a week that falls due while the answer is %s waits, and is paid once afterwards', async (halted) => {
+    const { maya, sam, id } = await member();
+    w.halted = halted;
+    await w.wait(WEEK + 60n);
+    await w.until('it to wait', sam, id, (p) => p.payments[1]?.why === 'paused');
+    await w.rounds(4);
+    expect(await paid(sam, maya)).toBe(1);
+    w.halted = false;
+    await until('it to go', () => paid(sam, maya), { good: (n) => n === 2 });
+    await w.rounds(3);
+    expect([await paid(sam, maya), (await w.read(sam, id)).asks]).toEqual([2, null]);
+  });
+
+  // Catches: a yes that is still taken then, from somebody with an account or without one, and money that is given away twice as a refund.
+  it('nobody signs a new one, with an account or without', async () => {
+    const [maya, sam, joe] = await Promise.all([w.person('maya'), w.person('sam', 200), w.stranger(200)]);
+    const offer = await w.offer(maya);
+    const body = { id: randomUUID(), wallet: joe.wallet.address };
+    const theirs = await w.ok(joe, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    const own = { id: randomUUID() };
+    const mine = await w.ok(sam, call.BUYS_CREATE, { params: { code: offer.code }, body: own });
+    const [a, b] = [await w.signed(joe.wallet, theirs.toSign), await w.signed(sam.wallet, mine.toSign)];
+    w.halted = true;
+    const no = '503 get_paid.stopped';
+    expect(await w.no(joe, call.OPEN_BUY_SIGN, { params: { id: body.id }, body: a })).toBe(no);
+    expect(await w.no(sam, call.BUY_SIGN, { params: { id: own.id }, body: b })).toBe(no);
+    w.halted = false;
+    await w.ok(joe, call.OPEN_BUY_SIGN, { params: { id: body.id }, body: a });
+    await until('it to go', () => paid(joe, maya), { good: (n) => n === 1 });
+    expect(await paid(sam, maya)).toBe(0);
+  });
+});
 
 describe('whoever has frozen everything', () => {
   // Catches: a week that somebody else signed for them, and that leaves by itself in the second their account is open again.

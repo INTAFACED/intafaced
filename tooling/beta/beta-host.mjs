@@ -18,7 +18,7 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
 import { RETENTION_MS, REWIND_SETTINGS, hostRecords, hourKeyOf, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
-import { isMainRun } from '../ci/journey-verdict.mjs';
+import { APP_REPO, JUDGES, jobsBy, judgesOf, mainRuns, newestFirst, ofMain, passedAll } from '../ci/passed-all.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -27,14 +27,19 @@ import { voiceAssetsFastReady } from '../voice/prepare-assets.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
-const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
-const APP_REPO = 'INTAFACED/intafaced';
-// The switch and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
+const CI = path.join(HERE, '..', 'ci');
+// The switch, what judges a version and the list of parts are read when this file starts, so a change of either brings the new copy up too. Else a part that was just
 // switched on for the beta stays off until something else restarts this file (31 December: a tested idea that trades by itself).
-export const READ_AT_START = Object.freeze([SELF, PHASE_FILE, path.join(HERE, 'beta-rooms-list.mjs')]);
+export const READ_AT_START = Object.freeze([
+  SELF,
+  path.join(CI, 'phase.mjs'),
+  path.join(CI, 'passed-all.mjs'),
+  path.join(HERE, 'beta-rooms-list.mjs'),
+]);
 const selfHash = () => READ_AT_START.map(fileHash).join(' ');
 
 export { BETA_SLOT };
+export { CI_BUILD, CI_FIRST, SHORT_WALK, passedAll } from '../ci/passed-all.mjs';
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
 const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
@@ -58,6 +63,7 @@ export function betaPaths(home = os.homedir()) {
     ...invitedPaths(root),
     unit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta.service'),
     roomsUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-rooms.service'),
+    dataUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-data.service'),
     frontUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-front.service'),
     tunnelUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service'),
     tunnelDropIn: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service.d', '50-beta-priority.conf'),
@@ -231,10 +237,21 @@ const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 
 const shQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
+/** The programs that run the TEST chain. A switch leaves that chain up, so a change in one of them counts as a new chain: it is kept, and starts anew. */
+const CHAIN_PROGRAMS = ['local-test-chain.mjs', 'local-test-chain-kept.mjs', 'local-test-chain-once.mjs'];
+const chainProgram = (paths) => {
+  const all = crypto.createHash('sha256');
+  for (const name of CHAIN_PROGRAMS) {
+    const file = path.join(paths.checkout, 'tooling', 'scripts', name);
+    all.update(fs.existsSync(file) ? fs.readFileSync(file) : 'none');
+  }
+  return all.digest('hex').slice(0, 16);
+};
+
 const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
   const dir = path.resolve(path.dirname(paths.anvil));
   return (
-    '#!/bin/sh\n' +
+    `#!/bin/sh\n# chain program ${chainProgram(paths)}\n` +
     `exec docker run --rm --init --network host --label ${shQuote(`${ANVIL_DIR_LABEL}=${dir}`)} --label ${shQuote(`${ANVIL_SLOT_LABEL}=${slot}`)} ${image} "anvil $*"\n`
   );
 };
@@ -890,56 +907,7 @@ export function decide({ screening, head, target, refused = null }) {
   return 'update';
 }
 
-// What judges a version of main. From the launch the beta takes main's newest version that passed all of it, and a version
-// that broke something waits for the one that puts it right (project-state#5207).
-const [WALKS, CI] = ['real-app-journeys.yml', 'ci.yml'];
-const JUDGES = [WALKS, CI];
-
-// Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): the short walks on the very
-// build it takes, and every check of CI. A red one of the long walks opens its own repair.
-// The new front's always, and every other one the run has: the beta judges a version by the script of the one it serves, so
-// a list of names here would wait for ever for a walk that left.
-export const SHORT_WALK = 'Short walk (the new front)';
-const isShortWalk = (j) => j.name.startsWith('Short walk (');
-export const CI_FIRST = 'Affected tests'; // CI's other jobs exist once this one ended
-export const CI_BUILD = 'Typecheck & build';
-const PASSED = new Set(['success', 'skipped']);
-const passedJob = (jobs, name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
-const FAILED = new Set(['failure', 'timed_out']);
-const ENOUGH = {
-  [WALKS]: (jobs) => passedJob(jobs, SHORT_WALK) && jobs.filter(isShortWalk).every((j) => j.conclusion === 'success'),
-  [CI]: (jobs) => [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => PASSED.has(j.conclusion)),
-};
-
-const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
-
-/**
- * `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. A journeys run in which a
- * machine sent no report never ends in success (its step "Red when a shard was red or sent no report"). `jobsOf`: a run's
- * jobs, of its newest attempt or of `every` one; null when they can't be read.
- */
-export async function passedAll(sha, runs, { jobsOf = async () => null, early = building } = {}) {
-  const short = String(sha).slice(0, 9);
-  for (const judge of JUDGES) {
-    const on = newestFirst(runs[judge]).filter((r) => r.head_sha === sha);
-    const [run] = on;
-    if (!run) return { ok: false, why: `${judge} has not run on ${short}` };
-    if (judge === WALKS) {
-      // The short walks move money, so one that failed stays failed on this version, however often it runs again.
-      const tries = await Promise.all(on.map((r) => jobsOf(r, { every: true })));
-      if (tries.includes(null)) return { ok: false, why: `whether a short walk failed on ${short} is unread` };
-      const lost = tries.flat().find((j) => isShortWalk(j) && FAILED.has(j.conclusion));
-      if (lost) return { ok: false, why: `${lost.name} failed on ${short}, and a later pass doesn't clear it` };
-    }
-    if (run.conclusion === 'success') continue;
-    const jobs = early ? await jobsOf(run) : null;
-    if (jobs && ENOUGH[judge](jobs)) continue;
-    if (run.status !== 'completed') return { ok: false, why: `${judge} is still running on ${short}` };
-    return { ok: false, why: `${judge} ended ${run.conclusion} on ${short} (run ${run.run_number})` };
-  }
-  return { ok: true, why: `${short} passed ${early ? 'its fast checks and the short walk' : 'everything'}` };
-}
-
+// How a version is judged stands in tooling/ci/passed-all.mjs, because a real server asks the same.
 export const ASKED_AT_ONCE = 2;
 /**
  * Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. `fits`: whether the
@@ -981,45 +949,12 @@ function ghApi(...args) {
     );
   return r.stdout;
 }
-const actionsAt = (p) => `repos/${APP_REPO}/actions/${p}`;
-
-// Which runs count as main's is the merge check's own rule.
-const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, APP_REPO));
-const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
-const judgesOf = async (more, ask) =>
-  Object.fromEntries(
-    await Promise.all(JUDGES.map(async (judge) => [judge, ofMain((await ask(mainRuns(judge, more))) ?? { workflow_runs: [] })])),
-  );
 const judgesNow = (more) => judgesOf(more, askNow);
 async function askNow(p) {
   const r = await ghConditional(p);
   if (r.status !== 200) throw new Error(`GitHub answered ${r.status || 'nothing'} for ${p}`);
   return JSON.parse(r.body);
 }
-/** Reads a run's jobs, of which GitHub gives a hundred at a time. `ask` answers one page, or null. */
-function jobsBy(ask) {
-  const asked = new Map();
-  const list = (id, filter) => {
-    const pages = async () => {
-      const jobs = [];
-      for (let page = 1; ; page++) {
-        const got = await ask(actionsAt(`runs/${id}/jobs?filter=${filter}&per_page=100&page=${page}`));
-        if (!got) return null;
-        jobs.push(...got.jobs);
-        if (!got.jobs.length || jobs.length >= got.total_count) return jobs;
-      }
-    };
-    const key = `${filter} ${id}`;
-    if (!asked.has(key)) asked.set(key, pages());
-    return asked.get(key);
-  };
-  return async (run, { every = false } = {}) => {
-    const latest = await list(run.id, 'latest');
-    // Jobs that all belong to the first try have no earlier one to ask about.
-    return !every || !latest || latest.every((j) => j.run_attempt === 1) ? latest : list(run.id, 'all');
-  };
-}
-
 async function passedNow(sha) {
   try {
     return await passedAll(sha, await judgesNow(`head_sha=${sha}&per_page=20`), { jobsOf: jobsBy(askNow) });
@@ -2423,6 +2358,11 @@ async function serve(paths) {
       log(paths, `priority: ${err.message}`);
     }
     try {
+      syncData(paths);
+    } catch (err) {
+      log(paths, `data: ${err.message}`);
+    }
+    try {
       syncRooms(paths);
     } catch (err) {
       log(paths, `rooms: ${err.message}`);
@@ -2672,6 +2612,58 @@ export function syncRooms(
   }
   log(paths, failed ? `rooms: systemctl ${failed.join(' ')} failed; the next round tries again` : 'rooms: told to start');
   return failed ? 'failed' : 'started';
+}
+
+const DATA_SERVICE = 'intafaced-beta-data.service';
+
+/**
+ * Does nothing until the user's session ends, with the machine or without it, and then stops the ledger and Postgres in order. The beta's own
+ * service leaves both running when it restarts, so an update costs no outage, and that is why the stop can't be in it. `Before` turns round when
+ * things stop: the beta's service is gone first and can't start again what is stopped here. Nobody can stop it by hand, and it is never restarted,
+ * because that would be a stop.
+ */
+function dataUnitText(paths, { node = process.execPath, env = process.env } = {}) {
+  const pgBin = env.LOCAL_STACK_PG_BIN ? ` LOCAL_STACK_PG_BIN=${env.LOCAL_STACK_PG_BIN}` : '';
+  return `[Unit]
+Description=INTAFACED beta: its ledger and database stop in order when the session ends (intafaced tooling/beta/beta-host.mjs, #21044)
+Before=${BETA_SERVICE}
+RefuseManualStop=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=LOCAL_STACK_SLOT=${BETA_SLOT} LOCAL_STACK_STATE=${paths.state} LOCAL_STACK_PG_DURABLE=1${pgBin}
+ExecStart=/bin/true
+ExecStop=${node} ${path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs')} park
+TimeoutStopSec=30
+${PRIORITY_LINES}
+[Install]
+WantedBy=default.target
+`;
+}
+
+/** A changed text is only read again: systemd takes the new stop from it, and the databases go on. */
+export function syncData(
+  paths,
+  systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
+) {
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  if (read(paths.unit) === null) return 'none';
+  const before = read(paths.dataUnit);
+  const wanted = dataUnitText(paths);
+  if (before === wanted) return 'keep';
+  fs.writeFileSync(paths.dataUnit, wanted);
+  const failed = [['daemon-reload'], ['enable', DATA_SERVICE], ['start', DATA_SERVICE]].find((step) => systemctl(...step).status !== 0);
+  if (failed) {
+    // The next round tries again.
+    if (before === null) fs.rmSync(paths.dataUnit, { force: true });
+    else fs.writeFileSync(paths.dataUnit, before);
+  }
+  log(
+    paths,
+    failed ? `data: systemctl ${failed.join(' ')} failed; the next round tries again` : 'data: stops in order when the session ends',
+  );
+  return failed ? 'failed' : 'set';
 }
 
 function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {

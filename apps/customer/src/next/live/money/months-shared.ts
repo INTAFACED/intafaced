@@ -6,7 +6,7 @@ import { perObject } from '../store';
 import type { Made } from './past';
 
 /** Said while the bank can't tell what lay in Spending: then it stays a place outside. */
-export const WITHOUT_SPENDING = 'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.';
+export const WITHOUT_SPENDING = 'Spending isn’t included. Money you moved there is still yours, but this page counts it as an outflow.';
 
 /** What the figures of the moments that are kept were counted with. */
 export interface Pins {

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { asksSpend, canSpend } from './can-spend.ts';
-import type { Known, Live, Plug } from '../plug.ts';
+import type { Known, Live, Plug, Who } from '../plug.ts';
 import type { Standing } from '../plug/person.ts';
 import type { SpendNow } from '../plug/spend.ts';
 
@@ -18,9 +18,10 @@ const HAS: SpendNow = {
     { pocket: 'wallet', amount: '1204' },
   ],
 };
-const says = (now: Known<SpendNow | null>, is: Standing['is'] = 'open') =>
+const says = (now: Known<SpendNow | null>, is: Standing['is'] = 'open', as: Who['as'] = 'visitor') =>
   canSpend(
     partial<Plug>({
+      who: of(known<Who>({ as, name: null, blocked: null })),
       spend: partial<NonNullable<Plug['spend']>>({ now: of(now) }),
       person: partial<NonNullable<Plug['person']>>({ standing: of(known(partial<Standing>({ is }))) }),
     }),
@@ -44,6 +45,28 @@ it('says what can be spent now, and no sum that can’t', () => {
     'in your wallet can’t be read',
   );
   expect(says(known(null))).toBeNull();
+  // Somebody signed in hears that there is none, and no sum.
+  expect(says(known(null), 'open', 'person')).toEqual({
+    title: 'What you can spend isn’t known right now',
+    words: 'Money in Trading can’t pay a shop or a friend directly.',
+  });
+});
+
+// Catches: "No spendable balance outside Trading." to somebody whose $149.00 lies in MetaMask, which is outside Trading.
+it('names the dollars in a wallet they brought, and the next step', () => {
+  const words = (brought: SpendNow['brought'], amount: string | null = '0') =>
+    says(known({ ...HAS, now: '0', parts: [{ pocket: 'wallet', amount }], ...(brought ? { brought } : {}) }))?.words;
+  const MM = { name: 'MetaMask', amount: '149' };
+  expect(words(MM)).toBe('$149 in MetaMask. Pay only uses your INTAFACED wallet.');
+  expect(words({ ...MM, move: '149' })).toBe('$149 in MetaMask. Move it to Spending to pay.');
+  expect(words({ ...MM, home: { to: '0xmade', amount: '149' } })).toBe('$149 in MetaMask. Move it to your INTAFACED wallet to pay.');
+  expect(words({ ...MM, ours: '50' })).toBe('$149 in MetaMask, $50 in your INTAFACED wallet. Open it to pay.');
+  // It pays by itself, so its dollars are in the figure and go by its name.
+  expect(words({ ...MM, pays: true, ours: '50' }, '149')).toBe('$149 in MetaMask. $50 in your INTAFACED wallet. Open it to pay with that.');
+  expect(words({ ...MM, amount: null }, null)).toBe('MetaMask can’t be read right now');
+  // With nothing anywhere, and with Trading alone, it is true.
+  expect(words({ ...MM, amount: '0' })).toBe('No spendable balance outside Trading.');
+  expect(words(undefined)).toBe('No spendable balance outside Trading.');
 });
 
 it('hears only the question about themselves', () => {

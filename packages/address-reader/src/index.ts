@@ -12,6 +12,7 @@ export type {
   RealLeverage,
   RealLines,
   RealList,
+  RealLoan,
   RealMarginMove,
   RealMoney,
   RealNow,

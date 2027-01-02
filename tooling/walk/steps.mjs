@@ -2,7 +2,23 @@
 // (apps/customer/tests/real-app), read from the version that is walked: whoever changes a button changes it there, or the checks fail.
 // A step ends when the exchange has it. Where its button is gone it fails and says which one.
 import path from 'node:path';
-import { bookLine, fail, go, here, PUBLIC, settlePage, squash, units, venueBook, venueMoney, vis, wait, why } from './kit.mjs';
+import {
+  askedFor,
+  bookLine,
+  fail,
+  go,
+  here,
+  PUBLIC,
+  settlePage,
+  squash,
+  units,
+  venueBook,
+  venueMoney,
+  vis,
+  wait,
+  why,
+  wrong,
+} from './kit.mjs';
 
 const recorded = (file) => import(path.join(process.cwd(), 'apps/customer/tests/real-app', file));
 /** `here.patience`: a busy machine that other people use too says how long a button may take to come. */
@@ -10,6 +26,9 @@ const there = (one, what) =>
   one
     .waitFor({ timeout: here.patience ?? 10_000 })
     .catch((e) => fail(`${what} ${/strict mode/.test(e) ? 'stands there more than once, so none was pressed' : 'is not there to press'}`));
+/** Opens an address, before anything is pressed. Where the app was changing pages itself at that moment the browser drops the first try (#21777, #23234). */
+export const opened = (page, room) =>
+  page.goto(PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? page.goto(PUBLIC + room) : Promise.reject(e)));
 const HOLD_MS = 1200;
 const LONG_HOLD_MS = 6000;
 
@@ -39,7 +58,7 @@ export function everyday(t, user) {
     const form = page.getByRole('form', { name: `Order for ${market}`, exact: true });
     if (!(await vis(form))) {
       // On another market of the desk this loads the desk for the one that was asked for, as a link to it does.
-      await page.goto(`${PUBLIC}/trade/futures?symbol=${market}`);
+      await opened(page, `/trade/futures?symbol=${market}`);
       await there(form, `the desk's order form for ${market}`);
       await settlePage(page);
     }
@@ -83,7 +102,7 @@ export function everyday(t, user) {
     const one = button(page, name);
     // A receipt or another sheet may still lie on top of it.
     if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1 || !(await vis(one))) {
-      await page.goto(`${PUBLIC}/coin/${coin}`);
+      await opened(page, `/coin/${coin}`);
       await settlePage(page);
     }
     const more = button(page, 'More');
@@ -125,9 +144,10 @@ export function everyday(t, user) {
   };
   async function onPhone(side, coin, worth, { limit, stop, target, leverage, send }) {
     await atCoin(coin, side === 'long' ? 'Long' : 'Short');
-    const sheet = page.getByRole('dialog', { name: /^(Long|Short) / }).last();
+    // Somebody's first long is called "Buy Ethereum".
+    const sheet = page.getByRole('dialog', { name: /^(Long|Short|Buy) / }).last();
     const box = (name) => sheet.getByRole('textbox', { name });
-    // A new person's sheet begins with what they can lose. Against an open trade there is no such choice, and the app closes instead.
+    // A new person's sheet begins with what they buy, and the rest stands behind Details. Against an open trade there is no such choice, and the app closes instead.
     await there(button(sheet, 'Worth').or(box('Worth')).first(), `"Worth" in the ${side} sheet of ${coin}`);
     if (!(await vis(button(sheet, 'Worth'))))
       fail(
@@ -135,15 +155,18 @@ export function everyday(t, user) {
       );
     await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
+    // The arrow drawn before it is part of its name.
+    const details = sheet.getByRole('button', { name: /Details$/, expanded: false });
+    if (await vis(details)) await press(details);
     // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
     if (stop === false || stop === null) await press(button(sheet, 'None'));
-    await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
-    if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
+    await press(button(sheet, limit === undefined ? 'Market' : 'Limit'));
+    if (limit !== undefined) await box(/^Limit price, a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
     if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
     if (target) await box('Take profit, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
-    return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
+    return held(/^Hold to (long|short|buy)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
   const order =
     (side) =>
@@ -212,7 +235,8 @@ export function everyday(t, user) {
     back: (amount = 'all', how) => moved(false, amount, how),
     /**
      * Holds back one answer the app waits for ('positions', 'orders/open', 'balances', any end of an address under /api/), or with `{ fail: 503 }`
-     * lets it fail, each time it is asked, until `letGo()`. That one fails when nobody had asked, because then the look proved nothing.
+     * lets it fail, each time it is asked, until `letGo()`. That one fails when nobody had asked, because then the look proved nothing,
+     * and when the holding itself went wrong. The step then fails too, also without `letGo()`.
      */
     async holdBack(answer, { fail: status = 0 } = {}) {
       let open;
@@ -238,19 +262,28 @@ export function everyday(t, user) {
           return route.fallback();
         }
         // What our service does with a part that is late: the others come, and the page asks for this one by itself.
-        const response = await route.fetch();
-        const json = await response.json();
+        const whole = await askedFor(route.request());
+        // A bundle that was refused as a whole holds no parts: the page gets that answer as it came.
+        if (whole.status !== 200) return route.fulfill(whole);
+        const json = JSON.parse(whole.body);
         for (const i of hits) json.answers[i] = status ? refused : null;
-        return route.fulfill({ response, json });
+        return route.fulfill({ ...whole, body: JSON.stringify(json) });
       };
-      // The page may have given up on a question that was held for long.
-      const guarded = (route) => handler(route).catch((e) => console.log(`holding back ${answer}: ${why(e)}`));
+      let broke = null;
+      const guarded = (route) =>
+        handler(route).catch(async (e) => {
+          // The page may have given up on a question that was held for long.
+          if (page.isClosed() || route.request().failure()) return;
+          if (!broke) wrong.push((broke = new Error(`holding back ${answer}: ${why(e)}`)));
+          await route.abort().catch(() => {});
+        });
       await page.route('**/api/**', guarded);
       return {
         times: () => times,
         async letGo() {
           open();
           await page.unroute('**/api/**', guarded);
+          if (broke) throw broke;
           if (!times) fail(`nobody asked for "${answer}" meanwhile, so nothing was held back. Asked were: ${[...asked].sort().join(', ')}`);
           return `${answer} was held back ${times} times`;
         },

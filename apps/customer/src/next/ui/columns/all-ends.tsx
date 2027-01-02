@@ -4,48 +4,107 @@
  */
 import type { JSX } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
+import { inDollars, rateOf } from '../../base/aside.ts';
+import { allAtStops, atStops } from '../../base/at-stops.ts';
+import { noBetter } from '../../base/cents.ts';
 import { add, cmp } from '../../base/dec.ts';
-import { filteredAnswers } from '../../base/known.ts';
-import type { Dec, Draft, MarketId, Outcome, Position, Told } from '../../plug.ts';
+import { stopRisk } from '../../base/held.ts';
+import { filteredAnswers, still } from '../../base/known.ts';
+import type { Account, Danger, Dec, Draft, Known, Live, MarketId, Outcome, Position, Told } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
 import { cash, tone, useKnown, usePlug } from './kit.tsx';
 import { At } from './times.tsx';
 import { known } from './trail.ts';
 
 export interface AllEnd {
-  /** From the price of now, the fees of leaving paid: the same figure as each of them has under "Comes next". Null: nothing to add up. */
+  /** From the price of now, the fees of leaving paid, in dollars: each trade in the cents of its own row under "Upcoming". Null: nothing to add up. */
   sum: Dec | null;
   /** Said under it: whether it counts every trade, and if not, how many of them stay open there. */
   words: string;
 }
-const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
-  // One that closes only a part, or that comes after the liquidation, ends no trade.
-  const whole = all.flatMap((p) => (p[what] && p[what].covers === undefined ? [p[what]] : [])),
-    figures = whole.map((x) => x.ahead ?? null),
-    stay = all.length - whole.length;
-
-  const noun = what === 'stop' ? 'stop loss' : 'take profit';
-  const capPlural = what === 'stop' ? 'Stop losses' : 'Take profits';
-  if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null)) return { sum: null, words: `${capPlural} not known` };
-  if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? `No ${noun} to count on` : `No ${noun}` };
-  return {
-    sum: (figures as Dec[]).reduce((a, b) => add(a, b)),
-    words: stay
-      ? `at ${whole.length === 1 ? `one ${noun}` : `${whole.length} ${capPlural.toLowerCase()}`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
-      : `at every ${noun}`,
-  };
+type Dangers = Known<readonly Danger[]> | undefined;
+const one = (n: number): string => (n === 1 ? 'one' : `${n}`);
+const at = (many: number, noun: string, rest: readonly (string | false)[]): string => {
+  const not = rest.filter(Boolean);
+  return not.length
+    ? `at ${many === 1 ? `one ${noun}` : `${many} ${noun === 'stop loss' ? 'stop losses' : 'take profits'}`}, ${not.join(', ')}`
+    : `at every ${noun}`;
 };
-export const allEnds = (all: readonly Position[]): readonly [AllEnd, AllEnd] => [endOf(all, 'stop'), endOf(all, 'target')];
+const staysOpen = (n: number): string | false => n > 0 && `${one(n)} ${n === 1 ? 'stays' : 'stay'} open`;
+/** The same sum as the desk and "how much can I lose" in Search: `base/at-stops.ts` says what each trade makes there, and whether that can be counted on. */
+function atAllStops(all: readonly Position[], dangers: Dangers, account: Account | null): AllEnd {
+  if (all.some((p) => p.guardsRead !== 'known')) return { sum: null, words: 'Stop losses not known' };
+  // One that closes only a part, or that comes after the liquidation, ends no trade.
+  const risks = all.map((p) => stopRisk(p, dangers).is),
+    whole = all.filter((_, i) => risks[i] === 'whole'),
+    unsure = risks.filter((is) => is === 'unsafe').length;
+  if (!whole.length)
+    return {
+      sum: null,
+      words: unsure
+        ? `${unsure === 1 ? 'Stop loss' : 'Stop losses'} not confirmed`
+        : all.some((p) => p.fired)
+          ? 'No stop loss to count on'
+          : 'No stop loss',
+    };
+  const sum = allAtStops(whole.map((p) => atStops(p, dangers, rateOf(account, p))));
+  if (sum === null) return { sum, words: 'Stop losses not known' };
+  return {
+    sum,
+    words: at(whole.length, 'stop loss', [unsure > 0 && `${one(unsure)} not confirmed`, staysOpen(all.length - whole.length - unsure)]),
+  };
+}
+function atAllTargets(all: readonly Position[], account: Account | null): AllEnd {
+  const whole = all.filter((p) => p.target && p.target.covers === undefined),
+    made = whole.flatMap((p) => (p.target!.ahead == null ? [] : (inDollars(p, p.target!.ahead, account) ?? [])));
+  if (all.some((p) => p.guardsRead !== 'known') || made.length < whole.length) return { sum: null, words: 'Take profits not known' };
+  if (!whole.length) return { sum: null, words: all.some((p) => p.targetFired) ? 'Take profit still filling' : 'No take profit' };
+  return { sum: add('0', ...made.map(noBetter)), words: at(whole.length, 'take profit', [staysOpen(all.length - whole.length)]) };
+}
+export const allEnds = (all: readonly Position[], dangers?: Dangers, account: Account | null = null): readonly [AllEnd, AllEnd] => [
+  atAllStops(all, dangers, account),
+  atAllTargets(all, account),
+];
 
-export function AllEnds({ close }: { close(draft: Draft): void }): JSX.Element | null {
-  const plug = usePlug();
-  usePart(plug.positions, (all) => [all.length, ...allEnds(all).map((x) => (x.sum === null ? '' : cash(x.sum, true)) + x.words)].join('|'));
-  const all = known(plug.positions.read()) ?? [];
+const NONE: Live<null> = still({ is: 'unknown', why: '' });
+export function AllEnds({
+  close,
+  leave,
+}: {
+  close(draft: Draft): void;
+  /** "Walk away", where the check behind it is there. */ leave?(): void;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    now = () => {
+      const all = known(plug.positions.read()) ?? [];
+      return { all, ends: allEnds(all, plug.dangers?.read(), known(plug.account.read()) ?? null) };
+    },
+    drawn = (): string => {
+      const { all, ends } = now();
+      return [all.length, ...ends.map((x) => (x.sum === null ? '' : cash(x.sum, true)) + x.words)].join('|');
+    };
+  // What the stops cost also hangs on the risk reader and on what each dollar is worth. It draws again only for another line.
+  usePart(plug.positions, drawn);
+  usePart(plug.dangers ?? (NONE as never), drawn);
+  usePart(plug.account, drawn);
+  const { all, ends } = now();
+  const away =
+    leave && plug.walkAway && plug.mode !== 'watching' && all.length ? (
+      <button type="button" className="press quiet" onClick={leave}>
+        Walk away
+      </button>
+    ) : null;
   // One trade says all of this in its own row.
-  if (all.length < 2) return null;
+  if (all.length < 2)
+    return away ? (
+      <div className="together">
+        <span className="sum" />
+        {away}
+      </div>
+    ) : null;
   return (
     <div className="together">
-      {allEnds(all).map(({ sum, words }) => (
+      {ends.map(({ sum, words }) => (
         <span key={words} className="sum">
           {sum === null ? null : (
             <b>
@@ -58,6 +117,7 @@ export function AllEnds({ close }: { close(draft: Draft): void }): JSX.Element |
           <small>{words}</small>
         </span>
       ))}
+      {away}
       {plug.mode === 'watching' ? null : (
         <button type="button" className="press quiet" onClick={() => close({ do: 'close all' })}>
           Close all

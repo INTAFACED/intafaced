@@ -1,12 +1,12 @@
 /** What a payment out of their wallet was for, and what came back of it. Only svc-money knows it. Where it doesn't answer, the line says so and stays. */
-import { useEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react';
 import { isZero } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import type { LimitsPart } from '../../plug/rooms/limits.ts';
-import { cash, usePlug } from '../columns/kit.tsx';
+import { cash, HouseIs, usePlug } from '../columns/kit.tsx';
 
 /** What a network's list shows of their wallet. Nothing else can have been paid out of it. */
 const SHOWN = /^wallet:(0x[0-9a-f]{64}):\d+$/i;
@@ -17,6 +17,7 @@ const NAMES = {
   membership: 'A membership',
   refund: 'Money given back',
   saving: 'Into savings',
+  payout: 'A payout',
   // Nobody can say what these were for.
   signed: '',
   sent: '',
@@ -25,9 +26,21 @@ type Row = ComponentType<{ name: ReactNode; more?: ReactNode; children: ReactNod
 
 /** The transaction that a line of Activity shows, or null. */
 export const transactionOf = (id: string): string | null => SHOWN.exec(id)?.[1] ?? null;
-export function WhatFor({ of: { id, amount }, as }: { of: Pick<Line, 'id' | 'amount'>; as: Row }): JSX.Element | null {
-  const tx = transactionOf(id);
-  return tx && amount !== null ? <Asks tx={tx} amount={amount} as={as} /> : null;
+export function WhatFor({ of: { id, amount, opens }, as: Is }: { of: Pick<Line, 'id' | 'amount' | 'opens'>; as: Row }): JSX.Element | null {
+  const { leave } = useContext(HouseIs),
+    tx = transactionOf(id);
+  return (
+    <>
+      {tx && amount !== null ? <Asks tx={tx} amount={amount} as={Is} /> : null}
+      {opens && leave ? (
+        <Is name="Shop pass">
+          <button type="button" className="m-copy" onClick={() => leave({ room: 'more', part: opens })}>
+            Open the pass
+          </button>
+        </Is>
+      ) : null}
+    </>
+  );
 }
 
 function Asks({ tx, amount, as: Is }: { tx: string; amount: Dec; as: Row }): JSX.Element | null {

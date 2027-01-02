@@ -5,6 +5,7 @@ import {
   createTradingSessionApi,
   createVenueWalletApi,
   heldKey,
+  letGo,
   joinLiveSession,
   keyFor,
   type ExpectedOwnerAction,
@@ -20,16 +21,19 @@ import {
   keys,
   noOrders,
   NOT_WHAT_WAS_ASKED,
+  startClosing,
   startSession,
   venueApi,
   type Acting,
+  type ActionResult,
+  type ClosingKey,
   type SessionSigning,
   type SignedOn,
   type VenueStatus,
   type VenueUp,
 } from '../../features/trade/plain';
 import type { Known, Refused } from '../plug';
-import { feeFirst, notSent, refusedAs } from './orders/words';
+import { closesFrozen, feeFirst, notSent, refusedAs } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import { cell } from './cell';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
@@ -132,16 +136,16 @@ export const ALLOW: Readonly<Record<Exclude<Allow, 'fee'>, string>> = {
 };
 const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Connect declined': 'The wallet was not connected. Nothing was sent.',
-  'Signer not on venue network': 'Connect the wallet you trade with first. Nothing was sent.',
+  'Signer not on venue network': 'Connect your trading wallet first. Nothing was sent.',
   'Session needed': 'Allow trading in this tab first. Nothing was sent.',
   'Session key gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
   'Approve our fee': 'Agree to the INTAFACED fee',
   'Not what was asked': 'Your wallet was asked for something else than this. Nothing was signed or sent.',
-  'Prepare unread': 'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
+  'Prepare unread': 'Our service returned an unreadable response, so nothing was sent. Try again in a moment.',
 };
 /** What the page says before it is asked, and what it is told when it asks. */
 export const inUse = (uses: number): string =>
-  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or take its stop and target away first.`;
+  `${uses === 1 ? 'One exit still needs it' : `${uses} exits still need it`}. Close that trade or remove its stop loss and take profit first.`;
 const endOf = (iso: string | null): number | null => {
   const at = iso === null ? NaN : Date.parse(iso);
   return Number.isNaN(at) ? null : at;
@@ -161,6 +165,9 @@ const START_AGAIN_MS = [1_000, 2_000, 4_000] as const;
 const START_MOST_MS = 12_000;
 const NOT_STARTED = 'Our own service didn’t answer, so trading isn’t allowed and nothing was sent. Try again in a moment.';
 const ALLOWED_MS = 60_000;
+/** A close has to arrive before its key ends. */
+const CLOSES_STILL_MS = 15_000;
+const NOT_CONFIRMED = 'The exchange hasn’t confirmed it. Nothing was closed. Try again in a moment.';
 const ALL = ['trading', 'fee', 'stops'] as const;
 
 export function createAccess(person: Person, wallet: Wallet) {
@@ -170,6 +177,13 @@ export function createAccess(person: Person, wallet: Wallet) {
   let current: SessionView | null = null;
   let running: Promise<void> | null = null;
   let visit = { user: person.userId() };
+
+  /** It was for one wallet, and until it ends the exchange takes an order from whoever has it. */
+  function forgetKey(userId: string): void {
+    const key = held ?? heldKey(userId);
+    held = null;
+    if (key) letGo(userId, key);
+  }
 
   const status = (): VenueUp | null => {
     const known = up.read();
@@ -199,8 +213,10 @@ export function createAccess(person: Person, wallet: Wallet) {
    * signature lets nobody do anything else, so it is never the riskier one.
    */
   async function closesByWallet(lacks: boolean): Promise<boolean> {
-    const is = byKey() && status()?.ownerSignsCloses === true && owner() !== null && (await isFrozen(lacks));
-    byWallet = is ? 'frozen' : lacks && is === null ? 'unread' : null;
+    const bySelf = status()?.ownerSignsCloses === true;
+    const is = closesFrozen(status()) && owner() !== null && (await isFrozen(lacks));
+    // Our service closes only for an account that it knows is frozen.
+    byWallet = is ? 'frozen' : bySelf && lacks && is === null ? 'unread' : null;
     // What holds the order against its review is there before the press, and says itself when it isn't.
     if (byWallet) void import('../../features/protocol/embedded-wallet/own-close').catch(() => undefined);
     return byWallet !== null;
@@ -210,7 +226,9 @@ export function createAccess(person: Person, wallet: Wallet) {
   const session = (): SessionSigning => ({
     tradesSignedBy: status()?.tradesSignedBy ?? 'owner_wallet',
     live: byKey() && keyFor(current, held) === 'use' ? held : null,
-    ...(byWallet ? { closesByWallet: true, freezeUnread: byWallet === 'unread' } : {}),
+    ...(byWallet
+      ? { closesByWallet: true, freezeUnread: byWallet === 'unread', ...(status()?.ownerSignsCloses ? {} : { serviceCloses: true }) }
+      : {}),
   });
   const connect: Acting['connect'] = async (address) => {
     const answer = await connectWallet(createVenueWalletApi(person.api()), address, (request) => wallet.sign(request, chain()));
@@ -218,6 +236,44 @@ export function createAccess(person: Person, wallet: Wallet) {
     if (answer.status === 'refused') return { ok: false, detail: refusedAs(answer.failure).words };
     return { ok: false, detail: answer.status === 'failed' ? answer.message : null };
   };
+  /** The key our service closes with while the account is frozen, and whose it is. One press of the wallet is enough for several closes. */
+  let closer: { readonly who: string; readonly key: Promise<ClosingKey | ActionResult> } | null = null;
+  const closing = async (): Promise<Awaited<ReturnType<NonNullable<Acting['closing']>>>> => {
+    const [mine, userId, on] = [owner(), person.userId(), status()];
+    if (!mine || !userId || !on) return { kind: 'wallet_failed', message: SAY['Signer not on venue network'] };
+    const who = whose(userId, mine);
+    const had = closer?.who === who ? closer : null;
+    const was = had && (await had.key);
+    const isOver = !was || 'kind' in was || was.until <= Date.now() + CLOSES_STILL_MS;
+    // Closes of several markets go out together, and whoever was first has asked for all of them.
+    if (isOver && (closer === had || closer?.who !== who)) closer = { who, key: confirmClosing(mine, on) };
+    const key = await closer!.key;
+    return 'kind' in key ? key : { role: 'agent', address: key.address };
+  };
+  async function confirmClosing(mine: string, on: VenueUp): Promise<ClosingKey | ActionResult> {
+    const sessions = createTradingSessionApi(person.api());
+    const given = await startClosing({
+      sessions,
+      submit: venueApi(person.api()).submit,
+      sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }, chain()),
+      connect,
+      owner: mine,
+      on: signedOn(on),
+    });
+    if ('key' in given) {
+      // The exchange lists a new key a moment later, and takes nothing from it before.
+      for (let tries = 0; tries < 20; tries += 1) {
+        const now = await sessions.session(mine);
+        if (now.ok && now.data.current?.state === 'live' && now.data.current.agentAddress.toLowerCase() === given.key.address) break;
+        await new Promise((go) => setTimeout(go, 700));
+      }
+      return given.key;
+    }
+    if (given.kind === 'rejected' || (given.kind === 'unconnected' && given.detail === null)) return { kind: 'rejected' };
+    const code = 'code' in given ? (given.code ?? undefined) : undefined;
+    const message = code === NOT_WHAT_WAS_ASKED ? SAY['Not what was asked'] : 'message' in given ? given.message : NOT_CONFIRMED;
+    return { kind: 'refused', code, message: message || NOT_CONFIRMED, beforeWallet: false };
+  }
   const acting = (): Acting => ({
     owner: owner(),
     venue: venueApi(person.api()),
@@ -225,6 +281,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     connect,
     ...onNow(),
     session,
+    closing,
     say: (words) => SAY[words],
   });
   const actions = createVenueActions(acting, noOrders('Only the ticket sends orders. Nothing was sent.'));
@@ -421,6 +478,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     held = null;
     current = null;
     byWallet = null;
+    closer = null;
     saidFrozen = false;
     up.set({ is: 'loading' });
     now.set({ is: 'loading' });
@@ -475,6 +533,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       });
     const who = whose(userId, mine);
     if (of?.who !== who) {
+      if (of) forgetKey(userId);
       of = {
         who,
         has: { trading: null, fee: null, stops: null },
@@ -521,7 +580,7 @@ export function createAccess(person: Person, wallet: Wallet) {
    */
   async function oneBalance(): Promise<Refused | null> {
     const mine = owner();
-    if (!mine || !person.userId() || !status()) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !person.userId() || !status()) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const { accountMode } = venueApi(person.api());
     const apart = await accountMode(mine);
     if (!apart.ok) return refusedAs(apart);
@@ -541,7 +600,7 @@ export function createAccess(person: Person, wallet: Wallet) {
   async function refer(): Promise<Refused | null> {
     const mine = owner();
     const code = status()?.referralCode;
-    if (!mine || !person.userId() || !code) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !person.userId() || !code) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const no = notSent(await actions.run({ kind: 'set_referrer', code }, { actionKey: keys.referrer(mine, draftId()) }));
     if (no) return no;
     const { referral } = venueApi(person.api());
@@ -557,7 +616,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const mine = owner();
     const userId = person.userId();
     const on = status();
-    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const venue = venueApi(person.api());
     let done = false;
     const ended = (refusal: Refused | null) => {
@@ -597,7 +656,9 @@ export function createAccess(person: Person, wallet: Wallet) {
           saidFrozen = false;
           return ended(null);
         }
-        if (result.kind === 'rejected') return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
+        // A no to connecting the wallet for trading comes back without words. Nothing went to the exchange then.
+        if (result.kind === 'rejected' || (result.kind === 'unconnected' && result.detail === null))
+          return { refused: 'next.wallet_rejected', words: 'Rejected in your wallet.' };
         if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
         if ('code' in result && result.code === 'trade.account_frozen_self') saidFrozen = true;
         const detail = 'message' in result ? result.message : (result.detail ?? '');
@@ -635,7 +696,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const mine = owner();
     const userId = person.userId();
     const on = status();
-    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    if (!mine || !userId || !on) return { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' };
     const venue = venueApi(person.api());
     const taken = async (): Promise<Refused | null> => {
       if (what === 'trading') {
@@ -667,6 +728,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     };
     const no = await taken();
     if (no) return no;
+    if (what === 'trading' && session === undefined && owner() === mine) forgetKey(userId);
     const over = () =>
       session === undefined
         ? of?.given[what] === null

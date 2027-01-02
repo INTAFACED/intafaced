@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { clockTime } from '../../../shared/time.ts';
 import { boxOf } from '../../base/size.ts';
 import { coverOf, lateSays, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
@@ -7,11 +8,13 @@ import { billGoes } from '../../base/bill-goes.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { fromMinor } from '../../base/bank-amount.ts';
 import { abs, cmp } from '../../base/dec.ts';
+import { rupiah } from '../../base/rupiah.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
 import { baseOf, coinOf, isAsked, known, type Need } from '../columns/trail.ts';
-import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { cash, Face, HouseIs, marketsBy, pct, tone, useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
 import { useReading } from './reading.tsx';
@@ -50,6 +53,34 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       });
     }
   }
+  const asks = useSomeRead((!reading && plug.cardAsks) || NOT_YET);
+  const backs = useSomeRead((!reading && plug.shopAsks) || NOT_YET);
+  const { leave } = useContext(HouseIs);
+  // First, because somebody stands at a till and the question ends by itself.
+  need.unshift(
+    ...backs.map((ask) => ({
+      id: `need:refund:${ask.id}`,
+      market: null,
+      words: hidden
+        ? `${ask.by} asks for a refund`
+        : `${ask.by} asks to give ${ask.till ? cash(fromMinor(ask.minor)) : rupiah(ask.minor)} back`,
+      cost: null,
+      says: 'Only you can give it back',
+      act: 'Answer',
+      page: { k: 'account' } as const,
+      press: () => leave?.({ room: 'more', part: `${ask.till ? 'till' : 'shop'}/${ask.sale}` }),
+    })),
+    ...asks.map((ask) => ({
+      id: `need:card:${ask.id}`,
+      market: null,
+      words: hidden ? `@${ask.who} asks to use your card` : `@${ask.who} asks for ${cash(ask.amount)}`,
+      cost: null,
+      says: `${ask.payee} · answer by ${clockTime(ask.until)}`,
+      act: 'Answer',
+      page: { k: 'account' } as const,
+      press: () => leave?.({ room: 'more', part: 'card' }),
+    })),
+  );
   const wallet = useWalletNeed(plug, !!reading);
   if (wallet) need.push(wallet);
   const protectedTrades = usePart(plug.positions, (rows) =>

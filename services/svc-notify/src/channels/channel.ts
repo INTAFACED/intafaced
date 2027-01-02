@@ -84,6 +84,9 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.urgent.part_stop': 'always',
   'trade.urgent.late_stop': 'always',
   'trade.urgent.unwatched': 'always',
+  'trade.urgent.walk_away': 'always',
+  'trade.urgent.loan': 'always',
+  'trade.urgent.loan_sold': 'always',
   'trade.urgent.order_stays': 'always',
   'trade.exit_failed.stop_loss': 'always',
   'trade.exit_failed.take_profit': 'always',
@@ -93,9 +96,19 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.risk.liquidation': 'always',
   'bank.bill.missed': 'always',
   'bank.shop.other_number': 'always',
+  // Only to the shop's owner, because nobody else can give it back while the guest stands there.
+  'bank.shop.refund_asked': 'always',
+  // Only to the card's owner. They have five minutes, and no answer is a no.
+  'money.card_asks': 'always',
+  // Their own limit for a day goes up, and for 24 hours they can still stop it.
+  'money.guard.higher_limit': 'always',
+  // Only to the seller. They have a day to stop another wallet, and nobody else can.
+  'money.guard.paid_into_asked': 'always',
+  'money.guard.paid_into_counts': 'always',
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',
+  'protocol.protected_account.own.friend_agreed': 'always',
   'protocol.protected_account.own.daily_changed': 'always',
   'protocol.protected_account.own.allowance_given': 'always',
   'protocol.protected_account.own.all_stopped': 'always',
@@ -116,6 +129,8 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
 };
 
 export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);
+/** What whoever has the phone must not be able to silence: no mute holds it back on a way that stands. */
+export const isNeverMuted = (kind: string): boolean => kind === 'money.guard.higher_limit';
 export const isPushAlwaysKind = (kind: string): boolean => isPushAllowedKind(kind) && PHONE_KINDS[kind] === 'always';
 
 export interface NotificationChannel {

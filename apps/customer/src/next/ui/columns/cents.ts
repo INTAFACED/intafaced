@@ -4,9 +4,10 @@
  */
 import { centsTo, nearest, noBetter, noLess } from '../../base/cents.ts';
 import { abs, add, cmp, isDec, isZero, places, sub } from '../../base/dec.ts';
-import { cut } from '../../base/activity-amounts.ts';
+import { cut, savingsMoved } from '../../base/activity-amounts.ts';
 import { money } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
+import type { Line } from '../../plug/money.ts';
 import { cash } from './kit.tsx';
 
 export { centsTo, cut };
@@ -25,6 +26,9 @@ export const exact = (x: Dec, plus = false): string => {
 /** One line of a list: money that moved stands to its last digit, as on its receipt, and what trading made in cents. */
 export const listed = (what: string, x: Dec, plus = false): string =>
   what === 'deposit' || what === 'withdrawal' || what === 'transfer' ? exact(x, plus) : cash(x, plus);
+/** The same for a line of Activity or Recent transfers. What a pool gives back is no round sum: it stands there in cents, and to its last digit once opened. */
+export const listedLine = (l: Pick<Line, 'what' | 'savings'>, x: Dec, plus = false): string =>
+  listed(l.what, l.savings ? savingsMoved(x) : x, plus);
 
 /** Beside what it is now, what it is once this went through. Where only the exchange can say that, such as with orders on the other side, it says so. */
 export const afterwards = (now: Of, after: Of): string => (now != null && after == null ? 'known once done' : cash(after));
@@ -86,7 +90,7 @@ type Booked = {
 /** How many amounts the exchange has booked and not told yet, and how a line and a sum say so. */
 export const pendingIn = (days: readonly { readonly pending?: number }[]): number => days.reduce((n, day) => n + (day.pending ?? 0), 0);
 export const PENDING = 'amount pending';
-export const NOT_PUBLISHED = 'The exchange hasn’t published the rate yet. The amount comes here by itself.';
+export const NOT_PUBLISHED = 'The exchange hasn’t published the rate yet. The amount appears here once it does.';
 export const pendingNotice = (n: number): string => (n === 1 ? '1 amount pending' : `${n} amounts pending`);
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
 export const missingFees = (days: readonly Booked[]): number => days.reduce((n, day) => n + (day.missingFees ?? 0), 0);

@@ -194,7 +194,7 @@ export function idea(raw: string): { line: string; left: readonly string[] } | n
   const lev = /\b(\d{1,3})\s?x\b/i.exec(t)?.[1];
   const left = [
     entry?.range && 'the entry is a range, so choose yours',
-    target?.more && 'only the first target is used',
+    target?.more && 'only the first take profit is used',
     lev && `${lev}× leverage`,
   ].filter((x): x is string => !!x);
   return {

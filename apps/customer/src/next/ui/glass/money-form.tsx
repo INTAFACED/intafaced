@@ -5,16 +5,30 @@
 import { TestMoney } from '../rooms/test-money.tsx';
 import { noBetter } from '../../base/cents.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { canGo } from '../../base/can-go.ts';
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
-import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
+import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, toPixel, toStep } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
-import { PASTE, isOut, isUnread, looksUpNames, payFrom, payers, placesOf, staysHome, waysOf } from '../columns/can.ts';
+import {
+  PASTE,
+  isOut,
+  isUnread,
+  looksUpNames,
+  outToAddress,
+  payFrom,
+  payers,
+  placesOf,
+  sendUnread,
+  shutOut,
+  staysHome,
+  waysOf,
+} from '../columns/can.ts';
 import {
   Face,
   Sign,
@@ -46,13 +60,17 @@ import { Anew, useReview } from '../columns/sure.tsx';
 import { afterFee, dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { keyOf, known, paysOf, type Page, type Paying } from '../columns/trail.ts';
 import { askedOf, type PayAsked } from '../pay/form.ts';
-import { usePay } from '../pay/here.ts';
+import { handleIn, putAs } from '../pay/elsewhere.ts';
+import { usePay, useTellsRoom } from '../pay/here.ts';
 import { GlassPay } from '../pay/glass.tsx';
+import { secs } from './cost-rows.ts';
 import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
+import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
+import { nowhere } from '../columns/later.tsx';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
 import {
   feeSays,
@@ -68,6 +86,7 @@ import {
 } from '../pay/brought.ts';
 import { useSpeech } from '../../speech/speech.ts';
 import { ENTER } from '../../base/keys.ts';
+import { useRaise } from '../pay/limit-words.ts';
 
 export const NAME: Record<Where, string> = {
   trading: 'Trading',
@@ -111,13 +130,14 @@ export interface Till {
   paying?: Dec | null;
   /** To an address, where people can also be paid by name. */
   outside?: boolean;
+  /** It is a withdrawal that goes straight to an address. */
+  out?: boolean;
 }
 const START: Till = { mode: 'move', from: 'wallet', to: 'trading', text: '', asset: 'USDC', who: null, note: '', pay: 'wallet' };
 /** Whether the form that stands there is the one for people. */
 export const paysPeople = (plug: Plug, t: Till): boolean => t.mode === 'send' && !t.outside && known(plug.pay?.here.read()) === true;
 export type Set = (x: Partial<Till>) => void;
 
-export const secs = (n: number | null): string => (n === null ? '' : n < 90 ? `${n} s` : `${Math.round(n / 60)} min`);
 const usd = (asset: string): boolean => asset === 'USDC';
 export const sumOf = (asset: string, x: Dec | null | undefined): string =>
   x === null || x === undefined ? '–' : usd(asset) ? cash(x) : `${many(x, 8)} ${asset}`;
@@ -127,6 +147,8 @@ export function isEmpty(places: readonly Place[] | null, gaps: readonly Gap[] | 
   const wallet = places?.find((p) => p.where === 'wallet');
   return wallet?.read === 'known' && gaps && !gaps.some((g) => g.where === 'wallet' && g.amount === null) ? isZero(wallet.value) : null;
 }
+/** A payment begins at the wallet, and one that came from a withdrawal at trading. */
+const leaves = (from: Where = 'wallet'): Partial<Till> => ({ pay: from, out: from === 'trading' });
 /**
  * What stands in the form. A page that was opened from anywhere (a route, a person, the line at the top) fills it in.
  * Nothing can be moved out of an empty wallet, so the form then begins with bringing money in, but never under the hand of somebody who began already.
@@ -142,25 +164,36 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     was.current = page;
     if (page?.k === 'move' && before?.k === 'suremoney') set({ text: '', note: '' }); // it went out: the form is empty again
     if (page?.k === 'shift')
-      put((o) => ({ ...o, mode: 'move', from: page.from, to: page.to, text: page.amount ?? (o.mode === 'move' ? o.text : '') }));
-    if (page?.k === 'add') set({ mode: 'add' });
-    if (page?.k === 'people') set({ mode: 'send', outside: true, asset: page.asset ?? 'USDC', who: null, text: page.amount ?? '' });
-    if (page?.k === 'pay') set({ mode: 'send', outside: false, asked: page, paying: null, text: '' });
+      put((o) => ({
+        ...o,
+        ...leaves(),
+        mode: 'move',
+        from: page.from,
+        to: page.to,
+        text: page.amount ?? (o.mode === 'move' ? o.text : ''),
+      }));
+    if (page?.k === 'add') set({ mode: 'add', ...leaves() });
+    if (page?.k === 'people')
+      set({ mode: 'send', outside: true, ...leaves(page.from), asset: page.asset ?? 'USDC', who: null, text: page.amount ?? '' });
+    if (page?.k === 'pay') set({ ...leaves(), mode: 'send', outside: false, asked: page, paying: null, text: '' });
     // Back from a move to the review of a payment: under it stands its form again, for whoever wants to change it.
     if (page?.k === 'surepay' && page.draft.do !== 'answer' && paysOf(before))
-      set({ mode: 'send', outside: false, asked: askedOf(page.draft), paying: null, text: '' });
+      set({ ...leaves(), mode: 'send', outside: false, asked: askedOf(page.draft), paying: null, text: '' });
     // It was sent. The next payment is another one, also to the same person.
     if (page?.k === 'paid' && before?.k === 'surepay' && before.draft.do !== 'answer') set({ asked: null, paying: null });
     if (page?.k === 'send')
       set({
         mode: 'send',
         outside: true,
+        ...leaves(page.from),
         who: { address: page.to, name: page.name },
         asset: page.asset ?? 'USDC',
         text: page.amount ?? '',
+        note: page.note ?? '',
       });
     // The other form takes the place of this one only now, so the hand comes to rest after that.
     if (page?.k === 'send' || page?.k === 'shift') toAmount();
+    if (page?.k === 'people') toFirst();
   });
   useOn([page, t, empty], () => {
     if (page || t !== START) begun.current = true;
@@ -171,6 +204,8 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
   // Nobody chose anything yet, so which form comes first is still open until the wallet is read.
   return [t, set, !page && t === START && !begun.current];
 }
+/** Where it leaves. A withdrawal leaves the place that stands there, and is refused where that one can't pay: never another one by itself. */
+const fromOf = (plug: Plug, t: Till): Where => (t.out ? t.pay : payFrom(plug, t.asset, t.pay));
 /** What the form says, as the engine takes it. */
 export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
   const n = good(t.text);
@@ -181,7 +216,7 @@ export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
         do: 'send',
         asset: t.asset,
         amount: n,
-        from: payFrom(plug, t.asset, t.pay),
+        from: fromOf(plug, t),
         to: t.who.address,
         ...(t.note.trim() ? { note: t.note.trim() } : {}),
       }
@@ -216,7 +251,7 @@ export function planOf(plug: Plug, t: Till, d: MoneyDraft | null): Plan {
       lands: ok && v.arrives ? typedIn(d, v.arrives) : null,
     };
   return t.mode === 'send'
-    ? { from: payFrom(plug, t.asset, t.pay), to: t.who ? 'somebody' : null, asset: t.asset, leaves: null, lands: null }
+    ? { from: fromOf(plug, t), to: t.who ? 'somebody' : null, asset: t.asset, leaves: null, lands: null }
     : { from: t.from, to: t.to, asset: 'USDC', leaves: null, lands: null };
 }
 
@@ -254,7 +289,7 @@ function Lands({
     const lies = all.filter((h) => h.asset === d.asset && h.where === where && !h.onItsWay),
       before = lies.reduce<Dec>((a, h) => add(a, h.amount), '0'),
       moved = side === 'from' ? v?.amount : v?.arrives,
-      after = moved ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
+      after = moved ? (side === 'from' ? leftOf(before, moved) : add(before, moved)) : null;
     return (
       <Fact
         key={side}
@@ -411,6 +446,10 @@ function Amount({
 const toAmount = (): void => {
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-amount input')?.focus({ preventScroll: true }));
 };
+/** Nobody is chosen yet: the hand rests on who gets it, or on the amount where the people stand there to press. */
+const toFirst = (): void => {
+  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.m-form .m-inside input')?.focus({ preventScroll: true }));
+};
 /** Never more than there is, and no thousandths of a cent. */
 const cents = (x: Dec | null | undefined): Dec => (x ? noBetter(x) : '0');
 const Chips = ({ of, on, set }: { of: readonly (readonly [string, string])[]; on: string; set(v: string): void }): JSX.Element => (
@@ -496,22 +535,30 @@ export function Form({
         </p>
       </div>
     );
+  /** A withdrawal stays one, to an address too. */
+  const shown: Mode = t.out && t.mode === 'send' ? 'move' : t.mode;
   return (
-    <div className="m-form" data-open={(t.mode !== 'add' && t.text !== '') || undefined}>
+    <div
+      className="m-form"
+      data-open={(t.mode !== 'add' && t.text !== '') || undefined}
+      data-to={t.mode === 'send' && (!pay || t.outside) ? 'address' : undefined}
+    >
       <Lens<Mode>
         of={[
           // the same word as on Home for the same thing
-          ['move', isOut(t) ? 'Withdraw' : 'Move'],
+          ['move', shown !== t.mode || isOut(t) ? 'Withdraw' : 'Move'],
           ['send', pay ? 'People' : 'Send'],
           ['add', 'Add money'],
         ]}
-        on={t.mode}
-        set={(mode) =>
-          mode === 'send' && pays?.k === 'pay' ? open('', pays) : set({ mode, text: '', asked: null, paying: null, outside: false })
-        }
+        on={shown}
+        set={(mode) => {
+          if (t.out && mode === shown) return;
+          if (mode === 'send' && pays?.k === 'pay') open('', pays);
+          else set({ mode, text: '', asked: null, paying: null, outside: false, ...(t.out ? { who: null, ...leaves() } : {}) });
+        }}
         label="What you want to do"
       />
-      <div className="m-inside" key={t.mode}>
+      <div className="m-inside" key={shown}>
         {t.mode === 'move' ? (
           <MoveForm t={t} set={set} go={go} />
         ) : t.mode === 'send' && pay && !t.outside ? (
@@ -519,7 +566,14 @@ export function Form({
             key={JSON.stringify(t.asked)}
             asked={t.asked ?? {}}
             flows={(paying) => set({ paying })}
-            address={() => set({ outside: true, paying: null })}
+            address={(one) => {
+              set({
+                outside: true,
+                paying: null,
+                ...(one ? { who: { address: one.to, name: null }, asset: 'USDC', text: one.amount ?? '', note: one.note ?? '' } : {}),
+              });
+              if (one) toAmount();
+            }}
           />
         ) : t.mode === 'send' ? (
           <SendForm t={t} set={set} go={go} />
@@ -530,6 +584,37 @@ export function Form({
     </div>
   );
 }
+/** The two ends of a withdrawal, in words: nobody has to know that an address is found somewhere else. */
+const Out = ({ on, set }: { on: Where | 'address'; set: Set }): JSX.Element => (
+  <>
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on === 'wallet'}
+      aria-label={NAME.wallet}
+      title={NAME.wallet}
+      onClick={() => {
+        if (on === 'wallet') return;
+        set({ mode: 'move', from: 'trading', to: 'wallet', outside: false, who: null, ...leaves() });
+        toAmount();
+      }}
+    >
+      <Sign of={SIGN.wallet} />
+      {on === 'spending' ? null : <b>{NAME.wallet}</b>}
+    </button>
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on === 'address'}
+      onClick={() => {
+        if (on !== 'address') set({ mode: 'send', outside: true, who: null, note: '', asset: 'USDC', ...leaves('trading') });
+      }}
+    >
+      <Sign of="out" />
+      <b>An address</b>
+    </button>
+  </>
+);
 type Forms = { t: Till; set: Set; go(d: MoneyDraft | null, ok: boolean): void };
 function MoveForm({ t, set, go }: Forms): JSX.Element {
   const plug = usePlug(),
@@ -544,32 +629,36 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     places = useSomeRead(money.places),
     m = useMarket(v?.risk?.market),
     frozen = useFrozen(plug),
-    safeOn = oneLineOn() && Boolean(plug.safeMoney);
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
+    both = outToAddress(plug, t.from);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && d && ok ? plug.safeMoney!.checkMove(d) : null;
   const end = (side: 'from' | 'to'): JSX.Element => {
     const w = t[side],
       other = side === 'from' ? t.to : t.from,
       p = places.find((x) => x.where === w),
-      most = side === 'from' ? way?.most : null;
+      most = side === 'from' ? canGo(way) : null;
     return (
       <div className="m-end">
         <span className="m-side">{side === 'from' ? 'From' : 'To'}</span>
         <div className="m-pick" role="radiogroup" aria-label={side === 'from' ? 'From' : 'To'}>
-          {placesOf(plug).map((x) => (
-            <button
-              key={x}
-              type="button"
-              role="radio"
-              aria-checked={x === w}
-              aria-label={NAME[x]}
-              title={NAME[x]}
-              onClick={() => set(x === other ? { from: t.to, to: t.from } : side === 'from' ? { from: x } : { to: x })}
-            >
-              <Sign of={SIGN[x]} />
-              {x === w ? <b>{NAME[x]}</b> : null}
-            </button>
-          ))}
+          {side === 'to' && both ? <Out on={t.to} set={set} /> : null}
+          {placesOf(plug)
+            .filter((x) => side === 'from' || !both || x === 'spending')
+            .map((x) => (
+              <button
+                key={x}
+                type="button"
+                role="radio"
+                aria-checked={x === w}
+                aria-label={NAME[x]}
+                title={NAME[x]}
+                onClick={() => set(x === other ? { from: t.to, to: t.from } : side === 'from' ? { from: x } : { to: x })}
+              >
+                <Sign of={SIGN[x]} />
+                {x === w ? <b>{NAME[x]}</b> : null}
+              </button>
+            ))}
         </div>
         <small>
           {side === 'from'
@@ -578,7 +667,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
                 ? `${gets(most)}, frozen`
                 : `${gets(most)} can go`
               : ''
-            : p
+            : p && !both
               ? p.read === 'unknown'
                 ? 'Not read'
                 : cash(p.value)
@@ -607,7 +696,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
       <Amount
         text={t.text}
         set={(text) => set({ text })}
-        most={way?.most ?? null}
+        most={canGo(way)}
         asset="USDC"
         wrong={bad?.weight === 'stops'}
         go={() => go(d, ok)}
@@ -619,7 +708,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           ['$500', '500'],
           ['$1,000', '1000'],
           ['$5,000', '5000'],
-          ['All', cents(way?.most)],
+          ['All', cents(canGo(way))],
         ]}
         set={(text) => set({ text })}
       />
@@ -657,13 +746,15 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
 }
 /** Whether a code is needed is known only once our service answers, so it is said as what may come. */
 const asksFor = (needs: readonly string[]): string => `your signature${needs.includes('code') ? ', and a code if you’re asked' : ''}`;
-function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JSX.Element | null {
+/** The way this very amount goes says more than the way as it is listed, and it is what the review says. */
+function Costs({ way: listed, v }: { way: Way | undefined; v: MoneyPreview | null }): JSX.Element | null {
+  const way = v?.way ?? listed;
   if (!way) return null;
   const fee = v?.fee ?? way.fee;
   return (
     <>
       <Fact name="Fee" title={way.feeWords}>
-        {fee === null ? way.feeWords : feeAhead({ fee, way })}
+        {fee === null ? way.feeWords : feeAhead({ fee, way, ...(v?.gas ? { gas: v.gas } : {}) })}
       </Fact>
       {v?.arrives ? (
         <Fact name="Arrives">
@@ -686,29 +777,63 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     pay = usePay(),
     people = useKnown(money.people) ?? [],
     ways = waysOf(plug).filter((w) => w.to === 'somebody' && !!w.most && isDec(w.most) && cmp(w.most, '0') > 0),
-    coins = [...new Set(ways.map((w) => w.asset))],
-    from = payFrom(plug, t.asset, t.pay),
-    froms = payers(plug, t.asset),
-    way = ways.find((w) => w.asset === t.asset && w.from === from);
+    from = fromOf(plug, t),
+    /** A withdrawal names trading also when nothing of it can go: then it says why, and the wallet stands beside it to be chosen. */
+    froms = t.out ? [...new Set<Where>(['trading', ...payers(plug, t.asset)])] : payers(plug, t.asset),
+    /** A withdrawal is of dollars. The coins in the wallet are sent from People. */
+    coins = t.out ? [] : [...new Set(ways.map((w) => w.asset))],
+    way = ways.find((w) => w.asset === t.asset && w.from === from),
+    may = canGo(way),
+    /** Why none of it can go to an address now, where that is what was pressed. */
+    shut = t.out && !way ? shutOut(plug) : undefined;
   const d = draftOf(plug, t),
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
-    ok = !!d && bad?.weight !== 'stops',
-    first = useFirst(d, !ok && !step),
+    ok = !!d && bad?.weight !== 'stops' && (!t.out || !!way),
+    first = useFirst(t.out ? null : d, !ok && !step),
     brings = first?.move ?? null,
     next = (): void => (brings ? open('first', brings) : go(d, ok)),
     [to, type] = useState(''),
     stranger = !!t.who && !personAt(people.slice(0, 5), t.who.address),
     [fresh, show] = useState(false),
+    line = useTellsRoom(),
+    frozen = useFrozen(plug),
     name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
-    stays = staysHome(plug);
+    stays = staysHome(plug),
+    asks = fresh || (!people.length && !t.who),
+    asked = useRef(asks);
+  // The people were read only now and stand where the cursor was.
+  useOn([asks], () => {
+    if (asked.current && !asks && !t.who && nowhere()) toAmount();
+    asked.current = asks;
+  });
   const accept = (address: string): void => {
     set({ who: { address, name: null } });
     show(false);
     toAmount();
   };
+  /** Somebody else, or the same address once more to correct it. */
+  const anew = (): void => {
+    show(true);
+    type(stranger ? t.who!.address : '');
+    set({ who: null });
+  };
   const take = (): void => {
-    if (to.trim().length > 10 && !name) accept(to.trim());
+    const handle = pay && handleIn(to);
+    if (handle)
+      set({
+        outside: false,
+        ...leaves(),
+        who: null,
+        text: '',
+        asked: {
+          names: [handle],
+          ...(isDec(t.text) && usd(t.asset) ? { amount: t.text } : {}),
+          ...(t.note.trim() ? { note: t.note.trim() } : {}),
+        },
+      });
+    else if (pay && line && putAs(to)?.is === 'line') line(to.trim());
+    else if (to.trim().length > 10 && !name) accept(to.trim());
   };
   // While nobody is chosen, an address pasted before any field was touched, or over the amount, is who gets it. Its review still shows all of it.
   const pasted = useEffectEvent((e: ClipboardEvent): void => {
@@ -725,7 +850,36 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
   }, []);
   return (
     <>
-      {pay ? (
+      {t.out ? (
+        <div className="m-ends">
+          <div className="m-end">
+            <span className="m-side">From</span>
+            <div className="m-pick" role="radiogroup" aria-label="From">
+              {froms.map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  role="radio"
+                  aria-checked={x === from}
+                  aria-label={NAME[x]}
+                  title={NAME[x]}
+                  onClick={() => set({ pay: x })}
+                >
+                  <Sign of={SIGN[x]} />
+                  {x === from ? <b>{NAME[x]}</b> : null}
+                </button>
+              ))}
+            </div>
+            <small>{may ? (frozen ? `${gets(may)}, frozen` : `${gets(may)} can go`) : sendUnread(plug, from) ? 'Not read' : ''}</small>
+          </div>
+          <div className="m-end">
+            <span className="m-side">To</span>
+            <div className="m-pick" role="radiogroup" aria-label="To">
+              <Out on="address" set={set} />
+            </div>
+          </div>
+        </div>
+      ) : pay ? (
         <p className="pay-back">
           <span>To an address, on its network</span>
           <button type="button" onClick={() => set({ outside: false, who: null, text: '', asked: null })}>
@@ -733,47 +887,41 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           </button>
         </p>
       ) : null}
-      <div className="m-people">
-        {people.slice(0, 5).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            aria-pressed={t.who?.address === p.address}
-            onClick={() => {
-              set({ who: { address: p.address, name: p.name } });
-              show(false);
-              toAmount();
-            }}
-            title={p.address}
-          >
-            <Dot name={p.name ?? p.address} />
-            <b>{p.name ?? short(p.address)}</b>
-            <small>{p.times === 0 ? 'new' : p.times === 1 ? 'once' : `${p.times} times`}</small>
+      {people.length ? (
+        <div className="m-people">
+          {people.slice(0, 5).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={t.who?.address === p.address}
+              onClick={() => {
+                set({ who: { address: p.address, name: p.name } });
+                show(false);
+                toAmount();
+              }}
+              title={p.address}
+            >
+              <Dot name={p.name ?? p.address} />
+              <b>{p.name ?? short(p.address)}</b>
+              <small>{p.times === 0 ? 'new' : p.times === 1 ? 'once' : `${p.times} times`}</small>
+            </button>
+          ))}
+          <button type="button" aria-pressed={fresh || stranger} onClick={anew}>
+            <i className="m-dot new">
+              <svg viewBox="0 0 16 16" aria-hidden>
+                <path d="M8 3.500v9M3.500 8h9" />
+              </svg>
+            </i>
+            <b>{stranger ? (nameAt(people, t.who!.address) ?? short(t.who!.address)) : 'New'}</b>
+            <small>{stranger ? 'new' : 'address'}</small>
           </button>
-        ))}
-        <button
-          type="button"
-          aria-pressed={fresh || stranger}
-          onClick={() => {
-            show(true);
-            type(stranger ? t.who!.address : '');
-            set({ who: null });
-          }}
-        >
-          <i className="m-dot new">
-            <svg viewBox="0 0 16 16" aria-hidden>
-              <path d="M8 3.500v9M3.500 8h9" />
-            </svg>
-          </i>
-          <b>{stranger ? (nameAt(people, t.who!.address) ?? short(t.who!.address)) : 'New'}</b>
-          <small>{stranger ? 'new' : 'address'}</small>
-        </button>
-      </div>
-      {fresh || (!people.length && !t.who) ? (
+        </div>
+      ) : null}
+      {asks ? (
         <label className="m-line">
           <span>To</span>
           <input
-            autoFocus={fresh}
+            autoFocus={fresh || t.out}
             value={to}
             placeholder="0x…"
             autoComplete="off"
@@ -791,18 +939,28 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           />
         </label>
       ) : null}
-      {name && !t.who ? <Trouble>{PASTE}</Trouble> : null}
+      {name && !t.who ? (
+        pay && handleIn(to) ? (
+          <p className="m-note">{`Press Enter to pay @${handleIn(to)} by name.`}</p>
+        ) : pay && line && putAs(to)?.is === 'line' ? null : (
+          <Trouble>{PASTE}</Trouble>
+        )
+      ) : null}
+      {/* All of it, to hold against what somebody sent them. */}
+      {t.who && !nameAt(people, t.who.address, t.who.name) ? (
+        <p className="m-address m-whom">
+          {t.who.address}
+          {people.length ? null : (
+            <button type="button" onClick={anew}>
+              Change
+            </button>
+          )}
+        </p>
+      ) : null}
       {t.who ? (
         <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
       ) : null}
-      <Amount
-        text={t.text}
-        set={(text) => set({ text })}
-        most={way?.most ?? null}
-        asset={t.asset}
-        wrong={bad?.weight === 'stops'}
-        go={next}
-      />
+      <Amount text={t.text} set={(text) => set({ text })} most={canGo(way)} asset={t.asset} wrong={bad?.weight === 'stops'} go={next} />
       <Chips
         on={t.text}
         of={
@@ -815,32 +973,34 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
                 ['$500', '500'],
               ]
             : [
-                ['Quarter', part(way?.most, 4)],
-                ['Half', part(way?.most, 2)],
-                ['All', way?.most ?? '0'],
+                ['Quarter', part(may, 4)],
+                ['Half', part(may, 2)],
+                ['All', may ?? '0'],
               ]
         }
         set={(text) => set({ text })}
       />
-      <div className="m-coins" role="radiogroup" aria-label="What you send">
-        {coins.map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={c === t.asset}
-            title={c === 'USDC' ? 'Dollars' : c}
-            onClick={() => {
-              set({ asset: c, text: '' });
-              toAmount();
-            }}
-          >
-            <Face of={c} />
-            {c === t.asset ? <b>{c === 'USDC' ? 'Dollars' : c}</b> : null}
-          </button>
-        ))}
-      </div>
-      {stays ? <p className="m-note">{stays}</p> : null}
+      {[t.asset, ...coins].some((c) => !usd(c)) ? (
+        <div className="m-coins" role="radiogroup" aria-label="What you send">
+          {coins.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={c === t.asset}
+              title={c === 'USDC' ? 'Dollars' : c}
+              onClick={() => {
+                set({ asset: c, text: '' });
+                toAmount();
+              }}
+            >
+              <Face of={c} />
+              {c === t.asset ? <b>{c === 'USDC' ? 'Dollars' : c}</b> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {stays && !t.out ? <p className="m-note">{stays}</p> : null}
       <label className="m-line">
         <span>For</span>
         <input
@@ -852,10 +1012,11 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         />
       </label>
       {bad ? <Trouble>{bad.words}</Trouble> : null}
+      {shut && bad?.weight !== 'stops' ? <Trouble>{shut}</Trouble> : null}
       <Keeps v={v} />
       {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       <div className="m-facts">
-        {froms.length > 1 ? (
+        {froms.length > 1 && !t.out ? (
           <div className="m-fact">
             <span>From</span>
             <div className="m-mini">
@@ -870,7 +1031,12 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         <Lands d={{ asset: t.asset, from, to: null }} v={v?.way ? v : null} />
         <Costs way={way} v={v} />
       </div>
-      <Bright off={!ok && !brings} press={next} step={step} does={brings ? 'first' : undefined}>
+      <Bright
+        off={!ok && !brings}
+        press={next}
+        step={step ?? (first?.move === null ? first.step : undefined)}
+        does={brings ? 'first' : undefined}
+      >
         {!t.who ? 'Choose who gets it' : first?.move ? `Move ${exact(first.amount)} from trading first` : d ? 'Review' : 'Type how much'}
       </Bright>
       {/* each danger comes as a warning too, and the first of them stands above */}
@@ -952,10 +1118,10 @@ function AddForm({ set }: { set: Set }): JSX.Element {
           </div>
         </div>
       ))}
-      <button type="button" className="m-also" onClick={() => set({ mode: 'move', from: 'wallet', to: 'trading', text: '' })}>
+      <button type="button" className="m-also" onClick={() => set({ ...leaves(), mode: 'move', from: 'wallet', to: 'trading', text: '' })}>
         <Sign of="between" />
         <span>
-          <b>You have it already?</b>
+          <b>Already hold dollars?</b>
           <small>Move it from your wallet to trading</small>
         </span>
         <em>{own?.most ? gets(own.most) : ''}</em>
@@ -1007,6 +1173,8 @@ export const Review = (p: { draft: MoneyDraft; leave?: () => void; pays?: Paying
   </Anew>
 );
 function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => void; pays?: Paying | null }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -1021,7 +1189,11 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
-    step = look.retired ? look.step : wallet,
+    // Refused for their limit: the page of a higher one, where that would let it go.
+    raise = useRaise(
+      no && !r && draft.do === 'send' && draft.asset === 'USDC' && draft.from === 'wallet' && draft.amount !== 'all' ? draft.amount : null,
+    ),
+    step = look.retired ? look.step : (wallet ?? raise),
     { waits, retry } = waitsFor(look),
     v = r?.preview,
     speech = useBroughtBy(draft),
@@ -1063,7 +1235,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       },
       () => {
         turn('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.');
       },
     );
   };
@@ -1095,7 +1267,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
         </button>
       ) : null}
       {r?.changed?.map((x) => (
-        <Trouble key={x}>{heard(x, 'An amount changed since you looked. Look again.')}</Trouble>
+        <Trouble key={x}>{heard(x, 'An amount changed since your review. Review it again.')}</Trouble>
       ))}
       {v?.problems.map((p) => (
         <Trouble key={p.words}>{heard(p.words)}</Trouble>
@@ -1147,7 +1319,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
           <span>{riskSays(x, speech)}</span>
         </label>
       ))}
-      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Accept the line above first.')}</p> : null}
       {r?.steps.length ? (
         <>
           <h4>{say('What happens then')}</h4>
@@ -1182,13 +1354,19 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
             {null}
           </Bright>
         ) : (
-          <Hold thumb off={!r || !ready || state !== 'read'} duration={isDip ? safeDip!.holdMs : undefined} go={go}>
+          <Hold
+            thumb
+            off={!r || !ready || state !== 'read'}
+            unsent={state === 'read' && !must.missing ? unsent : undefined}
+            duration={isDip ? safeDip!.holdMs : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? say('Sending…')
               : state === 'sent'
                 ? say('Sent')
                 : draft.do === 'send'
-                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  ? `Hold to send ${amountIs(draft.from === 'wallet' ? carried(asks) : asks.amount, typed)}`
                   : speech.lang === 'en'
                     ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
                     : asks.amount === null
@@ -1212,15 +1390,15 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
     do: {
       to: 'work',
       run: async () => {
-        const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+        const r = await money.reply(id, 'stop').catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
         return 'refused' in r
           ? { to: 'told', words: r.words, good: false }
-          : { to: 'told', words: 'Called back. Nothing left.', good: true };
+          : { to: 'told', words: 'Called back. Nothing was sent.', good: true };
       },
     },
   },
   // Also when no answer came, or when it was called back somewhere else.
-  why: 'It can’t be called back from here right now. Activity says where the money is.',
+  why: 'It can’t be called back from here right now. Check Activity for its status.',
 });
 type Reply = Parameters<Money['reply']>[1];
 function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Reply): Promise<boolean> } {
@@ -1234,7 +1412,7 @@ function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Rep
       if (busy) return false;
       work(true);
       say(null);
-      const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
+      const r = await money.reply(id, x).catch(() => ({ refused: 'x', words: 'No response. Check again in a moment.' }));
       work(false);
       if ('refused' in r) {
         say(r.words);
@@ -1381,7 +1559,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       </ol>
       {m.canStop && !m.endedAt ? (
         <button type="button" className="m-quiet" onClick={() => void reply('stop')}>
-          {say('Call it back, nothing has left yet')}
+          {say('Call it back, nothing sent yet')}
         </button>
       ) : null}
       {m.raise && !m.endedAt ? (

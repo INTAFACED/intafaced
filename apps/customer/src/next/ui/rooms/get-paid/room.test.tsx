@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -17,6 +19,7 @@ import type {
   Payment,
   PracticeChat,
   Purchase,
+  Sale,
 } from '../../../plug/rooms/get-paid.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
@@ -44,7 +47,15 @@ const CODE = 'abcdefghijkl',
 const DAY = 86_400_000,
   begins = new Date(Date.now() + 9 * DAY).toISOString();
 beforeEach(() => localStorage.clear());
-function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = [], opens: Page = page) {
+function draw(
+  at: string,
+  user: string | null = 'sam',
+  more: Partial<Morning> = {},
+  members: readonly Member[] = [],
+  opens: Page = page,
+  spends: boolean | null = true,
+  sale: Partial<Sale> = {},
+) {
   const host = document.createElement('div'),
     root = createRoot(host),
     buy = vi.fn<GetPaidPart['buy']>(async () => ({ done: partial<Purchase>({ id: 'p1' }) })),
@@ -89,6 +100,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
       receipt: vi.fn(),
       urlOf: ({ code }) => `https://here.test/pay/${code}`,
       page: () => live(opens),
+      sale: () => live(partial<Sale>(sale)),
       doing: live(null),
       buy,
       place,
@@ -104,6 +116,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
     root.render(
       <Room
         engine={engine}
+        spends={spends}
         at={at}
         to={to}
         door={vi.fn()}
@@ -205,12 +218,9 @@ it('a leader makes a new link for a member when somebody else signed with the ol
 });
 // Catches: money that was given back, still told as theirs, and money from a card told to lie in the wallet.
 it('the sum on top is what they kept, and says what was given back and where the rest lies', () => {
-  const head = (parts: NonNullable<Morning['parts']>, arrived: string) => {
-    const { host, close } = draw('', 'maya', {
-      arrived,
-      parts,
-      came: [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1', back: '0' })],
-    });
+  const head = (parts: NonNullable<Morning['parts']>, arrived: string, spends: boolean | null = true) => {
+    const came = [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1', back: '0' })],
+      { host, close } = draw('', 'maya', { arrived, parts, came }, [], page, spends);
     const said = host.querySelector('.gr-sum')?.textContent;
     close();
     return said;
@@ -222,6 +232,9 @@ it('the sum on top is what they kept, and says what was given back and where the
     'Net since yesterday$20Received $42.50, refunded $22.50. $15 in your wallet, $5 in Spending.',
   );
   expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Received since yesterday$8In Spending.');
+  // Without a Spending of their own a card's dollars come into the wallet, and while nobody knows, no place is named.
+  expect(head({ got: '8', back: '0', wallet: '2', spending: '6' }, '8', false)).toBe('Received since yesterday$8Into your wallet.');
+  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8', null)).toBe('Received since yesterday$8');
 });
 // Catches: a day that a leader typed, told back to them and to their member as the day after it.
 it('whoever is brought along has paid until the day that was typed', async () => {
@@ -395,6 +408,19 @@ it('free days aren’t called paid, to nobody who reads about them', () => {
     expect.stringContaining('Paid until'),
   ]);
 });
+// Catches: a purchase called paid in full in the list, while a part of it is back in the wallet.
+it('says in the list what came back of a purchase', () => {
+  const said = (back: string) =>
+    stateOf(
+      partial<Purchase>({
+        kind: 'once',
+        state: 'on',
+        paidUntil: null,
+        payments: [partial<Payment>({ state: 'paid', why: null, final: true, amount: '4', back })],
+      }),
+    );
+  expect(['0', '1.5', '4'].map(said)).toEqual(['Paid', 'Paid, $1.50 refunded', 'Refunded']);
+});
 // Catches: a seller who has given money back and spends those dollars before they leave, because nobody told them that they still lie there.
 it('says that a refund stays in the wallet until the payment is confirmed, and to keep it there', () => {
   const came = { left: '50', final: false };
@@ -407,6 +433,36 @@ it('says that a refund stays in the wallet until the payment is confirmed, and t
   expect(keepSays(signed)).toBe('The refund leaves once this payment is confirmed, in a few minutes. Keep $20 in your wallet until then.');
   expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
   expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
+});
+// Catches: “about to leave, keep it there” and a second refund offered, for one that the seller's own wallet has sent already (#22927).
+it('says that a refund their own wallet has sent is on its way, and asks for nothing more', () => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '17.5', back: '0', wallet: '0x42' });
+  const sold = {
+    ...came,
+    ownBack: true as const,
+    backComing: '2.5',
+    final: true,
+    stray: false,
+    at: '2026-12-31T05:00:00.000Z',
+    toSend: null,
+  };
+  const { host, close } = draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [sold], offer: partial<Offer>({ invoice: null }) });
+  expect(host.textContent).toContain('Refund on its way$2.50');
+  expect(host.textContent).not.toMatch(/Keep \$|sent yet|all or part/);
+  expect(host.querySelector('.hold')).toBeNull();
+  close();
+});
+// Catches: the one sentence that says when money can go back, written past the edge of its box.
+it.each([
+  ['a wallet payment that isn’t final yet', { wallet: '0x42', ownBack: true as const }, 'Refund all or part of it.'],
+  ['a payment by card', { wallet: null }, 'Paid by card, so the refund goes to the card.'],
+])('keeps the words about a refund inside the box: %s', (_, how, words) => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '120', left: '120', back: '0', ...how });
+  const sold = { ...came, backComing: '0', final: false, stray: false, at: '2026-12-31T05:00:00.000Z', toSend: null };
+  const { host, close } = draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [sold], offer: partial<Offer>({ invoice: null }) });
+  const said = [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith(words));
+  expect(said?.parentElement?.className).toBe('gr-in');
+  close();
 });
 // Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
 it('shows the newest link that takes somebody, ready to be scanned and copied, and never one client’s invoice', () => {
@@ -599,4 +655,13 @@ it('who shows nothing yet reads that all of it is shown before the wallet is ask
   await act(async () => host.querySelector<HTMLButtonElement>('.press:not(.quiet)')?.click());
   expect(showTrading).toHaveBeenCalledTimes(1);
   close();
+});
+
+// Catches: on a phone in Spanish, "Guardar el mes pasado" past the edge of its box and of the screen (#22916). Two fixed halves are as wide as
+// their longest words, and push the whole box out.
+it('two buttons side by side go under each other where their words need more than half', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'room.css'), 'utf8'),
+    does = css.split('\n.gr-does {')[1]!.split('\n}')[0]!.replace(/\s+/g, '');
+  expect(does).toContain('display:flex;flex-wrap:wrap;');
+  expect(does).not.toContain('min-width:0');
 });

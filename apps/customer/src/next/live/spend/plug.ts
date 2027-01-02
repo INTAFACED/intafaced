@@ -4,11 +4,14 @@ import type { SpendPart } from '../../plug/spend';
 import { matchesPayday, payable, paydayLimit, paydayTo } from '../../base/payday-bills';
 import type { Later } from '../later';
 
-export function spendPart(spend: Later<SpendPart>): SpendPart {
+/** `Required`: a field the screens may live without is still passed on, or this doesn't compile. */
+export function spendPart(spend: Later<SpendPart>): Required<SpendPart> {
   return {
     now: spend.live((part) => part.now),
     trading: spend.live((part) => part.trading),
     mayLeave: (out) => spend.here()?.mayLeave(out) ?? false,
+    savesOn: () => spend.here()?.savesOn?.() ?? null,
+    openOurs: async () => void (await spend.here()?.openOurs?.()),
   };
 }
 

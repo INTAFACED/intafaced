@@ -5,6 +5,8 @@
  */
 import {
   BACKS_CREATE,
+  BACK_CANCEL,
+  BACK_SEND,
   BACK_SIGN,
   BUYS_CREATE,
   BUY_RECEIPT,
@@ -30,10 +32,19 @@ import {
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
+  BY_HAND_TAKE,
   SALE_READ,
   TRADING_HIDE,
   TRADING_SHOW,
   tradingData,
+  agreeData,
+  LINKS_PAUSE,
+  paidIntoData,
+  PAID_INTO_AGREE,
+  PAID_INTO_OURS,
+  PAID_INTO_SET,
+  PAID_INTO_STOP,
+  type Back,
   type Came,
   type Member,
   type Morning,
@@ -48,8 +59,13 @@ import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
-import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { asksSix, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
+import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
+import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { add } from '../../../base/dec';
+import { someRead } from '../../../base/known';
+import { staysFor } from '../../../base/renews';
+import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
+import { shortOf } from '../../../get-paid/trading-says';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -57,7 +73,7 @@ import { cell } from '../../cell';
 import { wardSays } from '../../pay/limit-says';
 import { said } from '../../orders/words';
 import type { Reading } from '../../services';
-import { live, LOADING, perKey, type Answer, type Get, type Store } from '../../store';
+import { live, LOADING, perKey, reached, type Answer, type Get, type Store } from '../../store';
 import type { RoomDeps } from '../index';
 import { webOf } from './web';
 
@@ -69,10 +85,47 @@ const MODULE = 'get-paid',
   /** The network needs a moment after a press, so it is read again then and not at its next turn. */
   AFTER_MS = [700, 2_000],
   TRIES_MS = [800, 2_500],
-  MOST_AGAIN = 20;
+  MOST_AGAIN = 20,
+  /** Our service sees a refund on the network seconds after the wallet sent it. After this long without it, it may never have got there. */
+  SEEN_MS = 60_000,
+  /** A sale that a refund waits for is read again this often, and given up after so many reads in a row that failed. */
+  FOLLOW_MS = 5_000,
+  MOST_SILENT = 60;
+/** What may still come by itself: the sale isn't final everywhere yet, or nobody answered. Every other no is theirs to read. */
+const COMES = new Set(['get_paid.refund_waits', 'get_paid.network_unseen', 'next.refund_unread', 'next.uncertain', 'next.unreachable']);
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
+
+/** The refunds that their wallet said it sent, each with the moment until which that counts. The till and Get paid are two rooms, and both ask here. */
+const wentOut = cell<Readonly<Record<string, number>>>({ is: 'known', value: {}, at: 0 });
+const went = (back: string): void => {
+  const was = wentOut.read();
+  wentOut.set({ is: 'known', value: { ...('value' in was ? was.value : {}), [back]: Date.now() + SEEN_MS }, at: 0 });
+};
+/** The refunds that leave from this page by themselves, and the sales that it looks at for them. The till and Get paid share these too. */
+const leaving = cell<readonly string[]>({ is: 'known', value: [], at: 0 });
+const leaves = (back: string, is: boolean): void => {
+  const others = [...someRead(leaving.read())].filter((one) => one !== back);
+  leaving.set({ is: 'known', value: is ? [...others, back] : others, at: 0 });
+};
+const followed = new Set<string>();
+// They were told that it leaves by itself while the app is open, in whatever room they are by then.
+staysFor(() => followed.size > 0);
+/** One that went out is on its way, also while our service still waits for the wallet to send it. */
+function onTheWay<T extends { readonly came: readonly Came[] }>(get: Get, of: T): T {
+  const now = get(wentOut),
+    until = 'value' in now ? now.value : {};
+  const isOut = ({ toSend }: Came): boolean => {
+    const at = toSend ? until[toSend.back] : undefined;
+    return at !== undefined && !get(reached(at));
+  };
+  if (!of.came?.some(isOut)) return of;
+  return {
+    ...of,
+    came: of.came.map((c) => (c.toSend && isOut(c) ? { ...c, toSend: null, backComing: add(c.backComing, c.toSend.amount) } : c)),
+  };
+}
 
 type Call<T> = ProcedureRecord & HttpTransport & { readonly output: ZodType<T> };
 const unknown = (r: ApiResult<unknown>): boolean => !r.ok && (r.reason === 'uncertain' || r.reason === 'unreachable');
@@ -85,7 +138,10 @@ async function idOf(...of: readonly unknown[]): Promise<string> {
 }
 
 export function createGetPaid(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'alone' | 'read' | 'again' | 'moved'>,
+  deps: Pick<
+    RoomDeps,
+    'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'quiet' | 'alone' | 'read' | 'again' | 'moved' | 'choose'
+  >,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
   const { userId } = deps;
@@ -127,7 +183,16 @@ export function createGetPaid(
         ? { missing: 'unread', why: 'Sign in to get paid.', over: true }
         : answer(get(reading(user, what, call, params)));
     });
-  const morning: Live<Morning> = theirs('morning', MORNING_READ);
+  const withSent = <T extends { readonly came: readonly Came[] }>(one: Live<T>): Live<T> =>
+    live(whose, (get): Answer<T> => {
+      const now = get(one);
+      return 'value' in now
+        ? { value: onTheWay(get, now.value), at: now.at, late: now.is === 'old' }
+        : now.is === 'loading'
+          ? LOADING
+          : { missing: 'unread', why: now.why };
+    });
+  const morning: Live<Morning> = withSent(theirs('morning', MORNING_READ));
   const membersOf = perKey((offer) => {
     const all = theirs(`members:${offer}`, MEMBERS_READ, { id: offer });
     return live(whose, (get): Answer<readonly Member[]> => {
@@ -139,7 +204,7 @@ export function createGetPaid(
           : { missing: 'unread', why: now.why };
     });
   });
-  const saleOf = perKey((code) => theirs(`sale:${code}`, SALE_READ, { code }));
+  const saleOf = perKey((code) => withSent(theirs(`sale:${code}`, SALE_READ, { code })));
   const pageOf = perKey((code) =>
     live(
       () => code,
@@ -191,7 +256,8 @@ export function createGetPaid(
         typedData.domain.chainId,
       );
       if (is.status === 'signed') done.push({ id, signature: is.signature });
-      else if (is.status === 'rejected') return no('next.wallet_rejected', 'Declined in your wallet. Nothing was sent.');
+      else if (is.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
+      else if (is.status === 'failed' && is.message === CONFIRM_IN_BROWSER) return no('wallet.no_passkeys', CONFIRM_IN_BROWSER);
       else return no('next.wallet_failed', is.status === 'failed' ? is.message : 'Your wallet didn’t sign. Nothing was sent.');
     }
     return userId.read() === user ? done : OTHER;
@@ -255,7 +321,7 @@ export function createGetPaid(
             'next.swapped',
             'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
           );
-        if (asksSix(page) && !isTheirs(page.leader.wallet, six))
+        if (asksSix(page, scannedWith(page.code)) && !isTheirs(page.leader.wallet, six))
           return no(
             'next.six',
             'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
@@ -370,7 +436,7 @@ export function createGetPaid(
     });
   /** At a till the buyer stands in front of the code, so a small sale asks the seller for nothing. Months go by another way, and nobody signs those. */
   const wantsSigning = ({ kind, amount }: Offer): boolean =>
-    kind !== 'member' && (kind !== 'sale' || asksSix({ kind, amount, sends: 'buyer' }));
+    kind !== 'member' && (kind !== 'sale' || isLarge({ kind, amount, sends: 'buyer' }));
   /** Their wallet says where the money goes, how much and for what. Without it the link works all the same, so a no changes nothing. */
   const signOffer = async (user: string, offer: Offer): Promise<Offer> => {
     const wallet = deps.address.read();
@@ -391,7 +457,7 @@ export function createGetPaid(
   const change: GetPaidPart['change'] = (offer, to) =>
     act('Saving', async () => {
       const done = await sure(OFFER_CHANGE, { id: offer }, to);
-      look(`members:${offer}`);
+      look(`members:${offer}`, ...('done' in done ? [`sale:${done.done.code}`] : []));
       return done;
     });
   const connect: GetPaidPart['connect'] = (chat, opened) =>
@@ -446,6 +512,65 @@ export function createGetPaid(
       look();
       return done;
     });
+  const payInto: GetPaidPart['payInto'] = () =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          seller = 'value' in now ? now.value.paidInto?.seller : null;
+        if (!('value' in now) || !seller) return no('next.unread', AWAY);
+        const at = Math.floor(Date.now() / 1000),
+          signatures = await signAll(
+            [{ id: 'paid-into', typedData: paidIntoData({ wallet, seller, at, network: now.value.network }) }],
+            user,
+            wallet,
+          );
+        if ('refused' in signatures) return signatures;
+        const done = await sure(PAID_INTO_SET, {}, { wallet, at, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const payIntoOurs: GetPaidPart['payIntoOurs'] = () =>
+    act('Saving', async () => {
+      // One id for this press, so that one whose answer got lost asks once.
+      const done = await sure(PAID_INTO_OURS, {}, { id: crypto.randomUUID() });
+      look();
+      return done;
+    });
+  const agreeInto: GetPaidPart['agreeInto'] = ({ id, wallet: to }) =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          into = 'value' in now ? now.value.paidInto : null;
+        if (!('value' in now) || !into?.seller) return no('next.unread', AWAY);
+        if (into.wallet?.toLowerCase() !== wallet.toLowerCase())
+          return no('next.differs', 'Open the wallet you’re paid into now. Nothing was signed.');
+        const typedData = agreeData({ ask: id, from: wallet, wallet: to, seller: into.seller, network: now.value.network }),
+          signatures = await signAll([{ id, typedData }], user, wallet);
+        if ('refused' in signatures) return signatures;
+        const done = await sure(PAID_INTO_AGREE, {}, { id, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const stopInto: GetPaidPart['stopInto'] = ({ id }) =>
+    act('Stopping', async () => {
+      const done = await sure(PAID_INTO_STOP, {}, { id });
+      look();
+      return done;
+    });
+  const pauseLinks: GetPaidPart['pauseLinks'] = (paused) =>
+    act('Saving', async () => {
+      const done = await sure(LINKS_PAUSE, {}, { paused });
+      look();
+      return done;
+    });
+  const byHand: GetPaidPart['byHand'] = (code, { tx, log }, as) =>
+    act('Saving', async () => {
+      const done = await sure(BY_HAND_TAKE, { code }, { tx, log, as });
+      look(`sale:${code}`);
+      return done;
+    });
   /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
   const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
     for (let again = 0; ; again++) {
@@ -457,6 +582,126 @@ export function createGetPaid(
       if (back.state !== 'missed' && back.state !== 'stopped' && until > Date.now()) return made;
     }
   };
+  /** Their own wallet sends what they signed. The token takes its number once, so a press after a lost answer never sends it a second time. */
+  const handOver = async (
+    { user, wallet }: { user: string; wallet: string },
+    { back, to, amount, network }: { back: string; to: string; amount: string; network: Morning['network'] },
+    say: (words: string) => void = does,
+  ): Promise<Done<Back>> => {
+    const last = await sure(BACK_SEND, { id: back });
+    if (!('done' in last)) return last;
+    const { send } = last.done;
+    // It is there already.
+    if (send === null) return { done: last.done.back };
+    const wrong = await wrongToSend(send, { wallet, to, amount, network });
+    if (wrong !== null) return no('next.differs_send', wrong);
+    if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
+    say('Sending the refund');
+    await deps.reach(wallet, send.chainId);
+    const count = await deps.next(wallet, send.chainId);
+    if (count === null)
+      return no('next.refund_unread', 'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.');
+    if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
+    const sent = await deps.pay({ chainId: send.chainId, to: send.to, data: send.data, value: '0x0' }, wallet, count);
+    deps.moved();
+    if (sent.is === 'no') return no(sent.refused, sent.words);
+    if (sent.is === 'sent') {
+      went(back);
+      return { done: last.done.back };
+    }
+    return no('next.refund_lost', 'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.');
+  };
+  const otherOne = (wallet: string) =>
+    no('next.other_wallet', `This refund leaves your wallet ${shortOf(wallet)}. Open that one and press again. Nothing was sent.`);
+  const sendBack: GetPaidPart['sendBack'] = (payment) =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const { toSend, wallet: to } = payment,
+          now = morning.read();
+        if (!toSend || to === null) return no('next.no_refund', 'There is no refund to send here.');
+        if (!('value' in now)) return no('next.unread', AWAY);
+        if (toSend.from !== undefined && toSend.from.toLowerCase() !== wallet.toLowerCase()) return otherOne(toSend.from);
+        const done = await handOver({ user, wallet }, { back: toSend.back, to, amount: toSend.amount, network: now.value.network });
+        lookSoon(`sale:${payment.code}`);
+        return done;
+      }),
+    );
+  /** The wallet that the app made signs and sends without a window, so what they said yes to can leave without them. */
+  const leavesByItself = ({ toSend }: Came): boolean => {
+    const wallet = deps.address.read();
+    return (
+      wallet !== null && deps.quiet?.(wallet) === true && (toSend?.from === undefined || toSend.from.toLowerCase() === wallet.toLowerCase())
+    );
+  };
+  /** True: there is nothing more to do for it here. It went out, or they have to read why it didn't. */
+  const sendsNow = async (user: string, payment: Came): Promise<boolean> => {
+    const { toSend, wallet: to } = payment,
+      wallet = deps.address.read();
+    if (!toSend || to === null) return true;
+    if (wallet === null) return false;
+    if (!leavesByItself(payment)) return true;
+    const comes = (done: Done<unknown>): boolean => 'refused' in done && COMES.has(done.refused);
+    // Our service can take seconds to say that it may go. Their wallet is free for the next customer meanwhile.
+    const may = await sure(BACK_SEND, { id: toSend.back });
+    if (!('done' in may)) return !comes(may);
+    const now = morning.read(),
+      read = 'value' in now ? null : await ask(MORNING_READ),
+      network = 'value' in now ? now.value.network : read?.ok ? read.data.network : null;
+    if (network === null) return false;
+    const was = await deps.alone(wallet, () =>
+      handOver({ user, wallet }, { back: toSend.back, to, amount: toSend.amount, network }, () => undefined),
+    );
+    lookSoon(`sale:${payment.code}`);
+    return was !== null && !comes(was.done);
+  };
+  const follow = (code: string): void => {
+    const user = userId.read(),
+      wallet = deps.address.read(),
+      key = `${user}:${code}`;
+    if (user === null || followed.has(key) || (wallet !== null && deps.quiet?.(wallet) !== true)) return;
+    followed.add(key);
+    const tried = new Set<string>(),
+      mine = new Set<string>();
+    const going = async (): Promise<void> => {
+      for (let silent = 0; userId.read() === user && silent < MOST_SILENT; await wait(FOLLOW_MS)) {
+        const now = await ask(SALE_READ, { code });
+        if (!now.ok) {
+          silent++;
+          continue;
+        }
+        silent = 0;
+        const came = now.data.came,
+          next = came.find(({ toSend }) => toSend && !toSend.over && !tried.has(toSend.back));
+        const ours = came
+          .filter(leavesByItself)
+          .flatMap((c) => [...(c.waiting ?? []).map((one) => one.back), ...(c === next && c.toSend ? [c.toSend.back] : [])]);
+        for (const back of ours) {
+          mine.add(back);
+          leaves(back, true);
+        }
+        if (next?.toSend) {
+          const { back } = next.toSend;
+          if (await sendsNow(user, next)) {
+            tried.add(back);
+            leaves(back, false);
+          }
+        } else if (!came.some((c) => c.waiting?.length)) return;
+      }
+    };
+    void going()
+      .catch(() => undefined)
+      .finally(() => {
+        followed.delete(key);
+        for (const back of mine) leaves(back, false);
+      });
+  };
+  const cancelBack: GetPaidPart['cancelBack'] = (payment, back) =>
+    act('Cancelling', async () => {
+      const done = await sure(BACK_CANCEL, { id: back });
+      if ('done' in done) deps.moved();
+      lookSoon(`sale:${payment.code}`);
+      return done;
+    });
   const giveBack: GetPaidPart['giveBack'] = (payment, amount) =>
     act('Preparing', (user) =>
       withWallet(async (wallet) => {
@@ -468,19 +713,28 @@ export function createGetPaid(
           return made;
         }
         const { back, toSign } = made.done;
-        if (toSign.length === 0) return { done: back };
+        // Before the sale is final they only sign. It leaves afterwards, from here where their wallet asks nothing, or with one more press.
+        const waits = payment.ownBack === true && payment.final === false;
+        if (toSign.length === 0 && waits) follow(payment.code);
+        if (toSign.length === 0 && (waits || !payment.ownBack)) return { done: back };
         const now = morning.read();
         if (!('value' in now)) return no('next.unread', AWAY);
+        const own = { back: back.id, to, amount, network: now.value.network };
+        if (toSign.length === 0) return handOver({ user, wallet }, own);
+        const paid = String(toSign[0]?.typedData.message['from']).toLowerCase();
+        if (paid !== wallet.toLowerCase()) return otherOne(paid);
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const kept = await ward(null);
         if (kept !== null) return kept;
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
-        does('Sending the refund');
-        const done = await sure(BACK_SIGN, { id: back.id }, { signatures });
+        does(waits ? 'Saving' : 'Sending the refund');
+        const signed = await sure(BACK_SIGN, { id: back.id }, { signatures }),
+          done = 'done' in signed && payment.ownBack && !waits ? await handOver({ user, wallet }, own) : signed;
         lookSoon(`sale:${payment.code}`);
         if ('done' in done) deps.moved();
+        if ('done' in done && waits) follow(payment.code);
         return done;
       }),
     );
@@ -522,7 +776,19 @@ export function createGetPaid(
     inviteAgain,
     showTrading,
     hideTrading,
+    otherWallet: deps.choose,
+    payInto,
+    payIntoOurs,
+    agreeInto,
+    stopInto,
+    pauseLinks,
+    byHand,
     giveBack,
+    sendBack,
+    cancelBack,
+    follow,
+    leaving,
+    leavesByItself,
     receipt: (of) => ('sold' in of ? sure(CAME_RECEIPT, { id: of.sold }) : sure(BUY_RECEIPT, { id: of.bought })),
     place,
     buy,

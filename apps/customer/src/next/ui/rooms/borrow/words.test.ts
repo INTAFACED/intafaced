@@ -8,6 +8,7 @@ const none: BorrowNow = {
   asset: 'USDC',
   owed: '0',
   cost: '0',
+  since: 0,
   changes: 0,
   yearly: '0.05',
   most: '0.2',

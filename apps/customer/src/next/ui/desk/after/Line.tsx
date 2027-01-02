@@ -3,7 +3,7 @@ import { createElement, useCallback, useEffect, useEffectEvent, useState, type C
 import type { Trade } from '../../../plug';
 import { add } from '../../../base/dec';
 import { AGAIN, useAgainWith } from '../../../base/again';
-import { urgencyOf } from '../../../base/one-line';
+import { isTold, urgencyOf } from '../../../base/one-line';
 import { stopNoun } from '../../../base/stop-words.ts';
 import type { Line } from '../../../plug/lines';
 import { base, cash, price, useFeed, usePlug, useShell, useStored, val } from '../core';
@@ -19,6 +19,7 @@ import { Note } from './Note';
 import { Picture } from './Picture';
 import { Ready, useReady } from '../waits';
 import { later } from '../../columns/later.tsx';
+import { NO_STOP, useSent } from '../../sent/sent.ts';
 
 /** A closed trade is news for this long; after that it is history. */
 const NEWS = 15 * 60_000;
@@ -49,7 +50,7 @@ export function Strip({
         e.key !== 'Escape' ||
         e.defaultPrevented ||
         e.repeat ||
-        document.querySelector('.summit dialog[open], .summit .workArea[inert], .summit :popover-open')
+        document.querySelector('.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open')
       )
         return;
       if (e.target instanceof Element && e.target.closest('input,select,textarea,canvas')) return;
@@ -99,7 +100,7 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
   const win = oneLine?.moment === 'win' ? oneLine : null;
   // Whatever else this line has to say comes first.
-  const sold = oneLine?.moment === 'sold' ? oneLine : null;
+  const sold = oneLine && isTold(oneLine) ? oneLine : null;
   const otherLine = oneLine && !win && !sold ? oneLine : null;
   const away = gap?.to ? <Gone key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} sold={sold} /> : null;
   if (head) return otherLine ? null : away;
@@ -150,7 +151,12 @@ function useBare() {
   useEffect(() => {
     if (solved) m.bare.set(null);
   }, [solved, m]);
-  return bare && !solved ? bare : null;
+  // The line at the foot of the desk says it already, for as long as this page stands.
+  const said = useSent(p).bad.some(
+    ({ line }) =>
+      line.rank === NO_STOP && line.next && 'draft' in line.next && 'market' in line.next.draft && line.next.draft.market === bare?.market,
+  );
+  return bare && !solved && !said ? bare : null;
 }
 function NoStop({ market, stop }: Bare) {
   const p = usePlug(),

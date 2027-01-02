@@ -131,7 +131,7 @@ describe('close everything', () => {
   it.each([
     ['orders', 'refused: ETH: Not today.'],
     ['half', 'refused: ETH short: only 1 of 2 closed. The rest is still open.'],
-    ['nothing', 'refused: ETH: The price moved before the exchange could fill it. Nothing was bought or sold.'],
+    ['nothing', 'refused: ETH: Not filled: the price moved. Nothing was bought or sold.'],
   ] as const)('names the market that did not close: %s', async (fault, said) => {
     const x = exchange();
     const tab = x.tab();
@@ -196,8 +196,8 @@ describe('close everything', () => {
 // Catches: a close that was reviewed on the person's own account sent to the copy that another tab put in its place since, or the other way round.
 // Catches: a close that takes the stop loss with it and never says so. No other line on the review says it.
 it.each([
-  ['long', '48000', 'Its stop loss goes with it.'],
-  ['short', '52000', 'Its stop loss goes with it.'],
+  ['long', '48000', 'Closing cancels the stop loss.'],
+  ['short', '52000', 'Closing cancels the stop loss.'],
 ] as const)('says in its own sentence what goes when a whole %s closes', async (side, stop, says) => {
   const tab = exchange().tab();
   await press(tab, open(BTC, side, '0.4', stop));
@@ -220,7 +220,7 @@ describe('another account comes to stand behind the wallet', () => {
     expect(await tab.send(before)).toMatchObject({
       result: 'refused',
       code: 'next.other_account',
-      words: 'Another account stands here now. Review it again. Nothing was sent.',
+      words: 'You switched accounts. Review it again. Nothing was sent.',
     });
     stands('1', 2);
     expect(await tab.send(before)).toMatchObject({ result: 'refused', code: 'next.other_account' });
@@ -311,7 +311,7 @@ describe('post only', () => {
     const x = exchange();
     Object.assign(x.state, { ourOther: { waitingFeeBps: '0.6', mostFeeBps: '1' } });
     x.alone(BTC, '100000');
-    const sized = post({ size: { in: 'risk', amount: '1000', atReach: false } });
+    const sized = post({ size: { in: 'risk', amount: '1000' } });
     expect(await press(x.tab(), sized)).toMatchObject({ result: 'accepted' });
     expect(x.resting(BTC)[0]).toMatchObject({ timeInForce: 'ALO' });
   });
@@ -335,6 +335,46 @@ describe('post only', () => {
     expect(await press(tab, near)).toMatchObject({ result: 'refused', code: 'next.post_would_trade' });
     expect([x.state.submits, x.took, x.resting()]).toEqual([1, [], []]);
   });
+
+  // Catches: a close that was only to wait and takes the market's price, opens a trade, names another fee than it pays, or turns into a plain limit once it is moved.
+  it('closes a trade with an order that only makes it smaller, at our lower fee, and never at once', async () => {
+    const x = exchange();
+    Object.assign(x.state, { ourOther: { waitingFeeBps: '0.6', mostFeeBps: '1' } });
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '44000'));
+    const close = (over = {}): Draft => ({
+      do: 'close',
+      market: BTC,
+      share: '0.5',
+      kind: 'limit',
+      price: '51000',
+      lasts: 'maker only',
+      ...over,
+    });
+    expect(await refusedIn(tab, close({ kind: 'market', price: undefined }))).toMatchObject({ refused: 'next.post_needs_price' });
+    expect(await refusedIn(tab, close({ price: '49999' }))).toMatchObject({
+      refused: 'next.post_would_trade',
+      words: expect.stringContaining('Set a price above'),
+    });
+    const fee = async (draft: Draft) => dec((await reviewed(tab, draft)).preview.fee)!;
+    // 0.2 at 51,000 is 10,200, on which 0.004% less is taken.
+    expect(str(sub(await fee(close({ lasts: 'rests' })), await fee(close())))).toBe('0.408');
+    const made = await reviewed(tab, close());
+    expect(made.words).toContain('at 51,000 or better, post only: the exchange turns it down if it would trade at once.');
+    expect(made.preview.orderSummary?.title).toMatch(/· Limit, post only$/);
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0' });
+    const waits = () => x.resting(BTC).find((one) => !one.trigger)!;
+    expect(waits()).toMatchObject({ side: 'sell', price: '51000', reduceOnly: true, timeInForce: 'ALO' });
+    const id = waits().venueClientOrderId!;
+    expect(await refusedIn(tab, { do: 'change order', orderId: id, price: '49000' })).toMatchObject({ refused: 'next.post_would_trade' });
+    await press(tab, { do: 'change order', orderId: id, price: '52000' });
+    expect(waits()).toMatchObject({ price: '52000', reduceOnly: true, timeInForce: 'ALO' });
+    const sent = x.state.submits;
+    const late = await reviewed(tab, close({ share: '0.25' }));
+    x.priceTo(BTC, '51500');
+    expect(await running(tab.send(late))).toMatchObject({ result: 'refused' });
+    expect(x.state.submits).toBe(sent);
+  });
 });
 
 describe('cancel all', () => {
@@ -345,7 +385,7 @@ describe('cancel all', () => {
     await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
     const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
     expect(made.words).toBe(
-      'Cancel 2 orders in SOL and BTC. Your stop losses and targets on open positions stay. The waiting SOL stop loss at 90 on a cancelled entry also ends.',
+      'Cancel 2 orders in SOL and BTC. Your stop losses and take profits on open positions stay. The waiting SOL stop loss at 90 on a cancelled entry also ends.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', parts: [{ state: 'done' }, { state: 'done' }] });
     expect(x.resting().map((o) => [o.symbol, o.trigger?.price])).toEqual([
@@ -452,6 +492,9 @@ describe('cancel all', () => {
     expect(await press(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({ result: 'accepted' });
     expect(x.state.submits).toBe(3);
     expect(x.resting()).toEqual([]);
+    expect(await refusedIn(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({
+      words: 'You have no BTC order that waits.',
+    });
   });
 });
 
@@ -542,7 +585,7 @@ describe('another price or size for an order that waits', () => {
   it('takes its stop along: the old order goes first, and the new one is signed with the stop', async () => {
     const { x, tab, id } = await waiting({}, '44000');
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '46000', size: '0.5' });
-    expect(made.words).toContain('from 45,000 to 46,000, and from 0.4 to 0.5 BTC. Its stop at 44,000 comes along.');
+    expect(made.words).toContain('from 45,000 to 46,000, and from 0.4 to 0.5 BTC. Its stop loss at 44,000 stays with it.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
     expect(rests(x)).toEqual([
       ['46000', '0.5'],
@@ -602,6 +645,30 @@ describe('another price or size for an order that waits', () => {
     expect(made.words).toBe('Move the stop loss of your BTC long from 48,000 to 49,000. After that the stop loss at 47,000 is cancelled.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(rests(x)).toEqual([['49000', '0.3']]);
+  });
+
+  // Catches: "Set" and "Not set yet" over a sentence that moves the stop, as on a spread that had filled in part, whose stop is for more than is open yet.
+  it('tells the screens which of the two it moves, in step with its own sentence', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    const exits = async (stop: string, target: string, over = {}) => {
+      const draft = { do: 'protect', market: BTC, stop, target, ...over } as Draft;
+      const { preview, words } = await reviewed(tab, draft);
+      // The form knows it before the review is there.
+      expect(tab.preview(draft).shifts).toEqual(preview.shifts);
+      return [preview.shifts, /^(Move|Set|Trail)/.exec(words)?.[0]];
+    };
+    expect(await exits('48000', 'keep')).toEqual([undefined, 'Set']);
+    await press(tab, { do: 'protect', market: BTC, stop: '48000', target: 'keep' });
+    await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market' });
+    expect(rests(x)).toEqual([['48000', '0.4']]);
+    expect(await exits('49000', 'keep')).toEqual([['stop'], 'Move']);
+    expect(await exits('49000', '60000')).toEqual([['stop'], 'Move']);
+    expect(await exits('keep', '60000')).toEqual([undefined, 'Set']);
+    // One for a part can't be moved to cover all of it: a new one is set and the old one goes.
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    expect(await exits('49000', 'keep')).toEqual([undefined, 'Set']);
   });
 
   // Catches: the stops from before a position grew left beside the new one, or gone without a word.
@@ -761,7 +828,7 @@ describe('a stop on every open trade', () => {
       words: 'SOL: You have nothing open in SOL.',
     });
     const made = await reviewed(tab, stops('51000', '3150'));
-    expect(made.words).toContain('BTC stays as it is: The stop would fire at once');
+    expect(made.words).toContain('BTC stays as it is: The stop loss would fire at once');
     expect(made.words).not.toContain('BTC long at');
   });
 });
@@ -900,6 +967,28 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ price: '54000', remaining: '0.2', reduceOnly: true }]);
   });
 
+  // Catches: "nothing was sent" over a move whose old order is cancelled already, because the file of the next step was gone.
+  it.each(['change order', 'move orders'] as const)(
+    'never says that nothing was sent once the old order is cancelled: %s (money)',
+    async (what) => {
+      const x = exchange();
+      const tab = x.tab();
+      await press(tab, { ...open(BTC, 'long', '0.4', 'none'), kind: 'limit', price: '49000' } as Draft);
+      const orderId = x.resting(BTC)[0]!.venueClientOrderId!;
+      const made = await reviewed(
+        tab,
+        what === 'change order'
+          ? { do: what, orderId, price: '49500' }
+          : { do: what, market: BTC, side: 'buy', by: { in: 'price', amount: '100' } },
+      );
+      x.state.goneAfter = { submits: x.state.submits + 1, why: 'Importing a module script failed.' };
+      const answer = await running(tab.send(made));
+      expect(x.resting(BTC)).toEqual([]);
+      expect(answer).toMatchObject({ result: 'refused', code: 'next.broke_part_way', words: expect.stringContaining('cancelled') });
+      expect(JSON.stringify(answer)).not.toMatch(/nothing was sent/i);
+    },
+  );
+
   // Catches: cancelling a resting trade after the wallet withdrew permission for its replacement.
   it('keeps a trade that waits when the fee was revoked after reviewing its new price', async () => {
     const x = exchange();
@@ -919,7 +1008,7 @@ describe('closing a part', () => {
     const tab = x.tab();
     await press(tab, open(BTC, 'long', '0.4', '48000'));
     const made = await reviewed(tab, { do: 'close', market: BTC, share: '0.5', kind: 'limit', price: '53000' });
-    expect(made.words).toContain('Close 0.2 of your 0.4 BTC long at 53,000 or better. Nothing closes until the price gets there');
+    expect(made.words).toContain('Close 0.2 of your 0.4 BTC long at 53,000 or better. Nothing closes until the limit fills.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', filled: '0', protected: true });
     expect(x.resting(BTC)).toMatchObject([{ trigger: { price: '48000' } }, { price: '53000', remaining: '0.2', reduceOnly: true }]);
     x.priceTo(BTC, '53000');
@@ -946,7 +1035,7 @@ describe('closing a part', () => {
       await press(tab, open(BTC, side, '0.4', has, target === 'none' ? {} : { target }));
       const made = await reviewed(tab, { do: 'close', market: BTC, share, kind: 'limit', price });
       expect(made.words).toContain(
-        has === 'none' ? 'until the price gets there. At that price' : `until the price gets there, and your ${noun} stays as it is.`,
+        has === 'none' ? 'until the limit fills. At that price' : `until the limit fills. Your ${noun} is unchanged.`,
       );
       if (has === 'none') expect(made.words).not.toContain(noun);
     }
@@ -969,7 +1058,7 @@ describe('a limit for all of a position whose stop and target both rest', () => 
   ] as const)('is refused in the review of a %s, with a way on', async (side, stop, target, waits, atOnce) => {
     const { x, tab } = await guarded(side, stop, target);
     const sent = x.state.submits;
-    const said = "Your stop and your target each close all of your BTC already, so a limit for all of it can't go next to them.";
+    const said = 'Your stop loss and take profit already close all of your BTC, so a limit close for all of it can’t be added.';
     expect(await refusedIn(tab, all({ price: waits }))).toEqual({
       refused: 'next.whole_close_taken',
       words: `${said} Move take profit instead, or close a part.`,
@@ -1083,7 +1172,7 @@ describe('a second review of the same draft', () => {
     [
       'no stop',
       (x) => press(x.device(), { do: 'protect', market: BTC, stop: 'none', target: 'keep' }),
-      'Your BTC position has no stop any more.',
+      'Your BTC position no longer has a stop.',
     ],
     // 49,999 with 44,999 as the worst: half of that room is used up below 47,499
     ['a worse price', (x) => x.priceTo(BTC, '47499'), 'The price went from 49,999 to 47,498.'],
@@ -1113,6 +1202,7 @@ describe('a second review of the same draft', () => {
 
   it('says for a new trade when its size, by what it may lose, is another one', async () => {
     const x = exchange();
+    x.alone(BTC, '10000');
     const tab = x.tab();
     const risk = open(BTC, 'long', '0', '49500', { size: { in: 'risk', amount: '100' } });
     const first = await reviewed(tab, risk);
@@ -1211,7 +1301,7 @@ describe('a stop that moves while an answer is lost', () => {
     expect(at(x)).toEqual(['0.4 at 48000', '0.4 at 49000']);
     const reloaded = x.tab();
     expect(await later(reloaded, 180_000)).toEqual([
-      'The stop in BTC at 49,000 did reach the exchange. The old stop at 48,000 still rests beside it. Cancel that one if only the new one should stay.',
+      'The stop loss in BTC at 49,000 did reach the exchange. The old stop loss at 48,000 is still open too. Cancel it if only the new one should stay.',
     ]);
   });
 });
@@ -1330,7 +1420,7 @@ describe('an answer that is lost beside the order', () => {
       'a stop with its target',
       { do: 'protect', market: BTC, stop: '48000', target: '55000' },
       'none',
-      "What was sent in BTC did reach the exchange. The new target in BTC at 55,000 wasn't sent.",
+      "What was sent in BTC did reach the exchange. The new take profit in BTC at 55,000 wasn't sent.",
     ],
   ])('says what was never sent also when the first order of it cannot be read: %s', async (_name, draft, stop, says) => {
     page();
@@ -1363,7 +1453,7 @@ describe('an answer that is lost beside the order', () => {
     expect(await running(tab.send(made))).toMatchObject({ result: 'unanswered' });
     x.state.reads = true;
     expect(await later(x.tab(), 180_000)).toEqual([
-      "The stop in BTC at 48,000 did reach the exchange. The new target in BTC at 55,000 wasn't sent.",
+      "The stop loss in BTC at 48,000 did reach the exchange. The new take profit in BTC at 55,000 wasn't sent.",
     ]);
   });
 
@@ -1398,11 +1488,11 @@ describe('an answer that is lost beside the order', () => {
     const answer = await running(tab.send(made));
     x.state.reads = true;
     const closed = 'This did go through before it: Close 0.2 of your 0.4 BTC long at market, at no less than 46,800.';
-    expect(words(answer)).toMatch(/^The new stop in BTC at 50,001 was sent at .+ and has no answer yet/);
+    expect(words(answer)).toMatch(/^The new stop loss in BTC at 50,001 was sent at .+ and has no answer yet/);
     expect(words(answer)).toContain(closed);
     expect(x.held(BTC)).toBe('0.2');
     expect(await later(tab)).toEqual([
-      `The new stop in BTC at 50,001 did reach the exchange. ${closed} The old stop at 48,000 still rests beside it. Cancel that one if only the new one should stay.`,
+      `The new stop loss in BTC at 50,001 did reach the exchange. ${closed} The old stop loss at 48,000 is still open too. Cancel it if only the new one should stay.`,
     ]);
   });
 });
@@ -1450,7 +1540,7 @@ describe('the stops of a position with more than one, or with a part that has no
       'what they close loses about 441.14',
     ],
     ['all of it', 'The stop losses cover all 0.35 BTC.', { covers: '0.35', of: '0.35' }, '0.4', {}, 'the whole trade loses about 744.23'],
-    ['nothing', 'It has no stop loss.', { covers: '0', of: '0.35' }, null, {}, null],
+    ['nothing', 'No stop loss.', { covers: '0', of: '0.35' }, null, {}, null],
   ] as const)('says before the yes what the stops cover when an order brings none: %s', async (_, said, stops, stands, over, loses) => {
     const x = exchange();
     const tab = x.tab();
@@ -1461,7 +1551,7 @@ describe('the stops of a position with more than one, or with a part that has no
     expect(preview.stops).toEqual(stops);
     const warned = preview.problems.filter((one) => one.field === 'stop').map((one) => one.words);
     expect(warned).toEqual(stands === '0.25' ? [said] : []);
-    if (loses) expect(all).toContain(`If they fire, ${loses} USDC, fees included.`);
+    if (loses) expect(all).toContain(`If they trigger, ${loses} USDC, fees included.`);
     else expect(preview.ifStop).toBeNull();
   });
 });
@@ -1649,7 +1739,7 @@ describe('an order that was placed on the exchange’s own site', () => {
     await press(tab, { do: 'close', market: BTC, share: '1', kind: 'market', orders: 'keep' });
     if (x.resting(BTC).length === 0) x.orders.set(old.venueOrderId!, old);
     const made = await reviewed(tab, open(BTC, 'long', '0.4', '48000'));
-    expect(made.words).toContain('The old stop or target in BTC goes first.');
+    expect(made.words).toContain('The old stop loss or take profit in BTC is cancelled first.');
     await running(tab.send(made));
     expect(x.resting(BTC).map((o) => o.trigger?.price)).toEqual(['48000']);
   });
@@ -1661,7 +1751,7 @@ describe('an order that was placed on the exchange’s own site', () => {
     x.placeThere(stop('47000'));
     expect(await refusedIn(tab, { do: 'protect', market: BTC, stop: '48000', target: 'none' })).toEqual({
       refused: 'next.exit_not_ours',
-      words: "One of the stops on BTC wasn't set here, so it can't be moved here. Take it off and set a new one.",
+      words: "One BTC stop wasn't set here and can't be moved here. Remove it and set a new one.",
     });
     const made = await reviewed(tab, { do: 'protect', market: BTC, stop: 'none', target: 'none' });
     expect(made.preview.removes).toEqual(['stop']);

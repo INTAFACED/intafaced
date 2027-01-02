@@ -5,6 +5,8 @@
 import type { Place } from '../../base/command';
 import type { MarketId } from '../../plug';
 import type { ChartChoice } from './chart';
+import { drawAsked, type ForAll } from './chart/draw-asked';
+import { type Shape, toolOf } from './chart/drawings';
 import { fit, nameOf, STUDIES, type Study, type Used } from './chart/studies';
 import { charts } from './boxes/desks';
 import { KINDS, type Kind } from './boxes/kinds';
@@ -58,7 +60,6 @@ const CALLED: Readonly<Record<string, string>> = {
   'stochastic rsi': 'srsi',
   'stoch rsi': 'srsi',
   'super trend': 'st',
-  'anchored vwap': 'vwap',
 };
 const NAMES: ReadonlyMap<string, Study> = new Map([
   ...STUDIES.flatMap((s) => [s.id, s.name, s.short].map((n) => [n.toLowerCase(), s] as const)),
@@ -131,17 +132,23 @@ function study(w: Wishes, text: string): Place | null {
 }
 
 const PROFILE =
-  /^(?:(vpvr|visible range|screen)|(vpsv|daily|session|day|each day))?(?: ?(?:volume profiles?|(?:visible range|daily|session) volume|poc|point of control|value area))?$/;
+  /^(?:(vpvr|visible range|screen)|(vpsv|daily|day|each day)|(sessions?|asian?|tokyo|london|new york|asia london new york)(?: sessions?)?)?(?: ?(?:volume profiles?|(?:visible range|daily|session) volume|poc|point of control|value area))?$/;
 /** How much was traded at each price, on the chart itself. "Volume by price" is the panel. */
 function traded(w: Wishes, text: string): Place | null {
   const drops = DROPS.test(text) || text.endsWith(' off'),
     said = text.replace(DROPS, '').replace(ADDS, '').replace(TAIL, '').trim(),
-    hit = /vol|vp|poc|control|value/.test(said) ? PROFILE.exec(said) : null;
+    hit = /vol|vp|poc|control|value|session/.test(said) ? PROFILE.exec(said) : null;
   if (!hit) return null;
   const at = w.chart(),
     now = at?.set.profile,
-    how = drops ? undefined : hit[2] ? 'days' : 'screen',
-    title = drops ? 'Take the volume profile off' : hit[2] ? 'Daily volume profile' : 'Visible range volume profile';
+    how = drops ? undefined : hit[3] ? 'sessions' : hit[2] ? 'days' : 'screen',
+    title = drops
+      ? 'Take the volume profile off'
+      : hit[3]
+        ? 'Volume profile of Asia, London and New York'
+        : hit[2]
+          ? 'Daily volume profile'
+          : 'Visible range volume profile';
   return place(
     'wish-profile',
     title,
@@ -237,20 +244,76 @@ function drawn(w: Wishes, text: string): Place | null {
     !at ? 'No chart stands on this desk.' : now ? 'This chart is drawn that way already.' : undefined,
   );
 }
-/** The chart's own menu, where the lines to draw are picked. */
-const DRAWS =
-  /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|volume profiles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?)$/;
+/** What traders call each tool. Said alone only where it can be nothing else: the long and the short are trades then, and a volume profile an indicator. */
+const TOOLS: readonly (readonly [RegExp, Shape, alone?: true])[] = [
+  [/^trend ?lines?$/, 'line', true],
+  [/^lines?$/, 'line'],
+  [/^rays?$/, 'ray'],
+  [/^(?:extended|infinite|endless) (?:trend ?)?lines?$/, 'extended', true],
+  [/^horizontal rays?$/, 'hray', true],
+  [/^(?:horizontal|support|resistance)(?: and resistance)? (?:lines?|levels?)$/, 'level', true],
+  [/^(?:support|resistance|support and resistance|levels?)$/, 'level'],
+  [/^vertical lines?$/, 'vertical', true],
+  [/^(?:parallel|price|trend) channels?$/, 'channel', true],
+  [/^channels?$/, 'channel'],
+  [/^(?:andrew'?s'? )?pitch ?forks?$/, 'pitchfork', true],
+  [/^(?:brush(?:es)?|paint ?brush|free ?hand(?: lines?| drawing)?)$/, 'brush', true],
+  [/^(?:box(?:es)?|rectangles?|(?:supply |demand |price )?zones?|order blocks?)$/, 'box'],
+  [/^(?:trend[- ]based )?fib(?:onacci)?s? (?:extensions?|targets?|projections?)$/, 'extension', true],
+  [/^fib(?:onacci)?s?(?: retracements?| levels?)?$/, 'fib', true],
+  [/^(?:texts?|notes?|labels?)$/, 'text'],
+  [/^(?:ruler|measuring tool|measure tool)$/, 'measure', true],
+  [/^measure$/, 'measure'],
+  [/^price range$/, 'prices'],
+  [/^(?:date|time) range$/, 'dates'],
+  [/^(?:fixed range )?volume profiles?$/, 'profile'],
+  [/^(?:anchored vwaps?|avwap|vwap from (?:an? |this |one )?candle)$/, 'vwap', true],
+  [/^long positions?$/, 'long'],
+  [/^short positions?$/, 'short'],
+];
+const ALL = /^(hide|show|lock|unlock|remove|delete|clear)(?: all)?(?: (?:the|my))? (?:drawings?|(?:trend ?)?lines(?: on (?:the )?chart)?)$/;
+const DOES: Record<ForAll, string> = {
+  hide: 'Hide all drawings',
+  show: 'Show all drawings',
+  lock: 'Lock all drawings',
+  unlock: 'Unlock all drawings',
+  remove: 'Remove all drawings',
+};
+/** The same as the presses over the list in the chart's Draw menu. Undo takes back each of them. */
+function allDrawn(w: Wishes, text: string): Place | null {
+  const said = ALL.exec(text)?.[1];
+  if (!said) return null;
+  const all = said === 'delete' || said === 'clear' ? 'remove' : (said as ForAll),
+    at = w.chart();
+  return place(
+    'wish-drawings',
+    DOES[all],
+    at?.name ?? '',
+    () => {
+      w.done();
+      setTimeout(() => drawAsked.set({ box: at!.id, ask: { all } }));
+    },
+    at ? undefined : 'No chart stands on this desk.',
+  );
+}
+/** One of the chart's tools, in hand at once. Without a name of one: the menu in which they are picked. */
 function draws(w: Wishes, text: string): Place | null {
-  if (!DRAWS.test(text) || /^(?:add|put)$/.test(text)) return null;
+  const said = /^(?:(draw|add|put)(?: (?:an?|the|some))? ?)?(.*?)(?: tool)?(?: on (?:the |my )?chart)?$/.exec(text),
+    name = said?.[2] ?? '',
+    tool = toolOf(TOOLS.find(([re, , alone]) => re.test(name) && (alone || said?.[1]))?.[1]),
+    menu = (said?.[1] === 'draw' && !name) || /^(?:drawing tools?|drawings?)$/.test(text);
+  if (!tool && !menu) return null;
   const at = w.chart();
   return place(
     'wish-draw',
-    'Draw on the chart',
-    `Opens the lines and shapes · ${at?.name ?? ''}`,
+    tool ? `Draw on the chart: ${tool.name}` : 'Draw on the chart',
+    `${tool ? 'Takes it in hand' : 'Opens the lines and shapes'} · ${at?.name ?? ''}`,
     () => {
       w.done();
       setTimeout(() =>
-        document.querySelector<HTMLElement>(`[data-box="${at!.id}"] button:is([aria-label="Draw"], [data-en="Draw"])`)?.click(),
+        tool
+          ? drawAsked.set({ box: at!.id, ask: { tool: tool.shape } })
+          : document.querySelector<HTMLElement>(`[data-box="${at!.id}"] button:is([aria-label="Draw"], [data-en="Draw"])`)?.click(),
       );
     },
     at ? undefined : 'No chart stands on this desk.',
@@ -580,6 +643,7 @@ export function deskWish(typed: string, w: Wishes, ways: DeskWays): Place | null
     results(w, text) ??
     panel(w, text) ??
     drawn(w, text) ??
+    allDrawn(w, text) ??
     draws(w, text) ??
     ownWish(w, typed, true) ??
     whole(w, ways, text)

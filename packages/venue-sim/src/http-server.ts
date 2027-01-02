@@ -32,10 +32,17 @@ import {
   type VenuePrint,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
+  VENUE_LANE_HEADER,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
 import { loadTestInstruments } from './instruments.js';
-import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig, type WeightCaller } from './simulator.js';
+import {
+  TEST_VENUE_FIGURE_STALE_AFTER_MS,
+  TestVenueSimulator,
+  type SimMarketConfig,
+  type WeightCaller,
+  type WeightLane,
+} from './simulator.js';
 
 import { TEST_SPOT_RULES } from './instruments/shared.js';
 export { TEST_SPOT_RULES };
@@ -587,6 +594,14 @@ export function requestWeightOf(path: string): number {
   return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
 }
 
+/** What the review of a close reads besides, dear or not. */
+const FOR_A_REVIEW: ReadonlySet<string> = new Set([...LIGHT_WEIGHT_PATHS, '/markets', '/agents', '/builder-fee-approval']);
+
+function weightLaneOf(path: string, named: string | null): WeightLane {
+  if (named === 'exit' || named === 'order') return named;
+  return FOR_A_REVIEW.has(path) ? 'review' : 'rest';
+}
+
 export const WEIGHT_CALLER_HEADER = 'x-test-venue-caller';
 
 export function weightCallerOf(header: string | readonly string[] | undefined): WeightCaller {
@@ -750,6 +765,7 @@ export async function answerTestVenue(
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
   caller: WeightCaller = 'app',
+  lane: string | null = null,
 ): Promise<Answer> {
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
@@ -761,7 +777,7 @@ export async function answerTestVenue(
     ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
-    const budget = sim.spendWeight(requestWeightOf(path), caller);
+    const budget = sim.spendWeight(requestWeightOf(path), caller, weightLaneOf(path, lane));
     if (!budget.allowed) {
       return [
         429,
@@ -1622,9 +1638,11 @@ export function testVenueHandler(
       const method = req.method ?? 'GET';
       const path = url.pathname;
       const caller = weightCallerOf(req.headers[WEIGHT_CALLER_HEADER]);
+      const named = req.headers[VENUE_LANE_HEADER];
+      const lane = typeof named === 'string' ? named : null;
       const isPureRead = method === 'POST' && PURE_READ_PATHS.has(path);
       const mayChangeStreams = method === 'POST' && !PURE_READ_PATHS.has(path);
-      void answerTestVenue(sim, method, path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(([status, body]) => {
+      void answerTestVenue(sim, method, path, Buffer.concat(chunks).toString('utf8'), deposit, caller, lane).then(([status, body]) => {
         if (res.writableEnded || res.destroyed) return;
         const meta = status === 200 && isPureRead ? etagMetaOf(body) : null;
         if (meta && matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {

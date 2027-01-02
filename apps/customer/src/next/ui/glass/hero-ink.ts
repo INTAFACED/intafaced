@@ -2,6 +2,7 @@
  * The ink of the big line: what everything was worth, and beside it what a move of every price would make. Hairlines lie on whole dots, the scale goes in
  * round steps, and what nobody knows stays open. Nothing here works out an amount: it only says where one stands.
  */
+import { inInk } from '../../base/ink.ts';
 import type { Point } from '../../plug.ts';
 import { steps } from '../columns/chart.tsx';
 import { dollars } from '../sheet/figures.ts';
@@ -348,7 +349,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
 /** On a canvas nothing goes on by itself in the next line. */
 export function wrapped(g: CanvasRenderingContext2D, text: string, most: number): readonly string[] {
   const out: string[] = [];
-  for (const word of text.split(' ')) {
+  for (const word of inInk(g, text).split(' ')) {
     const more = out.length ? `${out.at(-1)} ${word}` : word;
     if (out.length && g.measureText(more).width <= most) out[out.length - 1] = more;
     else out.push(word);

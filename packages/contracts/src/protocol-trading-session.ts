@@ -80,6 +80,10 @@ export const tradingPreparedSchema = z
   .passthrough();
 export type TradingPrepared = z.infer<typeof tradingPreparedSchema>;
 export const tradingSessionPreparedSchema = tradingPreparedSchema.and(z.object({ sessionId: z.string() }));
+/** The key our service closes with while the account is frozen: this address, for a few minutes. The browser never has it. */
+export const tradingClosingPreparedSchema = tradingSessionPreparedSchema.and(
+  z.object({ agentAddress: z.string().regex(/^0x[0-9a-f]{40}$/), closesUntil: z.string() }),
+);
 const tradingOutcomeSchema = z.union([
   z
     .object({ definite: z.literal(true), accepted: z.literal(true), order: z.object({ status: z.string() }).passthrough().nullable() })

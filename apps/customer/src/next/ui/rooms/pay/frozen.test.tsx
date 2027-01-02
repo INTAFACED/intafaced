@@ -123,7 +123,7 @@ it('names no sum before it knows whether the account is frozen, and names it whe
 // Catches: "You can spend $981.51" to somebody in a queue whose limit then lets no more than $100 go, all in one figure and its small print.
 it('leads with what can go now while it is open, and names under it what there is and until when the limit keeps it', async () => {
   const open = await says('open', <Can />);
-  expect(open).toMatch(/^You can spend now\$100\.00\$981\.51 is there in all\. Your limit for 24 hours keeps the rest until /);
+  expect(open).toMatch(/^You can spend now\$100\.00\$981\.51 is there in all\. Your limit for 24 hours holds back \$881\.51 until /);
   expect(open).toContain('$417.51 in Spending · $564.00 in your wallet.');
   expect(await says('open', <CanSend />)).toContain('$100.00');
   expect(await says('open', <Leaves />)).toBe('Can move between your own places: 7008.69. Can move now: 564. true');

@@ -19,7 +19,7 @@ export const PRACTICE_RUNS_REFUSALS = [
   'money_on_its_way',
   /** Something borrowed on it isn't paid back. */
   'still_owed',
-  /** Something of theirs still trades by itself: a stop we watch, an order in parts, a recurring buy or an agent. It would go on, on the next account. */
+  /** Something of theirs still trades by itself: a stop we watch, an order in parts or an agent. It would go on, on the next account. */
   'still_working',
   'not_an_amount',
   'not_kept',

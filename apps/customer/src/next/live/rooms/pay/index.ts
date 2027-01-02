@@ -16,11 +16,13 @@ export function createPay(deps: CheckoutDeps & SpendDeps): PayPart {
     if (!answer.ok || userId.read() !== user) throw new Error('No answer from the till.');
     return answer.data;
   }
-  const card = createCard(deps);
+  const card = createCard(deps),
+    abroad = abroadPay(deps);
   return {
     card,
     bank: bankPay(deps),
-    abroad: abroadPay(deps),
+    abroad,
+    underWay: abroad.underWay,
     identify: (text) => identify(text, location.origin),
     tillReady: card.tillReady,
     scan: counter.inspect,

@@ -5,6 +5,7 @@ import { Activity, ClosedList, AwayIs, LineIs, Next, OrderIs, Told } from './lis
 import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
 import { Trades } from './mine.tsx';
 import { later } from './later.tsx';
+import { MonthsPage } from './months.tsx';
 import { Sold } from './sell.tsx';
 import { Taxes } from './taxes.tsx';
 import { Done, Lost } from './sure.tsx';
@@ -30,6 +31,8 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
       return <Activity />;
     case 'taxes':
       return <Taxes />;
+    case 'months':
+      return <MonthsPage />;
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
@@ -67,6 +70,7 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'add':
     case 'send':
     case 'shift':
+    case 'leave':
     case 'sure':
     case 'suremoney':
     case 'suresell':
@@ -94,6 +98,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Money';
     case 'taxes':
       return 'Tax reports';
+    case 'months':
+      return 'Month by month';
     case 'place':
       return NAME[p.where];
     case 'next':
@@ -154,6 +160,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return known(plug.pay?.came.read())?.item?.way === 'out' ? 'Your link' : 'For you';
     case 'shift':
       return p.to === 'wallet' ? 'Withdraw' : 'Move';
+    case 'leave':
+      return 'Walk away';
     case 'sure':
     case 'suremoney':
     case 'suresell':

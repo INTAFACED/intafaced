@@ -2,8 +2,9 @@
 import { noBetter } from '../../../base/cents.ts';
 import { add, cmp, isDec, min, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
-import type { Move, Place, Sums } from '../../../plug/money.ts';
+import type { Line, Move, Place, Sums } from '../../../plug/money.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
+import type { SpendNow } from '../../../plug/spend.ts';
 
 const WEEK = 7 * 86400000;
 const valid = (n: string | null | undefined): n is string => !!n && isDec(n) && cmp(n, '0') >= 0;
@@ -21,17 +22,37 @@ export function lastFriday(plan: PaydayPlan) {
 }
 
 export type Entry = { id: string; title: string; part: Dec; amount: Dec; kind: 'rent' | 'bill' | 'card' | 'transfer' };
-export type Story = { deposit: string; payday: Dec; free: Dec; lines: Entry[]; held: Entry[] };
+export type Into = 'spending' | 'wallet';
+export type Story = { into: Into; deposit: string; payday: Dec; free: Dec; lines: Entry[]; held: Entry[] };
 
-function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan, id: string) {
+/** The dollars a payday went to. `address`: of the own wallet, which only its own payday reaches. */
+export type Pocket = Pick<Place, 'value' | 'read' | 'mayLeave'> & { address?: string | null };
+/**
+ * The dollars in the own wallet, in whole cents. Null: some of them wait, are signed away or lie where no payment takes them, or something moved them that
+ * isn't in the list of moves, such as an exchange for a coin or a network's fee. Then nobody can tell which dollar paid what.
+ */
+export function walletPocket(
+  place: Pick<Place, 'read' | 'address'> | undefined,
+  now: SpendNow | null,
+  since: { lines: readonly Pick<Line, 'asset' | 'where' | 'state' | 'move'>[]; more: boolean; coming?: readonly string[] },
+): Pocket | null {
+  const has = now?.parts.find((one) => one.pocket === 'wallet')?.amount ?? null;
+  if (!place || !now || has === null || now.brought || now.noFee || now.promised || now.elsewhere || cmp(now.stillComing, '0') !== 0)
+    return null;
+  if (since.more || since.coming?.length) return null;
+  if (since.lines.some((one) => one.where === 'wallet' && one.asset === 'USDC' && one.state !== 'failed' && one.move === undefined))
+    return null;
+  return { read: place.read, value: has, mayLeave: has, address: place.address };
+}
+
+function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan, id: string, pocket: Pocket) {
   const matches = moves.filter((m) => m.id === id);
   const one = matches[0];
   if (
     matches.length !== 1 ||
-    !one?.proof ||
+    !one ||
     one.asset !== 'USDC' ||
     one.from.where !== 'trading' ||
-    one.to.where !== 'spending' ||
     one.state !== 'arrived' ||
     one.unread ||
     one.elsewhere ||
@@ -43,6 +64,12 @@ function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan, id: st
     cmp(add(one.arrives, one.fee), sent.amount) !== 0
   )
     return null;
+  // The wallet's own list saw it arrive, and the exchange let it go to nobody but its owner.
+  if (one.to.where === 'wallet') {
+    const own = !!pocket.address && pocket.address.toLowerCase() === sent.owner?.toLowerCase();
+    return own && one.endedAt !== null ? { into: 'wallet' as const, id: one.id, at: one.endedAt, amount: one.arrives } : null;
+  }
+  if (one.to.where !== 'spending' || !one.proof) return null;
   const hash = one.proof.value.toLowerCase();
   const credits = plan.credits?.filter((c) => c.txHash.toLowerCase() === hash);
   const credit = credits?.[0];
@@ -58,11 +85,12 @@ function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan, id: st
     return null;
   const at = Date.parse(credit.availableAt ?? '');
   if (!Number.isFinite(at) || at < one.startedAt) return null;
-  return { id: one.id, at, amount: one.arrives };
+  return { into: 'spending' as const, id: one.id, at, amount: one.arrives };
 }
 
 function entry(m: Move, part: Dec): Entry {
-  const title = m.to.where === 'outside' ? m.to.name?.trim() : null;
+  const title = m.to.where === 'outside' || m.to.where === 'somebody' ? m.to.name?.trim() : null;
+  if (m.paid) return { id: m.id, kind: m.paid === 'name' ? 'transfer' : m.paid, part, amount: m.amount, title: title || 'Payment' };
   const bill = m.id.startsWith('spent:bill:');
   const kind = m.id.startsWith('spent:card:')
     ? 'card'
@@ -80,7 +108,7 @@ function entry(m: Move, part: Dec): Entry {
 export function paidFor(
   plan: PaydayPlan,
   moves: readonly Move[],
-  spending: Pick<Place, 'value' | 'read' | 'mayLeave'>,
+  spending: Pocket,
   sums: Pick<Sums, 'earned' | 'missingFees' | 'blind'>,
   resolvedId?: string,
 ): Story | null {
@@ -98,15 +126,17 @@ export function paidFor(
     cmp(sums.earned, week.sent.amount) < 0
   )
     return null;
-  const pay = depositFor(week.sent, moves, plan, resolvedId ?? week.lookup);
+  const pay = depositFor(week.sent, moves, plan, resolvedId ?? week.lookup, spending);
   if (!pay || pay.at < week.to || pay.at >= week.to + WEEK || !cents(pay.amount)) return null;
   const ids = new Set<string>();
   const debits: Move[] = [];
   const held: Entry[] = [];
   let older = sub(spending.value, pay.amount);
   for (const m of moves) {
-    const incoming = m.to.where === 'spending';
-    if (m.id === pay.id || (!incoming && m.from.where !== 'spending')) continue;
+    const incoming = m.to.where === pay.into;
+    if (m.id === pay.id || (!incoming && m.from.where !== pay.into)) continue;
+    // Another coin in the wallet is no dollar that came or went.
+    if (pay.into === 'wallet' && m.asset !== 'USDC' && m.also?.asset !== 'USDC') continue;
     if (m.state === 'came back' || m.state === 'stopped' || m.returned) continue;
     const at = incoming ? m.endedAt : m.startedAt;
     if (at !== null && at < pay.at) continue;
@@ -119,6 +149,8 @@ export function paidFor(
       ids.has(m.id) ||
       m.asset !== 'USDC' ||
       m.unread ||
+      // The network took dollars too, or nobody knows yet what it took.
+      (pay.into === 'wallet' && (m.left !== undefined || m.atMost || !valid(m.fee))) ||
       !cents(m.amount)
     )
       return null;
@@ -144,11 +176,11 @@ export function paidFor(
     const part = min(left, sub(m.amount, first));
     left = sub(left, part);
     if (cmp(part, '0') <= 0) continue;
-    if (!m.id.startsWith('spent:') || m.to.where !== 'outside') return null;
+    if (pay.into === 'wallet' ? !m.paid : !m.id.startsWith('spent:') || m.to.where !== 'outside') return null;
     lines.push(entry(m, part));
   }
   // The open receipt must add up. When balances and holds refresh at different times, wait.
   const accounted = held.reduce((sum, h) => add(sum, h.part), spending.mayLeave);
   if (!lines.length || cmp(left, spending.value) !== 0 || cmp(left, accounted) !== 0) return null;
-  return { deposit: pay.id, payday: pay.amount, free: spending.mayLeave, lines, held };
+  return { into: pay.into, deposit: pay.id, payday: pay.amount, free: spending.mayLeave, lines, held };
 }

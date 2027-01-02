@@ -7,11 +7,23 @@ const GROUPS = { stocks: 'stock', indices: 'index', commodities: 'commodity', cu
 /** The venue counts metals among the commodities. */
 const METALS = /^(?:[a-z]+:)?(?:GOLD|SILVER|COPPER|PLATINUM|PALLADIUM|ALUMINIUM|XAU|XAG)$/i;
 
+/**
+ * What xyz lists that is no share. Everything it lists is from outside crypto, so a market of its own without published hours, or after the last day
+ * of a calendar, is one of these or a share, and never a coin.
+ */
+const OTHERS: readonly (readonly [ScanGroup, RegExp])[] = [
+  ['index', /^xyz:(?:SP500|XYZ100|SMALL2000|JP225|KR200|NIFTY|VIX)$/],
+  ['currency', /^xyz:(?:EUR|GBP|JPY|KRW|DXY)$/],
+  ['commodity', /^xyz:(?:CL|BRENTOIL|NATGAS|HO|CORN|WHEAT)$/],
+  ['metal', /^xyz:(?:GOLD|SILVER|COPPER|PLATINUM|PALLADIUM|ALUMINIUM)$/],
+];
+
 /** A market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold. */
 export const baseOf = (state: Pick<VenueMarketState, 'baseAsset'>): string => state.baseAsset.replace(/^[a-z0-9]+:/, '');
 export function groupOf(state: Pick<VenueMarketState, 'baseAsset' | 'session' | 'assetClass'>): ScanGroup {
   const covers = state.session.known ? state.session.value.schedule?.covers : undefined;
   if (covers) return covers === 'commodities' && METALS.test(state.baseAsset) ? 'metal' : GROUPS[covers];
+  if (state.baseAsset.startsWith('xyz:')) return OTHERS.find(([, names]) => names.test(state.baseAsset))?.[0] ?? 'stock';
   return state.assetClass === 'equity' ? 'stock' : 'crypto';
 }
 

@@ -5,6 +5,7 @@ import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { inTime, soon } from '../../shared/test-clock.testkit';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
+import { heldKey } from '../../features/protocol/plain';
 import { askedNext, createAccess, mayCancelAway, type Access } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
@@ -27,12 +28,18 @@ function stand(
   /** So many times our service gives no answer when it is asked what the wallet is to sign for trading. */
   silent = 0,
   /** What our service says about a freeze, and whether the exchange takes a close from the wallet itself. */
-  freeze: { frozen?: (ask: boolean | 'anew') => boolean | null; ownerSignsCloses?: boolean; startSays?: string } = {},
+  freeze: {
+    frozen?: (ask: boolean | 'anew') => boolean | null;
+    ownerSignsCloses?: boolean;
+    serviceSignsCloses?: boolean;
+    startSays?: string;
+  } = {},
   /** The device our service says will make room. */
   replaces: unknown = null,
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
+  const closers: unknown[] = [];
   const changes: { kind: string; mode: string }[] = [];
   const waiting: { answer: (allowed: boolean) => void }[] = [];
   let agent = '';
@@ -45,6 +52,7 @@ function stand(
         chainId: 1,
         tradesSignedBy: 'session_key',
         ownerSignsCloses: freeze.ownerSignsCloses ?? true,
+        serviceSignsCloses: freeze.serviceSignsCloses ?? false,
         venue: { id: 'TEST' },
         test: true,
         builder: wrong ? { address: BUILDER, feeBps: '0.5' } : null,
@@ -58,14 +66,18 @@ function stand(
         waiting.push({ answer });
       });
     if (path === '/venue/session/start') {
-      agent =
-        JSON.stringify(body)
-          .match(/0x[0-9a-f]{40}/gi)
-          ?.find((one) => one !== OWNER) ?? '';
+      const toClose = (body as { toClose?: boolean }).toClose === true;
+      if (toClose) closers.push(body);
+      agent = toClose
+        ? OTHER
+        : (JSON.stringify(body)
+            .match(/0x[0-9a-f]{40}/gi)
+            ?.find((one) => one !== OWNER) ?? '');
+      const closes = toClose ? { agentAddress: OTHER, closesUntil: new Date(Date.now() + 300_000).toISOString() } : {};
       const typedData = wrong?.start ?? approveAgent(agent);
       const signer = { role: 'owner', address: OWNER };
       const prepared = { venueId: 'TEST', signer, nonce: '1', venueClientOrderId: null, typedData, digest: `0x${'1'.repeat(64)}` };
-      return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared };
+      return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', ...closes, prepared };
     }
     if (path === '/venue/account-mode') return { value: { mode: kept.mode }, asOf: '' };
     if (path === '/venue/prepare') {
@@ -115,6 +127,8 @@ function stand(
       }
       return { ok: true, data: (await said(path, opts.body)) as T };
     },
+    /** What a wallet signs to be connected for trading. */
+    call: async () => ({ ok: true, data: { challenge: 'TEST', message: 'TEST: connect' } }) as never,
   };
   const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
   const watch = () => () => {};
@@ -133,12 +147,13 @@ function stand(
     user = yes ? 'TEST person' : null;
     for (const change of watchers) change();
   };
-  const access = createAccess(person, { address: () => OWNER, sign, watch });
+  const wallet = { open: OWNER };
+  const access = createAccess(person, { address: () => wallet.open, sign, watch });
   const missing = () => {
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
   };
-  return { access, sign, waiting, missing, asked, ended, changes, kept, signedIn };
+  return { access, sign, closers, waiting, missing, asked, ended, changes, kept, signedIn, wallet };
 }
 
 // Catches: a permission that nobody could read, taken for one that was given (#17515).
@@ -196,6 +211,38 @@ describe('a permission that was just given', () => {
   });
 });
 
+describe('the key this tab signs orders with', () => {
+  /** Trading is allowed, and the key is here. */
+  const trading = async () => {
+    const one = stand({}, [], undefined, {});
+    const answerNext = async (count: number, allowed: boolean) => {
+      await vi.waitFor(() => expect(one.waiting).toHaveLength(count), QUICK);
+      one.waiting[count - 1]!.answer(allowed);
+    };
+    await inTime(Promise.all([one.access.look(), answerNext(1, false)]));
+    await inTime(Promise.all([one.access.allow('trading'), answerNext(2, true)]));
+    expect(heldKey('TEST person')).not.toBeNull();
+    return { ...one, answerNext };
+  };
+
+  // Catches: a key that the exchange still takes, left in the page under another wallet.
+  it('leaves with its wallet, and one that looks again keeps it', async () => {
+    const { access, answerNext, wallet } = await trading();
+    await inTime(Promise.all([access.look(), answerNext(3, true)]));
+    expect(heldKey('TEST person')).not.toBeNull();
+    wallet.open = OTHER;
+    await inTime(Promise.all([access.look(), answerNext(4, false)]));
+    expect(heldKey('TEST person')).toBeNull();
+  });
+
+  it('leaves when its permission is taken back, before the exchange has confirmed that', async () => {
+    const { access, answerNext } = await trading();
+    void access.end('trading');
+    await answerNext(3, true);
+    expect(heldKey('TEST person')).toBeNull();
+  });
+});
+
 // Catches: "The gateway did not confirm an outcome. Check the original request" to somebody who only pressed "Allow trading", while our service
 // began anew and nothing was signed or sent (the beta, 26 Dec 2026).
 describe('trading that our service gives no answer about', () => {
@@ -234,6 +281,22 @@ describe('trading that our service gives no answer about', () => {
     expect(sign).not.toHaveBeenCalled();
     expect(asked.filter((path) => path.includes('submit'))).toEqual([]);
   });
+});
+
+// Catches: "The exchange did not take it." to somebody who said no in MetaMask to connecting it for trading, where nothing had gone to the exchange.
+it('says that the wallet turned it down when the no was to connecting it for trading', async () => {
+  const { access, sign, waiting, asked } = stand({}, [], undefined, undefined, 0, { startSays: 'trade.wallet_connection_none' });
+  const look = access.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
+  waiting[0]!.answer(false);
+  await inTime(look);
+  sign.mockResolvedValueOnce({ status: 'rejected' } as never);
+  expect(await inTime(access.allow('trading'))).toEqual({
+    refused: 'next.wallet_rejected',
+    words: 'Rejected in your wallet.',
+  });
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(asked.filter((path) => path.includes('submit'))).toEqual([]);
 });
 
 // Catches: a wallet that signs whatever our service hands it, so that a wrong answer lets somebody else trade or takes a higher fee.
@@ -627,6 +690,28 @@ describe('a close goes with the wallet’s own signature', () => {
   it('never with a key at hand and an account that nobody calls frozen, nor on an exchange that takes no such order', async () => {
     expect(await (await ready({ frozen: () => null })).closesByWallet(false)).toBe(false);
     expect(await (await ready({ frozen: () => true, ownerSignsCloses: false })).closesByWallet(true)).toBe(false);
+  });
+  // Catches: a wallet that is asked again for every market of one press, and a switch that is on for an account that nobody froze.
+  it('or with one confirmation for five minutes, where our service signs each close itself', async () => {
+    const serves = { ownerSignsCloses: false, serviceSignsCloses: true };
+    for (const is of [null, false]) expect(await (await ready({ frozen: () => is, ...serves })).closesByWallet(true)).toBe(false);
+    const one = stand({}, [], undefined, undefined, 0, { frozen: () => true, ...serves });
+    const look = one.access.look();
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
+    one.waiting[0]!.answer(false);
+    await inTime(look);
+    expect(await one.access.closesByWallet(true)).toBe(true);
+    const { session, closing } = one.access.acting();
+    expect(session()).toMatchObject({ closesByWallet: true, serviceCloses: true, live: null });
+    const both = Promise.all([closing!(), closing!()]);
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(2), QUICK);
+    one.waiting[1]!.answer(true);
+    expect(await inTime(both)).toEqual([0, 1].map(() => ({ role: 'agent', address: OTHER })));
+    expect(one.closers).toEqual([{ owner: OWNER, toClose: true }]);
+    expect(one.sign).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 290_000);
+    void closing!();
+    await vi.waitFor(() => expect(one.sign).toHaveBeenCalledTimes(2), QUICK);
   });
   it('once a trading key was refused for the freeze, whatever was read about it before, until our service says it is open, and not for the next person', async () => {
     let anew: boolean | null = true;

@@ -10,12 +10,19 @@ const CONTRACTS = [
   ['LinkVault', 'LINK_VAULT'],
   ['PayOnce', 'PAY_ONCE'],
   ['WalletCard', 'WALLET_CARD'],
+  ['MoreCards', 'MORE_CARDS'],
+  ['PayTogether', 'PAY_TOGETHER'],
 ];
+/** Used by some of them, and never by itself. */
+const SHARED = ['AnyDay'];
 
 const input = {
   language: 'Solidity',
   sources: Object.fromEntries(
-    CONTRACTS.map(([name]) => [`${name}.sol`, { content: readFileSync(path(`contracts/${name}.sol`), 'utf8').replaceAll('\r\n', '\n') }]),
+    [...CONTRACTS.map(([name]) => name), ...SHARED].map((name) => [
+      `${name}.sol`,
+      { content: readFileSync(path(`contracts/${name}.sol`), 'utf8').replaceAll('\r\n', '\n') },
+    ]),
   ),
   settings: {
     evmVersion: 'paris',

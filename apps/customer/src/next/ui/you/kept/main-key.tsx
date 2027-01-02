@@ -66,20 +66,20 @@ export function FindKey({
 function notThis(key: string, { owner, next }: Account): string | null {
   if (same(key, next?.key)) return null;
   if (next?.yours)
-    return `That is ${same(key, owner) ? 'your old' : 'another'} main key, ${short(key)}. The account opens for your new one, ${short(next.key)}. If your device offers more than one, take that one.`;
+    return `That is ${same(key, owner) ? 'your old' : 'another'} main key, ${short(key)}. This account needs your new one, ${short(next.key)}. If your device offers more than one, choose that one.`;
   if (same(key, owner)) return null;
-  const coming = next ? `, and ${short(next.key)} asks to take it over` : '';
-  return `That is another main key, ${short(key)}. This account listens to ${short(owner)}${coming}. If your device offers more than one, take ${next ? 'one of these' : 'the other'}.`;
+  const coming = next ? `, and ${short(next.key)} has a claim on it` : '';
+  return `That is another main key, ${short(key)}. This account uses ${short(owner)}${coming}. If your device offers more than one, choose ${next ? 'one of these' : 'the other'}.`;
 }
 /** That nothing belongs to a key is only said when both were read whole just now. Whoever came back with it would put it away for good. */
 function foundWords(key: string, all: Known<readonly Account[]>, asked: Known<readonly Request[]>): string {
   const one = someRead(all).find(({ owner, next }) => same(owner, key) || same(next?.key, key));
-  if (one) return `It is the key of ${one.name ?? 'your account'}, ${short(one.address)}.`;
+  if (one) return `This is the key of ${one.name ?? 'your account'}, ${short(one.address)}.`;
   if (someRead(asked).some(({ newKey }) => same(newKey, key)))
-    return `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`;
+    return `You asked your friends to sign for main key ${short(key)}. Continue under “I lost my main key”.`;
   return all.is !== 'known' || asked.is !== 'known'
-    ? `The main key ${short(key)} is here. What it belongs to can’t be read yet. Keep it, and look again in a moment.`
-    : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more, take another one called “INTAFACED main key”.`;
+    ? `Main key ${short(key)} is on this device. Its account can’t be read yet. Keep it and check back in a moment.`
+    : `Main key ${short(key)} is on this device, but no protected account uses it. If your device offers more, choose another one called “INTAFACED main key”.`;
 }
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
@@ -90,8 +90,8 @@ export function TakeOver({ account, phone }: { account: Account; phone: boolean 
   return (
     <div className="k-takes">
       <p className="y-lead">
-        This account names the main key on this device as its next one. Take it over only if you asked for that on your old phone. Its
-        friends, heir and limits stay. Name your everyday wallet again after it.
+        This account is set to move to the main key on this device. Take it over only if you requested that on your old phone. Friends, heir
+        and limits stay. Name your everyday wallet again afterwards.
       </p>
       <ByItself offer={offer} />
       <Order order={{ do: 'accept', account: account.address }} look="Take it over here" hold="Hold to take it over" phone={phone} />
@@ -106,11 +106,11 @@ export function TakeBack({ account, go }: { account: Account; go(act: Act): void
     <div className="k-takes">
       <p className="y-lead">
         {now < next.from
-          ? 'The friends of this account named the main key on this device. Did you ask them to? Keep the device.'
-          : 'The wait is over. The main key on this device can take the account over now.'}
+          ? 'The friends of this account signed for the main key on this device. If you asked them to, keep this device.'
+          : 'The waiting period is over. The main key on this device can take over the account now.'}
       </p>
       <Press quiet={now < next.from} press={() => go({ do: next.overrules ? 'key taken' : 'key lost', id: account.address })}>
-        {now < next.from ? 'See how long it takes' : 'Take the account back'}
+        {now < next.from ? 'See waiting time' : 'Recover the account'}
       </Press>
     </div>
   );
@@ -123,7 +123,7 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
   if (account.key === 'wallet, closed')
-    return <p className="y-say">A wallet of yours owns this account. Open it here first, then give the account a main key of its own.</p>;
+    return <p className="y-say">One of your wallets owns this account. Open it here first, then give the account its own main key.</p>;
   // That wallet would have to send what names the new key, so nobody is asked for their face for it before it can.
   if (account.key === 'wallet' && onlySigns) return <CantSend />;
   // A computer that somebody trades on is the last place for it, so there it is only said where it goes on.
@@ -132,7 +132,7 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
       <>
         {key && account.key === 'main' ? <KeyLine of={key} /> : null}
         <p className="y-say">
-          A new phone? Open your account on it, make a main key under “Main key” there, and open its link on the old one. Keep the old one
+          New phone? Open your account on it, create a main key under “Main key”, and open its link on the old phone. Keep the old phone
           until the new one has taken over.
         </p>
       </>
@@ -149,15 +149,15 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
       <>
         <p className="y-lead">
           {account.key === 'wallet'
-            ? 'The wallet that is open here is the main key too. Give the account a main key of its own, so that a stolen wallet can’t take it.'
-            : 'Is this your new phone? Make a main key here. The one that holds it now then hands the account over.'}
+            ? 'The wallet open here is also the main key. Give the account its own main key, so a stolen wallet can’t take it.'
+            : 'Is this your new phone? Create a main key here. Then hand the account over on the old phone.'}
         </p>
         {said ? <Heard of={said} /> : null}
         <Press off={busy} press={() => void work(part!.makeKey())}>
           {busy ? 'Your phone asks you twice…' : 'Create main key here'}
         </Press>
         <Press quiet off={busy} press={() => void work(part!.findKey())}>
-          It came along with my Apple or Google account
+          It synced with my Apple or Google account
         </Press>
       </>
     );
@@ -167,12 +167,12 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
       <>
         <KeyLine of={key} both />
         {more ? (
-          <p className="y-say">It holds another account of yours too. If you lose it, the friends of each account bring back that one.</p>
+          <p className="y-say">It also controls another account of yours. If you lose it, each account is recovered by its own friends.</p>
         ) : null}
         <Order
           order={{ do: 'move key', account: account.address, to: key.address }}
-          look="Make it the main key of this account"
-          hold="Hold to ask for it"
+          look="Use as main key for this account"
+          hold="Hold to request change"
           phone={phone}
           off={account.next !== null}
         />
@@ -182,11 +182,11 @@ export function MainKey({ account, phone }: { account: Account; phone: boolean }
   return (
     <>
       <p className="y-lead">
-        Your new main key {short(key.address)} is here. Open this link on the device that holds the old one, and hand the account over
+        Your new main key {short(key.address)} is on this device. Open this link on the device with the old one and hand the account over
         there.
       </p>
       <Copy of={to}>Copy the link for my old phone</Copy>
-      <p className="y-say">Is the old one gone? Then your friends bring you back: “I lost my main key”.</p>
+      <p className="y-say">Lost the old one? Your friends can recover the account: “I lost my main key”.</p>
     </>
   );
 }

@@ -90,6 +90,8 @@ export function exchange() {
   const box = new Map<string, string>();
   const state = {
     reads: true,
+    /** It says which share of a trade has to stay behind it, as the real one does: where a trade is closed follows from that. */
+    tiers: true,
     coinQuote: null as Pick<VenuePreview, 'venueFee' | 'builderFee' | 'rates' | 'role' | 'fill' | 'builderFeeBps'> | null,
     settle: true,
     /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
@@ -103,6 +105,8 @@ export function exchange() {
     /** It takes a large order over time, each piece with its own stop. */
     spreads: false,
     severalTargets: false,
+    /** A frozen account still closes and cancels there. */
+    closesFrozen: false,
     /** It takes one target with an entry, for all of it, and that one takes its stop along when it fills (Hyperliquid's `normalTpsl`). */
     byPart: false,
     /** It holds an order that opens once a price is reached, and our service sets its stop then. */
@@ -117,6 +121,8 @@ export function exchange() {
     /** How many reads of its fills don't show the last ones yet. */
     fillsBehind: 0,
     submits: 0,
+    /** After so many, the file that signs is gone: what the browser says then. */
+    goneAfter: null as { submits: number; why: string } | null,
     /** Whether INTAFACED may set a stop on each part that fills. */
     stopsAllowed: true,
     /** The most this wallet agreed to as our fee, in hundredths of a percent. */
@@ -596,7 +602,7 @@ export function exchange() {
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
         initialMarginBps: null,
         maintenanceMarginBps: null,
-        ...(margins.has(one.symbol)
+        ...(state.tiers || margins.has(one.symbol)
           ? {
               marginTiers: {
                 known: true,
@@ -858,6 +864,7 @@ export function exchange() {
         venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
+        ...(state.closesFrozen ? { tradesSignedBy: 'session_key', ownerSignsCloses: true } : {}),
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1', ...state.ourOther },
         closeSlippageBps: 1000,
         exitsWithEntry: true,
@@ -881,7 +888,10 @@ export function exchange() {
   const acting = (session: object | null) => ({
     owner: OWNER,
     venue,
-    sign: async () => ({ status: 'signed', signature: '0x1' }),
+    sign: async () => {
+      if (state.goneAfter && state.submits >= state.goneAfter.submits) throw new TypeError(state.goneAfter.why);
+      return { status: 'signed', signature: '0x1' };
+    },
     connect: async () => ({ ok: true }),
     session: () => session,
     say: (words: string) => words,

@@ -1,9 +1,24 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import {
+  Activity,
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+} from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { AGAIN, useWentOn } from '../../base/go-on.ts';
+import { staysFor } from '../../base/renews.ts';
+import { bringWayOut } from '../../base/way-out.ts';
 import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
 import { labLeads, labMarket } from '../../base/lab-of.ts';
@@ -24,7 +39,7 @@ import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
-import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { known, houseRoom, opensAgain, pageAt, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
 import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
@@ -87,6 +102,8 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
+/** The sheet holds every form, review and receipt of a trade here (`base/way-out.ts`). */
+const WAY_OUT = [Stage.prefetch];
 const LATER = {
   markets: MarketsRoom,
   money: MoneyRoom,
@@ -107,7 +124,7 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead:
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
-const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay', 'surewallet']);
+const REVIEW_PAGES: ReadonlySet<string> = new Set(['leave', 'sure', 'suremoney', 'suresell', 'surepay', 'surewallet']);
 const FORMS = new Set([
   'swap',
   'trade',
@@ -117,6 +134,7 @@ const FORMS = new Set([
   'taken',
   'send',
   'shift',
+  'leave',
   'sure',
   'suremoney',
   'suresell',
@@ -154,6 +172,8 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useEffect(() => {
     cameAt.current = performance.now();
   }, [room]);
+  useEffect(() => bringWayOut(WAY_OUT), []);
+  useWentOn(plug, under, (draft) => set((t) => [...t, { k: 'done', draft, out: AGAIN, words: '' }]));
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (ALONE.has(room) || room === 'account' || under) return;
@@ -168,7 +188,11 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     // On a thin line Home brings only itself along.
     if (!beside().length || (room === 'home' && thinLine())) return;
     return buildNext(cameAt.current, beside, {
-      files: (r) => LATER[r].prefetch(),
+      files: (r) => {
+        // The sheet comes along, as on the phone: the first press on a coin opens it, and not first a page that waits for it. No room waits for it here.
+        Stage.near();
+        return LATER[r].prefetch();
+      },
       // Then this begins anew, with the next one.
       build: (r) =>
         startTransition(() =>
@@ -337,6 +361,8 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
+  const holdsOn = useEffectEvent(() => tuner || asks || ALONE.has(room) || !trail.every(opensAgain));
+  useEffect(() => staysFor(() => holdsOn()), []);
   const [replayDeskOpen, setReplayDeskOpen] = useState(false);
   const covered = !!under || (room === 'replay' && replayDeskOpen);
   useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : back(trail.length - 1)));
@@ -388,7 +414,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 rooms
                 label="Rooms"
                 on={
-                  room === 'more' && /^(card|pay|get-paid|till|shop)\b/.test(part ?? '')
+                  room === 'more' && /^(card|pay|payouts|passes|savings|get-paid|till|shop)\b/.test(part ?? '')
                     ? 'money'
                     : ALONE.has(room) && room !== 'lab'
                       ? 'home'

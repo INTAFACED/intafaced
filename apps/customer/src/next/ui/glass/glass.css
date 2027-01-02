@@ -36,7 +36,7 @@ body {
   background: radial-gradient(120% 90% at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 60%);
 }
 .pool.bare ~ * .pane {
-  background: rgba(var(--g3), 0.85);
+  background: rgba(var(--g3), 0.97);
 }
 
 .glass {
@@ -726,6 +726,14 @@ body {
     left: 0;
     text-align: center;
   }
+  /* A take profit that fired says how much is left: too long beside a stop's price, so it goes under it, never over it. */
+  &:where(:has(small.filling)) {
+    height: 46px;
+  }
+  & small.filling {
+    top: 32px;
+    white-space: nowrap;
+  }
   & small.warn {
     color: var(--warn);
   }
@@ -1304,9 +1312,9 @@ body {
   margin: 0 18px;
   padding: 8px 0 11px;
   border-top: 1px solid rgba(var(--t3), 0.13);
+  /* Each as wide as its words ask, so that they take few rows from the trades above. */
   & .sum {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
   }
   & .sum:nth-child(2) {
     text-align: right;
@@ -1316,9 +1324,7 @@ body {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
   }
   & .old {
     color: var(--w3);
@@ -1491,7 +1497,7 @@ body {
 @container mid (max-height: 440px) {
   .home .trades:has(.trade:nth-child(3)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1499,7 +1505,7 @@ body {
 @container mid (max-height: 395px) {
   .home .trades:has(.trade:nth-child(2)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1507,19 +1513,19 @@ body {
 @container mid (max-height: 345px) {
   .home .trades ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
 }
 @media (max-width: 1560px) {
   @container mid (max-height: 440px) {
-    .home .trades:has(.trade:nth-child(3)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(3)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }
   @container mid (max-height: 395px) {
-    .home .trades:has(.trade:nth-child(2)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(2)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }

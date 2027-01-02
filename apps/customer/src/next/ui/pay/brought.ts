@@ -23,7 +23,7 @@ const placeOf = (where: string): string => PLACES[where] ?? where;
 
 /** What the steps are called, whichever list they come from. What is done, and when, stands beside them. */
 const STEPS: readonly (readonly [RegExp, Plain])[] = [
-  [/^You confirm/, 'You confirm that it’s you'],
+  [/^(You confirm|Confirm it’s you)/, 'Confirm it’s you'],
   [/^Your wallet sign/, 'Your wallet signs it'],
   [/^(It arrive|Reache)/, 'It arrives in your wallet'],
   [/^(The network confirm|Waiting for the network)/, 'The network confirms it'],
@@ -48,7 +48,7 @@ export function reviewSays(r: MoneyReviewed, english: string, { lang, say, money
 }
 /** A risk they have to tick. The engine names it by its id: the one thing that is asked here is whether the same goes once more. */
 export const riskSays = ({ id, words }: { id: string; words: string }, { lang, say }: Speech): string =>
-  lang !== 'en' && id === 'again' ? say('You brought over the same amount a short while ago. Bring it once more?') : words;
+  lang !== 'en' && id === 'again' ? say('You moved the same amount a short while ago. Move it again?') : words;
 export const feeSays = (v: Pick<MoneyPreview, 'fee' | 'gas' | 'way'>, { money, heard }: Speech): string => heard(money(feeAhead(v)));
 export const lasts = (seconds: number, { lang, say }: Speech): string =>
   lang === 'en'
@@ -60,7 +60,7 @@ export const lasts = (seconds: number, { lang, say }: Speech): string =>
       : say('{n} minutes', { n: Math.round(seconds / 60) });
 
 /** Why it can't be brought over, where nobody has translated it: that it didn't go is what counts. */
-export const NOT_NOW: Plain = 'This can’t be brought over right now. Nothing left. Try again in a moment.';
+export const NOT_NOW: Plain = 'This can’t be moved right now. Nothing was sent. Try again in a moment.';
 /** "On Base": which network has it. */
 export const proofSays = (words: string, { lang, say }: Speech): string =>
   lang === 'en'
@@ -118,7 +118,7 @@ export function moveSays(m: Move, speech: Speech, english: (words: string) => st
         ? say('It is still in {place}.', { place })
         : say('It didn’t go through.')
       : `${say(hasLeft(m) ? '{amount} left {place}.' : '{amount} leaves {place}.', { amount: dollars(m.amount), place })}${
-          m.arrives === null ? ` ${say('How much arrives isn’t known yet.')}` : ''
+          m.arrives === null ? ` ${say('Amount received not known yet.')}` : ''
         }`,
     now: m.state === 'arrived' || over ? null : nowSays(m, speech),
     facts: moveAmounts(m).map(([name, value, arrival]): MoveSaid['facts'][number] => {
@@ -128,11 +128,12 @@ export function moveSays(m: Move, speech: Speech, english: (words: string) => st
   };
 }
 function nowSays(m: Move, { say, date }: Speech): string {
-  if (m.state === 'needs you') return say('Nothing has left yet.');
-  if (m.state === 'asking') return say('No answer yet. Don’t bring it over a second time.');
-  if (m.late) return say('It takes longer than usual. Don’t bring it over a second time.');
+  if (m.state === 'needs you') return say('Nothing sent yet.');
+  if (m.state === 'asking') return say('No response yet. Don’t move it again.');
+  if (m.late) return say('Taking longer than usual. Don’t move it again.');
   if (!hasLeft(m)) return say('It is being sent.');
   if (m.unread) return say('Reading whether it has arrived…');
+  if (m.inBlock) return say('Arrived. The network can still reverse it for a few minutes.');
   if (m.expected === null) return say('When it arrives isn’t known');
   return m.expected <= Date.now()
     ? say('Should be there any moment')

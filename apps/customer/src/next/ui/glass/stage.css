@@ -1059,12 +1059,13 @@
   }
   & .big-under {
     display: flex;
+    /* Two that don't fit beside each other stand whole under each other. */
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 12px;
+    gap: 0 12px;
     font-size: 11.5px;
     line-height: 17px;
     color: var(--w3);
-    white-space: nowrap;
     min-height: 17px;
   }
   & .big-under b {
@@ -1408,6 +1409,33 @@
   text-align: start;
   color: var(--w2);
 }
+/* The very first order: its one sentence is what they read before they say yes, so it stands as bright and as large as the amount's own words. */
+.glass .say-so.first-line {
+  min-height: 3lh;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--w1);
+  & .lossPrice {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--t1), 0.4);
+    text-underline-offset: 3px;
+  }
+}
+.glass .first-more {
+  align-self: start;
+  font-size: 12px;
+  color: var(--w3);
+  &::before {
+    content: '▸ ';
+  }
+  &[aria-expanded='true']::before {
+    content: '▾ ';
+  }
+  &:hover {
+    color: var(--w1);
+  }
+}
 .glass .say-so {
   font-size: 12px;
   line-height: 18px;
@@ -1543,7 +1571,7 @@
   }
 }
 /* Beside Home the panel is as tall as the window. There the foot stays near its words. */
-.glass .stage.dock .s-page:has(.r-foot) > * {
+.glass .stage.dock .s-page:has(.r-foot) > :is(div, section, form, header, footer, nav, ul, p, h2, button) {
   flex: 0 0 auto;
   min-height: min(100%, 720px);
 }
@@ -1551,6 +1579,11 @@
   height: 480px;
   &:has(.brief) {
     height: 210px;
+  }
+  /* A cancel: its sentence and what it frees, now and after, stand whole above the button. A warning makes it taller. */
+  &:has(.cancels) {
+    height: auto;
+    min-height: 310px;
   }
   &:has(.m-form .r-foot) {
     height: 600px;
@@ -1596,6 +1629,34 @@
     color: var(--w2);
     font-size: 12.5px;
     line-height: 19px;
+  }
+}
+/* A line of the review that can be taken out, or put in. */
+.glass .stage .goes {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--w1);
+  & input {
+    appearance: auto;
+    accent-color: rgb(var(--t4));
+    margin-top: 3px;
+    width: 13px;
+    height: 13px;
+    flex: none;
+  }
+  &[data-off] span {
+    color: var(--w3);
+    text-decoration: line-through;
+  }
+}
+.glass .stage .goes-after {
+  font-size: 12.5px;
+  line-height: 19px;
+  &.warn {
+    color: var(--warn);
   }
 }
 .glass .stage.sheet .side:not(:has(.back-to)) .r-title {
@@ -2298,6 +2359,11 @@
     & .n {
       font-size: 11px;
     }
+  }
+  & .part.whole {
+    height: auto;
+    padding-top: 9px;
+    align-items: baseline;
   }
   & button.part {
     border-radius: var(--r);

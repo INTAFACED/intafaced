@@ -8,7 +8,7 @@ import {
 } from '@intafaced/config';
 import { InvalidControlBodyError, statusForAuthError, type AdminApi } from './admin-api.js';
 import { DualControlError } from './dual-control.js';
-import { ActionApprovalConsumeError, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
+import { ActionApprovalConsumeError, assertApprovalKind, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
 import { evaluateGeoBlock, geoBlockHttpStatus, geoBlockPublicBody } from './geo-block.js';
 import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
 import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
@@ -370,6 +370,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
           },
           auth.principal,
         );
+        assertApprovalKind(consumed, 'edge.compliance_disposition');
         if (!consumed.approverId || consumed.approverId === auth.principal.userId) {
           return reply.code(400).send({
             error: 'The approver must be a different person from the operator who runs the disposition.',

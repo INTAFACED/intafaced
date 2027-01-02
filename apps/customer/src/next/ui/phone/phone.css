@@ -328,6 +328,11 @@ body {
 .ph .sh {
   box-shadow: 0 14px 40px -6px rgba(0, 0, 0, 0.62);
 }
+.ph .in-replay {
+  margin-inline-end: 6px;
+  font-style: normal;
+  color: var(--down);
+}
 
 /* ---- the first lines */
 .ph .top {
@@ -992,6 +997,8 @@ body {
     min-height: 48px;
     & .ln {
       flex: 0 0 var(--ln, 80px);
+      /* The room is only estimated from the letters. What a trade is worth is read whole whatever the letters take; the track gives way. */
+      min-width: max-content;
     }
     & .ln b {
       overflow: visible;
@@ -1049,6 +1056,15 @@ body {
   column-gap: 7px;
   & em {
     margin-left: 0;
+  }
+}
+/* "@trader_0123456789ab received $9.10": the amount stands behind a name of any length, so the line goes on under it. */
+.ph .moved .thin {
+  padding-block: 4px;
+  & .ln b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 }
 .ph .coins .thin .lb b {
@@ -1580,8 +1596,16 @@ body {
     color: #fff;
   }
 }
+.ph .places .place {
+  padding-block: 5px;
+}
 .ph .places .place .ln {
   flex: 0 0 124px;
+}
+/* What a balance is for is read whole: it goes on in a second line. */
+.ph .places .place .ln small {
+  white-space: normal;
+  text-wrap: pretty;
 }
 .ph .places .fill {
   flex: 1 1 20px;
@@ -1993,7 +2017,7 @@ body {
     text-wrap: balance;
   }
   /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
-  & .ans-top:has(+ .ap) {
+  & .ans-top:has(+ .ap, + .a-words + .ap) {
     flex-wrap: wrap;
     padding-bottom: 4px;
     & > b {
@@ -2454,9 +2478,9 @@ body {
 /* WebKit can accept backdrop-filter without painting the blur behind a sheet.
    Blur the covered page and older sheets themselves so their words cannot show through.
    No `:has()` may ask for `beneath`: the browser then styles half the page anew with each sheet that opens. */
-.ph .scene[inert],
+.ph .scene[data-shut],
 .ph .sh.beneath,
-[data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+[data-phone][data-card] .ph :is(.scene, .sh) {
   filter: blur(10px);
 }
 .ph .sh.typing {
@@ -2545,7 +2569,7 @@ body {
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-content: center;
     gap: 0 9px;
-    & > :first-child {
+    & > i:first-child {
       grid-row: 1 / 3;
     }
     & > b {
@@ -2589,6 +2613,39 @@ body {
   position: absolute;
   right: 52px;
   top: 17px;
+}
+/* Where that button is, it and the cross have a row of their own in every sheet, and the page begins under it: whatever a page starts
+   with, nothing of it can lie under them (#23030, #23187). */
+:where([data-feedback]) .ph .sh {
+  --told: 158px;
+  --beside-x: var(--pad);
+  & .sh-head {
+    height: 54px;
+  }
+  /* A page that is pushed up writes its name into that row, and ends before the button. */
+  & .sh-slim {
+    padding-right: var(--told);
+  }
+  /* On a narrow phone the name of the market needs the room of its sign. */
+  @media (max-width: 380px) {
+    & .sh-slim > :first-child:not(b) {
+      display: none;
+    }
+  }
+  /* The name of the market, its price and its change don't fit beside the button in one line. */
+  & .sh-slim:has(> span) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > :is(i:first-child, b) {
+      grid-row: 1 / 3;
+    }
+    & > :is(span:not(:first-child), small) {
+      grid-column: 3;
+      text-align: end;
+    }
+  }
 }
 .ph .sh-x {
   position: absolute;
@@ -2655,7 +2712,7 @@ body {
     align-items: center;
     gap: 11px;
     min-height: 48px;
-    padding: 2px 58px 8px var(--pad);
+    padding: 2px var(--beside-x, 58px) 8px var(--pad);
   }
   & header .face,
   & header .coin:is(img, i, span) {
@@ -2807,6 +2864,10 @@ body {
   & .part .name {
     font-size: 13.5px;
     font-weight: 600;
+  }
+  & .part.whole .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .part .n {
     color: var(--w3);
@@ -2970,6 +3031,22 @@ body {
     flex: none;
     appearance: auto;
   }
+  & .check.goes {
+    align-items: center;
+    padding-block: 4px;
+    font-size: 13px;
+    &[data-off] span {
+      color: var(--w3);
+      text-decoration: line-through;
+    }
+  }
+  & .goes-after {
+    padding: 4px var(--pad) 8px;
+    font-size: 13px;
+    &.warn {
+      color: var(--warn);
+    }
+  }
   & .madeof {
     min-height: 34px;
   }
@@ -3075,7 +3152,7 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 2px 58px 8px var(--pad);
+  padding: 2px var(--beside-x, 58px) 8px var(--pad);
   white-space: nowrap;
   & .c-face .coin:is(img, i, span),
   & .c-face .face {
@@ -4373,6 +4450,17 @@ body {
     color: var(--w4);
   }
 }
+/* The whole address, held against what somebody sent them: its last characters never stand alone on a line. */
+.ph .f-address {
+  padding: 2px var(--pad) 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w1);
+  word-break: break-all;
+  text-wrap: balance;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .ph .f-go {
   flex: none;
   padding: 8px 12px 12px;
@@ -4461,7 +4549,7 @@ body {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 2px 58px 9px var(--pad);
+    padding: 2px var(--beside-x, 58px) 9px var(--pad);
   }
   & .s-head .coin:is(img, i, span),
   & .s-head .face {
@@ -4654,28 +4742,28 @@ body {
   }
 }
 /* Fall back to solid glass when the phone stalls during interaction. */
-[data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
+:root[data-phone][data-stalled] :is(.ph, .glass.over) {
   --main-blur: none;
 }
-.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.beneath),
-[data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+[data-phone][data-stalled] .ph :is(.scene[data-shut], .sh.beneath),
+[data-phone][data-stalled][data-card] .ph :is(.scene, .sh) {
   filter: none;
 }
-.ph:has(.page[data-stalled]) :is(.float, .sh)::before {
+[data-phone][data-stalled] .ph :is(.float, .sh)::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: rgb(var(--g2));
 }
-.ph:has(.page[data-stalled]) .float::before {
+[data-phone][data-stalled] .ph .float::before {
   background: rgb(var(--g1));
 }
-.ph:has(.page[data-stalled]) .lensed {
+[data-phone][data-stalled] .ph .lensed {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .ph .scene[inert],
+  .ph .scene[data-shut],
   .ph .sh.beneath,
-  [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
+  [data-phone][data-card] .ph :is(.scene, .sh) {
     filter: none;
   }
   .ph .float::before,
@@ -4729,5 +4817,33 @@ body {
     color: var(--w1);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+}
+
+/* ---- the phone on its side: an iPhone's notch stands beside the page then, on either hand. Glass may lie under it, never a word or a figure. The chart alone (study.css) keeps its own. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ph {
+    --notch: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --side: max(10px, var(--notch));
+  }
+  /* What runs to the edge of the glass standing stops beside the notch. */
+  .ph .page :is(.total, .td, .bars, .groups) {
+    margin-inline: -10px;
+  }
+  .ph[data-small] .dock:not(.typing) {
+    left: max(26px, var(--notch));
+    right: max(26px, var(--notch));
+  }
+  .ph .dock.typing {
+    left: max(8px, var(--notch));
+    right: max(8px, var(--notch));
+  }
+  .ph :is(.sh:not(.tall, [data-large]), .later.over) {
+    left: max(6px, var(--notch));
+    right: max(6px, var(--notch));
+  }
+  .ph .sh.tall:not([data-large]) {
+    left: var(--notch);
+    right: var(--notch);
   }
 }

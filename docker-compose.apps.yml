@@ -358,6 +358,7 @@ services:
       PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
       GET_PAID_URL: ${GET_PAID_URL:-}
       MONEY_URL: ${MONEY_URL:-}
+      PAYOUTS_URL: ${PAYOUTS_URL:-}
       SAVINGS_URL: ${SAVINGS_URL:-}
       ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
       EDGE_PAGE_ROOMS: ${EDGE_PAGE_ROOMS:-}
@@ -502,6 +503,8 @@ services:
       SERVICE_NAME: svc-trade
       HTTP_PORT: '4004'
       DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced${DATABASE_LINE:-}
+      # What an idea trades with: this login can't raise a limit.
+      TRADE_IDEAS_DATABASE_URL: postgres://svc_trade_ideas:${SVC_TRADE_IDEAS_DB_PASSWORD:-svc_trade_ideas}@postgres:5432/intafaced${DATABASE_LINE:-}
       LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
@@ -545,6 +548,8 @@ services:
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
       # Daily rates for the tax file: blank refuses by name; `ecb` reads the European Central Bank's public reference rates (no key).
       TRADE_DAY_RATES_SOURCE: ${TRADE_DAY_RATES_SOURCE:-}
+      # Dates of rate decisions, inflation and jobs: blank refuses by name; `publishers` reads the publishers' public calendars (no key).
+      TRADE_BIG_DATES_SOURCE: ${TRADE_BIG_DATES_SOURCE:-}
       # Quant live deploy (R-quant / PX-S15). Empty = named refuse
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.
@@ -1027,6 +1032,26 @@ services:
     depends_on:
       <<: *needs-schema
 
+  # A trading idea in somebody's own words, tried on past prices with every cost. It trades nothing and holds no key. Where the past prices
+  # come from and the app fee are in .env.d/svc-strategy-lab.env.
+  # OFF BY DEFAULT: it starts only under `--profile strategy-lab`, and without a reader of past prices beside it (LAB_HISTORY_URL) it refuses
+  # to start and names that. Only the practice exchange is such a reader, and no real server runs it.
+  svc-strategy-lab:
+    <<: *app
+    container_name: intafaced-svc-strategy-lab
+    profiles: ['strategy-lab']
+    command: ['node', 'services/svc-strategy-lab/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-strategy-lab.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-strategy-lab
+      HTTP_PORT: '4037'
+      DATABASE_URL: postgres://svc_strategy_lab:${SVC_STRATEGY_LAB_DB_PASSWORD:-}@postgres:5432/intafaced${DATABASE_LINE:-}
+    expose: ['4037']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+
   # What is promised out of a person's own wallet, once for every part of the app that pays from it, so no dollar is promised twice. It holds no money
   # and no key. Our own services ask it, and its owner what stands there. Its network and who pays from the wallets (MONEY_ROOMS) are in .env.d/svc-money.env.
   # OFF BY DEFAULT: it starts only under `--profile money`, and it refuses every network but a test one.
@@ -1087,6 +1112,7 @@ services:
       HTTP_PORT: '4038'
       DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced${DATABASE_LINE:-}
       IDENTITY_URL: http://svc-identity:4002
+      LEDGER_URL: http://svc-ledger:4001
       PROTOCOL_URL: http://svc-protocol:4012
     # relayer.json, which pays the network's fees, in .env.d/svc-personal-pay/.
     volumes:
@@ -1111,6 +1137,7 @@ services:
       HTTP_PORT: '4064'
       DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced${DATABASE_LINE:-}
       IDENTITY_URL: http://svc-identity:4002
+      LEDGER_URL: http://svc-ledger:4001
       PROTOCOL_URL: http://svc-protocol:4012
     # keys.json, which pays the network's fees and opens the doorman's chats, in .env.d/svc-get-paid/.
     volumes:
@@ -1143,7 +1170,7 @@ services:
 
   # Leaders of trading groups get a part of the app fee on their members' trades, from the exchange itself, on its test network. No money and no
   # key here. Its share of the exchange's limit, the fee and the shares are in .env.d/svc-partner-desk.env.
-  # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and it refuses APP_ENV=prod.
+  # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and with APP_ENV=prod only where PARTNER_DESK_PRODUCTION is on.
   # ONE instance, but for a change to a new version: two do the same work twice.
   svc-partner-desk:
     <<: *app
@@ -1243,6 +1270,9 @@ services:
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
       IDENTITY_URL: http://svc-identity:4002
+      # Asked whether payments are stopped for everybody, before a protected account pays somebody.
+      LEDGER_URL: http://svc-ledger:4001
+      TRADE_URL: http://svc-trade:4004
       DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced${DATABASE_LINE:-}
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       PROTOCOL_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}

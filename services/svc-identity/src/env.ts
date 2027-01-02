@@ -76,6 +76,8 @@ const schema = serviceEnvSchema
       IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
       /** Opens one door and no other: whether an account is frozen. For services of ours that don't hold INTERNAL_SERVICE_SECRET. */
       IDENTITY_FREEZE_READ_SECRET: z.string().min(32).optional(),
+      /** The same for one other door: whether an account is open and what it is called, for payments between people alone. */
+      IDENTITY_OPEN_ACCOUNT_READ_SECRET: z.string().min(32).optional(),
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /** Registration open? §11 gates this behind the drop sequence.

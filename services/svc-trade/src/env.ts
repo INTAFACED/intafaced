@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
+import { BIG_DATES_SOURCES } from './market-facts/big-dates.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { DAY_RATES_SOURCES } from './market-facts/day-rates.js';
 
@@ -89,11 +90,15 @@ export const tradeEnvSchema = serviceEnvSchema
       TRADE_OWN_FUNDS_FLOAT: z.string().default(''),
       TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: z.string().default(''),
       TRADE_OWN_FUNDS_WALLET: z.string().default(''),
+      /** Where our wallet is read, and which coin there: `<chain id>:<0xcoin>:<decimals>`. Blank: what it holds is unknown, and that is said. */
+      TRADE_OWN_FUNDS_WALLET_RPC_URL: z.string().default(''),
+      TRADE_OWN_FUNDS_WALLET_COIN: z.string().default(''),
+      /** What we put there ourselves and no fee of ours explains, in USDC. Blank: nothing. */
+      TRADE_OWN_FUNDS_PUT_IN_VENUE: z.string().default(''),
+      TRADE_OWN_FUNDS_PUT_IN_WALLET: z.string().default(''),
       TRADE_BUILDER_KEY_SEED: z.string().default(''),
 
       TRADE_USER_VENUE_TEST_LISTINGS: z.string().default(''),
-      TRADE_BOTS_VERIFICATION: z.enum(['required', 'off']).optional(),
-      TRADE_BOTS_VERIFICATION_LEVEL: z.string().default(''),
       /** J-charts-desk-19 #3 (C-ops-03 (b)): the owner's fallback chart feed sources, a comma list of names (`^[a-z][a-z0-9_-]{0,31}$`, never `primary`). NO DEFAULT: blank or malformed refuses every switch to a fallback `trade.chart_feed.fallback_sources_unset` (admin/chart-feed-controls.ts). A switch back to primary needs no list. */
       TRADE_CHART_FEED_FALLBACK_SOURCES: z.string().default(''),
       /** J-charts-desk-19 #4 (C-ops-03 (c)): the most chart control changes one audit export holds, 1 to 1000000. NO DEFAULT:
@@ -117,6 +122,10 @@ export const tradeEnvSchema = serviceEnvSchema
       TRADE_QUANT_LIVE_HEARTBEAT_MS: z.string().default(''),
       /** `on`: a tested strategy may trade by itself on practice money, on an account of its own. Blank: none starts, and nobody gets such an account. */
       TRADE_STRATEGY_RUNS: z.enum(['', 'on']).default(''),
+      /** The login such a strategy trades with, which can't raise its limits (quant/live-run/ideas-login.ts). Blank: the service's own, and outside a test stack no strategy trades then. */
+      TRADE_IDEAS_DATABASE_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      /** `on`: where the exchange takes no order from a wallet itself, somebody whose account is frozen confirms once and our service closes for them, for five minutes (venue/closing-key.ts). Blank: a freeze refuses every key. */
+      TRADE_CLOSE_WHILE_FROZEN: z.enum(['', 'on']).default(''),
       /** Owner value: the largest order such a strategy may send, whatever its person allows. Blank refuses every start quant.signal_order_bound. */
       TRADE_STRATEGY_MAX_ORDER_NOTIONAL: z.string().default(''),
       /** Where our strategy lab answers. Blank: no run takes over a test, because nobody could say whether it stood real costs. */
@@ -194,6 +203,9 @@ export const tradeEnvSchema = serviceEnvSchema
 
       /** Where the tax file reads what a dollar was worth in somebody's own currency on each day (`facts.dayRates`, market-facts/day-rates.ts). Blank refuses every read by name (`trade.day_rates_source_unset`); `ecb` reads the European Central Bank's public reference rates, which take no key and no sign-up. */
       TRADE_DAY_RATES_SOURCE: z.enum(DAY_RATES_SOURCES).default(''),
+
+      /** Where the chart reads when rate decisions, inflation and jobs are published (`facts.bigDates`, market-facts/big-dates.ts). Blank refuses every read by name (`trade.big_dates_source_unset`); `publishers` reads the public calendars of those who publish them, without a key. */
+      TRADE_BIG_DATES_SOURCE: z.enum(BIG_DATES_SOURCES).default(''),
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */

@@ -33,6 +33,7 @@ impl Queue {
 #[derive(Clone, Eq, Hash, PartialEq)]
 enum Gate {
     Pool(usize),
+    Reserved(usize),
     Approval(usize, String, String),
     Key(usize, String, String),
 }
@@ -98,6 +99,32 @@ fn enter(pool_key: Gate, cap: usize, waited: &mut bool) -> Slot {
     }
 }
 
+/// How many wait for one of `store`'s connections now. Whoever counts here has
+/// already been told that it waits.
+pub fn in_line(store: &Store) -> u64 {
+    let Ok(pool) = store.pool() else { return 0 };
+    gates()
+        .active
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&Gate::Pool(std::ptr::from_ref(pool) as usize))
+        .map_or(0, |q| q.next.wrapping_sub(q.serving))
+}
+
+/// Only if nobody has it and nobody is in line for it.
+fn enter_now(key: Gate) -> Option<Slot> {
+    let mut active = gates()
+        .active
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if active.contains_key(&key) {
+        return None;
+    }
+    let q = active.entry(key.clone()).or_default();
+    let ticket = q.ticket();
+    q.admit(ticket, 1).then(|| Slot(key))
+}
+
 pub fn with_locks<T>(
     store: &Store,
     namespaces: &[&str],
@@ -107,8 +134,10 @@ pub fn with_locks<T>(
     locked(store, namespaces, key, |_| body())
 }
 
-/// Observe outside the database. If anything queued, release everything
-/// before asking again. Only the final attempt can call the mutation.
+/// Observe outside the database. If anything queued, the reading may have
+/// missed a freeze: release everything and ask again with a connection
+/// already reserved, so that waiting for one cannot age the next reading.
+/// Only the final attempt can call the mutation.
 pub fn with_fresh_lock<R, T>(
     store: &Store,
     namespace: &str,
@@ -138,22 +167,101 @@ pub fn with_fresh_lock<R, T>(
     );
     let start = std::time::Instant::now();
     let mut once = Some(body);
-    loop {
-        let observed = observe();
-        let result = locked(store, &[namespace], key, |waited| {
-            if waited {
-                return Ok(None);
-            }
-            let apply = once.take().ok_or_else(crate::partner::partner_down)?;
-            apply(observed).map(Some)
-        })?;
-        if let Some(value) = result {
-            return Ok(value);
+    let observed = observe();
+    let first = locked(store, &[namespace], key, |waited| {
+        if waited {
+            return Ok(None);
         }
-        if start.elapsed() >= std::time::Duration::from_secs(8) {
-            return Err(crate::partner::partner_down());
+        let apply = once.take().ok_or_else(crate::partner::partner_down)?;
+        apply(observed).map(Some)
+    })?;
+    if let Some(value) = first {
+        return Ok(value);
+    }
+    let apply = once.take().ok_or_else(crate::partner::partner_down)?;
+    reserved(pool, namespace, key, start, observe, apply)
+}
+
+/// Wait first, then observe. The reserved connection holds no lock and no
+/// transaction meanwhile. At most half of them are ever reserved, so a slow
+/// answer from outside leaves the rest to payments and freezes.
+fn reserved<R, T>(
+    pool: &service_kit::pg::Pool,
+    namespace: &str,
+    key: &str,
+    start: std::time::Instant,
+    observe: impl Fn() -> R,
+    body: impl FnOnce(R) -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let pool_id = std::ptr::from_ref(pool) as usize;
+    let max = pool.max();
+    let gate = || Gate::Key(pool_id, namespace.to_owned(), key.to_owned());
+    let _place = enter(Gate::Reserved(pool_id), (max / 2).max(1), &mut false);
+    let mut delay = 5;
+    while start.elapsed() < std::time::Duration::from_secs(8) {
+        let slot = enter(Gate::Pool(pool_id), capacity(max), &mut false);
+        let place = pool.get().map_err(|e| Refusal::Other(e.0))?.park();
+        let observed = observe();
+        // Nothing from here to the mutation waits. If the key is taken, the
+        // reading is dropped with the connection, and the wait holds neither.
+        let Some(_key) = enter_now(gate()) else {
+            drop(place);
+            drop(slot);
+            drop(enter(gate(), 1, &mut false));
+            continue;
+        };
+        let mut conn = place.take();
+        if take_keys(&mut conn, &[namespace], key)? {
+            return run(conn, &[namespace], key, || body(observed));
+        }
+        drop(conn);
+        drop(slot);
+        std::thread::sleep(std::time::Duration::from_millis(delay));
+        delay = (delay * 2).min(80);
+    }
+    Err(crate::partner::partner_down())
+}
+
+/// All the SQL locks at once, or none.
+fn take_keys(
+    conn: &mut service_kit::pg::Conn<'_>,
+    namespaces: &[&str],
+    key: &str,
+) -> Result<bool, Refusal> {
+    let client = conn.client().map_err(|e| Refusal::Other(e.0))?;
+    let mut held = Vec::new();
+    for ns in namespaces {
+        match client.query_one(
+            "SELECT pg_try_advisory_lock(hashtext($1), hashtext($2))",
+            &[ns, &key],
+        ) {
+            Ok(row) if row.get::<_, bool>(0) => held.push(*ns),
+            Ok(_) => {
+                release(conn, &held, key)?;
+                return Ok(false);
+            }
+            Err(e) => {
+                conn.discard();
+                return Err(pg(&e));
+            }
         }
     }
+    Ok(true)
+}
+
+fn run<T>(
+    mut conn: service_kit::pg::Conn<'_>,
+    held: &[&str],
+    key: &str,
+    body: impl FnOnce() -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let result = conn.lend(body).map_err(|e| Refusal::Other(e.0));
+    if release(&mut conn, held, key).is_err() {
+        // release discarded the session. A failure first encountered
+        // during cleanup cannot change the outcome of a finished write.
+        eprintln!("bank discarded a session during lock cleanup");
+    }
+    result?
 }
 
 fn locked<T>(
@@ -206,33 +314,11 @@ fn locked<T>(
         let mut conn = pool
             .get_noting_wait(&mut waited)
             .map_err(|e| Refusal::Other(e.0))?;
-        let client = conn.client().map_err(|e| Refusal::Other(e.0))?;
-        let mut held = Vec::new();
-        for ns in &ordered {
-            match client.query_one(
-                "SELECT pg_try_advisory_lock(hashtext($1), hashtext($2))",
-                &[ns, &key],
-            ) {
-                Ok(row) if row.get::<_, bool>(0) => held.push(*ns),
-                Ok(_) => break,
-                Err(e) => {
-                    conn.discard();
-                    return Err(pg(&e));
-                }
-            }
-        }
-        if held.len() == ordered.len() {
-            let result = conn.lend(|| body(waited)).map_err(|e| Refusal::Other(e.0));
-            if release(&mut conn, &held, key).is_err() {
-                // release discarded the session. A failure first encountered
-                // during cleanup cannot change the outcome of a finished write.
-                eprintln!("bank discarded a session during lock cleanup");
-            }
-            return result?;
+        if take_keys(&mut conn, &ordered, key)? {
+            return run(conn, &ordered, key, || body(waited));
         }
         // A different service process has this key. Never sleep while
         // holding a database connection or a partial set of SQL locks.
-        release(&mut conn, &held, key)?;
         drop(conn);
         drop(slot);
         waited = true;

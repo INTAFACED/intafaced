@@ -9,6 +9,7 @@ import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
 import { pagesNextDoor } from '../../base/next-door.ts';
 import { NOT_YET } from '../../base/known.ts';
+import { forSupport, lockWay, lockWords } from '../../base/sign-in-lock.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -18,7 +19,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { Mark, Press, type MarkOf } from './bits.tsx';
 import { KeptTrouble } from './kept/index.tsx';
 import { choose } from '../../speech/chosen.ts';
-import { NAMES, appLanguage } from '../../speech/app/pick.tsx';
+import { NAMES, appLanguage, nextLanguage } from '../../speech/app/pick.tsx';
 import { useHidden } from './eye.tsx';
 import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
@@ -39,7 +40,7 @@ export function Outside(): JSX.Element {
   return (
     <div className="y-safe">
       <h1>Nobody is signed in here</h1>
-      <p>Sign in, and this page says whether your account is safe, who else is in it and what happened while you were away.</p>
+      <p>Sign in to check your account’s security, signed-in devices and recent activity.</p>
       {leave ? <Press press={() => leave({ room: 'door', part: 'account' })}>Sign in</Press> : null}
     </div>
   );
@@ -67,7 +68,7 @@ export function Safe({ go, children }: { go: Go; /** Under what is said of the a
   if (waits && it.is !== 'now')
     return (
       <div className="y-safe now">
-        <h1>{waits.name} wants to come in</h1>
+        <h1>{waits.name} wants to sign in</h1>
         <p>Approve only if you have the device and started this sign-in. Otherwise, leave it unapproved.</p>
         <Press press={() => go({ do: 'let in', id: waits.id })}>Approve sign-in</Press>
       </div>
@@ -78,7 +79,7 @@ export function Safe({ go, children }: { go: Go; /** Under what is said of the a
       <p>{dev ? `${dev.name}${dev.country ? `, ${dev.country}` : ''}, ${ago(dev.used, now)}.` : it.words}</p>
       {dev ? (
         <span className="y-two">
-          <Press press={() => go({ do: 'forget device', id: dev.id })}>No, throw it out</Press>
+          <Press press={() => go({ do: 'forget device', id: dev.id })}>Reject and sign it out</Press>
           <Press quiet press={() => go({ do: 'that was me', id: dev.id })}>
             That was me
           </Press>
@@ -104,10 +105,10 @@ const STOPS: readonly (readonly [Gain, string, string])[] = [
 const holds = (r: Reach, got: number): string =>
   r.stops
     ? got
-      ? `${r.stops} holds the rest`
-      : `${r.stops} holds`
+      ? `${r.stops} blocks the rest`
+      : `${r.stops} blocks it`
     : r.of === 'mail'
-      ? 'The code in it is enough'
+      ? 'The emailed code is enough'
       : r.of === 'password'
         ? 'It is enough by itself'
         : 'Nothing else is asked';
@@ -120,9 +121,9 @@ export function Stranger(): JSX.Element | null {
     <div className="y-far">
       <header>
         <span>
-          <h2>What a stranger could do with</h2>
+          <h2>If someone else has</h2>
           <span className="y-key" aria-hidden>
-            <i className="got" /> Yes <i /> No <i className="held" /> Stopped here
+            <i className="got" /> Yes <i /> No <i className="held" /> Blocked here
           </span>
         </span>
         {STOPS.map(([k, w]) => (
@@ -197,7 +198,11 @@ export function Row({
         {name}
         {more ? <small>{more}</small> : null}
       </span>
-      {end !== undefined ? <span className="end">{end}</span> : null}
+      {end !== undefined ? (
+        <span className="end" data-verb={press ? true : undefined}>
+          {end}
+        </span>
+      ) : null}
     </>
   );
   return press ? (
@@ -208,11 +213,38 @@ export function Row({
     <div className={`y-row ${className}`}>{inside}</div>
   );
 }
+/** Whether sign-in changes are locked, by whom, and the one way out. `asking`: it stands in the form that asks for the unlock, which offers no second one. */
+export function LockLine({ go, asking = false }: { go: Go; asking?: boolean }): JSX.Element | null {
+  const p = usePlug().person,
+    s = useKnown(p?.security),
+    st = useKnown(p?.standing),
+    lock = s?.lock;
+  if (!s || !lock || lock.is === 'open' || lock.is === 'loading') return null;
+  const way = lockWay(
+      lock,
+      s.ways.some((w) => w.for.includes('second step')),
+      st ? st.is === 'frozen' : null,
+    ),
+    press = (end: string, to: Act) => ({ end, press: () => go(to) });
+  return (
+    <Row
+      face="lock"
+      className="two"
+      name={way ? 'Sign-in changes are locked' : 'Sign-in changes'}
+      more={way ? lockWords(way, lock.is === 'locked' ? lock.until : null) : 'Whether they are locked can’t be read right now.'}
+      {...(way === 'unlock' && !asking && p?.can('ask to unlock')
+        ? press('Unlock', { do: 'ask to unlock' })
+        : p?.letters && (forSupport(way) || (asking && way === 'unlock'))
+          ? press('Write to us', { do: 'letters' })
+          : {})}
+    />
+  );
+}
 export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
     mail = useKnown(p?.me)?.email;
-  if (!s) return <Why what="How you get in" of={[p?.security]} />;
+  if (!s) return <Why what="Sign-in methods" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
     second = secondOf(s);
@@ -229,6 +261,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   };
   return (
     <div className="y-rows">
+      <LockLine go={go} />
       {mail && !mail.proved ? (
         <Row face="mail" name={mail.shown} more="not confirmed yet" end="Confirm" press={() => go({ do: 'prove email' })} />
       ) : null}
@@ -271,7 +304,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       ) : null}
       <Row
         face="clock"
-        name="Signed out by itself"
+        name="Automatic sign-out"
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
@@ -294,11 +327,11 @@ export function Way({ id, go, back }: { id: string; go: Go; back(): void }): JSX
   const p = usePlug().person,
     s = useKnown(p?.security),
     w = s?.ways.find((x) => x.id === id);
-  if (!s) return <Why what="How you get in" of={[p?.security]} />;
+  if (!s) return <Why what="Sign-in methods" of={[p?.security]} />;
   if (!w)
     return (
       <div className="y-form">
-        <p className="y-say">It is no longer on your account.</p>
+        <p className="y-say">Removed from your account.</p>
         <Press press={back}>Good</Press>
       </div>
     );
@@ -309,21 +342,21 @@ export function Way({ id, go, back }: { id: string; go: Go; back(): void }): JSX
         <b>{w.words}</b>
         {w.added ? ` since ${day(w.added)}.` : '.'}{' '}
         {app
-          ? `Every sign-in asks for its 6 digits. ${s.recoveryCodesLeft ?? 0} recovery codes are left for the day your phone is gone.`
+          ? `Every sign-in asks for its 6 digits. ${s.recoveryCodesLeft ?? 0} recovery codes left, in case you lose your phone.`
           : s.asksForPasskey
-            ? 'Every sign-in asks for a passkey, so this one is a lock.'
-            : 'It signs you in. It isn’t a lock yet: your mail or your password still opens the account without it.'}
+            ? 'Every sign-in requires a passkey.'
+            : 'It signs you in but isn’t required: your email or password still opens the account without it.'}
       </p>
       <Press quiet press={() => go(app ? { do: 'replace authenticator' } : { do: 'rename passkey', id })}>
-        {app ? 'Move it to another phone' : 'Give it another name'}
+        {app ? 'Move to another phone' : 'Rename'}
       </Press>
       {app ? (
         <Press quiet press={() => go({ do: 'new recovery codes' })}>
-          Make new recovery codes
+          Create new recovery codes
         </Press>
       ) : null}
       <Press quiet press={() => go({ do: 'remove way in', id })}>
-        Take it away
+        Remove
       </Press>
     </div>
   );
@@ -338,18 +371,18 @@ const useKeys = (): { list: readonly Key[] | null } => {
 /** Its name, what it does, and the same in few words. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
 function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string, short: string] {
   if (t.id === 'stops')
-    return ['Your stop loss and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
+    return ['Stop losses and take profits', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
   if (t.id === 'app')
     return t.here
       ? ['This device', 'sends the orders you confirm', 'sends your orders']
-      : ['This device', 'still allowed, though this browser lost its key', 'lost its key'];
-  if (t.program !== undefined) return [t.program, 'another program, not ours. You allowed it to trade at the exchange', 'not ours'];
+      : ['This device', 'still authorized, but this browser lost its key', 'lost its key'];
+  if (t.program !== undefined) return [t.program, 'not ours. You authorized it to trade at the exchange', 'not ours'];
   const name = devices?.list.find((d) => d.id === t.device)?.name;
   return t.signedIn === false
     ? [
         name ?? 'A device you signed out',
-        'signed out, so we take no order from it. Its permission still stands at the exchange',
-        'we take no order from it',
+        'signed out, so we accept no orders from it. Still authorized at the exchange',
+        'no orders accepted',
       ]
     : [name ?? 'Another device', 'another device, sends the orders you confirm there', 'the other one'];
 }
@@ -429,7 +462,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
   return (
     <div className="y-form">
       <YourAI now={now} />
-      <p className="y-lead">Each of these acts without asking you every time. None of them can take money out. End what you don’t know.</p>
+      <p className="y-lead">These can trade without asking you each time. None can withdraw. End any you don’t recognize.</p>
       {traders ? (
         <div className="y-rows y-told">
           {traders.map((t) => {
@@ -468,7 +501,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
         <Why what="Your keys" of={[p?.keys]} />
       )}
       {traders && !traders.some((t) => t.id === 'app') ? (
-        <p className="y-say">This device sends nothing by itself: your wallet is asked before its first order.</p>
+        <p className="y-say">Your wallet must approve this device before its first order.</p>
       ) : null}
       {list && !list.length ? <p className="y-say">No program has a key.</p> : null}
       {list && list.length > 1 ? (
@@ -594,7 +627,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
             <Mark of="cold" />
             <span>
               Freeze everything
-              <small>Signs everyone out, and nothing new starts until you open it</small>
+              <small>Signs out every device and blocks new activity until you unfreeze</small>
             </span>
           </button>
         )}
@@ -603,7 +636,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
             <Mark of="alarm" />
             <span>
               Somebody got in
-              <small>Throws them out, then goes through it with you</small>
+              <small>Signs them out and checks your account with you step by step</small>
             </span>
           </button>
         )}
@@ -678,7 +711,7 @@ function Borrow({ borrow, home }: { borrow: NonNullable<CopyPart['borrow']>; hom
     <Row
       face="find"
       name={PUBLIC_ACCOUNT}
-      more={<span role="status">{busy ? 'Reading it…' : (says ?? 'Look only, your own account stays as it is')}</span>}
+      more={<span role="status">{busy ? 'Reading it…' : (says ?? 'View only. Your own account doesn’t change')}</span>}
       press={() => void press()}
     />
   );
@@ -693,7 +726,8 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
     acting = useActing(),
     language = appLanguage(),
     p = plug.person,
-    telling = useKnown(p?.telling);
+    telling = useKnown(p?.telling),
+    answered = useAnswered();
   return (
     <div className="y-rows">
       <Name go={go} />
@@ -722,24 +756,23 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
           press={hidden.turn}
         />
       ) : null}
-      <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(language === 'es' ? 'en' : 'es', true)} />
+      <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(nextLanguage(language), true)} />
       {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
-        <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
+        <Row face="mail" name="Write to us" more="read by our team" end={answered} press={() => go({ do: 'letters' })} />
       ) : null}
       {plug.mode === 'watching' ? null : (
         <Row
           face="what"
           name="The money here"
-          more="it came from us, to trade with at real prices. It isn’t real money"
+          more="from us, not real money. Prices are real"
           {...(plug.runs ? { end: 'Get more', press: () => go({ do: 'dollars' }) } : {})}
         />
       )}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
-      {around.offers() ? (
-        <Row face="eye" name="Show me around" more="what is here, in five short pages" press={() => around.show()} />
-      ) : null}
+      {around.offers() ? <Row face="eye" name="Show me around" more="five short pages" press={() => around.show()} /> : null}
       {plug.nextDoor ? <Next of={plug.nextDoor} /> : null}
+      {p?.data ? <Row face="copy" name="Download my data" press={() => go({ do: 'my data' })} /> : null}
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>
@@ -757,16 +790,16 @@ function Next({ of }: { of: NonNullable<Plug['nextDoor']> }): JSX.Element {
     </>
   );
 }
-/** How many of their letters wait for them. */
-function Answered(): JSX.Element {
+/** How many of their letters wait for them, or what the row does. */
+function useAnswered(): string {
   const n = useKnown(usePlug().person?.letters?.list)?.filter((x) => x.is === 'answered').length ?? 0;
-  return <>{n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open'}</>;
+  return n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open';
 }
 /** The way to close it, or the way back while it closes. */
 function Leaving({ go }: { go: Go }): JSX.Element {
   const closing = useKnown(usePlug().person?.standing)?.closing;
   return closing ? (
-    <Row face="clock" name="Keep my account" more={`it closes on ${day(closing.on)}`} press={() => go({ do: 'keep account' })} />
+    <Row face="clock" name="Keep my account" more={`closes on ${day(closing.on)}`} press={() => go({ do: 'keep account' })} />
   ) : (
     <Row face="cross" name="Close my account" press={() => go({ do: 'close account' })} />
   );

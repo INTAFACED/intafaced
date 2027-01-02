@@ -220,7 +220,7 @@ test('a desk nobody has seen yet says which coins its small charts will show, an
   expect(store.soon('ANT')).toEqual([]);
 });
 
-test('a chart somebody chose keeps its market, also after a reload, and the other one goes on by itself', () => {
+test('a chart somebody chose keeps its market, also after a reload, and the other one continues', () => {
   const kept = account(null),
     store = charts(kept);
   store.face('ANT');

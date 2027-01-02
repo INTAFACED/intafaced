@@ -14,7 +14,11 @@ export const grouped = (t: string): string =>
 export function useNumber(
   value: string,
   set: (t: string) => void,
-  { words = false, group = false }: { words?: boolean; group?: boolean } = {},
+  {
+    words = false,
+    group = false,
+    signed = false,
+  }: { words?: boolean; group?: boolean; /** It may lie below zero. */ signed?: boolean } = {},
 ): { value: string; onChange(e: ChangeEvent<HTMLInputElement>): void; left(): void } {
   const [raw, hear] = useState<string | null>(null),
     [, draw] = useState(0),
@@ -41,7 +45,7 @@ export function useNumber(
         sel = el.selectionStart ?? v.length,
         put = n.data && v.slice(0, sel).endsWith(n.data) ? n.data : '';
       // The commas this field put there itself are not the person's. One that was just typed is.
-      const clean = (x: string): string => x.replace(words ? /[^\d.,a-z $]/gi : /[^\d.,]/g, ''),
+      const clean = (x: string): string => x.replace(words ? /[^\d.,a-z $]/gi : signed ? /[^\d.,-]/g : /[^\d.,]/g, ''),
         bare = (x: string): string => clean(ours && grouped(at) !== at ? x.replace(/,/g, '') : x);
       let a = bare(v.slice(0, sel - put.length)) + clean(put),
         z = bare(v.slice(sel));
@@ -55,5 +59,26 @@ export function useNumber(
       draw((x) => x + 1);
     },
     left: () => hear(null),
+  };
+}
+
+/**
+ * An offered price goes on following the market under the hand, and each new one takes the selection away: what was typed then stood behind the old price
+ * (".40658.70"). So until somebody types, moves the cursor or leaves, all of it is chosen again. Hand it the field when that gets the focus.
+ */
+export function useWhole(shown: string): (field: HTMLInputElement) => void {
+  const held = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    const el = held.current;
+    if (el?.value && document.activeElement === el) el.select();
+  }, [shown]);
+  return (el) => {
+    const ends = ['beforeinput', 'keydown', 'pointerdown', 'blur'],
+      done = (): void => {
+        held.current = null;
+        for (const one of ends) el.removeEventListener(one, done);
+      };
+    held.current = el;
+    for (const one of ends) el.addEventListener(one, done);
   };
 }

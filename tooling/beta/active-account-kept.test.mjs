@@ -242,6 +242,117 @@ test('whatever moves and whatever starts again, a wallet and its Spending hold t
   assert.equal(seen.size, 9);
 });
 
+/** The chain's own list, as `paidList` writes it, and the chain that pays what stands on it and it doesn't have: each name once on every chain. */
+function listOf(w) {
+  const file = path.join(w.state, 'test-chain-paid.jsonl'),
+    paid = new WeakMap();
+  const lines = () =>
+    fs.existsSync(file)
+      ? fs
+          .readFileSync(file, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((one) => JSON.parse(one))
+      : [];
+  const pay = () => {
+    const had = paid.get(w.chain) ?? new Set();
+    paid.set(w.chain, had);
+    for (const { key, to, amount } of lines().filter((one) => !had.has(one.key))) {
+      had.add(key);
+      w.chain.mine((next) => next.set(slotOf(to), w.chain.at(slotOf(to)) + BigInt(amount)));
+    }
+  };
+  const list = {
+    /** Written down first and made after, as the chain does it. */
+    write: (amount, to = WALLET) =>
+      fs.appendFileSync(file, `${JSON.stringify({ key: randomUUID(), to, asset: 'USDC', amount: String(amount) })}\n`),
+    bring: (amount, to) => (list.write(amount, to), pay()),
+    forgotten: async () => pay(),
+  };
+  return list;
+}
+
+// Catches: $1,000 that went from Spending into the wallet, twice there or not at all on a chain that starts from nothing.
+test('a filled wallet has what it held and what was paid in since, once, on a chain that starts from nothing', async (t) => {
+  // Catches: $1,500 that became $2,500, where the chain and the bank both started again before anybody had looked at the move home.
+  for (const [isSeen, isBankNew] of [
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ]) {
+    const w = await world(t),
+      list = listOf(w),
+      { forgotten } = list;
+    remember(w.state, WALLET, { user: w.user, usd: 500_000_000n, spending: 1_000_000_000n });
+    list.bring(70_000_000n, `0x${'cd'.repeat(20)}`);
+    await w.pass({ forgotten });
+    // Home it goes, and once the next look sees it there, once the chain is gone before that.
+    assert.ok(w.bank.payOut(randomUUID(), 1_000_000_000n));
+    w.chain.mine((next) => next.set(slotOf(WALLET), w.chain.at(slotOf(WALLET)) - 1_000_000_000n));
+    list.bring(1_000_000_000n);
+    if (isSeen) await w.pass({ forgotten });
+    w.chain = new Chain();
+    if (isBankNew) w.startBank();
+    for (let i = 0; i < 2; i++) {
+      await w.pass({ forgotten });
+      await forgotten();
+      assert.equal(w.chain.at(slotOf(WALLET)), 1_500_000_000n, `seen: ${isSeen}, a new bank: ${isBankNew}`);
+      assert.equal(await w.all(), 1_500_000_000n, `in both places, seen: ${isSeen}, a new bank: ${isBankNew}`);
+    }
+  }
+});
+
+test('whatever is paid in while a filled wallet is put back is in it as well, also when that breaks off and starts again', async (t) => {
+  const w = await world(t),
+    list = listOf(w);
+  remember(w.state, WALLET, { user: w.user, usd: 1_200_000_000n, spending: 0n });
+  list.bring(200_000_000n);
+  await w.pass(list);
+  assert.equal(w.kept().usd, '1400000000');
+  w.chain = new Chain();
+  // One that comes after the last look, one right after the list was paid, and one that is written down and not made yet.
+  list.write(50_000_000n);
+  let more = [30_000_000n, 20_000_000n];
+  const meanwhile = async () => {
+    await list.forgotten();
+    const [now] = more;
+    if (now) list.write(now);
+    more = more.slice(1);
+  };
+  const file = path.join(w.state, 'active-account-kept.json'),
+    before = fs.readFileSync(file);
+  await w.pass({ forgotten: meanwhile });
+  assert.equal(w.chain.at(slotOf(WALLET)), 1_500_000_000n);
+  // It broke off after the wallet was set: the sign that it was filled is missing, and nothing was written down.
+  w.chain.gas.clear();
+  fs.writeFileSync(file, before);
+  await w.pass(list);
+  await list.forgotten();
+  assert.equal(w.chain.at(slotOf(WALLET)), 1_500_000_000n);
+  w.chain = new Chain();
+  await w.pass({ forgotten: async () => Promise.reject(new Error('the chain is not there yet')) }).catch(() => {});
+  assert.equal(w.chain.at(slotOf(WALLET)), 0n, 'while the list cannot be paid the wallet waits');
+  await w.pass(list);
+  assert.equal(w.chain.at(slotOf(WALLET)), 1_500_000_000n);
+});
+
+// Catches: a chain put back to a copy that lacks a payment, looked at before it has paid that again, and remembered as if the payment were in it.
+test('a look waits until a chain that was put back has paid its list', async (t) => {
+  const w = await world(t),
+    list = listOf(w);
+  remember(w.state, WALLET, { user: w.user, usd: 100_000_000n, spending: 0n });
+  list.bring(40_000_000n);
+  await w.pass(list);
+  const copy = Object.assign(new Chain(), { gas: new Map(w.chain.gas) });
+  copy.mine((next) => next.set(slotOf(WALLET), 100_000_000n));
+  w.chain = copy;
+  await w.pass(list);
+  w.chain = new Chain();
+  await w.pass(list);
+  assert.equal(w.chain.at(slotOf(WALLET)), 140_000_000n);
+});
+
 test('a loop that broke off right after it gave the money back gives it once', async (t) => {
   const w = await world(t);
   remember(w.state, WALLET, { user: w.user, usd: 1_000_000_000n, spending: 500_000_000n });

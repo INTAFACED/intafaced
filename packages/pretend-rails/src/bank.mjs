@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { bankBook } from './bank-book.mjs';
 import { onlyForADay } from './daily.mjs';
+import { partnerKey } from './partner-key.mjs';
 import { rehearsal } from './rehearsal.mjs';
 import { isSilent } from './shops.mjs';
 
@@ -22,8 +23,10 @@ process.umask(0o077);
 const db = new DatabaseSync(env.TEST_BANK_FILE);
 db.exec('CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY,offset INTEGER NOT NULL); INSERT OR IGNORE INTO clock VALUES(1,0)');
 const clock = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
-const book = bankBook(db, clock);
+/** Where it takes dollars that wait for it, and whose word on them counts. */
+const wallet = partnerKey(key, 'rupiah');
 const goesWrong = rehearsal(db, clock);
+const book = bankBook(db, clock, wallet.address(), () => goesWrong.slow());
 const daily = onlyForADay(book.request, clock);
 const sign = (raw) => createHmac('sha256', key).update(raw).digest();
 let drop = null;
@@ -56,6 +59,11 @@ async function handle(req, res) {
   if (goesWrong.isSilent() || goesWrong.isNow('deaf', q.op)) return void res.destroy();
   const result = (goesWrong.isDaily() ? daily : book.request)(q);
   if (!result) return send(res, 400, {});
+  if (result.sign) {
+    const signature = await wallet.sign(result.sign);
+    delete result.sign;
+    result.signature = signature;
+  }
   if (goesWrong.isQuiet()) delete result.margin;
   if (goesWrong.isNow('lose', q.op)) return void res.destroy();
   if (q.op === 'submit' && (q.ref === drop || isSilent(q.token))) {

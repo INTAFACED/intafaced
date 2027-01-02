@@ -3,7 +3,7 @@ import { termsSchema } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
-import { dollars, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
+import { dollars, dollarsLost, percentLost, says, saysInCents, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import type { AccountReading } from './source.js';
 
 const terms = termsSchema.parse({});
@@ -45,10 +45,10 @@ const gotWith = (theirTrades: string) =>
 it('says that the trades alone would have used up the money, instead of two amounts that only cancel out', () => {
   const steps = EXAMPLES.holder.answer?.steps ?? [];
   const text = (theirTrades: string) => says(gotWith(theirTrades), market, steps).join(' ');
-  expect(text('0')).toContain('would have used up all your money');
-  expect(text('0')).not.toContain('took the most');
-  expect(text('1500')).toContain('took the most');
-  expect(text('1500')).not.toContain('used up');
+  expect(text('0')).toContain('would have lost all your money');
+  expect(text('0')).not.toContain('Largest cost');
+  expect(text('1500')).toContain('Largest cost');
+  expect(text('1500')).not.toContain('would have lost all');
 });
 
 // Catches: "What spared you the most: the exchange’s fee" (a real trader, 30 Dec 2026).
@@ -59,7 +59,7 @@ it('no cost is told as something that spared money', () => {
     { step: 'start', amount: '12' },
   ] as const;
   const text = says(gotWith('800'), market, [...steps]).join(' ');
-  expect(text).toContain('spared you the most: what they lost on positions they had before you came, $12.');
+  expect(text).toContain('Largest loss avoided: their losses on positions opened before you started, $12.');
   expect(text).not.toContain('exchange’s fee');
 });
 
@@ -77,17 +77,17 @@ it('calls nothing their own limits where they trade as large as the trader', () 
     return says(Object.assign(got, { follower: { ...got.follower, ...held } }), rests, [{ step: 'limits', amount }]).join(' ');
   };
   expect(text('50', { limited: 9, stopped: 0, stoppedAtMs: null })).toContain(
-    'spared you the most: the most the exchange lets you hold, $190.',
+    'Largest loss avoided: the most the exchange lets you hold, $190.',
   );
   expect(text('50', { limited: 9, stopped: 3, stoppedAtMs: 0 }, '-190')).toContain(
-    'took the most on the way to you: the most the exchange lets you hold, your stops and your loss limit, $190.',
+    'Largest cost to you: the most the exchange lets you hold, your stops and your loss limit, $190.',
   );
-  expect(text('50', { limited: 0, stopped: 3, stoppedAtMs: null })).toContain('spared you the most: your stops, $190.');
+  expect(text('50', { limited: 0, stopped: 3, stoppedAtMs: null })).toContain('Largest loss avoided: your stops, $190.');
   // The control: with their own limits on, it says so.
-  expect(text('1', { limited: 9, stopped: 3, stoppedAtMs: null })).toContain('spared you the most: your own limits, $190.');
+  expect(text('1', { limited: 9, stopped: 3, stoppedAtMs: null })).toContain('Largest loss avoided: your own limits, $190.');
   // With a stop nothing is borrowed, so it is their own money that held them back.
   expect(text('50', { limited: 9, stopped: 3, stoppedAtMs: null }, '190', '0.1')).toContain(
-    'spared you the most: trading without borrowed money and your stops, $190.',
+    'Largest loss avoided: trading without leverage and your stops, $190.',
   );
 });
 
@@ -101,10 +101,8 @@ it('says that everything can have been closed only where nothing is left at wors
     });
     return says(got, market, []).join(' ');
   };
-  expect(text('1049')).toContain(
-    'because the exchange may have closed a position by force on the way, and because what holding cost isn’t known for all of it.',
-  );
-  expect(text('0')).toContain('because the exchange may have closed everything by force on the way, and because');
+  expect(text('1049')).toContain('because a position may have been liquidated during the period, and because some funding is unknown.');
+  expect(text('0')).toContain('because all positions may have been liquidated during the period, and because');
   expect(text('0')).toContain('and for 1 more reason.');
 });
 
@@ -115,15 +113,15 @@ it('says that the loss limit ended it for certain only where it did at both ends
     const between = { least: $('438'), most: $(most) };
     return says(Object.assign(got, { verdict: 'less', between, follower: { ...got.follower, stoppedAtMs: 0 } }), market, []).join(' ');
   };
-  expect(text('499')).toContain('Your loss limit would have ended it on');
-  expect(text('952')).toContain('Your loss limit would most likely have ended it on');
+  expect(text('499')).toContain('Your loss limit would have stopped the copy on');
+  expect(text('952')).toContain('Your loss limit would most likely have stopped the copy on');
 });
 
 // Catches: "none of 12 days would surely have left you with more" and not a word that by all that is known every one of them did (a real trader).
 it('a day that ended above by what is known, and isn’t sure, is told as that', () => {
   const text = (days: readonly (readonly [least: string, isGain: boolean])[]) => {
     const starts = days.map(([least, isGain]) => ({ fromMs: 0, left: $('1500'), least: $(least), isGain }));
-    return says(Object.assign(gotWith('800'), { starts }), market, []).find((one) => one.startsWith('Begun'));
+    return says(Object.assign(gotWith('800'), { starts }), market, []).find((one) => one.includes('other start dates'));
   };
   expect(
     text([
@@ -131,27 +129,52 @@ it('a day that ended above by what is known, and isn’t sure, is told as that',
       ['1200', false],
       ['990', false],
     ]),
-  ).toBe('Begun on 3 different days of that time, 2 would have left you with more than you had by what is known, and none of them surely.');
+  ).toBe('Of 3 other start dates, 2 would have made a profit as far as known, none of them for certain.');
   expect(
     text([
       ['1444', true],
       ['1200', false],
       ['990', false],
     ]),
-  ).toContain('2 would have left you with more than you had by what is known, and only 1 of them surely.');
+  ).toContain('2 would have made a profit as far as known, only 1 of them for certain.');
   expect(
     text([
       ['1444', true],
       ['990', false],
     ]),
-  ).toBe('Begun on 2 different days of that time, 1 would surely have left you with more than you had.');
-  expect(text([['1000', false]])).toContain('none would surely');
+  ).toBe('Of 2 other start dates, 1 would have made a profit for certain.');
+  expect(text([['1000', false]])).toContain('none would have made a profit for certain');
 });
 
 // Catches: a gain told larger or a loss told smaller than it was, by the rounding of a sentence.
 it('rounds against whoever hopes', () => {
   expect(['1048.079', '-0.001', '1234567.5'].map((text) => dollars($(text)))).toEqual(['$1,048.07', '−$0.01', '$1,234,567.50']);
+  expect(['36.1101', '36.11', '0'].map((text) => dollarsLost($(text)))).toEqual(['$36.12', '$36.11', '$0']);
+  // Said without a sign, and still the same cent as the bar beside it (#22443).
+  const told = says(Object.assign(gotWith('1500'), { theyMade: $('-0.0357661') }), market, [{ step: 'exchange_fee', amount: '-36.1101' }]);
+  expect(told.join(' ')).toContain('the exchange’s fee, $36.12.');
+  expect(told).toContain('The trader lost 3.6%, or $35.77 on your money.');
   expect(['0.1161', '0.116', '0'].map((text) => percentLost($(text)))).toEqual(['11.7%', '11.6%', '0%']);
+});
+
+// Catches: "our fee, $40.40" in the copied words beside a bar of −$40.39, which is cut so that all bars add up to the result (#23177).
+it('gives each amount the cents of its bar, also in an answer that was kept before', () => {
+  // 1,020.00 by the trader's trades, 1,300 in the end: the bars share out 280.00, and each cut by itself they would come to 279.98.
+  const steps = [
+    { step: 'start', amount: '320.396' },
+    { step: 'later', amount: '-0.0021' },
+    { step: 'app_fee', amount: '-40.3939' },
+  ] as const;
+  const got = Object.assign(gotWith('1020'), { theyMade: $('0.02') });
+  const told = says(got, market, [...steps]);
+  const [cost, avoided] = [
+    'Largest cost to you: our fee, $40.39.',
+    'Largest loss avoided: their losses on positions opened before you started, $320.39.',
+  ];
+  expect(told).toEqual(expect.arrayContaining([cost, avoided]));
+  const kept = { ...EXAMPLES.holder.answer!, began: '1020', left: '1300', steps: [...steps] };
+  const before = [cost.replace('.39.', '.40.'), avoided.replace('.39.', '.38.'), 'The trader made 2%, or $20 on your money.'];
+  expect(saysInCents({ ...kept, says: before })).toEqual([cost, avoided, before[2]]);
 });
 
 // Catches: "they made no trade" about somebody who trades ten thousand times an hour (a real one, 30 Dec 2026), or a trader who is still to be read

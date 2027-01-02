@@ -14,6 +14,7 @@ import { doorIn, type SignRequest, type SignResult } from '../../../../features/
 import { withdraw } from '../../../../features/trade/venue/approvals.testkit';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { handsIn, type ByUs } from './by-us';
+import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { bookOf, type Box } from './book';
 import type { Purse } from './person';
 import { rowOf } from './rows';
@@ -96,6 +97,10 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     /** Coins in the wallet that only call themselves a dollar. */
     namesakes: [] as { asset: string; amount: string }[],
     gasPrice: (10n ** 9n) as bigint | null,
+    /** What the form is told that the network takes of its own coin. Undefined: still being read. `unasked`: this page can’t ask. */
+    ownFee: 'unasked' as string | null | undefined,
+    /** For whom the form asked it. */
+    ownFeeTo: null as string | null,
     networkFee: '1' as string | null,
     beside: null as string | null,
     fast: null as Fast[] | null,
@@ -135,7 +140,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     connected: true,
     proof: 'passkey' as 'passkey' | 'code' | 'none',
     approvalGood: true,
-    wallet_: 'signs' as 'signs' | 'turns down' | 'had it' | 'lost after' | 'lost before',
+    wallet_: 'signs' as 'signs' | 'turns down' | 'no passkeys' | 'had it' | 'lost after' | 'lost before',
     onWallet: null as null | (() => void),
     onSubmit: null as null | (() => void),
     keeps: true,
@@ -158,6 +163,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     holds: null as string | null,
     /** Why nothing goes into Spending: they stopped payments. */
     stopped: null as string | null,
+    /** Their own protected account, known to them for a day. */
+    protectedAt: null as string | null,
     /** Somebody lists what leaves the wallet. */
     lists: true,
     /** What else left the wallet, from another device. */
@@ -443,13 +450,13 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     state.prompts += 1;
     state.onWallet?.();
     if (state.wallet_ === 'turns down')
-      return { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' };
+      return { is: 'no', refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
+    if (state.wallet_ === 'no passkeys') return { is: 'no', refused: 'wallet.no_passkeys', words: CONFIRM_IN_BROWSER };
     if (state.wallet_ === 'had it')
       return { is: 'no', refused: 'wallet.twice', words: 'You sent exactly this before.', at: Date.now() - 3 * 60_000 };
     if (state.wallet_ === 'lost before') return { is: 'lost' };
     // the network takes one payment under each number
-    if (chain.count !== count)
-      return { is: 'no', refused: 'wallet.chain', words: 'The network turned it down before it was sent. Nothing left.' };
+    if (chain.count !== count) return { is: 'no', refused: 'wallet.chain', words: 'Rejected by the network. Nothing was sent.' };
     chain.count += 1;
     const hash = word(BigInt(0xabc000 + count));
     if (call.to === state.door && state.circle !== null) {
@@ -650,6 +657,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       verified: async () => state.verified,
       frozen: async () => state.frozen,
       limit: async (of: unknown) => (of === 'to spending' ? state.stopped : state.holds),
+      staysTheirs: async (_chainId: number, address: string) => state.protectedAt === address,
       till: async (rows: Parameters<typeof gone>[1]) =>
         state.bank === 'down' ? { refused: 'x', words: 'Spending is away.' } : tillNow(rows),
       credits: async () => (state.bank === 'down' ? null : bank.came),
@@ -658,6 +666,11 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       glance: {
         purses,
         others: () => state.namesakes,
+        get ownFee() {
+          return state.ownFee === 'unasked'
+            ? undefined
+            : (_owner: string, _chainId: number, to: string) => ((state.ownFeeTo = to), state.ownFee);
+        },
         verified: () => state.verified,
         frozen: () => state.frozen,
         out: () => {

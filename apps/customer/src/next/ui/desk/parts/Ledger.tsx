@@ -5,8 +5,9 @@ import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf, endSays, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
-import { cmp } from '../../../base/dec';
-import { stopEntry } from '../../../base/distance.ts';
+import { cmp, plain } from '../../../base/dec';
+import { targetFiredSays } from '../../../base/fired.ts';
+import { orderType } from '../../../base/distance.ts';
 import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
@@ -59,6 +60,16 @@ import {
 const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; guest?: boolean }>(() =>
   import('../FirstTrade').then((m) => m.FirstSteps),
 );
+/** "Partial · 0.1 of 0.3". The whole size stands in its own column too, so a narrower table leaves it out here (desk.css). */
+function ExitStatus({ of }: { of: string }) {
+  const [part, all] = of.split(' of ');
+  return (
+    <>
+      {part}
+      {all && <span className="ofAll"> of {all}</span>}
+    </>
+  );
+}
 const PositionRow = memo(function PositionRow({
   row: r,
   spread,
@@ -186,12 +197,23 @@ const PositionRow = memo(function PositionRow({
             onClick={() => popup({ edit: r })}
           >
             {stop.unsure && (stop.unsure === 'server' ? 'Server ' : 'Unsure ')}
-            {stop.full
-              ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
-              : stop.status === 'After liquidation'
-                ? 'Late ' + price(stop.trigger, m)
-                : stop.status}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
+            {stop.full ? (
+              price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
+            ) : stop.status === 'After liquidation' ? (
+              'Late ' + price(stop.trigger, m)
+            ) : (
+              <ExitStatus of={stop.status} />
+            )}{' '}
+            /{' '}
+            {r.targetFired ? (
+              targetFiredSays(plain(r.targetFired.left))
+            ) : target.full ? (
+              price(target.trigger, m)
+            ) : target.status === 'No take profit' ? (
+              'None'
+            ) : (
+              <ExitStatus of={target.status} />
+            )}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -279,7 +301,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
           <input
             className="pickOrder"
             type="checkbox"
-            aria-label={'Select ' + r.kind + ' ' + base(r.market) + ' ' + (r.trigger ?? r.price)}
+            aria-label={'Select ' + orderType(r).toLowerCase() + ' ' + base(r.market) + ' ' + (r.trigger ?? r.price)}
             checked={selected}
             onChange={() => toggle(r.id)}
           />
@@ -289,8 +311,8 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         </button>
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
-      <td className="capitalize">
-        {stopEntry(r) ? 'Stop entry' : r.kind}
+      <td>
+        {orderType(r)}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>
@@ -313,7 +335,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         {!watching && (
           <Tool
             name="close"
-            label={'Cancel ' + base(r.market) + ' ' + (stopEntry(r) ? 'stop entry' : r.kind)}
+            label={'Cancel ' + base(r.market) + ' ' + orderType(r).toLowerCase()}
             click={() => review({ do: 'cancel', orders: [r.id] })}
           />
         )}
@@ -469,9 +491,16 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   </>
                 )}
                 {!watching && !!ps?.length && (
-                  <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
-                    Close all
-                  </button>
+                  <>
+                    {p.walkAway && (
+                      <button data-goes="leave" onClick={() => popup('leave')}>
+                        Walk away
+                      </button>
+                    )}
+                    <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
+                      Close all
+                    </button>
+                  </>
                 )}
               </>
             ))}

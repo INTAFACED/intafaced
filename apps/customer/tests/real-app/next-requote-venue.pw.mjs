@@ -33,8 +33,8 @@ test('J-cex-spot-02 #7 read the new terms and confirm again when a seller arrive
     .getByRole('option', { name: /\bBTC\b/ })
     .click();
   await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
-  await page.getByRole('tab', { name: 'At a price', exact: true }).click();
-  await page.getByRole('textbox', { name: /^At or below/ }).fill(price);
+  await page.getByRole('tab', { name: 'Limit', exact: true }).click();
+  await page.getByRole('textbox', { name: /^Limit price/ }).fill(price);
   await page.getByRole('textbox', { name: /^You pay/ }).fill('600');
   const first = await book();
   expect(toUnits(first.bids[0].price)).toBeLessThan(toUnits(price));

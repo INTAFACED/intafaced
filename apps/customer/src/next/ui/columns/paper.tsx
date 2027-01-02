@@ -28,7 +28,7 @@ export function SaveList({ ask, className }: { ask: ActivityAsk; className: stri
   useEffect(() => tell(''), [ask]);
   return (
     <button type="button" className={className} onClick={() => void keep(plug.money!.file({ activity: ask }), tell)}>
-      {said || 'Save this list as a file'}
+      {said || 'Export this list'}
     </button>
   );
 }

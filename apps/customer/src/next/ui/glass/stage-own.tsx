@@ -1,4 +1,5 @@
 import { ownedOf } from '../../base/owned-of.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
@@ -255,10 +256,12 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     m = useMarket(a.main),
     holdings = useKnown(plug.holdings),
     part = useShares().find((x) => x.id === a.symbol),
+    there = useCoinThere(a.symbol),
     unread = useCoinUnread(a.symbol);
   if (!holdings) return null;
-  const { all: mine, worth: says } = ownedOf(holdings, a.symbol);
-  if (!mine.length) return null;
+  const { all: mine, worth: here } = ownedOf(holdings, a.symbol),
+    says = here && add(here, ...there.map((x) => x.cents));
+  if (!mine.length && !there.length) return null;
   const sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
@@ -275,7 +278,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     <Group
       name={unread ? SOME : 'You own'}
       more={
-        part?.tenths && worth && part.value && cmp(part.value, worth) === 0 && !mine.some((h) => h.aside)
+        part?.tenths && part.value && cmp(part.value, (there.length ? says : worth) ?? '-1') === 0 && !mine.some((h) => h.aside)
           ? `${shareText(part)} of everything you have`
           : ''
       }
@@ -301,6 +304,11 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
             ) : null}
           </button>
         ))}
+        {there.map((x) => (
+          <button key={x.id} type="button" onClick={() => go({ k: 'worth' })}>
+            <b>{many(x.amount)}</b> {a.symbol} {x.name[0]!.toLowerCase() + x.name.slice(1)}
+          </button>
+        ))}
       </div>
       {h ? (
         <div className="t-ends">
@@ -320,12 +328,14 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   const go = useGo(),
     m = useMarket(h.market),
     c = what === 'stop' ? currentStop(h) : null,
-    e = h.read === 'known' ? h[what] : null,
+    /** Its take profit fired and still fills. What waits behind it is the next one. */
+    filling = what === 'target' ? h.targetFired : undefined,
+    e = h.read === 'known' && !filling ? h[what] : null,
     split = several(h, what),
-    last = h.read === 'old' ? h[what] : null,
+    last = h.read === 'old' && !filling ? h[what] : null,
     brings = split || c?.is === 'late' ? null : (atExit(e) ?? (h.coin ? (e?.open ?? null) : null)),
     bare = !!e && brings === null,
-    none = c ? c.is === 'none' : !e && h.read === 'known',
+    none = c ? c.is === 'none' : !e && !filling && h.read === 'known',
     part = c?.is === 'part' ? shareCovered(c, h.size) : null;
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
@@ -351,6 +361,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           </>
         ) : last ? (
           `${priced(m, last.trigger)}, not checked`
+        ) : filling ? (
+          `fired, ${many(filling.left, 8)} ${a.symbol} left`
         ) : c?.is === 'fired' ? (
           'fired, not done yet'
         ) : none ? (
@@ -365,7 +377,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
       </strong>
       <small>
         {c?.is === 'late' ? (
-          <b className="warn">closes by force first</b>
+          <b className="warn">liquidates first</b>
         ) : c?.is === 'unsure' ? (
           <b className="warn">may not hold</b>
         ) : e ? (
@@ -373,6 +385,8 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
             <Off id={h.market} to={e.trigger} />
             {part ? <b className="warn">, for {part} of it</b> : ''}
           </>
+        ) : filling && h.target && h.read === 'known' ? (
+          `next at ${priced(m, h.target.trigger)}`
         ) : none ? (
           what === 'stop' ? (
             'all of it can go'
@@ -654,7 +668,15 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   const what = (t: (typeof trades)[number]): JSX.Element => (
     <>
       {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-      <small>{t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+      <small>
+        {t.ended === 'by hand' || t.ended === 'unknown'
+          ? ''
+          : t.ended === 'liquidation'
+            ? 'liquidated'
+            : t.ended === 'stop'
+              ? 'at stop loss'
+              : 'at take profit'}
+      </small>
     </>
   );
   return (

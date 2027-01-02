@@ -5,6 +5,8 @@ import type { Selection } from '../../base/closed-summary.ts';
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { linesElsewhere, useElsewhere } from '../columns/beside.tsx';
 import { drawn } from '../../base/cents.ts';
 import { AlonePages } from '../columns/alone-pages.tsx';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -17,7 +19,7 @@ import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { NOT_SAID, heldShort, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
+import { heldShort, notSaid, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, gets, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
@@ -199,7 +201,9 @@ export function Everything(): JSX.Element {
     had = useHad() ?? (unread ? SOME : null),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
-    { places, gaps, byPlace } = usePlaces();
+    { places, gaps, byPlace } = usePlaces(),
+    elsewhere = useElsewhere(plug),
+    missing = useKnown(missingOf(plug));
   useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
@@ -249,7 +253,18 @@ export function Everything(): JSX.Element {
             b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}
           />
         ))}
-        {gaps.map((g) => (
+        {elsewhere.flatMap(linesElsewhere).map((x) => (
+          <Line
+            key={x.id}
+            to={{ k: 'worth' }}
+            face={<Sign of="wallet" />}
+            name={x.name}
+            more={x.id.endsWith('-way') ? 'in the total' : 'not open now'}
+            a={x.amount === null ? 'Not read' : cash(x.amount)}
+            b=""
+          />
+        ))}
+        {(missing ?? gaps).map((g) => (
           <Say key={g.id} warn>
             {g.words}
           </Say>
@@ -332,7 +347,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ) : (
             <>
               {today ? may.label[0]!.toLowerCase() + may.label.slice(1) : may.label}{' '}
-              <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
+              <b>{may.amount === null ? notSaid(p).toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
             </>
           )}
         </span>
@@ -380,7 +395,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ))}
         </Group>
       ))}
-      <Group name="What lies here" more={coins ? '24h' : ''}>
+      <Group name="Balance" more={coins ? '24h' : ''}>
         {mine.map((h) => {
           const usd = h.asset === 'USDC';
           return (
@@ -395,7 +410,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             />
           );
         })}
-        {mine.length ? null : <Say>{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</Say>}
+        {mine.length ? null : <Say>{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</Say>}
       </Group>
       {p.address ? (
         <Group name="Its address" more={<Copy text={p.address} />}>
@@ -410,7 +425,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
-              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, by its ${stopNoun(t.side)}` : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, at ${stopNoun(t.side)}` : t.ended === 'target' ? ', at take profit' : ', liquidated'}`}
               a={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
               b={when(t.closedAt)}
             />

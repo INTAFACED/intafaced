@@ -35,7 +35,7 @@ function useSending(): { busy: boolean; wrong: string; send(work: () => Promise<
       set(true);
       say('');
       void work()
-        .catch((): Answer => ({ result: 'unanswered', words: 'No answer came. Send it again: it never arrives twice.' }))
+        .catch((): Answer => ({ result: 'unanswered', words: 'No response. Send it again. It won’t arrive twice.' }))
         .then((a) => {
           now.current = false;
           if (!on.current) return;
@@ -60,7 +60,7 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
   if (!letters) return <p className="y-say">This can’t be done here.</p>;
   const write = (): void => {
     const words = box.current?.value ?? '';
-    setMiss(!words.trim() ? 'Write something first.' : about ? '' : 'Say what it is about.');
+    setMiss(!words.trim() ? 'Write something first.' : about ? '' : 'Choose a topic.');
     if (!words.trim() || !about) return;
     let id: string | undefined;
     send(
@@ -77,8 +77,8 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
   };
   return (
     <div className="y-form">
-      <p className="y-lead">Tell us what happened, in your own words. Somebody here reads it, and the answer comes in this place.</p>
-      <div className="y-after" role="radiogroup" aria-label="What it is about">
+      <p className="y-lead">Tell us what happened. Our team reads it and answers here.</p>
+      <div className="y-after" role="radiogroup" aria-label="Topic">
         {ABOUT.map(([k, w]) => (
           <button key={k} type="button" className="press quiet small" role="radio" aria-checked={about === k} onClick={() => pick(k)}>
             {w}
@@ -89,7 +89,7 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
         <span>What happened</span>
         <textarea ref={box} rows={7} maxLength={LETTER_MOST} />
       </label>
-      <p className="y-say">Never write a password, a code or the key of your wallet. We don’t need them, and nobody here asks for them.</p>
+      <p className="y-say">Never include a password, a code or your wallet’s key. We never ask for them.</p>
       {miss || wrong ? (
         <p className="y-wrong" role="alert">
           {miss || wrong}
@@ -102,7 +102,7 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
         <Why what="Your letters" of={[letters.list]} />
       ) : all.length ? (
         <section>
-          <h3>What you wrote before</h3>
+          <h3>Earlier messages</h3>
           <div className="y-rows y-told">
             {all.map((x) => (
               <Row
@@ -123,6 +123,38 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** Asked once it is settled, and never again once they said it. Until it is known whether they did, nothing is asked. */
+function Helped({ id }: { id: string }): JSX.Element | null {
+  const letters = usePlug().person!.letters!,
+    said = useKnown(letters.rated(id)),
+    { busy, wrong, send } = useSending();
+  if (said === null) return null;
+  if (said !== 'not said') return <p className="y-say">{said === 'helped' ? 'You said this helped.' : 'You said this didn’t help.'}</p>;
+  const tell = (helped: boolean): void =>
+    send(
+      () => letters.rate(id, helped),
+      () => undefined,
+    );
+  return (
+    <>
+      <div className="y-after" role="group" aria-label="Did this help?">
+        <span>Did this help?</span>
+        <Press quiet small off={busy} press={() => tell(true)}>
+          Yes
+        </Press>
+        <Press quiet small off={busy} press={() => tell(false)}>
+          No
+        </Press>
+      </div>
+      {wrong ? (
+        <p className="y-wrong" role="alert">
+          {wrong}
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -152,7 +184,7 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
   if (!one)
     return (
       <div className="y-form">
-        <p className="y-say">This letter isn’t on your account.</p>
+        <p className="y-say">This message isn’t on your account.</p>
         <Press press={() => go({ do: 'letters' })}>Write to us</Press>
       </div>
     );
@@ -163,12 +195,12 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
         {/* It is a name and no amount: it stays when amounts are hidden. */}
         <span data-open>{one.number}</span>.{' '}
         {one.is === 'with us'
-          ? 'We have it. The answer comes here.'
+          ? 'Received. We answer here.'
           : one.is === 'answered'
-            ? 'We answered. It is your turn.'
+            ? 'We answered. Your reply is next.'
             : one.is === 'settled'
-              ? 'It is settled. If you answer, it opens again.'
-              : 'It is over.'}
+              ? 'Resolved. A reply reopens it.'
+              : 'Closed.'}
       </p>
       <ol className="y-lines">
         {said.map((x) => (
@@ -180,8 +212,9 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
           </li>
         ))}
       </ol>
-      {lines ? null : <Why what="What was answered" of={[letters.lines(id)]} />}
+      {lines ? null : <Why what="Conversation" of={[letters.lines(id)]} />}
       <div ref={end} />
+      {one.is === 'settled' || one.is === 'over' ? <Helped id={id} /> : null}
       {one.is === 'over' ? (
         <Press quiet press={() => go({ do: 'letters' })}>
           Write a new one
@@ -220,7 +253,7 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
               )
             }
           >
-            It is settled for me
+            Mark as resolved
           </Press>
         </>
       )}

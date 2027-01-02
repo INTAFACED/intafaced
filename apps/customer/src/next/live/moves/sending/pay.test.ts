@@ -62,7 +62,7 @@ it('the first one too is asked itself, by the service that keeps it', async () =
 // Catches: "we don't know" about something that surely wasn't sent, and "nothing left" about something that may be out.
 it('says that nothing left only when that is certain', async () => {
   now.sent = { ok: false, failure: 'fee', nothingSent: true };
-  expect(await pay(CALL, FIRST, 0)).toMatchObject({ is: 'no', refused: 'wallet.fee', words: expect.stringContaining('Nothing left.') });
+  expect(await pay(CALL, FIRST, 0)).toMatchObject({ is: 'no', refused: 'wallet.fee', words: expect.stringContaining('Nothing was sent.') });
   now.sent = { ok: false, failure: 'down' };
   expect(await pay(CALL, FIRST, 0)).toEqual({ is: 'lost' });
   const since = Date.now();
@@ -79,7 +79,7 @@ it('what the person has to know before they press again goes along with an answe
   expect(await pay(CALL, FIRST, 0)).toEqual({
     is: 'lost',
     words: expect.stringMatching(
-      /^Your transaction to 0x3333…3333 .*Press again to send this one instead of it: only one of the two can go in\.$/,
+      /^Your transaction to 0x3333…3333 .*Press again to replace it with this one: only one of the two can go through\.$/,
     ),
   });
 });
@@ -91,13 +91,13 @@ it('one that was sent and whose place another one took is over, and nobody says 
   expect(over).toMatchObject({
     is: 'no',
     refused: 'wallet.replaced',
-    words: expect.stringMatching(/went in instead of this one, so this one can’t/),
+    words: expect.stringMatching(/Replaced by another transaction from your wallet, so it can’t/),
   });
   expect(over).not.toMatchObject({ words: expect.stringMatching(/left|sent/) });
   now.sent = { ok: false, failure: 'replaced', nothingSent: true };
   expect(await pay(CALL, FIRST, 0)).toMatchObject({
     refused: 'wallet.replaced',
-    words: expect.stringContaining('Nothing of this one left.'),
+    words: expect.stringContaining('so it never went through.'),
   });
 });
 
@@ -105,7 +105,7 @@ it('says what to do where the passkey isn’t', async () => {
   now.sent = { ok: false, failure: 'passkey', nothingSent: true };
   expect(await pay(CALL, FIRST, 0)).toMatchObject({
     is: 'no',
-    words: expect.stringMatching(/Nothing left\. If it isn’t on this device, press again/),
+    words: expect.stringMatching(/Nothing was sent\. If it isn’t on this device, press again/),
   });
   expect(now.signed).not.toHaveBeenCalled();
 });

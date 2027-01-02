@@ -3,7 +3,7 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import type { z } from 'zod';
-import { SPEND_OFFER, SPEND_REFUND, SPEND_REFUND_SIGNED, SPEND_SAID, SPEND_SEEN } from './spends.js';
+import { SPEND_OFF, SPEND_OFFER, SPEND_REFUND, SPEND_REFUND_SIGNED, SPEND_SAID, SPEND_SEEN, SPEND_TOLD } from './spends.js';
 
 /** The service said no, by name. Nothing was done by this call. */
 export class SpendNo extends Error {
@@ -62,7 +62,9 @@ export function spendDoor(at: {
   return {
     offer: ask(SPEND_OFFER),
     seen: ask(SPEND_SEEN),
+    off: ask(SPEND_OFF),
     said: ask(SPEND_SAID),
+    told: ask(SPEND_TOLD),
     refund: ask(SPEND_REFUND),
     refundSigned: ask(SPEND_REFUND_SIGNED),
   };

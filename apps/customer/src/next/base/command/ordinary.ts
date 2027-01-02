@@ -64,7 +64,15 @@ const BACKED = form(PUT, ' ', SUM, String.raw`(?: (?:on|in|into|behind|that))*\s
     String.raw`^(?:${SUM} (?:(of|in|on|into) )?)?${COIN}(?: (long|short)(?= |$)|(?= (?:with (?:a )?)?(?:stop|sl|target|tp|at|@|\d+x)\b))(.*)$`,
     'i',
   ),
-  TWO = /^((?:close|exit|flatten|sell)\b[^,;]*?)[\s,;]+(?:and|then)\s+(?:then\s+)?(?:go\s+)?((?:long|short|buy)\s.*\d.*)$/i;
+  TWO = /^((?:close|exit|flatten|sell)\b[^,;]*?)[\s,;]+(?:and|then)\s+(?:then\s+)?(?:go\s+)?((?:long|short|buy)\s.*\d.*)$/i,
+  /** "Long eth and short btc 1000 each": one line holds one of them. */ PAIR =
+    /^(?:go\s+)?((?:long|short|buy)\s[^,;]*?)(?:\s*[,;]\s*(?:and\s+|then\s+)?|\s+(?:and|then)\s+(?:then\s+)?)(?:go\s+)?((?:long|short|buy)\s[^,;]*?)(\s+(?:each|apiece))?[.!]?$/i,
+  SIDE = /\b(?:long|short|buy|sell|close|exit)\b/gi,
+  /** "Risk 1% on btc stop 2%": how much may be lost, in what and where it ends. Which way isn't said. */ RISK = form(
+    String.raw`risk(?:ing)? (?:another |about |only )?(${N}(?:\s?(?:usdc?|dollars?|bucks))?|\d+(?:\.\d+)?\s?(?:%|percent)(?: of (?:my )?(?:account|equity|balance|money))?) (?:on|in|into|with) (?!my\b)`,
+    COIN,
+    TAIL,
+  );
 
 const dollars = (sum: string, said: string | undefined): string => {
   const bare = sum.replace(/\$/g, '');
@@ -261,6 +269,23 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
         .replace(/\bwhere i (?:got in|entered|bought|came in|started)\b/i, 'entry')
         .replace(/^(?:take )?half off,? and (?:put |move |set )?(?:the |my )?stop to\b/i, 'close half and stop to'),
     );
+  if ((hit = PAIR.exec(text)) && text.match(SIDE)?.length === 2) {
+    const [, first = '', second = '', each] = hit,
+      coinIn = (part: string): boolean => part.split(/[^a-z0-9]+/i).some((w) => known(w) !== null),
+      // "1000 each" is said once, behind the last one.
+      much = each && !/\d/.test(first) ? /\s\$?\d[\d.,]*k?(?:\s?(?:usdc?|dollars?|bucks))?$/i.exec(second)?.[0] : '';
+    if (coinIn(first) && coinIn(second) && (!each || much))
+      return ask('market', 'These are two orders. Which one first?', [`${first}${much}`, second]);
+  }
+  if ((hit = RISK.exec(text))) {
+    const coin = known(hit[2]),
+      tail = tailOf(hit[3]!);
+    if (!coin || !tail || tail.own || tail.sum) return null;
+    const much = hit[1]!.replace(/\s?percent/i, '%').replace(/ of .*$/i, ''),
+      risk = much.endsWith('%') ? much : dollars(much.replace(/\s?(?:usdc?|dollars?|bucks)$/i, ''), 'dollars'),
+      next = (['long', 'short'] as const).map((side) => together(`${side} ${coin} risk ${risk}`, behind(side, tail)));
+    return next.includes(null) ? null : ask('market', 'Long or short?', next);
+  }
   if ((hit = BACKED.exec(text))) {
     const coin = known(hit[3]),
       tail = tailOf(hit[6]!);

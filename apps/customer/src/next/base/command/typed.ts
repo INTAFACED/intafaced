@@ -15,9 +15,10 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sig
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
-import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
+import { accountAmount, hasApart, hereOf, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { liquidationOf } from '../liquidation.ts';
+import { metNoun } from '../stop-words.ts';
 import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -38,7 +39,7 @@ import { asksSpend, canSpend, spendLive } from '../can-spend.ts';
 import { manual, pageAsked } from '../manual.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
-import { priceWord, whichDollars } from './numbers.ts';
+import { numbersIn, priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
@@ -46,6 +47,8 @@ import { amountOf, cap, cash } from './words.ts';
 
 /** The row of an order that the exchange holds until the price breaks through. */
 export const STOP_ENTRY = 'stop-entry';
+/** The line under the answer to "can I sleep": the same question for an account that isn't here. Every screen that shows one answer shows this beside it. */
+export const ANY_ACCOUNT = 'step:sleep';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -258,7 +261,9 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
             ? `Your ${what} can’t be read right now`
             : what === 'stop' && p.fired
               ? `The stop on your ${m.base} ${p.side} fired and isn’t done`
-              : `No ${what} on your ${m.base} ${p.side}`,
+              : what === 'target' && p.targetFired
+                ? `The take profit on your ${m.base} ${p.side} fired and isn’t done`
+                : `No ${what} on your ${m.base} ${p.side}`,
       note: a[2] || what !== 'liquidation' ? '' : 'Try “what if” to see what a fall does',
       of,
       more: [go(s, m)],
@@ -462,16 +467,17 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
   if (moved == null) return { title: 'Your account can’t be read right now', note: words, of };
   const how = [
     ...ends.map(
-      (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
+      (p) =>
+        `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${metNoun(p.ends!)}`}`,
     ),
     ...(w.opened ?? []).map(({ market, met, profit }) => {
       const m = names.by.get(market),
         name = m?.base ?? market;
       return profit === null
         ? `the order that waits in ${name} isn’t counted`
-        : `${name} ${met.map((x) => `${x.what} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
+        : `${name} ${met.map((x) => `${metNoun(x.what)} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
     }),
-    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${metNoun(what)}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
@@ -487,14 +493,15 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : nearest(now.value.everything),
+      here = hereOf(now.value),
+      from = here === null ? null : nearest(here),
       to = from && add(from, both);
     return {
       title: usd(both, true),
       note: [
         words,
         `trades ${usd(trades, true)}, coins ${usd(sub(both, trades), true)}`,
-        from && to && `everything you have ${usd(from)} → ${usd(to)}`,
+        from && to && `${hasApart(now.value) ? 'the open wallet' : 'everything you have'} ${usd(from)} → ${usd(to)}`,
         how,
       ]
         .filter(Boolean)
@@ -674,7 +681,7 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
-    'What may leave now',
+    'Withdrawable now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same
   // words would contradict what the findings and the page around the box say.
@@ -1072,7 +1079,8 @@ const PLACE: readonly [RegExp, Where, string][] = [
 ];
 function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
-    t = text.trim(),
+    // "1.000,50" is a thousand and a half on the desk as well.
+    t = numbersIn(text.trim()),
     a = new RegExp(
       String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${AMOUNT}(?:\s?[km]\b)?))?\s*(.*)$`,
       'i',
@@ -1120,7 +1128,8 @@ function moneyLine(s: Seen, text: string): Row | null {
       acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
-  const which = a[3] && coin === 'USDC' ? whichDollars(a[3]) : null;
+  const asks = a[3] ? whichDollars(a[3]) : null,
+    which = coin === 'USDC' ? asks : null;
   if (which) return made(cap(verb), '', which);
   const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
   // "Withdraw 100 to": only the end of the sentence is missing yet.
@@ -1157,6 +1166,9 @@ function moneyLine(s: Seen, text: string): Row | null {
     draft = { do: 'move', asset: coin, amount, from: source, to: target };
     where = `from ${PLACE.find((p) => p[1] === source)![2]} to ${PLACE.find((p) => p[1] === target)![2]}`;
   }
+  // "1.500 eth" is a coin and a half or fifteen hundred. Where they have that many as well it is asked, because what was sent doesn't come back.
+  if (asks && !money.preview({ ...draft, amount: mul(amount as Dec, '1000', 'floor') }).problems.some((x) => x.weight === 'stops'))
+    return made(cap(verb), '', asks);
   const p = money.preview(draft),
     stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null,
     leaves = draft.do === 'send' ? `from ${PLACE.find((p) => p[1] === draft.from)![2]}` : null;

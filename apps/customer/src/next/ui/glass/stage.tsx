@@ -27,7 +27,7 @@ import {
 } from '../columns/kit.tsx';
 import { goBack, nowhere, openedFrom } from '../columns/later.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
-import { Why } from '../columns/state.tsx';
+import { useOfDays, Why } from '../columns/state.tsx';
 import { takenIn, useTakenIn } from '../columns/taken.ts';
 import { idOf, keyOf, known, largest, paysOf, whereOf, type Page } from '../columns/trail.ts';
 import { comparedIn } from './way-back.ts';
@@ -44,7 +44,7 @@ import { MoneyIn, TO_PAYMENT, isMoney, moneyFrom } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { brief, useStageKeys, type RoomProps } from './stage-keys.ts';
 import { ShareTrade, TakenForm } from './stage-taken.tsx';
-import { LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
+import { LeaveIs, LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
 import { useOn } from '../columns/kept.ts';
 import './stage.css';
 export { brief, useStageKeys, type RoomProps };
@@ -104,7 +104,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
 }
 
 /** The pages where something is held. */
-const HELD: ReadonlySet<string> = new Set(['sure', 'suresell', 'suremoney', 'surepay']);
+const HELD: ReadonlySet<string> = new Set(['leave', 'sure', 'suresell', 'suremoney', 'surepay']);
 /** A panel that opens with a review comes without its rise: what is held stands where it stays. */
 const useStill = (trail: readonly Page[]): string => useState(() => (HELD.has(trail.at(-1)!.k) ? ' still' : ''))[0];
 export function Stage(p: Props): JSX.Element {
@@ -242,6 +242,8 @@ function own(p: Page): JSX.Element | null {
       return <OrderForm id={p.id} />;
     case 'fromwallet':
       return p.id ? <GlassWalletOrder id={p.id} /> : <GlassWalletPlace />;
+    case 'leave':
+      return <LeaveIs />;
     case 'sure':
       return <Review draft={p.draft} said={p.said} />;
     case 'suresell':
@@ -336,6 +338,7 @@ export function CoinIs({
     [span, turn] = useSpan('1W'),
     [length, cut] = useState<Length | null>(null),
     f = useKnown(plug.daily?.board)?.rows[id],
+    ofDays = useOfDays(),
     facts = useKnown(plug.daily?.facts?.(id)),
     paths = useKnown(plug.daily?.paths?.('1D')),
     open = useOpen(),
@@ -393,12 +396,12 @@ export function CoinIs({
   const where = whereOf(plug, a);
   const cells: [string, string, string?][] = [
     ...(lo && hi ? ([['24 hours', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
-    ['Week', pct(f?.week, 1), tone(f?.week)],
-    ['Month', pct(f?.month, 1), tone(f?.month)],
-    ['3 months', pct(f?.quarter, 1), tone(f?.quarter)],
+    ['Week', ofDays(pct(f?.week, 1)), tone(f?.week)],
+    ['Month', ofDays(pct(f?.month, 1)), tone(f?.month)],
+    ['3 months', ofDays(pct(f?.quarter, 1)), tone(f?.quarter)],
     ['24h volume', f?.volume ? `$${brief(f.volume)}` : '–'],
-    ['Median daily move', f?.usual ? `±${pct(f.usual, 1, false)}` : '–'],
-    ['From high', f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–'],
+    ['Median daily move', ofDays(f?.usual ? `±${pct(f.usual, 1, false)}` : '–')],
+    ['From high', ofDays(f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–')],
   ];
   return (
     <div className="main coin-main">

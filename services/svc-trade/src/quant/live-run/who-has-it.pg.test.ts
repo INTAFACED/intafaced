@@ -262,7 +262,7 @@ describe('who has an account right now', () => {
       await expect(caller.start(start)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
       goes.now();
       await order;
-      expect(await saidTo(caller.start(start))).toMatch('something is open or ordered on the account');
+      expect(await saidTo(caller.start(start))).toMatch('the account for this has a position or order of its own');
       expect(await w.state({ userId: w.userId, runId: start.runId })).toMatchObject({ state: 'abandoned' });
       expect((await w.venue.agents({ ...w.main, subAccount })).value).toEqual([]);
     });

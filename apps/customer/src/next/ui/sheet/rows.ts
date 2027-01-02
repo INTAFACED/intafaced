@@ -1,10 +1,11 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 import { alsoNow, sortsOf } from '../../base/also.ts';
+import { onTheWay } from '../../base/rest.ts';
 import { ideasMoved, type IdeaStopped } from '../../base/ideas-moved.ts';
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere, type IfMoved } from '../../base/if-moved.ts';
-import { countedIn, inCents, totalOf } from '../../base/total.ts';
+import { countedIn, hasApart, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Dec, Holding, Known, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
@@ -59,6 +60,8 @@ export interface Now {
   lying: readonly Coin[];
   markets: ReadonlyMap<MarketId, Market>;
   all: number;
+  /** `all` has another wallet of theirs in it, whose trades and coins stand in no row here: what prices would make of all of it isn't known. */
+  apart: boolean;
 }
 function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
   const by = new Map<string, Holding>();
@@ -105,6 +108,7 @@ export function readNow(plug: Plug): Now {
     ),
     markets,
     all: toPixel((a && totalOf(a)) ?? '0'),
+    apart: hasApart(a),
   };
 }
 
@@ -258,7 +262,8 @@ export function useAhead<T>(
   };
   // A line of another account, or of another coin, is none.
   if (kept.current && (!on || kept.current.plug !== plug || kept.current.only !== only)) kept.current = null;
-  if (on && !kept.current && (now || (!quiet && !coming(plug)))) work();
+  // On the way from the desk the page comes first, and the line right after its first picture.
+  if (on && !kept.current && (now || (!quiet && !coming(plug) && !onTheWay()))) work();
   const finish = useEffectEvent((): void => {
     stop.current = null;
     if (!on || quiet || !stale()) return;

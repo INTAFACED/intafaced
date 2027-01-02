@@ -1,11 +1,11 @@
 /** Prepare monthly statements when somebody opens them. The price history stays available to the desk independently. */
 import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
-import { dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
-import { centsNear } from '../../base/cents.ts';
-import type { Dec, Time } from '../../plug';
+import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear, usd } from '../../base/cents.ts';
+import type { Dec, Known, Live, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import * as account from '../account';
-import { has, kept, live, LOADING, type Answer } from '../store';
+import { countsPersonal, derive, has, kept, live, LOADING, perLens, type Answer, type Get } from '../store';
 import { have } from './index';
 import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
@@ -16,6 +16,9 @@ import { type Past } from './past';
 import { spending } from './reads';
 import { settled, whichOne } from './settled';
 import { answer, overBy, pastFor, usesSpending } from './then';
+import { notesIn } from './spans-sum';
+import { called, seenBy, theirs, total, wallets } from './together';
+import { createSteady, flying, isNothing, summed } from './together-sums';
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
 const STANDS_MS = 20_000;
@@ -36,13 +39,14 @@ interface Standing {
   readonly other: Dec;
   readonly since: Time;
 }
-let standing: Standing | null = null;
+const standings = perLens((): { one: Standing | null } => ({ one: null }));
 function standingNow(whose: string, corrected: Dec, value: readonly Statement[]): readonly Statement[] {
-  const last = standing?.whose === whose ? standing : null;
+  const standing = standings();
+  const last = standing.one?.whose === whose ? standing.one : null;
   const since = last && isNear(last.other, corrected) ? last.since : Date.now();
   const waits = last && corrected !== '0' && !isNear(corrected, last.corrected) && Date.now() - since < STANDS_MS;
-  standing = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
-  return standing.value;
+  standing.one = waits ? { ...last, other: corrected, since } : { whose, corrected, value, other: corrected, since };
+  return standing.one.value;
 }
 /**
  * The month that runs ends on what lies there now, also while the lists don't tell yet what moved: a payment leaves the balance some seconds before it
@@ -56,7 +60,7 @@ function endsOn(months: readonly Statement[], lies: Scaled | undefined): readonl
   return unlisted === ZERO ? months : [{ ...newest, unlisted: str(unlisted), end: str(end) }, ...over];
 }
 const UNREAD: KeptMonths = { opening: null, months: [] };
-const COUNTED_ANEW = 'The months that are kept for you can’t be read right now, so these figures were counted anew.';
+const COUNTED_ANEW = 'Your saved months can’t be read right now, so these figures were recalculated.';
 const monthsNow = kept(({ past, months }: { past: Past; months: KeptMonths | null }) =>
   months ? monthsOf(past, months) : monthsOf({ ...past, note: past.note === null ? COUNTED_ANEW : `${COUNTED_ANEW} ${past.note}` }, UNREAD),
 );
@@ -95,10 +99,10 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
 });
 const whole = kept(withSpendingOf);
 /** The same with Spending in them. While the bank can't tell its past, the months stay as they are kept, and their note says what is missing. */
-export const statements = live(account.whose, (get): Answer<readonly Statement[]> => {
+const ofOne = live(account.whose, (get): Answer<readonly Statement[]> => {
   const told = answer(get(paper));
   if (!has(told) || told.value.length === 0) return told;
-  const [bank, lists, seen] = [spending(get), get(listed), answer(get(have))];
+  const [bank, lists, seen] = [countsPersonal() ? spending(get) : null, get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
   // what lies there now is in no total while it can't be read, and zero isn't what lies there
   if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
@@ -107,4 +111,124 @@ export const statements = live(account.whose, (get): Answer<readonly Statement[]
   const { now, at } = spendingThen(get, told.value);
   if (!has(now)) return now.missing === 'loading' ? LOADING : told;
   return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
+});
+
+/** What goes up and down with each of them, line by line. */
+const LINES = ['in', 'out', 'apart', 'trading', 'coins', 'savings', 'funding', 'fees', 'rounding', 'corrected', 'unlisted'] as const;
+const exact = (one: Dec | undefined): Scaled => dec(one ?? '0') ?? ZERO;
+const own = (one: Scaled): Dec | undefined => (one === ZERO ? undefined : str(one));
+/**
+ * The same months of several wallets as one. A wallet that they used later than the others counts from its first month on, and what lay in it then came in
+ * with it: nobody knows what it held before. `flying`: what has left one of them and isn't in the other yet.
+ */
+export function monthsTogether(
+  all: readonly { readonly name: string; readonly months: readonly Statement[] }[],
+  everything: Scaled | null,
+  flying: Scaled,
+): readonly Statement[] {
+  const told = all.filter(({ months }) => months.length > 0);
+  const ids = [...new Set(told.flatMap(({ months }) => months.map(({ id }) => id)))].sort();
+  const months = ids.map((id, at): Statement => {
+    const here = told.flatMap(({ name, months }) => {
+      const one = months.find((each) => each.id === id);
+      return one ? [{ name, one, isNew: at > 0 && !months.some((each) => each.id < id) }] : [];
+    });
+    const rows = here.map(({ one }) => one);
+    // one that has no such month, and had one before, has what it ended on
+    const idle = sumOf(
+      told.flatMap(({ months }) => {
+        const before = months.find((each) => each.id < id);
+        return before && !months.some((each) => each.id === id) ? [exact(before.end)] : [];
+      }),
+    );
+    const sums = Object.fromEntries(LINES.map((line) => [line, sumOf(rows.map((one) => exact(one[line])))])) as Record<
+      (typeof LINES)[number],
+      Scaled
+    >;
+    const came = here.filter(({ isNew, one }) => isNew && exact(one.start) !== ZERO);
+    const brought = sumOf(came.map(({ one }) => exact(one.start)));
+    const running = rows.some((one) => one.running);
+    let end = add(idle, sumOf(rows.map((one) => exact(one.end))));
+    if (running) {
+      const goes = centsNear(flying);
+      sums.apart = add(sums.apart, goes);
+      end = add(end, goes);
+      // it ends on what stands beside "Everything you have"
+      const left = everything === null ? ZERO : sub(centsNear(everything), end);
+      if (left <= BY_PRICE && -left <= BY_PRICE) sums.rounding = add(sums.rounding, left);
+      else sums.unlisted = add(sums.unlisted, left);
+      end = add(end, left);
+    }
+    const note = notesIn([
+      ...rows.map((one) => one.note),
+      ...came.map(({ name, one }) => `“Came in” has the ${usd(one.start)} that lay in ${name} when its first month began.`),
+    ]);
+    const optional = {
+      apart: own(sums.apart),
+      savings: own(sums.savings),
+      rounding: own(sums.rounding),
+      corrected: own(sums.corrected),
+      unlisted: own(sums.unlisted),
+    };
+    return {
+      id,
+      name: rows[0]!.name,
+      from: Math.min(...rows.map((one) => one.from)),
+      to: Math.max(...rows.map((one) => one.to)),
+      running,
+      start: str(add(idle, sub(sumOf(rows.map((one) => exact(one.start))), brought))),
+      in: str(add(sums.in, brought)),
+      out: str(sums.out),
+      trading: str(sums.trading),
+      coins: str(sums.coins),
+      funding: str(sums.funding),
+      fees: str(sums.fees),
+      ...Object.fromEntries(Object.entries(optional).filter(([, one]) => one !== undefined)),
+      end: str(end),
+      ...(note === null ? {} : { note }),
+    };
+  });
+  return months.reverse();
+}
+const sameMonths = kept(
+  ({
+    names,
+    everything,
+    flying: goes,
+    ...months
+  }: { names: string; everything: Scaled | null; flying: Scaled } & { [at: number]: readonly Statement[] }) => {
+    const called = JSON.parse(names) as readonly string[];
+    return monthsTogether(
+      Object.values<readonly Statement[]>(months).map((one, i) => ({ name: called[i]!, months: one })),
+      everything,
+      goes,
+    );
+  },
+);
+/** Over all their wallets. Each keeps its own months, so a month that is over stays what it was in each of them. */
+const lastRight = createSteady<readonly Statement[]>();
+const together = summed((get) => lastRight(get, () => overAll(get)));
+function overAll(get: Get): Answer<readonly Statement[]> {
+  const [all, ways, now] = [theirs(get), get(flying), answer(get(total))];
+  if (all === null || !has(ways) || (!has(now) && now.missing === 'loading')) return LOADING;
+  const read: { readonly name: string; readonly months: readonly Statement[] }[] = [];
+  let [at, late] = [Infinity, false];
+  for (const one of all) {
+    const is = answer(get(seenBy(one, ofOne)));
+    if (!has(is)) {
+      if (is.missing === 'loading' || !isNothing(get, one)) return is;
+      continue;
+    }
+    read.push({ name: called(one), months: is.value });
+    [at, late] = [Math.min(at, is.at), late || is.late === true];
+  }
+  const everything = has(now) && now.value && now.value.since === undefined ? dec(now.value.everything) : null;
+  const names = JSON.stringify(read.map(({ name }) => name));
+  const value = sameMonths({ names, everything, flying: ways.value.worth, ...read.map(({ months }) => months) });
+  return { value, at: Math.min(at, Date.now()), ...(late ? { late } : {}) };
+}
+/** One wallet alone goes on exactly as before. */
+export const statements: Live<readonly Statement[]> = derive((get): Known<readonly Statement[]> => {
+  const now = get(wallets);
+  return has(now) ? get(now.value === null ? ofOne : together) : { is: 'loading' };
 });

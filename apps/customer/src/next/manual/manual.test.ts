@@ -7,9 +7,9 @@ import { PAGES, pageOf } from './index.ts';
 import { PARTS, type Block, type Page } from './kinds.ts';
 
 const NEXT = fileURLToPath(new URL('..', import.meta.url));
-/** The app's own text, without the manual and its tests: a name that only stands there is no name on a screen. */
+/** The app's own text, without the manual, its tests and the list of translations: a name that only stands there is no name on a screen. */
 const code = readdirSync(NEXT, { recursive: true, encoding: 'utf8' })
-  .filter((one) => /\.tsx?$/.test(one) && !/\.(test|testkit|fixtures|feature)\.tsx?$/.test(one) && !/^(manual|testing)\//.test(one))
+  .filter((one) => /\.tsx?$/.test(one) && !/\.(test|testkit|fixtures|feature)\.tsx?$/.test(one) && !/^(manual|testing|speech)\//.test(one))
   .map((one) => readFileSync(join(NEXT, one), 'utf8'))
   .join('\n');
 const textIn = (of: Block): string[] =>
@@ -65,7 +65,7 @@ it('works out its examples with the sums of the app', () => {
     pageOf(id)!.parts.flatMap(({ has }) => has.flatMap((one) => (typeof one !== 'string' && 'table' in one ? one.table.slice(1) : [])));
   expect(rows('stop-loss').map((row) => row[2])).toEqual(['$98.00', '$107.80', '$107.80', '$107.80, it sells']);
   expect(rows('leverage').map((row) => row[2])).toEqual(['None', '$50.64', '$81.02', '$91.14', '$96.21']);
-  expect(rows('money').map((row) => row[2])).toEqual(['$0', '$300', '$150', '$450']);
+  expect(rows('money').map((row) => row[2])).toEqual(['$0', '$450', '$450']);
   expect(rows('first-trade').map((row) => row[1])).toEqual(['up to $2,000', 'up to $1,000', 'up to $400']);
   expect(rows('fees').map((row) => row[2])).toEqual(['$0.70', '$0.70', '$2.40', '$3.80']);
 });

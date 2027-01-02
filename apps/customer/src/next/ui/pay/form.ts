@@ -1,5 +1,6 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { clockTime, dayIn } from '../../../shared/time.ts';
 import { noBetter } from '../../base/cents.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
@@ -11,6 +12,8 @@ import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { PayWay } from '../../base/pay-said.ts';
 import { useLack } from './acts.ts';
+import { limitWords, overLimit } from './limit-words.ts';
+import { putAs } from './elsewhere.ts';
 import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
 import { FROZEN, at, dayOf, keyOf, nothingMoved, openSays, short, sum } from './words.ts';
 
@@ -77,7 +80,12 @@ export const paidFor = (items: readonly PayItem[], to: Payee, invoice: string): 
   return items.find((x) => same(x) && !nothingMoved(x) && x.state !== 'not paid') ?? null;
 };
 
-export function usePayForm(asked: PayAsked) {
+/** Where a form leads with something that isn't a name. `line`: null where the Pay room doesn't run. */
+export interface Leads {
+  address(to: { to: string; amount?: Dec; note?: string }): void;
+  line: ((text: string) => void) | null;
+}
+export function usePayForm(asked: PayAsked, leads: Leads) {
   const plug = usePlug(),
     pay = plug.pay!,
     isFrozen = useFrozen(plug),
@@ -89,7 +97,7 @@ export function usePayForm(asked: PayAsked) {
     items = useKnown(pay.items);
   const [way, go] = useState<PayWay>(asked.way ?? 'pay'),
     [text, type] = useState(asked.amount ?? ''),
-    [who, choose] = useState<readonly Payee[]>(asked.who ?? []),
+    [picked, choose] = useState<readonly Payee[]>(asked.who ?? []),
     [hunted, hunt] = useState<readonly Hunted[]>(() =>
       (asked.names ?? []).slice(0, MOST_PEOPLE).map((name) => ({ name, is: 'looking' as const, of: [], words: 'Looking…' })),
     ),
@@ -129,11 +137,13 @@ export function usePayForm(asked: PayAsked) {
   };
   /** Everybody who is chosen, looked up again: a name can be another person's since. */
   const lookAnew = async (): Promise<void> => {
-    const now = await Promise.all(who.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
+    const all = meant ? [meant] : picked;
+    const now = await Promise.all(all.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
     if (!alive.current) return;
     const is = new Map(now.flatMap(([k, p]) => (p && !isRefused(p) ? [[k, p] as const] : [])));
     ask.current.clear();
-    choose((all) => all.map((p) => is.get(keyOf(p)) ?? p));
+    choose(all.map((p) => is.get(keyOf(p)) ?? p));
+    if (meant) seek('');
   };
   const ask = useRef(new Map<string, Promise<Payee | null | Refused>>());
   const find = (handle: string): Promise<Payee | null | Refused> => {
@@ -184,7 +194,7 @@ export function usePayForm(asked: PayAsked) {
             stays({
               is: 'nobody',
               of: [],
-              words: 'Nobody can be found by that handle. They switch it on in their account, or you send them a link.',
+              words: 'No one found with that handle. They switch it on in their account, or you send them a link.',
             });
         });
     }
@@ -192,9 +202,10 @@ export function usePayForm(asked: PayAsked) {
 
   const noneAs = (handle: string): string =>
     say('Nobody can be found as {name}. They switch it on in their account, or you send them a link.', { name: `@${handle}` });
+  const typed = isDec(text) && cmp(text, '0') > 0 ? text : null;
   // What is typed in the field: at once among those they know, and once they rest, by the whole handle.
   const q = bare(query),
-    chosen = (p: Payee): boolean => who.some((x) => keyOf(x) === keyOf(p)),
+    chosen = (p: Payee): boolean => picked.some((x) => keyOf(x) === keyOf(p)),
     near = beginsLike(people, q).filter((p) => !chosen(p)),
     exactly = near.some((p) => keyOf(p) === q);
   const lookUp = (): void => {
@@ -209,31 +220,73 @@ export function usePayForm(asked: PayAsked) {
     const t = setTimeout(lookUp, RESTS_MS);
     return () => clearTimeout(t);
   });
+  /** A wallet address in the field for a name. It is paid once, from a form of its own, with all that stands in this one. */
+  const put = putAs(query),
+    outside = put?.is === 'address' ? put.to : null,
+    stays =
+      outside === null
+        ? null
+        : way !== 'pay'
+          ? 'A wallet address can’t be asked for money. Use their name.'
+          : asked.supplier === 'simulated'
+            ? say('A wallet address can’t be paid here. Use their name.')
+            : every
+              ? say('A wallet address is paid once. Turn the repeat off to go on.')
+              : null;
+  useOn([outside !== null && stays === null], () => {
+    if (outside === null || stays !== null) return;
+    seek('');
+    leads.address({ to: outside, ...(typed ? { amount: typed } : {}), ...(note.trim() ? { note: note.trim() } : {}) });
+  });
+  /** Takes what was pasted anywhere in the form. False: the field it was pasted into keeps it. */
+  const hears = (text: string, field: 'name' | 'note' | 'other'): boolean => {
+    const is = putAs(text);
+    if (
+      !is ||
+      asked.supplier === 'simulated' ||
+      (field !== 'name' && (picked.length > 0 || link)) ||
+      (field === 'note' && is.is !== 'address')
+    )
+      return false;
+    if (is.is === 'line') {
+      if (!leads.line) return false;
+      leads.line(is.text);
+    } else seek(is.is === 'person' ? is.name : is.to);
+    return true;
+  };
   const mine = hit?.query === q ? hit.is : undefined,
     fresh = mine && !isRefused(mine) && !chosen(mine) && !near.some((p) => keyOf(p) === keyOf(mine)) ? [mine] : [],
     hits = [...near, ...fresh].slice(0, 5),
     none = !q
       ? null
-      : hits.length
-        ? null
-        : /[^a-z0-9_]/.test(q)
-          ? say('A handle has letters, digits and _ only.')
-          : q.length < 3
+      : stays
+        ? stays
+        : /^0x[0-9a-f]{5,}$/.test(q)
+          ? say('A wallet address has 42 characters. This one has {n}.', { n: q.length })
+          : hits.length
             ? null
-            : mine === undefined
-              ? looking === q
-                ? say('Looking…')
-                : null
-              : isRefused(mine)
-                ? mine.refused === 'next.no_answer'
-                  ? mine.words
-                  : speech.no(mine.refused, mine.words)
-                : mine === null
-                  ? noneAs(q)
-                  : say('Already in it.');
+            : /[^a-z0-9_]/.test(q)
+              ? say('A handle has letters, digits and _ only.')
+              : q.length < 3
+                ? null
+                : mine === undefined
+                  ? looking === q
+                    ? say('Looking…')
+                    : null
+                  : isRefused(mine)
+                    ? mine.refused === 'next.no_answer'
+                      ? mine.words
+                      : speech.no(mine.refused, mine.words)
+                    : mine === null
+                      ? noneAs(q)
+                      : say('Already in it.');
 
-  const typed = isDec(text) && cmp(text, '0') > 0 ? text : null,
-    amount = typed && inWholeCents(typed) ? typed : null;
+  /** A whole handle that is exactly one person's, with nobody else who could be meant: that says who, without a press on their row. */
+  const sole = way !== 'split' && !link && !stays && picked.length === 0 && hits.length === 1 ? hits[0]! : null,
+    meant = sole && keyOf(sole) === q && !sole.other && !sole.was ? sole : null;
+  const who = useMemo((): readonly Payee[] => (meant ? [meant] : picked), [meant, picked]);
+
+  const amount = typed && inWholeCents(typed) ? typed : null;
   const shares: Shares | null = useMemo(() => {
     if (way === 'pay' || !amount || !who.length) return null;
     if (way === 'ask') return { mine: null, each: new Map([[keyOf(who[0]!), amount]]), left: '0' };
@@ -333,7 +386,9 @@ export function usePayForm(asked: PayAsked) {
     text,
     type,
     amount,
-    who,
+    /** Whoever was pressed. The one that `draft` goes to can also be a whole name that stands in the field (`meant`). */
+    who: picked,
+    meant,
     toggle: (p: Payee) => (chosen(p) ? drop(p) : add(p)),
     chosen,
     add,
@@ -347,6 +402,8 @@ export function usePayForm(asked: PayAsked) {
     note,
     write,
     every,
+    /** A repeat goes from the wallet we made. One that is chosen already stays in sight, so that it can be put back. */
+    oftens: !now?.brought || every !== null,
     times,
     setTimes,
     repeat(next: Every | null) {
@@ -369,7 +426,10 @@ export function usePayForm(asked: PayAsked) {
       set((o) => (t === null ? new Map([...o].filter(([k]) => k !== keyOf(p))) : new Map(o).set(keyOf(p), t))),
     query,
     seek,
-    lookUp,
+    lookUp: () => {
+      if (!hears(query, 'name')) lookUp();
+    },
+    hears,
     lookAnew,
     hits,
     none,
@@ -423,18 +483,20 @@ export type PayForm = ReturnType<typeof usePayForm>;
 /** So long a link can be collected, and so long an ask can be paid. */
 export const LINK_DAYS = 7;
 /** What the engine finds in the way, in the language of the form: from the same figures, because it says it in English only. */
-function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, { lang, say, money }: Speech): string {
+function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, speech: Speech): string {
+  const { lang, say, money, heard } = speech;
   if (lang === 'en') return words;
+  if (now?.cant) return heard(now.cant);
   if (field !== 'amount') return say('Payments can’t go out right now.');
+  // The same order as in the engine: a limit comes before what is missing.
+  if (now && amount && overLimit(now, amount)) return limitWords(now, speech, amount);
+  if (now?.brought && now.most) return say('{amount} in {wallet}', { amount: money(sum(noBetter(now.most))), wallet: now.brought });
   if (now?.most === '0') return say('There are no dollars in your wallet.');
   if (now?.most && amount && cmp(amount, now.most) > 0)
     return say(now.saved ? 'You can pay with {amount} now, your savings included.' : 'Your wallet has {amount}.', {
       amount: money(sum(noBetter(now.most))),
     });
-  const left = now?.today?.left ?? '0';
-  return left === '0'
-    ? say('Your limit lets nothing more go now.')
-    : say('Your limit lets {amount} go now.', { amount: money(sum(noBetter(left))) });
+  return now ? limitWords(now, speech, amount) : say('Your limit lets nothing more go now.');
 }
 /** "1.250" is 1250 in half of the world and 1.25 in the other. */
 function partly(x: Dec): string {
@@ -443,3 +505,6 @@ function partly(x: Dec): string {
     ? `This can be ${whole}${part} or ${whole}.${part}. Write it without the point, or with two digits after it.`
     : 'A payment has no part of a cent.';
 }
+/** Why the wallet that was to pay can't, where it isn't connected any more: both ways on stand in the place of the button. */
+export const cutNow = (f: Pick<PayForm, 'way' | 'stopped' | 'now'>): string | undefined =>
+  f.way === 'pay' && !f.stopped && f.now?.shut ? f.now.cant : undefined;
