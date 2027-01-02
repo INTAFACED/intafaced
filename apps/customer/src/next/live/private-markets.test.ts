@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
+import { marketHalvesAnswer } from '../../features/trade/venue/market-halves.testkit';
 import type { Session } from '../../features/session/plain';
 import { pageSession } from '../../features/session/page-session';
 import { ownListing } from './account';
@@ -16,16 +17,17 @@ it('keeps public quotes live while private markets wait for sign-in and resume o
   let markets = 0;
   let mark = '100';
   const answer = async (url: string): Promise<Response> => {
+    const list = marketHalvesAnswer(url, { venueId: 'TEST', asOf: new Date().toISOString(), value: [] } as { value: [] });
+    if (list) {
+      markets++;
+      return reply(200, list);
+    }
     // several reads in one question, each answered as if it had come alone
     if (url.startsWith('/api/v1/together?')) {
       const parts = await Promise.all(new URL(url, 'https://test').searchParams.getAll('ask').map(answer));
       return reply(200, { answers: await Promise.all(parts.map(async (one) => ({ status: one.status, body: await one.json() }))) });
     }
     const read = (value: unknown) => reply(200, { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value });
-    if (url.includes('/venue/markets')) {
-      markets++;
-      return read([]);
-    }
     if (url.includes('/venue/tickers')) {
       const row = {
         symbol: 'AAA',

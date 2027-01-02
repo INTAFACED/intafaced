@@ -11,9 +11,11 @@ import {
   venueDepositsSchema,
   venueOwnMovesSchema,
 } from '@intafaced/contracts/protocol-venue-account';
+import { isRecord } from '@intafaced/contracts/guards';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
+import { NAME as AHEAD } from '../../shared/ahead';
 import { readFast } from '../../shared/read-fast';
 import { canWaitForPolls } from '../../shared/together';
 import { ofStandingAccount } from '../../shared/account-stands';
@@ -29,8 +31,9 @@ import {
   type VenuePositionMode,
   venueMarketSchema,
   venueMarketRulesSchema,
-  venueMarketRuleColumnsSchema,
-  marketRuleRows,
+  venueMarketColumnsSchema,
+  marketRows,
+  venueMarketFiguresSchema,
   venueMarketFiguresReadSchema,
   venueMarketRulesVersion,
   joinVenueMarket,
@@ -467,8 +470,8 @@ const venueMarketRulesReadSchema = asOf(
   z.unknown().transform((said, ctx): readonly VenueMarketRules[] => {
     const before = typeof said === 'object' && said !== null ? checkedRules.get(said) : undefined;
     if (before) return before;
-    const columns = readFast(venueMarketRuleColumnsSchema, said);
-    const read = readFast(rulesRowsSchema, columns.success ? marketRuleRows(columns.data) : null);
+    const columns = readFast(venueMarketColumnsSchema, said);
+    const read = readFast(rulesRowsSchema, columns.success ? marketRows(columns.data) : null);
     if (!read.success) {
       ctx.addIssue({ code: 'custom', message: 'not the rules of a market' });
       return z.NEVER;
@@ -477,6 +480,14 @@ const venueMarketRulesReadSchema = asOf(
     return read.data;
   }),
 ).extend({ version: venueMarketRulesVersion });
+const isAskedAhead = (venueId: string | undefined): boolean => {
+  const ahead: unknown = Reflect.get(globalThis, AHEAD);
+  return venueId === undefined && isRecord(ahead) && isRecord(ahead.of) && ahead.of['/api/v1/venue/markets'] !== undefined;
+};
+const checkedFigures = (said: unknown): VenueMarketFigures | null => {
+  const read = readFast(venueMarketFiguresSchema, said);
+  return read.success ? read.data : null;
+};
 /** The figures this page holds of each venue, so that only what moved after them is asked for. */
 const heldFigures = new WeakMap<ApiClient, Map<string, { readonly version: string; readonly value: readonly VenueMarketFigures[] }>>();
 const joinedBefore = new WeakMap<VenueMarketFigures, { readonly rules: VenueMarketRules; readonly market: VenueMarket }>();
@@ -605,6 +616,8 @@ export function venueApi(api: ApiClient) {
     const all = heldFigures.get(api) ?? new Map<string, { version: string; value: readonly VenueMarketFigures[] }>();
     heldFigures.set(api, all);
     const held = all.get(venueId ?? '');
+    // The head script has asked for the whole list already, and nothing is downloaded twice: this page's first list is that one.
+    if (!held && isAskedAhead(venueId)) return whole();
     if (!canWaitForPolls(signal)) await afterFirstReads();
     const [rules, figures] = await Promise.all([
       read('/market-rules', venueMarketRulesReadSchema, { venueId }, signal),
@@ -616,7 +629,7 @@ export function venueApi(api: ApiClient) {
       return one.reason === 'not_mounted' ? whole() : one;
     }
     if (!rules.ok || !figures.ok) return whole();
-    const moving = withMovedFigures(held, figures.data);
+    const moving = withMovedFigures(held, figures.data, checkedFigures);
     if (moving) all.set(venueId ?? '', { version: figures.data.version, value: moving });
     else all.delete(venueId ?? '');
     // Never two halves that don't belong together: when the rules changed between the two reads, or either doesn't follow on what this page

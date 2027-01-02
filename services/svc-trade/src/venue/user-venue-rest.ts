@@ -34,7 +34,13 @@ import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBef
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { isRecord } from '@intafaced/contracts/guards';
-import { marketRuleColumns, splitVenueMarket, type VenueMarketRuleColumns } from '@intafaced/contracts/trade-venue-door';
+import {
+  figureWays,
+  marketColumns,
+  splitVenueMarket,
+  type VenueMarketColumns,
+  type VenueMovedFigures,
+} from '@intafaced/contracts/trade-venue-door';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
 import { takesBack } from './wallet-connection.js';
@@ -276,9 +282,11 @@ function readsTheSame(a: unknown, b: unknown): boolean {
 }
 
 type MarketsRead = Awaited<ReturnType<UserVenueDoor['markets']>>;
-type MarketHalves = ReturnType<typeof splitVenueMarket<MarketsRead['value'][number]>>;
-type Figures = MarketHalves['figures'];
-const sameFields = (a: Figures, b: Figures): boolean => a.symbol === b.symbol && Object.keys(a).join() === Object.keys(b).join();
+type ListedRow = MarketsRead['value'][number];
+type RulesRow = ReturnType<typeof splitVenueMarket<ListedRow>>['rules'];
+/** One market's figures, each under its way through the market, as they read on the wire. */
+type Figures = ReadonlyMap<string, unknown>;
+type Halves = { readonly rules: RulesRow; readonly figures: Figures };
 
 /**
  * The list of markets for a page, in its two halves. Each answer comes from a read of the venue that was under way or started when it was
@@ -286,11 +294,13 @@ const sameFields = (a: Figures, b: Figures): boolean => a.symbol === b.symbol &&
  */
 class MarketHalvesDesk {
   private reading: Promise<MarketsRead> | null = null;
-  private rules: readonly MarketHalves['rules'][] = [];
-  private columns: VenueMarketRuleColumns = lastingWire(marketRuleColumns([]));
+  private readonly split = new WeakMap<ListedRow, Halves>();
+  private rules: readonly RulesRow[] = [];
+  private columns: VenueMarketColumns = lastingWire(marketColumns([]));
   private rulesVersion = '';
   /** Each market's figures, and the turn in which each of them last changed. */
-  private moving: readonly { readonly figures: Figures; readonly changedIn: ReadonlyMap<string, number> }[] = [];
+  private moving: { figures: Figures; readonly changedIn: Map<string, number> }[] = [];
+  private allFigures: VenueMarketColumns | null = null;
   private series = '';
   private turn = 0;
 
@@ -301,42 +311,59 @@ class MarketHalvesDesk {
     this.reading ??= this.door
       .markets()
       .then((read) => {
-        this.take(read.value.map((market) => splitVenueMarket(market)));
+        this.take(read.value);
         return read;
       })
       .finally(() => (this.reading = null));
     return this.reading;
   }
 
-  private take(halves: readonly MarketHalves[]): void {
+  private halvesOf(row: ListedRow): Halves {
+    const kept = this.split.get(row);
+    if (kept) return kept;
+    const { rules, figures } = splitVenueMarket(row);
+    const halves = { rules, figures: new Map(Object.entries(figureWays(encodeVenueWire(figures)))) };
+    // The door gives the very same row for a market in which nothing changed. One that could still change is read again.
+    if (Object.isFrozen(row)) this.split.set(row, halves);
+    return halves;
+  }
+
+  private take(listed: readonly ListedRow[]): void {
+    const halves = listed.map((row) => this.halvesOf(row));
     const rules = halves.map((one) => one.rules);
     // The same rules keep the text they were written in.
     if (this.rulesVersion === '' || !readsTheSame(rules, this.rules)) {
-      this.rules = rules;
-      const columns = marketRuleColumns(rules.map(encodeVenueWire));
+      const columns = marketColumns(rules.map(encodeVenueWire));
       this.rulesVersion = createHash('sha256').update(JSON.stringify(columns)).digest('base64url');
       this.columns = lastingWire(columns);
     }
-    const turn = this.turn + 1;
-    let changed = false;
-    const next = halves.flatMap(({ figures }, i) => {
-      const before = this.moving[i];
-      if (!before || !sameFields(figures, before.figures)) return [];
-      const old: Record<string, unknown> = before.figures;
-      const now = Object.entries(figures).filter(([field, value]) => !readsTheSame(value, old[field]));
-      if (now.length === 0) return [before];
-      changed = true;
-      return [{ figures, changedIn: new Map([...before.changedIn, ...now.map(([field]) => [field, turn] as const)]) }];
-    });
-    if (this.series !== '' && next.length === halves.length && halves.length === this.moving.length) {
-      this.moving = next;
-      if (changed) this.turn = turn;
+    this.rules = rules;
+    const figures = halves.map((one) => one.figures);
+    const follows = (now: Figures, i: number): boolean => {
+      const old = this.moving[i]?.figures;
+      if (old === now) return true;
+      return old?.size === now.size && old.get('symbol') === now.get('symbol') && [...now.keys()].every((way) => old.has(way));
+    };
+    if (this.series === '' || figures.length !== this.moving.length || !figures.every(follows)) {
+      // Another market, or a figure that came or went: whoever held the list before gets all of it.
+      this.series = randomUUID();
+      this.turn = 0;
+      this.moving = figures.map((one) => ({ figures: one, changedIn: new Map() }));
+      this.allFigures = null;
       return;
     }
-    // Another market, or a figure that came or went: whoever held the list before gets all of it.
-    this.series = randomUUID();
-    this.turn = 0;
-    this.moving = halves.map(({ figures }) => ({ figures, changedIn: new Map() }));
+    const turn = this.turn + 1;
+    for (const [i, one] of this.moving.entries()) {
+      const now = figures[i];
+      if (!now || now === one.figures) continue;
+      for (const [way, value] of now) {
+        if (readsTheSame(value, one.figures.get(way))) continue;
+        one.changedIn.set(way, turn);
+        this.turn = turn;
+      }
+      one.figures = now;
+    }
+    if (this.turn === turn) this.allFigures = null;
   }
 
   async rulesNow() {
@@ -348,10 +375,20 @@ class MarketHalvesDesk {
     const read = { ...(await this.read()), rules: this.rulesVersion };
     const version = `${this.series}.${this.turn}`;
     const from = this.turnOf(since);
-    if (from === null) return { ...read, value: this.moving.map((one) => one.figures), version, since: null };
-    const value = this.moving.flatMap(({ figures, changedIn }) => {
-      const moved = Object.entries(figures).filter(([field]) => (changedIn.get(field) ?? 0) > from);
-      return moved.length === 0 ? [] : [{ symbol: figures.symbol, ...Object.fromEntries(moved) }];
+    if (from === null) {
+      this.allFigures ??= lastingWire(marketColumns(this.moving.map((one) => Object.fromEntries(one.figures))));
+      return { ...read, value: this.allFigures, version, since: null };
+    }
+    const value: VenueMovedFigures = {};
+    const next = new Map<string, number>();
+    this.moving.forEach(({ figures, changedIn }, i) => {
+      for (const [way, turn] of changedIn) {
+        if (turn <= from) continue;
+        const column = (value[way] ??= { skip: [], values: [] });
+        column.skip.push(i - (next.get(way) ?? 0));
+        column.values.push(figures.get(way));
+        next.set(way, i + 1);
+      }
     });
     return { ...read, value, version, since };
   }

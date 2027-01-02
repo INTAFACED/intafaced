@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
-import { marketRuleColumns, splitVenueMarket } from '@intafaced/contracts/trade-venue-door';
+import { figureWays, marketColumns, splitVenueMarket } from '@intafaced/contracts/trade-venue-door';
 
 /** A list of markets as our service answers it to a page: its rules at one address, what moves at the other. */
 export function marketHalves<M extends Parameters<typeof splitVenueMarket>[0]>(list: { readonly value: readonly M[] }) {
   const halves = list.value.map((market) => splitVenueMarket(market));
-  const value = marketRuleColumns(halves.map((one) => one.rules));
+  const value = marketColumns(halves.map((one) => one.rules));
   const rules = createHash('sha256').update(JSON.stringify(value)).digest('base64url');
   return {
     '/venue/market-rules': { ...list, value, version: rules },
-    '/venue/market-figures': { ...list, value: halves.map((one) => one.figures), version: 'TEST.0', since: null, rules },
+    '/venue/market-figures': {
+      ...list,
+      value: marketColumns(halves.map((one) => figureWays(one.figures))),
+      version: 'TEST.0',
+      since: null,
+      rules,
+    },
   };
 }
 

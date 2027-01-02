@@ -5,6 +5,7 @@
 import { expect, it } from 'vitest';
 import type { VenueUp } from '../../../features/trade/plain';
 import { venueApi } from '../../../features/trade/venue-api';
+import { marketHalves } from '../../../features/trade/venue/market-halves.testkit';
 import { createApiClient } from '../../../shared/api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { missingSays } from '../../base/aside';
@@ -165,7 +166,7 @@ async function reviewed(one: Said, market = one.market, service: 'now' | 'before
   const trade = { symbol: one.market, ...one.trade, liquidationPrice: { known: false }, maintenanceMargin: { known: false } };
   const bodies: Record<string, unknown> = {
     '/venue/status': status,
-    '/venue/markets': read([{ ...markets.find((row) => row.symbol === 'BTC-PERP')!, symbol: market }]),
+    ...marketHalves({ ...read(null), value: [{ ...markets.find((row) => row.symbol === 'BTC-PERP')!, symbol: market }] }),
     '/venue/best-prices': { ...read({ symbol: market, bid: one.price, ask: one.price }), slippageCapBps: { known: false } },
     '/venue/positions': read([trade]),
     '/venue/orders/open': read(orders),

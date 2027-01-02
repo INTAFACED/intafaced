@@ -44,7 +44,12 @@ describe('venue client', () => {
     const halves = marketHalves(list);
     const [first] = markets;
     const mark = { known: true, value: '7.000000000000000001' } as const;
-    const moved = { ...halves['/venue/market-figures'], value: [{ symbol: first!.symbol, mark }], version: 'TEST.1', since: 'TEST.0' };
+    const moved = {
+      ...halves['/venue/market-figures'],
+      value: { 'mark.value': { skip: [0], values: [mark.value] } },
+      version: 'TEST.1',
+      since: 'TEST.0',
+    };
     let bodies: Record<string, object> = halves;
     const asked: string[] = [];
     const api = createApiClient({
@@ -73,6 +78,16 @@ describe('venue client', () => {
     const next = await read();
     expect(next.asked).toEqual(['/market-rules', '/market-figures?since=TEST.0']);
     expect(next.answer).toEqual({ ok: true, data: { ...list, value: [{ ...first, mark }, ...markets.slice(1)] } });
+
+    // The head script already asked for the whole list: nothing is downloaded twice.
+    vi.stubGlobal('__ifcAhead', {
+      who: Promise.resolve('token'),
+      at: performance.now(),
+      of: { '/api/v1/venue/markets': Promise.resolve(list) },
+    });
+    const opening = createApiClient({ token: () => 'token', fetch: () => Promise.reject(new Error('asked again')) });
+    expect(await venueApi(opening).markets()).toEqual(whole);
+    vi.unstubAllGlobals();
 
     // It follows on a version this page doesn't hold; it names other markets; the service has no halves yet.
     const others = marketHalves({ ...list, value: [...markets.slice(1), first!] });

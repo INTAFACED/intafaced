@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRecord } from './guards.js';
 import { unsignedAmountSchema as decimalSchema, signedAmountSchema as signedDecimalSchema } from './wire-amount.js';
 import { accountRead, venueWithdrawalNetworkSchema } from './protocol-venue-account.js';
 import { tradingSessionReplacedSchema } from './protocol-trading-session.js';
@@ -313,6 +314,221 @@ export const venueMarketSchema = z.object({
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
 });
 export type VenueMarket = z.infer<typeof venueMarketSchema>;
+
+/**
+ * The list of markets in two halves, so that the half that hardly ever changes can answer "unchanged". Every field is in one of them:
+ * what isn't named here is a rule.
+ */
+const MOVING_FIELDS = { mark: true, index: true, funding: true, openInterest: true } as const;
+const feedShape = venueMarketSchema.shape.feed.options[0].shape.value;
+export const venueMarketRulesSchema = venueMarketSchema
+  .omit(MOVING_FIELDS)
+  .extend({ feed: maybeKnown(feedShape.pick({ staleRule: true })) });
+export type VenueMarketRules = z.infer<typeof venueMarketRulesSchema>;
+/**
+ * Rows of one kind as they travel, field by field. Hundreds of markets share a handful of rules, so a field names each thing it says once, and
+ * `of` tells which of them each row has (null: it doesn't have that field). Without `of` either all rows have the one value, or each has its own.
+ */
+export const venueMarketColumnsSchema = z.object({
+  count: z.number().int().nonnegative(),
+  fields: z.record(
+    z.string(),
+    z.object({ values: z.array(z.unknown()), of: z.array(z.number().int().nonnegative().nullable()).optional() }),
+  ),
+});
+export type VenueMarketColumns = z.infer<typeof venueMarketColumnsSchema>;
+export const venueMarketFiguresSchema = venueMarketSchema
+  .pick({ symbol: true, ...MOVING_FIELDS })
+  .extend({ feed: maybeKnown(feedShape.omit({ staleRule: true })) });
+export type VenueMarketFigures = z.infer<typeof venueMarketFiguresSchema>;
+
+const figuresVersion = z.string().regex(/^[\w-]{1,40}\.\d{1,15}$/);
+/** Names the rules themselves: two of the same version are the same rules, whoever read them and when. */
+export const venueMarketRulesVersion = z.string().regex(/^[\w-]{1,64}$/);
+/**
+ * Only what moved: for each figure (named by its way through the market, as `funding.value.rate`) its new values, and before each of them how many
+ * markets to pass over that still have the old one.
+ */
+const movedFiguresSchema = z.record(z.string(), z.object({ skip: z.array(z.number().int().nonnegative()), values: z.array(z.unknown()) }));
+export type VenueMovedFigures = z.infer<typeof movedFiguresSchema>;
+/**
+ * `since: null` is every market, each figure again under its way. With the version the reader named, `value` holds only what moved after it.
+ * `rules` names the rules that stood in the very same read of the venue: with any others these figures make a list that never was, such as a
+ * market that still trades at a price from after its halt.
+ */
+export const venueMarketFiguresReadSchema = z.union([
+  asOf(venueMarketColumnsSchema).extend({ version: figuresVersion, since: z.null(), rules: venueMarketRulesVersion }),
+  asOf(movedFiguresSchema).extend({ version: figuresVersion, since: figuresVersion, rules: venueMarketRulesVersion }),
+]);
+export type VenueMarketFiguresRead = z.infer<typeof venueMarketFiguresReadSchema>;
+
+/** `rows` as they read on the wire. */
+export function marketColumns(rows: readonly unknown[]): VenueMarketColumns {
+  const columns = new Map<string, { values: unknown[]; of: (number | null)[]; at: Map<string, number> }>();
+  rows.forEach((row, i) => {
+    for (const [field, value] of Object.entries(isRecord(row) ? row : {})) {
+      const column = columns.get(field) ?? { values: [], of: rows.map(() => null), at: new Map<string, number>() };
+      columns.set(field, column);
+      const text = JSON.stringify(value);
+      const at = column.at.get(text) ?? column.values.push(value) - 1;
+      column.at.set(text, at);
+      column.of[i] = at;
+    }
+  });
+  const fields = [...columns].map(([field, { values, of }]) => {
+    if (of.every((at) => at === 0)) return [field, { values }] as const;
+    // Where most rows have a value of their own, each of them says its own.
+    const each = values.length * 2 > of.length && !of.includes(null);
+    return [field, each ? { values: of.map((at) => (at === null ? null : values[at])) } : { values, of }] as const;
+  });
+  return { count: rows.length, fields: Object.fromEntries(fields) };
+}
+
+/** The rows again, still to be read by their own schema. Null where a column doesn't fit the number of rows. */
+export function marketRows({ count, fields }: VenueMarketColumns): Record<string, unknown>[] | null {
+  const columns = Object.entries(fields);
+  const fits = ({ values, of }: VenueMarketColumns['fields'][string]): boolean =>
+    of ? of.length === count && of.every((at) => at === null || at < values.length) : values.length === 1 || values.length === count;
+  if (!columns.every(([, column]) => fits(column)) || (count > 0 && columns.length === 0)) return null;
+  return Array.from({ length: count }, (_, i) => {
+    const row: Record<string, unknown> = {};
+    for (const [field, { values, of }] of columns) {
+      const at = of ? of[i] : values.length === 1 ? 0 : i;
+      if (at !== null && at !== undefined) row[field] = values[at];
+    }
+    return row;
+  });
+}
+
+/** Each figure of a market under its way through it: `{ 'mark.known': true, 'mark.value': '7' }`. A list stays whole. */
+export function figureWays(value: unknown, way = '', into: Record<string, unknown> = {}): Record<string, unknown> {
+  const inner = isRecord(value) ? Object.entries(value) : [];
+  if (inner.length === 0) into[way] = value;
+  for (const [key, one] of inner) figureWays(one, way === '' ? key : `${way}.${key}`, into);
+  return into;
+}
+
+/** `row` with other values at these ways; what isn't on one of them stays the very object it was. Null where a way leads nowhere. */
+export function withFigures(row: unknown, ways: readonly (readonly [string, unknown])[], make = false): Record<string, unknown> | null {
+  const next: Record<string, unknown> = isRecord(row) ? { ...row } : {};
+  const copied = new Set<unknown>([next]);
+  for (const [way, value] of ways) {
+    const keys = way.split('.');
+    const last = keys.pop() ?? '';
+    let at = next;
+    for (const key of keys) {
+      const inner = Object.hasOwn(at, key) ? at[key] : undefined;
+      if (!isRecord(inner) && !make) return null;
+      const own = copied.has(inner) && isRecord(inner) ? inner : isRecord(inner) ? { ...inner } : {};
+      copied.add(own);
+      at[key] = own;
+      at = own;
+    }
+    at[last] = value;
+  }
+  return next;
+}
+
+type FeedRead = { readonly known: boolean; readonly value?: { readonly staleRule: unknown } };
+type WholeMarket = { readonly mark: unknown; readonly funding: unknown; readonly index?: unknown; readonly openInterest?: unknown } & {
+  readonly symbol: string;
+  readonly feed: FeedRead;
+};
+
+/** One market in its two halves, whether its amounts are still text or already read. */
+export function splitVenueMarket<M extends WholeMarket>(market: M) {
+  const { mark, index, funding, openInterest, feed, ...rest } = market;
+  let still: unknown = feed;
+  let moving: unknown = feed;
+  if (feed.known && feed.value) {
+    const { staleRule, ...now } = feed.value;
+    still = { known: true, value: { staleRule } };
+    moving = { known: true, value: now };
+  }
+  return {
+    rules: { ...rest, feed: still },
+    figures: {
+      symbol: market.symbol,
+      mark,
+      ...(index === undefined ? {} : { index }),
+      funding,
+      ...(openInterest === undefined ? {} : { openInterest }),
+      feed: moving,
+    },
+  };
+}
+
+const MARKET_FIELDS = venueMarketSchema.keyof().options;
+type FieldsOfOneHalf = Omit<VenueMarket, 'feed'>;
+function putField<F extends keyof FieldsOfOneHalf>(to: Partial<VenueMarket>, from: Partial<FieldsOfOneHalf>, field: F): void {
+  to[field] = from[field];
+}
+const isWholeMarket = (market: Partial<VenueMarket>): market is VenueMarket => market.symbol !== undefined && market.feed !== undefined;
+
+/** The two halves as the one market they came from, its fields in the order `venueMarketSchema` reads them. Null where they aren't of one market. */
+export function joinVenueMarket(rules: VenueMarketRules, figures: VenueMarketFigures): VenueMarket | null {
+  if (rules.symbol !== figures.symbol || rules.feed.known !== figures.feed.known) return null;
+  const feed: VenueMarket['feed'] =
+    rules.feed.known && figures.feed.known
+      ? {
+          known: true,
+          value: {
+            state: figures.feed.value.state,
+            lastOracleUpdateAt: figures.feed.value.lastOracleUpdateAt,
+            staleRule: rules.feed.value.staleRule,
+          },
+        }
+      : { known: false };
+  const market: Partial<VenueMarket> = {};
+  for (const field of MARKET_FIELDS) {
+    if (field === 'feed') market.feed = feed;
+    else if (field in figures) putField(market, figures, field);
+    else if (field in rules) putField(market, rules, field);
+  }
+  return isWholeMarket(market) ? market : null;
+}
+
+/**
+ * What the reader holds, brought up to the newer read. `check` reads one market's figures, null where they aren't any. Null where the read doesn't
+ * follow on what is held, or doesn't fit it: then all of them are asked for.
+ */
+export function withMovedFigures(
+  held: { readonly version: string; readonly value: readonly VenueMarketFigures[] } | undefined,
+  read: VenueMarketFiguresRead,
+  check: (figures: unknown) => VenueMarketFigures | null,
+): readonly VenueMarketFigures[] | null {
+  const checked = (rows: readonly unknown[]) => {
+    const value = rows.map(check);
+    return value.every((one) => one !== null) ? value : null;
+  };
+  if (read.since === null) {
+    const rows = marketRows(read.value);
+    return rows && checked(rows.map((row) => withFigures({}, Object.entries(row), true)));
+  }
+  if (held?.version !== read.since) return null;
+  const moved = new Map<number, [string, unknown][]>();
+  for (const [way, { skip, values }] of Object.entries(read.value)) {
+    if (skip.length !== values.length) return null;
+    let at = -1;
+    for (const [i, over] of skip.entries()) {
+      at += over + 1;
+      const ways = moved.get(at) ?? [];
+      ways.push([way, values[i]]);
+      moved.set(at, ways);
+    }
+    if (at >= held.value.length) return null;
+  }
+  if (moved.size === 0) return held.value;
+  const value = [...held.value];
+  for (const [at, ways] of moved) {
+    const before = held.value[at];
+    const next = check(withFigures(before, ways));
+    if (!before || next?.symbol !== before.symbol) return null;
+    value[at] = next;
+  }
+  return value;
+}
+
 export type VenueSelfTradeMode = 'cancel_resting' | 'cancel_new' | 'cancel_both';
 export type VenueFunding = Extract<VenueMarket['funding'], { known: true }>['value'];
 

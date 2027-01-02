@@ -21,13 +21,15 @@ import { UserVenueRouter } from './venue-router.js';
 import {
   asOf,
   joinVenueMarket,
-  marketRuleRows,
+  marketRows,
   venueMarketFiguresReadSchema,
-  venueMarketRuleColumnsSchema,
+  venueMarketFiguresSchema,
+  venueMarketColumnsSchema,
   venueMarketRulesSchema,
   venueMarketSchema,
   withMovedFigures,
   type VenueMarketFigures,
+  type VenueMovedFigures,
 } from '@intafaced/contracts/trade-venue-door';
 import { z } from 'zod';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
@@ -140,6 +142,13 @@ describe('/api/v1/venue/*', () => {
     let rules: z.infer<typeof venueMarketRulesSchema>[] = [];
     let rulesVersion = '';
     let held: { version: string; value: readonly VenueMarketFigures[] } | undefined;
+    const movedBySymbol = (value: VenueMovedFigures) =>
+      Object.fromEntries(
+        Object.entries(value).map(([way, { skip, values }]) => {
+          let at = -1;
+          return [way, Object.fromEntries(skip.map((over, i) => [held!.value[(at += over + 1)]!.symbol, values[i]]))];
+        }),
+      );
     const look = async () => {
       const query = new URLSearchParams([
         ['ask', '/api/v1/venue/market-rules'],
@@ -150,38 +159,44 @@ describe('/api/v1/venue/*', () => {
       const [first, second] = (await app.inject({ url: `/api/v1/together?${query}` })).json().answers;
       expect(venueReads - before).toBe(1);
       if (first.status === 200) {
-        const columns = asOf(venueMarketRuleColumnsSchema).parse(first.body).value;
-        rules = z.array(venueMarketRulesSchema).parse(marketRuleRows(columns));
+        const columns = asOf(venueMarketColumnsSchema).parse(first.body).value;
+        rules = z.array(venueMarketRulesSchema).parse(marketRows(columns));
         rulesVersion = first.body.version;
       }
       etag = first.etag;
       expect(second.status).toBe(200);
       const read = venueMarketFiguresReadSchema.parse(second.body);
       expect(read.rules).toBe(rulesVersion);
-      held = { version: read.version, value: withMovedFigures(held, read)! };
+      held = { version: read.version, value: withMovedFigures(held, read, (one) => venueMarketFiguresSchema.parse(one))! };
       const whole = (await app.inject({ url: '/api/v1/venue/markets' })).json();
       const joined = rules.map((one, i) => joinVenueMarket(one, held!.value[i]!));
       expect(held.value).toHaveLength(rules.length);
       expect(JSON.stringify(joined)).toBe(JSON.stringify(z.array(venueMarketSchema).parse(whole.value)));
-      return { rules: first.status, moved: read.since === null ? 'all' : read.value };
+      return { rules: first.status, moved: read.since === null ? 'all' : movedBySymbol(read.value) };
     };
 
     expect(await look()).toEqual({ rules: 200, moved: 'all' });
-    expect(await look()).toEqual({ rules: 304, moved: [] });
+    expect(await look()).toEqual({ rules: 304, moved: {} });
     const of = (symbol: string, now: Partial<Row>) => (rows: Row[]) =>
       rows.map((row) => (row.symbol === symbol ? { ...row, ...now } : row));
     const price = { known: true, value: '61234.500000000000000001' };
     change = of('BTC-PERP', { mark: price });
-    expect(await look()).toEqual({ rules: 304, moved: [{ symbol: 'BTC-PERP', mark: price }] });
+    expect(await look()).toEqual({ rules: 304, moved: { 'mark.value': { 'BTC-PERP': price.value } } });
     const stale = held;
     change = (rows) => of('BTC-PERP', { mark: price })(of('XAU-PERP', { mark: price })(rows));
-    expect(await look()).toEqual({ rules: 304, moved: [{ symbol: 'XAU-PERP', mark: price }] });
+    expect(await look()).toEqual({ rules: 304, moved: { 'mark.value': { 'XAU-PERP': price.value } } });
     change = (rows) => rows;
     // Somebody who looked away for two turns gets all that moved since, also what went back.
     held = stale;
-    expect((await look()).moved).toHaveLength(2);
+    const back = (await look()).moved;
+    expect(Object.keys(typeof back === 'string' ? {} : back['mark.value']!).sort()).toEqual(['BTC-PERP', 'XAU-PERP']);
+    // A figure that is no longer known has other parts than before: nobody may keep the old price in them.
+    change = of('BTC-PERP', { mark: { known: false } });
+    expect(await look()).toEqual({ rules: 304, moved: 'all' });
+    change = (rows) => rows;
+    expect(await look()).toEqual({ rules: 304, moved: 'all' });
     change = of('BTC-PERP', { lotSize: '0.5' });
-    expect(await look()).toEqual({ rules: 200, moved: [] });
+    expect(await look()).toEqual({ rules: 200, moved: {} });
     change = (rows) => rows.filter((row) => row.symbol !== 'XAU-PERP');
     expect(await look()).toEqual({ rules: 200, moved: 'all' });
     change = (rows) => rows;
