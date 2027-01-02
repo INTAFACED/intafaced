@@ -2,12 +2,15 @@ import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from '
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { TransactionSql } from 'postgres';
+import type { AssistantDecision } from '@intafaced/contracts/identity-assistant-procedures';
 import { postgresAvailable } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { applySelfFreeze, mintFreezeLink, redeemFreezeLink } from '../auth/freeze-link.js';
 import { panicRevoke } from '../auth/panic-revoke.js';
 import { revokeAllApiKeys } from '../auth/revoke-all-api-keys.js';
 import { AssistantJobs, readProposal } from './assistant-jobs.js';
+import { readReceipt } from './assistant-receipt.js';
+import { STYLES } from './assistant-styles.testkit.js';
 
 function connector() {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -572,6 +575,210 @@ if (await postgresAvailable(url)) {
     await pair(a.id, next);
     await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
     expect((await jobs.ask(next.proof(test))).ok).toBe(false);
+  });
+  describe.each(STYLES)('another model, the same authority: $style', ({ style, calls }) => {
+    const TEST_ID = 'a40b303e-ef5a-4000-b051-3961a788cf47';
+    const service = () => new AssistantJobs(db.sql, true, true);
+    // What both answers mean, by hand.
+    const idea = { ...test, tool: 'test', market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross' } as const;
+    const limitsTo = (end: string, dailyLoss = '5') =>
+      ({
+        tool: 'prepare_run',
+        maxOpen: '150',
+        maxLeverage: '1',
+        dailyLoss,
+        totalLoss: '10',
+        ordersPerMinute: 2,
+        until: end,
+      }) as const;
+    const payment = { tool: 'prepare_payment', handle: 'river', amount: '8', asset: 'USDC', note: 'Dinner' } as const;
+    const figures = {
+      testId: TEST_ID,
+      kind: 'try',
+      from: '2026-10-02T00:00:00.000Z',
+      to: '2026-12-04T00:00:00.000Z',
+      trades: 15,
+      net: '40',
+      fallPercent: '6.063',
+      realCosts: true,
+      verdict: 'nothing_against_it',
+    } as const;
+    const lab = async () => figures;
+    const yesTo = (id: string, limits: ReturnType<typeof limitsTo>): AssistantDecision => ({
+      action: 'review_run',
+      id,
+      review: { testId: TEST_ID, idea, limits, checks: [figures] },
+    });
+    const person = async () => {
+      const handle = 'style_' + randomBytes(5).toString('hex');
+      const [one] = await db.sql<
+        { id: string }[]
+      >`INSERT INTO users(handle,email,password_hash) VALUES(${handle},${handle + '@example.test'},'none') RETURNING id`;
+      if (!one) throw new Error('missing owner');
+      return one.id;
+    };
+    const connected = async (user: string) => {
+      const c = connector(),
+        granted = await pair(user, c, service());
+      if (!granted.ok || !granted.job) throw new Error('missing job');
+      const { id } = granted.job;
+      const seen = async () => (await service().list(user)).jobs.find((j) => j.id === id);
+      return { c, id, seen, ask: (call: unknown) => service().ask(c.proof(call)) };
+    };
+    /** Everything it asks for, and the figures shown to the owner. No yes. */
+    const prepared = async (user: string, terms: Parameters<typeof calls>[0]) => {
+      const one = await connected(user);
+      for (const call of calls(terms)) expect(await one.ask(call)).toMatchObject({ ok: true });
+      expect(await service().decide(user, { action: 'check_run', id: one.id, testId: TEST_ID }, lab)).toMatchObject({ ok: true });
+      return one;
+    };
+
+    // Catches: the way a model writes its answer changes the amount, the limit or what the owner's yes counts for.
+    it('becomes exactly the terms the owner agrees to, once, however often it is delivered', async () => {
+      const user = await person(),
+        end = until(1_800_000),
+        limits = limitsTo(end),
+        { c, id, ask, seen } = await connected(user),
+        asked = calls({ until: end });
+      for (const call of asked) {
+        const proof = c.proof(call);
+        expect(await service().ask(proof)).toMatchObject({ ok: true });
+        // The same signed bytes again, and the same request signed again.
+        expect(await service().ask(proof)).toEqual({ ok: false, reason: 'unavailable' });
+        expect(await ask(call)).toMatchObject({ ok: true });
+      }
+      const proposals = (await seen())?.proposals ?? [];
+      expect(proposals).toHaveLength(3);
+      expect(proposals).toEqual(expect.arrayContaining([idea, limits, payment]));
+      expect(await ask({ tool: 'status' })).toMatchObject({ advice: { owner: 'Only drafts are visible.' } });
+      // Nothing that it says or sends is a yes.
+      expect(await ask(yesTo(id, limits))).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await service().decide(user, { action: 'check_run', id, testId: TEST_ID }, lab)).toMatchObject({ ok: true });
+      expect(await service().reviewNow(user, id)).toBeNull();
+      const twice = await Promise.all([1, 2].map(() => service().decide(user, yesTo(id, limits), lab)));
+      for (const answer of twice) expect(answer).toMatchObject({ ok: true, job: { id, reviewedTest: TEST_ID } });
+      expect(await service().reviewNow(user, id)).toEqual({ testId: TEST_ID, idea, limits, checks: [figures] });
+      expect(await ask({ tool: 'status' })).toMatchObject({ advice: { owner: 'Owner review began. The outcome is unknown.' } });
+    });
+
+    // Catches: a yes that goes on counting after the amount or the limit under it changed.
+    it('never takes a yes over to other terms, in the same job or in the next one', async () => {
+      const user = await person(),
+        end = until(1_800_000),
+        limits = limitsTo(end),
+        first = await prepared(user, { until: end }),
+        agreed = { testId: TEST_ID, idea, limits, checks: [figures] },
+        // The payment and the run, each with one other figure.
+        altered = calls({ until: end, dailyLoss: '6', amount: '9' }).filter((call) => call.tool !== 'test');
+      expect(altered).toHaveLength(2);
+      const refused = async () => {
+        for (const call of altered) expect(await first.ask(call)).toEqual({ ok: false, reason: 'changed' });
+      };
+      await refused();
+      expect(await service().decide(user, yesTo(first.id, limits), lab)).toMatchObject({ ok: true });
+      await refused();
+      expect(await service().reviewNow(user, first.id)).toEqual(agreed);
+
+      const next = await prepared(user, { until: end, dailyLoss: '6' }),
+        other = limitsTo(end, '6');
+      expect((await next.seen())?.reviewedTest).toBeUndefined();
+      expect(await service().reviewNow(user, next.id)).toBeNull();
+      // The old yes, sent to the new job.
+      expect(await service().decide(user, yesTo(next.id, limits), lab)).toEqual({ ok: false, reason: 'changed' });
+      expect(await service().reviewNow(user, next.id)).toBeNull();
+      expect(await service().decide(user, yesTo(next.id, other), lab)).toMatchObject({ ok: true });
+      expect(await service().reviewNow(user, next.id)).toEqual({ ...agreed, limits: other });
+      expect(await service().reviewNow(user, first.id)).toEqual(agreed);
+    });
+
+    it('goes on after a break where it stood, and ends for good when the owner takes it back', async () => {
+      const user = await person(),
+        end = until(1_800_000),
+        limits = limitsTo(end),
+        broken = await connected(user),
+        all = calls({ until: end }),
+        upToTest = all.findIndex((call) => call.tool === 'test') + 1;
+      for (const call of all.slice(0, upToTest)) expect(await broken.ask(call)).toMatchObject({ ok: true });
+      // `service()` is a fresh one each time, so all it knows comes from the database.
+      const progress = { action: 'progress', id: broken.id, stage: 'waiting_for_lab' } as const;
+      expect(await service().decide(user, progress)).toMatchObject({ ok: true });
+      expect(await service().decide(user, yesTo(broken.id, limits), lab)).toMatchObject({ ok: false });
+      expect(await broken.ask({ tool: 'status' })).toMatchObject({
+        job: { id: broken.id, testProgress: 'waiting_for_lab' },
+        advice: { resume: 'status', jobId: broken.id, repeatTest: false },
+      });
+      for (const call of all) expect(await broken.ask(call)).toMatchObject({ ok: true });
+      expect((await broken.seen())?.proposals).toHaveLength(3);
+      expect(await service().decide(user, { action: 'check_run', id: broken.id, testId: TEST_ID }, lab)).toMatchObject({ ok: true });
+
+      // Taken back while the yes is still on its way.
+      const during = await service().decide(user, yesTo(broken.id, limits), async () => {
+        await service().decide(user, { action: 'end', id: broken.id });
+        return figures;
+      });
+      expect(during).toEqual({ ok: false, reason: 'unavailable' });
+      // Taken back after the yes, before anything started.
+      const agreed = await prepared(user, { until: end });
+      expect(await service().decide(user, yesTo(agreed.id, limits), lab)).toMatchObject({ ok: true });
+      await service().decide(user, { action: 'end', id: agreed.id });
+      for (const one of [broken, agreed]) {
+        expect(await service().reviewNow(user, one.id)).toBe('over');
+        for (const call of all) expect(await one.ask(call)).toEqual({ ok: false, reason: 'unavailable' });
+        expect(await service().decide(user, yesTo(one.id, limits), lab)).toEqual({ ok: false, reason: 'unavailable' });
+        expect(await one.seen()).toMatchObject({ state: 'ended', proposals: [] });
+        expect(await service().reviewNow(user, one.id)).toBe('over');
+      }
+    });
+
+    it('gets the receipt of the very payment it prepared, once, and only from its owner', async () => {
+      const user = await person(),
+        { id, ask, seen } = await prepared(user, { until: until(1_800_000) }),
+        share = { action: 'share_receipt', id, itemId: id } as const,
+        reads = vi.fn<(amount: string) => void>(),
+        // The real reading of a payment, with only the answer of the pay service made up.
+        paid = (amount: string) => ({
+          receipt: (draft: Parameters<typeof readReceipt>[0]['draft']) => {
+            reads(amount);
+            return readReceipt({ id, draft, base: 'http://pay.test', headers: { 'x-test': '1' } }, async () =>
+              Response.json({
+                id,
+                kind: 'send',
+                state: 'paid',
+                final: true,
+                amount,
+                note: 'Dinner',
+                from: { me: true },
+                to: { me: false, handle: 'river', handleThen: null },
+              }),
+            );
+          },
+        });
+      expect(await service().decide(user, share, paid('8.000001'))).toEqual({ ok: false, reason: 'unavailable' });
+      expect((await seen())?.receipt).toBeUndefined();
+      const receipt = { id, handle: 'river', amount: '8', asset: 'USDC' };
+      expect(await service().decide(b.id, share, paid('8.000000'))).toEqual({ ok: false, reason: 'unavailable' });
+      expect(await service().decide(user, share, paid('8.000000'))).toMatchObject({ ok: true, job: { receipt } });
+      const first = (await seen())?.receipt;
+      expect(await service().decide(user, share, paid('8.000000'))).toMatchObject({ ok: true, job: { receipt: first } });
+      expect(reads.mock.calls).toEqual([['8.000001'], ['8.000000']]);
+      expect(await ask({ tool: 'status' })).toMatchObject({
+        job: { receipt: first },
+        advice: { owner: 'The owner shared a final payment receipt.' },
+      });
+    });
+
+    // The checks above can see a difference: the same answer with one figure off is another action.
+    it('is told apart when one figure of the answer doesn’t match', async () => {
+      const user = await person(),
+        end = until(1_800_000),
+        { id, seen } = await prepared(user, { until: end, dailyLoss: '6', amount: '9' }),
+        proposals = (await seen())?.proposals ?? [];
+      expect(proposals, style).toContainEqual(idea);
+      expect(proposals).not.toContainEqual(limitsTo(end));
+      expect(proposals).not.toContainEqual(payment);
+      expect(await service().decide(user, yesTo(id, limitsTo(end)), lab)).toEqual({ ok: false, reason: 'changed' });
+      expect(await service().reviewNow(user, id)).toBeNull();
+    });
   });
 } else
   describe.skip('assistant job permissions need Postgres', () => {

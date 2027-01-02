@@ -49,6 +49,9 @@ const GOES = [
   'main-key-shown',
   // Whom the codes pay that they show as a cashier: the address in the link that the shop's owner gave them, which still has it.
   'till-pays',
+  // Which sales weren't said aloud yet. Only their numbers, and only on the till that waited for them.
+  'till-unheard',
+  'till-unheard-usd',
   'protected-draft',
   'protected-flights',
   'protected-requests',

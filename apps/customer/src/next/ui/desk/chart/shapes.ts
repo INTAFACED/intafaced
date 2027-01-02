@@ -3,10 +3,11 @@ import { cmp, div, sub } from '../../../base/dec.ts';
 import { percent } from '../../../base/format.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import { face, plotInk as ink, thin } from '../look/chart.ts';
-import { drawAnchored } from './anchors.ts';
-import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, onPaper } from './drawings.ts';
+import { drawAnchored, isAnchor } from './anchors.ts';
+import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, kindOf, onPaper } from './drawings.ts';
 import { type Profile, drawProfile, pricesOf } from './profile.ts';
 import { type Interval, lasts } from './steps.ts';
+import { drawTool } from './tools.ts';
 
 /** Words of a drawing that stand clear of everything that crosses them: `x` is their left end, `y` their middle. */
 export interface Word {
@@ -35,7 +36,7 @@ interface Tell {
   source(p: Profile): string;
 }
 const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
-export const shapeInk = (d: Drawing): string => inks[d.ink ?? (d.shape === 'vwap' ? 'lilac' : 'pale')] ?? ink.pale;
+export const shapeInk = (d: Drawing): string => inks[d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')] ?? ink.pale;
 /** "+1.24%" from one exact price to another. */
 const share = (a: Dec, b: Dec): string => percent(div(sub(b, a), a, 'half-up'));
 export function span(ms: number): string {
@@ -66,8 +67,8 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   const color = shapeInk(d),
     first = d.at[0] as Spot,
     second = d.at[1] as Spot;
-  const stroke = (x1: number, y1: number, x2: number, y2: number, ink = color, dash: number[] = []) => {
-    c.setLineDash(dash);
+  const stroke = (x1: number, y1: number, x2: number, y2: number, ink = color, dash: readonly number[] = []) => {
+    c.setLineDash(dash as number[]);
     c.strokeStyle = ink;
     c.beginPath();
     c.moveTo(x1, y1);
@@ -91,8 +92,59 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
     c.fill();
     say(text, at, y + 0.5, color, 'center', 560);
   };
+  const tell = (text: string, x: number, y: number, ink = thin(color, 0.95)) => {
+    c.font = face(450);
+    const w = { text, x, y, wide: c.measureText(text).width, ink };
+    if (t.clear) t.clear.push(w);
+    else drawWord(c, w);
+  };
+  const rungs = (shares: readonly number[], order: readonly number[], price: (share: number) => number, x0: number, x1: number) => {
+    shares.forEach((l, i) => {
+      const y = Math.round(s.y(price(l))) + 0.5,
+        next = shares[i + 1];
+      if (next !== undefined && next <= 1) {
+        c.fillStyle = thin(color, i % 2 ? 0.03 : 0.06);
+        c.fillRect(x0, y, x1 - x0, s.y(price(next)) - y);
+      }
+      stroke(x0, y, x1, y, thin(color, l === 0.5 || l === 0.618 ? 0.9 : 0.5));
+    });
+    // The ends first, then the middle: in a flat one the levels between them stay lines without a name.
+    c.font = face(450);
+    const taken: number[] = [];
+    for (const l of order) {
+      const v = price(l),
+        y = Math.round(s.y(v)) + 0.5;
+      if (v <= 0 || y < t.head || taken.some((o) => Math.abs(o - y) < LINE)) continue;
+      taken.push(y);
+      const text = `${l}  ${t.words(v)}`,
+        x = x0 - 6 - c.measureText(text).width;
+      // Without room on the left it stands inside.
+      tell(text, x < s.left + 4 ? Math.max(x0, s.left) + 6 : x, y);
+    }
+  };
   c.lineWidth = t.picked ? 1.6 : 1.25;
-  switch (d.shape) {
+  const added = drawTool(d, kindOf(d), p, s, {
+    c,
+    color,
+    stroke,
+    flag,
+    tell,
+    rungs,
+    span,
+    width: (text) => {
+      c.font = face(450);
+      return c.measureText(text).width;
+    },
+    words: t.words,
+    exact: t.exact,
+    iv: t.iv,
+    places: t.places,
+  });
+  const anchor = isAnchor(d);
+  if (anchor) drawAnchored(c, d, s, { color, picked: t.picked });
+  switch (added || anchor ? null : d.shape) {
+    case null:
+      break;
     case 'line':
       stroke(a[0], a[1], b[0], b[1]);
       break;
@@ -132,35 +184,15 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       c.stroke();
       break;
     case 'fib': {
-      const x0 = Math.min(a[0], b[0]),
-        x1 = Math.max(a[0], b[0], x0 + 60);
+      const x0 = Math.min(a[0], b[0]);
       stroke(a[0], a[1], b[0], b[1], thin(color, 0.35), [3, 4]);
-      LEVELS.forEach((l, i) => {
-        const v = second.p + (first.p - second.p) * l,
-          y = Math.round(s.y(v)) + 0.5,
-          next = LEVELS[i + 1];
-        if (next !== undefined && next <= 1) {
-          c.fillStyle = thin(color, i % 2 ? 0.03 : 0.06);
-          c.fillRect(x0, y, x1 - x0, s.y(second.p + (first.p - second.p) * next) - y);
-        }
-        stroke(x0, y, x1, y, thin(color, l === 0.5 || l === 0.618 ? 0.9 : 0.5));
-      });
-      // The ends first, then the middle: in a flat one the levels between them stay lines without a name.
-      c.font = face(450);
-      const taken: number[] = [];
-      for (const l of [0, 1, 0.5, 0.618, 0.382, 0.236, 0.786, 1.618]) {
-        const v = second.p + (first.p - second.p) * l,
-          y = Math.round(s.y(v)) + 0.5;
-        if (v <= 0 || y < t.head || taken.some((o) => Math.abs(o - y) < LINE)) continue;
-        taken.push(y);
-        const text = `${l}  ${t.words(v)}`,
-          wide = c.measureText(text).width,
-          x = x0 - 6 - wide;
-        // Without room on the left it stands inside.
-        const w = { text, x: x < s.left + 4 ? Math.max(x0, s.left) + 6 : x, y, wide, ink: thin(color, 0.95) };
-        if (t.clear) t.clear.push(w);
-        else drawWord(c, w);
-      }
+      rungs(
+        LEVELS,
+        [0, 1, 0.5, 0.618, 0.382, 0.236, 0.786, 1.618],
+        (l) => second.p + (first.p - second.p) * l,
+        x0,
+        Math.max(a[0], b[0], x0 + 60),
+      );
       break;
     }
     case 'measure': {
@@ -218,9 +250,6 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       say(t.source(its), Math.max(x0, s.left + 4), Math.min(foot + 10, s.bottom - 6), thin(color, 0.7), 'left', 450);
       break;
     }
-    case 'vwap':
-      drawAnchored(c, d, s, { color, picked: t.picked });
-      break;
     case 'text':
       say(d.words || 'Text', a[0], a[1] - 5, color, 'left', 560);
       break;

@@ -8,7 +8,7 @@ import type { Dec } from '../../plug.ts';
 import type { Mark as Own } from '../columns/chart.tsx';
 import { isAnchor, valuesAt } from '../desk/chart/anchors.ts';
 import { shapeInk } from '../desk/chart/shapes.ts';
-import { grips, moved, movesBy, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
+import { grips, kindOf, moved, movesBy, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
@@ -193,7 +193,7 @@ export class PhoneStage extends Stage {
     };
   }
   private bends(d: Drawing, grip: Grip, x0: number, y0: number): Hand {
-    const from = this.hit(x0, y0, false, d.shape);
+    const from = this.hit(x0, y0, false, kindOf(d));
     const over = (): void => {
       this.pencil = null;
       this.aimAt(null);
@@ -202,7 +202,7 @@ export class PhoneStage extends Stage {
     return {
       go: (x, y) => {
         const p = this.inside(x, y),
-          now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body', d.shape), (v) => Number(this.exact(v)));
+          now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body', kindOf(d)), (v) => Number(this.exact(v)));
         this.pencil = { grip, from, first: d, now };
         const at = grip === 'body' ? (d.shape === 'level' ? now.at[0] : undefined) : now.at[grip];
         this.aimAt(

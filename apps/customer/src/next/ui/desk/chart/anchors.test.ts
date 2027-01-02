@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Plug } from '../../../plug.ts';
 import { Anchors, drawAnchored, lineAt, type Run, valuesAt } from './anchors.ts';
-import { type Drawing, grips, movesBy, type Paper } from './drawings.ts';
+import { begun, type Drawing, grips, movesBy, type Paper } from './drawings.ts';
 import { HOUR, places } from './steps.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T,
@@ -19,7 +19,7 @@ const plainly = (list: readonly Candle[], from: number, to: number): number => {
     traded = those.reduce((sum, c) => sum + c.v, 0);
   return those.reduce((sum, c) => sum + (c.v / traded) * ((c.h + c.l + c.c) / 3), 0);
 };
-const since = (t: number, more: Partial<Drawing> = {}): Drawing => ({ id: 'a', shape: 'vwap', at: [{ t, p: 1 }], ...more });
+const since = (t: number, more: Partial<Drawing> = {}): Drawing => ({ ...begun('a', 'vwap', [{ t, p: 1 }]), ...more });
 let held: Partial<Record<string, readonly Candle[]>>;
 const plug = partial<Plug>({
     candles: vi.fn<Plug['candles']>((_, step) => ({

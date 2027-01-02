@@ -1,4 +1,4 @@
-import { Refusal } from '@intafaced/feature-kit';
+import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { CounterSale } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
 import type { App } from './app.js';
@@ -6,7 +6,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, newCode, ownId } from './ids.js';
 import { sumOf, toAmount } from './money.js';
 import { madeBefore, notFound, positive, SALE_LASTS_MS } from './offers.js';
-import { ownersOf } from './people.js';
+import { isPaidNow, isStillPaid, paidIntoOf } from './paid-into.js';
 import { oneAtATime } from './purse.js';
 import { cameUnits, isGone, isIn, isSold, wholes, type OfferRow, type Whole } from './rows.js';
 import { takenBy, takenNow } from './taken.js';
@@ -22,13 +22,12 @@ interface Asked {
 }
 const A_LOT = 5_000;
 
-/** The wallet they have now. One they had before is never paid into. */
+const elsewhere = () => new Refusal('get_paid.no_wallet', 'The seller has to open Take a payment once with the wallet they have now.');
+/** The wallet they are paid into now. One they had before is never paid into. */
 async function walletOfSeller(app: App, owner: string): Promise<Address> {
-  const [known] = await app.sql<{ wallet: Address | null }[]>`SELECT wallet FROM people WHERE user_id = ${owner}`;
-  const wallet = known?.wallet ?? null;
-  if (wallet === null || !(await ownersOf(app, wallet)).includes(owner))
-    throw new Refusal('get_paid.no_wallet', 'The seller has to open Take a payment once with the wallet they have now.');
-  return wallet;
+  const { wallet } = await paidIntoOf(app, owner);
+  if (wallet === null || !(await isPaidNow(app, owner, lowerHex(wallet)))) throw elsewhere();
+  return lowerHex(wallet);
 }
 
 export async function sell(
@@ -44,6 +43,7 @@ export async function sell(
     await transact(app.sql, async (tx) => {
       await oneAtATime(tx, `leader:${owner}`);
       if (await known(tx)) return;
+      if (!(await isStillPaid(tx, owner, wallet))) throw elsewhere();
       await tx`
         INSERT INTO offers (id, given, owner, code, kind, title, units, to_wallet, due_at, shop, request_hash)
         VALUES (${ownId(owner, id)}, ${id}, ${owner}, ${newCode()}, 'sale', ${asked.title}, ${units.toString()}, ${wallet},

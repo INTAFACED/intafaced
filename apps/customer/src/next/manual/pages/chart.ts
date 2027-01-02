@@ -1,3 +1,4 @@
+import { MOD_WORDS } from '../../base/keys.ts';
 import type { Page } from '../kinds.ts';
 
 export default {
@@ -12,46 +13,30 @@ export default {
     'custom indicator',
     'pine script',
     'formula',
-    'point of control',
-    'value area',
-    'anchored vwap',
+    'drawing tools',
+    'fibonacci',
+    'trend line',
   ],
-  about: ['Chart', 'VWAP from a candle', 'An indicator of your own'],
+  about: ['Chart', 'Drawing on the chart', 'An indicator of your own'],
   opens:
-    'The chart shows the price with whatever you put on it: indicators, drawings, and how much was traded at each price. You can also write an indicator of your own in one line.',
+    'The chart shows the price with whatever you put on it: indicators and drawings. You can also write an indicator of your own in one line.',
   parts: [
     {
       title: 'Chart on the phone',
       has: ['Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.'],
     },
     {
-      title: 'Volume at each price',
+      title: 'Drawing',
       has: [
-        'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.',
+        'Open **Draw** and pick a tool, or name it in Search: `draw a horizontal ray`. Press once for each point, or pull from the first to the last. The star keeps a tool beside the chart’s other buttons.',
         {
           facts: [
-            ['POC', 'the price at which most was traded.'],
-            ['VAH and VAL', 'the top and the bottom of the value area, which holds 70% of the volume.'],
-            [
-              '5m candles',
-              'what it is worked out from. The exchange says how much was traded in each candle, not at which price, so each one’s volume is spread evenly from its low to its high. Finer candles come closer, and the finest that reach back far enough are used.',
-            ],
+            ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
+            ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
           ],
         },
-      ],
-    },
-    {
-      title: 'VWAP from a candle',
-      has: [
-        'Take **VWAP from a candle** from **Draw**, or right-click a candle, and press where it should begin. On the phone it is behind the pencil. Drag its first point to begin elsewhere.',
-        {
-          facts: [
-            ['VWAP', 'the average price paid since that candle, by volume.'],
-            ['Bands', 'one, two or three standard deviations on each side.'],
-            ['First 1h candles', 'the chart’s own candles don’t reach back to the start, so longer ones count what came before.'],
-          ],
-        },
-        'Press the line and then **Alert** to be told when the price meets it. It needs every candle since its start, so the alert says until when it can be followed.',
+        'A drawing is never an order. Moving one moves no stop loss.',
       ],
     },
     {
@@ -74,5 +59,5 @@ export default {
     },
   ],
   act: { words: 'Open the Desk', desktop: { room: 'desk' } },
-  next: ['find', 'desk', 'stop-loss'],
+  next: ['volume', 'find', 'desk', 'stop-loss'],
 } satisfies Page;

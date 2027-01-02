@@ -24,6 +24,8 @@ pub(super) struct Now<'a> {
     pub on_way: Option<&'a str>,
     /// A payment was refused, and until then nobody can pay the code.
     pub refused_until: Option<i64>,
+    /// Somebody has said yes to a code in rupiah, and its end isn't known yet.
+    pub paying: bool,
 }
 fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
     let or_null = |text: Option<String>| text.map_or(Json::Null, Json::str);
@@ -65,6 +67,7 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
             "refusedUntilMs",
             or_null(now.refused_until.map(|ms| ms.to_string())),
         ),
+        ("paying", Json::Bool(now.paying)),
         ("refunded", Json::str(gone.to_string())),
         (
             "refunds",
@@ -280,6 +283,20 @@ pub(super) fn listed<'n>(
     ]))
 }
 
+/// Which open codes of this shop somebody has said yes to, so that its till looks again sooner. Whose payment it is stays out of it.
+fn being_paid(d: &Deps<'_>, user: &str) -> Result<Vec<String>, Refusal> {
+    with(d.store(), |c| {
+        c.query(
+            "SELECT DISTINCT t.id::text FROM bank.till_sales t JOIN bank.shop_payments p ON p.code=t.code JOIN bank.bank_orders o ON o.plan=p.plan
+             WHERE t.user_id=$1 AND t.code IS NOT NULL AND t.arrived_ms IS NULL AND t.closed_ms IS NULL
+             AND o.stage NOT IN ('cancelled','returned','stopped')",
+            &[&user],
+        )
+        .map(|rows| rows.iter().map(|r| r.get(0)).collect())
+        .map_err(|e| pg(&e))
+    })
+}
+
 impl Bank {
     /// Opens the shop, or changes what its customers read from now on. Asked again after a lost answer, it is the same shop with the same number.
     pub(super) fn till_shop(
@@ -425,6 +442,11 @@ impl Bank {
     }
 
     pub(super) fn till_sales(&self, d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
-        listed(d, at, self.collect(d, &at.shop).is_ok(), |_| Now::default())
+        let checked = self.collect(d, &at.shop).is_ok();
+        let paying = being_paid(d, &at.shop)?;
+        listed(d, at, checked, |id| Now {
+            paying: paying.iter().any(|one| one == id),
+            ..Now::default()
+        })
     }
 }

@@ -7,7 +7,7 @@ import { later } from '../../columns/later';
 import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
 import { useHands } from '../parts';
 import { type ChartChoice, Glyph, label, PROFILES, useHorizon } from './Chart';
-import { type Drawing, SHAPES } from './drawings';
+import { type Drawing, kindOf, SHAPES } from './drawings';
 import type { Mark } from './marks';
 import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
 import { pressed } from './chart-sets';
@@ -354,7 +354,7 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
       {drawing && (
         <>
           <hr />
-          {drawing.shape !== 'vwap' && (
+          {kindOf(drawing) !== 'vwap' && (
             <button role="menuitem" type="button" onClick={draw(() => stage.copy(drawing.id))}>
               Copy the drawing
             </button>
