@@ -353,6 +353,29 @@ it('names a payout in the list of what moved, for whoever paid it and for whoeve
   ]);
 });
 
+// Catches: a payout to the payer's own second wallet that is called "Came back from a payout", as if it had failed (#23792).
+it('calls a payout into another wallet of their own paid, and only what nobody could take came back', () => {
+  const mine = `0x${'a1'.repeat(32)}`,
+    said = (back: string | null, amount: string): string => {
+      const by = paidOutIn({
+          paid: [{ id: ID, transaction: mine, title: 'January', people: 2, firm: 'North Studio', back }],
+          received: [],
+        }),
+        came = partial<Moved>({
+          id: 'in',
+          kind: 'in',
+          asset: 'USDC',
+          amount,
+          other: DESK.toLowerCase(),
+          proof: { words: '', value: mine, link: null },
+        });
+      return betweenIn([came], by)[0]!.words;
+    };
+  expect(said(null, '12.5')).toBe('Got paid by North Studio');
+  expect(said('20.00', '12.5')).toBe('Got paid by North Studio');
+  expect(said('20.00', '20')).toBe('Came back from a payout');
+});
+
 // Catches: "58.068" that the service has read, asked again as if it could be a thousand times as much.
 it('says of an amount with parts of a cent that it was read', () => {
   const says = { level: 'error' as const, message: 'Write it so.' },

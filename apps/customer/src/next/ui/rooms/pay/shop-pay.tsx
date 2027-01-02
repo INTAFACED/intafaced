@@ -652,7 +652,7 @@ function Ask({
 const OVER = ['cancelled', 'stopped', 'returned', 'kept'];
 // Once paid, the shop can still give some or all of it back while the receipt is open.
 function checkAgain(order: BankOrder | null): number | null {
-  if (order?.stage === 'arrived') return order.backCents === order.debit ? null : 5_000;
+  if (order?.stage === 'arrived') return order.backCents === order.debit ? null : order.backAsked || order.backOnWay ? 2_000 : 5_000;
   // Dollars on their way back take hours, and nobody stands at a till for them.
   if (order?.stage === 'returning') return 15_000;
   return order && OVER.includes(order.stage) ? null : order?.fromWallet ? 1_000 : 2_000;
@@ -738,7 +738,14 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
   if (hasIt(order)) {
     if (order.elsewhere && back === null)
       return { state: 'Money back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
-    const going = order.backOnWay ? onWayBack(order.backOnWay.cents, order.backOnWay.sinceMs, into) : null;
+    // The partner can send a part back before the bank hears of it, so what the shop asked for is said from the start, and as no more than that.
+    const going =
+      [
+        order.backOnWay ? onWayBack(order.backOnWay.cents, order.backOnWay.sinceMs, into) : '',
+        order.backAsked ? `The shop is giving back ${cash(fromMinor(order.backAsked))}. Not confirmed yet.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ') || null;
     if (going !== null)
       return {
         state: 'Paid',

@@ -380,6 +380,9 @@ export const paidByDeskSchema = z.object({
   transaction: z.string().regex(/^0x[0-9a-f]{64}$/),
   title: fields.label,
   people: z.number().int().positive(),
+  firm: fields.label.optional(),
+  /** What nobody could take, and came back to the desk's own wallet in one piece. Null: everybody got theirs. Missing: the service is older than this. */
+  back: fields.amountOut.nullable().optional(),
 });
 export type PaidByDesk = z.infer<typeof paidByDeskSchema>;
 export const ROOM_MOVED = defineProcedure({

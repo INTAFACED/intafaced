@@ -12,7 +12,7 @@ import { cash } from '../../columns/figure.ts';
 import { unsureIn } from '../../../base/command/field-number.ts';
 import { useAmount } from '../../columns/which-number.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { WalletAsking } from '../../pay/wallet-asks.tsx';
+import { WalletAsking, WalletCancel } from '../../pay/wallet-asks.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
 import { backStops, costSays, many, rateSays, sellsSays, share, soldSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
@@ -194,6 +194,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
         <Hold key={turn} thumb off={!ready || busy} go={go}>
           {is.busy === 'borrow' ? 'Borrowing…' : ready ? `Hold to borrow ${brief(amount)}` : 'Hold to borrow'}
         </Hold>
+        {is.busy === 'borrow' ? <WalletCancel /> : null}
       </div>
     </form>
   );
@@ -233,6 +234,7 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
         >
           {is.busy === 'all' ? 'Repaying…' : 'Repay all'}
         </button>
+        {is.busy === 'repay' || is.busy === 'all' ? <WalletCancel /> : null}
       </div>
     </form>
   );

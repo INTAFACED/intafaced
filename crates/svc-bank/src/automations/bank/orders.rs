@@ -44,10 +44,12 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms,COALESCE({from},o.due_ms),COALESCE({unsure},false),s.came_ms IS NOT NULL,s.theirs
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms,COALESCE({from},o.due_ms),COALESCE({unsure},false),s.came_ms IS NOT NULL,s.theirs,a.cents
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
      LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
-       WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
+       WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true
+     LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents FROM bank.shop_refunds f
+       WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NULL AND f.refused_ms IS NULL AND f.back_ms IS NULL) a ON true")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
@@ -113,6 +115,8 @@ struct Order {
     back: i64,
     /// Cents that the shop gave back and that aren't with them yet, and since when the partner has its rupiah.
     on_way: Option<(i64, i64)>,
+    /// Cents that the shop asked to give back and that the partner hasn't answered for: it can still refuse, so nobody is promised them.
+    asked_back: Option<i64>,
     /// Cents of `debit` that stay with us. The partner is sent the rest.
     ours: i64,
     /// Cents of `debit` that the partner asks beyond its own rate. Nothing: from before this was written down.
@@ -222,6 +226,7 @@ impl Order {
             straight: r.get(44),
             back_by: r.get(45),
             came: r.get(51),
+            asked_back: r.get(53),
             on_way: r.get::<_, Option<i64>>(46).zip(r.get::<_, Option<i64>>(47)),
             stops: dated::StopDay {
                 from: r.get(49),
@@ -355,6 +360,9 @@ impl Order {
                     ("sinceMs", Json::str(since.to_string())),
                 ]);
                 fields.push(("backOnWay".to_owned(), going));
+            }
+            if let Some(cents) = self.asked_back {
+                fields.push(("backAsked".to_owned(), Json::str(cents.to_string())));
             }
             if let Some(guest) = &self.guest {
                 fields.push(("newGuest".to_owned(), guest.view()));

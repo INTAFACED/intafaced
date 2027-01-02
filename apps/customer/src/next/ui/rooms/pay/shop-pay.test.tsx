@@ -793,6 +793,11 @@ it('says how far a payment out of the wallet is', async () => {
         );
         expect(saidBy(SPANISH).whole(line![0]), line![0]).toMatch(/^\$2\.43 salieron de .*\$1\.62 en camino a tu /);
       }
+  // Catches: a receipt that says nothing for ten seconds of what the shop gives back, while the wallet has it already (#23792).
+  const asked = /\$2\.43 left .* The shop is giving back \$1\.62\. Not confirmed yet\./.exec(await at('arrived', { backAsked: '162' }));
+  expect(asked).not.toBeNull();
+  expect(asked![0]).not.toContain('gave back');
+  expect(saidBy(SPANISH).whole(asked![0])).toMatch(/ La tienda está devolviendo \$1\.62\. Todavía sin confirmar\.$/);
   expect(await at('arrived', { elsewhere: true })).toContain(
     'This reached the shop after you paid another way. $2.43 is on its way to your wallet.',
   );

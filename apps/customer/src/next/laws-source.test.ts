@@ -2198,6 +2198,7 @@ live/money/moved.ts
   =ideaOf → net | fee
   =interest → interest
   =into → wallet
+  =isBack → amount ×2
   =isLinks → other ×3
   =isSavings → savings
   =kept → sub#0:amount | sub#1:amount

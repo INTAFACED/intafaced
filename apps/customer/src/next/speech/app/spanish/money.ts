@@ -202,6 +202,7 @@ export default {
   '{cash} is set aside for the shop. Don’t pay this again.': '{cash} están apartados para la tienda. No pagues esto de nuevo.',
   '{cash} left Spending.': '{cash} salieron de Spending.',
   'No fee.': 'Sin comisión.',
+  'The shop is giving back {cash}. Not confirmed yet.': 'La tienda está devolviendo {cash}. Todavía sin confirmar.',
   'The shop gave back {cash}, and it is in your Spending.': 'La tienda devolvió {cash}, y ya están en tu Spending.',
   '{cash} left your wallet.': '{cash} salieron de tu billetera.',
   'The shop gave back {cash}, and it is in your wallet.': 'La tienda devolvió {cash}, y ya están en tu billetera.',

@@ -39,6 +39,8 @@ const order = price.extend({
   backCents: unit.optional(),
   // Dollars that the shop gave back and that aren't with them yet. `sinceMs`: when the partner had its rupiah.
   backOnWay: z.object({ cents: unit, sinceMs: z.string() }).optional(),
+  // Dollars that the shop asked to give back, while the partner hasn't answered. It can still refuse.
+  backAsked: unit.optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
   // Cents of `debit` that this partner asks beyond its own rate. Missing: nobody wrote it down, and that isn't none.

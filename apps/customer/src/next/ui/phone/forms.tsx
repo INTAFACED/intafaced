@@ -101,6 +101,7 @@ import { tick } from './touch.ts';
 import { useOften } from './often.ts';
 import type { Page } from '../columns/trail.ts';
 import { Fresh } from '../columns/fresh.tsx';
+import { WalletLeft } from '../pay/wallet-asks.tsx';
 import { useKept } from '../columns/kept.ts';
 import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
@@ -2732,6 +2733,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           means={v?.amount ? cash(v.amount) : null}
           wrong={bad?.weight === 'stops' ? plain(bad.words) : null}
         />
+        <WalletLeft />
         <BecauseOf of={kept} few={2} />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
@@ -2898,6 +2900,7 @@ export function SendForm({
             }}
           />
         </label>
+        <WalletLeft />
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
         {before && !before.move ? <Say of={{ words: before.words, weight: 'warns' }} /> : null}

@@ -138,9 +138,12 @@ export async function receivedBy(db: Db, wallet: Address): Promise<ReceivedFromD
 
 /** What this account's own desk paid, whichever list of it that was. */
 export async function paidBy(db: Db, account: string): Promise<PaidByDesk[]> {
-  return db<PaidByDesk[]>`
-    SELECT p.id, g.tx_hash AS transaction, p.title, v.people
-    FROM room_desks d JOIN payouts p ON p.firm_id = d.firm_id JOIN landings g ON g.payout_id = p.id
+  const rows = await db<(Omit<PaidByDesk, 'back'> & { back: string | null })[]>`
+    SELECT p.id, g.tx_hash AS transaction, p.title, v.people, f.name AS firm,
+      (SELECT sum(l.amount)::text FROM payout_lines l JOIN landing_lines o ON o.payout_id = l.payout_id AND o.idx = l.idx
+        WHERE l.payout_id = p.id AND l.version = g.version AND o.outcome = 'returned') AS back
+    FROM room_desks d JOIN firms f ON f.id = d.firm_id JOIN payouts p ON p.firm_id = d.firm_id JOIN landings g ON g.payout_id = p.id
     JOIN payout_versions v ON v.payout_id = p.id AND v.version = g.version
     WHERE d.account_id = ${account} ORDER BY g.block_time DESC, p.id LIMIT 200`;
+  return rows.map((one) => ({ ...one, back: one.back === null ? null : wire(one.back) }));
 }
