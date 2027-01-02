@@ -1,9 +1,9 @@
-await page.getByText('Sell / Short', { exact: true }).click();
-await page.getByText('Limit', { exact: true }).first().click(); await page.waitForTimeout(800);
-await page.getByLabel('Reduce only').check(); await page.waitForTimeout(800);
-const checks = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
-await page.getByLabel(/Post only/).check().catch(e=>{});
+await page.locator('button, [role=tab], [role=radio], label').filter({ hasText: /^Limit$/ }).first().click(); await page.waitForTimeout(800);
+const ro = page.getByLabel('Reduce only'); if (!(await ro.isChecked())) await ro.check();
 await page.waitForTimeout(800);
-const checks2 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
+const c1 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
+await page.getByLabel(/Post only/).check().catch(()=>{});
+await page.waitForTimeout(800);
+const c2 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
 await t.snap('d-03-ticket');
-return { checks, checks2 };
+return { c1, c2 };
