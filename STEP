@@ -1,7 +1,8 @@
 const out={};
-await page.getByRole('button',{name:'Unfreeze account'}).first().click(); for(let k=0;k<6;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/unfreeze|passkey|confirm/i.test(x)).slice(-6);
-await page.getByRole('button',{name:/^Unfreeze account$/}).last().click({timeout:10000}).catch(e=>out.e=e.message.slice(0,200)); for(let k=0;k<6;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
-const c=page.getByRole('button',{name:'Confirm with my passkey'}); out.c=await c.count(); if(out.c){await c.click(); for(let k=0;k<12;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}}
-let s=await page.locator('body').innerText(); out.frozen=s.includes('Your account is frozen'); const i=s.indexOf('Your decision'); out.d=i>=0?s.slice(i,i+200):'none'; await t.snap('p-unfrozen-decision');
+const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); let fs=await f.page.locator('body').innerText(); out.friendBefore=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]);
+await page.getByRole('button',{name:'Good'}).click({timeout:8000}).catch(()=>{}); for(let k=0;k<4;k++){await t.draws(5);}
+await t.snap('p-decision-row');
+await page.getByRole('button',{name:/Pay it now or leave it/}).click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
+await t.snap('p-decision-open');
+let s=await page.locator('body').innerText(); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold/i.test(x)&&x.length<60).slice(-8);
 return out;
