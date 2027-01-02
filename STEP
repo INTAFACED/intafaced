@@ -1,6 +1,4 @@
-await page.getByRole('tab', { name: /^Open orders/ }).or(page.getByRole('button', { name: /^Open orders/ })).first().click();
-await page.waitForTimeout(2000);
 await t.snap('c6-open-orders');
-const p = await kit.pressable(page);
-const s = JSON.stringify(p);
-return (s.match(/[^,]*(Cancel|Stop|stop)[^,]*/g)||[]).join(' | ');
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('Open orders');
+return txt.slice(i, i+700) + '\n---\n' + JSON.stringify(await page.getByRole('button', { name: /cancel|stop/i }).evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).trim())));
