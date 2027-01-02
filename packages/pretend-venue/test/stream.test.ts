@@ -221,10 +221,49 @@ describe('a market', () => {
     expect(heard.map((m) => m.channel).sort()).toEqual([...Array.from({ length: 5 }, () => 'activeAssetCtx'), 'allMids']);
     expect(Object.keys(heard.find((m) => m.channel === 'allMids')?.data.mids)).toEqual(['BTC', 'ETH', 'SOL', 'ISO', 'OLD']);
   });
+
+  it('every market at once: the whole list each second, and packed only the marks that moved', () => {
+    const { ws, world } = make();
+    ws.subscribe({ type: 'assetCtxs', dex: '' }, { type: 'fastAssetCtxs' });
+    const marks = (data: unknown): unknown => JSON.parse(inflateRawSync(Buffer.from(String(data), 'base64')).toString());
+    const first = ws.heard();
+    expect(first.map((m) => m.channel)).toEqual(['assetCtxs', 'fastAssetCtxs']);
+    expect(first[0]?.data.ctxs[1].markPx).toBe('2000.0');
+    expect(marks(first[1]?.data)).toMatchObject({ BTC: { markPx: '50000.0' }, ETH: { markPx: '2000.0' } });
+    moveMarks(world, { ETH: '2100' });
+    world.advance(1_000);
+    const next = ws.heard();
+    expect(next.filter((m) => m.channel === 'fastAssetCtxs').map((m) => marks(m.data))).toEqual([{ ETH: { markPx: '2100.0' } }]);
+  });
 });
 
 describe('an account', () => {
   const user = USER;
+  it('what it has comes at once, after each change of its own, and every five seconds without one', () => {
+    const { ws, world } = make();
+    world.deposit(USER, '100000');
+    ws.subscribe(...['clearinghouseState', 'openOrders', 'spotState'].map((type) => ({ type, user, dex: '' })));
+    const said = () => ws.heard().map((m) => [m.channel, m.data.user]);
+    const all = ['clearinghouseState', 'openOrders', 'spotState'].map((c) => [c, USER]);
+    expect(said()).toEqual(all);
+    place(world, order({ p: '40000', t: { limit: { tif: 'Gtc' } } }));
+    const [, orders] = ws.heard();
+    expect(orders?.data).toMatchObject({ dex: '', orders: [{ coin: 'BTC', limitPx: '40000.0', isTrigger: false }] });
+    world.advance(4_000);
+    expect(said()).toEqual([]);
+    world.advance(1_000);
+    expect(said()).toEqual(all);
+  });
+  it('the leverage and the room in one market come for each market by itself, at once and after each change of its own', () => {
+    const { ws, world } = make();
+    world.deposit(USER, '100000');
+    ws.subscribe(...['BTC', 'ETH'].map((coin) => ({ type: 'activeAssetData', user, coin })));
+    const heard = ws.heard();
+    expect(heard.map((m) => [m.channel, m.data.user, m.data.coin])).toEqual(['BTC', 'ETH'].map((coin) => ['activeAssetData', USER, coin]));
+    expect(heard[0]?.data.leverage.value).toBeGreaterThan(0);
+    place(world, order({}));
+    expect(ws.heard().length).toBeGreaterThan(0);
+  });
   it('first what there was, then what is new; orders and events only what is new', () => {
     const { ws, world } = make();
     world.deposit(USER, '100000');

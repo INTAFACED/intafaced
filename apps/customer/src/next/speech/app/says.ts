@@ -303,6 +303,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
           // ", $5 went out" goes on behind another sum: its comma stays in front, also where the Spanish begins with the verb.
           // A fee at the end brings its own comma, and keeps its place there.
           if (/^[,;] /.test(by[i]!) && text.startsWith(by[i]!)) return false;
+          // "4.36 left" is an amount: with the label before it, its words would stand in front of that label.
+          if (name === 'left' && /(?:^| )· /.test(by[i]!)) return false;
           if (lasts.has(name) && !/^[^\p{L}]*[\d•\ue000-\uefff]/u.test(by[i]!)) return false;
           // What stands in quotation marks is somebody's own name for a thing, or one of ours.
           if (!(free.has(name) && /[.?!]$/.test(by[i]!)) && !quoted.has(name) && name !== 'words' && REACHES.test(by[i]!)) return false;
