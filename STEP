@@ -1,7 +1,7 @@
-const txt = async (n=600) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
+const txt = async (n=900) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
 const out = {};
 const hold = async (re) => { const b = page.getByRole('button', { name: re }); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); };
-await page.getByRole('button', { name: /^I paid \$25\.00 with it/ }).click(); await page.waitForTimeout(3000); out.used = await txt(500);
 await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: /Paper Four/ }).first().click(); await page.waitForTimeout(2000); await page.getByRole('textbox').last().fill('15'); await page.waitForTimeout(3000); await hold(/^Hold to pay \$15/); await page.waitForTimeout(14000); await t.draws(30); await t.snap('l-pass-none'); out.none = await txt(800);
+await page.getByRole('button', { name: /Outdoor Three/ }).first().click(); await page.waitForTimeout(2000); await page.getByRole('textbox').last().fill('20'); await page.waitForTimeout(3000); await hold(/^Hold to pay \$20/); await page.waitForTimeout(25000); await t.draws(30); await t.snap('l-pass-lost'); out.lost = await txt(1000);
+await t.go('/money'); await t.draws(20); await t.snap('l-money-after-pass'); out.money = (await txt(2600)).match(/You can spend.{0,120}|Recent transfers.{0,700}/g);
 return JSON.stringify(out);
