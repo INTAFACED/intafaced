@@ -1,9 +1,20 @@
-const ph = await home('phone'); await new Promise(r=>setTimeout(r,800));
-await ph.go('/money'); await new Promise(r=>setTimeout(r,3000));
+const ph = await home('phone'); await new Promise(r=>setTimeout(r,500));
 const pg = ph.page;
-await pg.getByRole('button', { name: 'Pay', exact: true }).last().click(); await pg.waitForTimeout(2000);
-await pg.getByRole('button', { name: /^Send by link/ }).click(); await pg.waitForTimeout(1500);
-await pg.getByLabel('In the link').fill('5'); await pg.waitForTimeout(2000);
-await pg.getByRole('button', { name: /Review|Make|Check|\$5/ }).last().click().catch(e=>e.message); await pg.waitForTimeout(3500);
-await ph.snap('p-review');
-return { btns: (await pg.getByRole('button').allInnerTexts()).filter(Boolean).slice(-6), text: (await pg.locator('body').innerText()).slice(-500) };
+if (!(await pg.getByRole('button', { name: 'Hold to make the link' }).count())) {
+  await ph.go('/money'); await pg.waitForTimeout(3000);
+  await pg.getByRole('button', { name: 'Pay', exact: true }).last().click(); await pg.waitForTimeout(2000);
+  await pg.getByRole('button', { name: /^Send by link/ }).click(); await pg.waitForTimeout(1500);
+  await pg.getByLabel('In the link').fill('5'); await pg.waitForTimeout(2000);
+  await pg.getByRole('button', { name: 'Review' }).click(); await pg.waitForTimeout(3500);
+}
+let signs = 0;
+await pg.route('**/api/people-pay/v1/links/*/sign', route => { signs++; return route.abort('connectionfailed'); });
+const hold = async (name) => { const b = pg.getByRole('button', { name }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(1700); await pg.mouse.up(); };
+await hold('Hold to make the link'); await pg.waitForTimeout(8000);
+await ph.snap('p-lost1');
+const a = (await pg.locator('body').innerText()).slice(-500);
+const s1 = signs;
+await pg.waitForTimeout(28000);
+await ph.snap('p-lost2');
+const b = (await pg.locator('body').innerText()).slice(-500);
+return { s1, a, s2: signs, b };
