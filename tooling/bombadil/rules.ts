@@ -185,6 +185,9 @@ const look = extract((state) => {
             const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
             const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
             if (!real.length) return !said.length;
+            // Several at prices of their own: then the desk says how many prices, "2 stops". One past the liquidation closes nothing and isn't counted.
+            const split = /^(\d+) stops$/.exec(p.stop);
+            if (split) return Number(split[1]) <= new Set(real).size;
             return real.some((one) => said.includes(one)) || /part|level|of|%/i.test(p.stop);
           })
         : null,

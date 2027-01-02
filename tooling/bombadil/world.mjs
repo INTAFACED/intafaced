@@ -107,7 +107,8 @@ export const STARTS = {
     ],
   },
   'one-click on': {
-    oneClick: 'limit market 10000 ticket book chart',
+    // As `agreedAs` in base/at-once.ts and AGREED_PHONE in ui/desk/one-click-on.ts write it.
+    oneClick: { desk: 'limit market 10000 ticket book chart', phone: 'limit 10000 hold' },
     trades: [{ coin: 'ETH', side: 'buy', amount: '0.3', stop: ['0.3', 0.95] }],
     reaches: ['an order leaves at one press'],
   },
@@ -329,12 +330,21 @@ export async function world({
       await direct(exits.length ? { kind: 'place_orders', orders: [first, ...exits], actionKey: entry } : first, one);
     }
   }
-  /** One-click trading as the desk keeps a yes to it: for this account, under the name that stands on the receipt of their last order. */
-  const atOnce = (yes) => {
-    const all = Object.keys(kept).filter((name) => name.includes('desk:receipt:'));
-    if (yes && !all.length) throw new Error('no receipt says under which name one-click trading is kept');
-    return yes ? Object.fromEntries(all.map((name) => [name.replace('desk:receipt:', 'desk:one-click:'), JSON.stringify(yes)])) : {};
-  };
+  /**
+   * Their yes to one-click trading, in the browser before the desk first asks for it. The desk keeps it under a name of its own for each account, so it is put
+   * there when it asks, once: whoever switches it off in a game has it off.
+   */
+  const atOnce = (yes) => `(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      const phone = /desk:one-click-phone:/.test(name);
+      if (this === localStorage && (phone || /desk:one-click:/.test(name)) && read.call(this, name) === null && !read.call(sessionStorage, 'yes ' + name)) {
+        sessionStorage.setItem('yes ' + name, '1');
+        localStorage.setItem(name, JSON.stringify(phone ? ${JSON.stringify(yes?.phone)} : ${JSON.stringify(yes?.desk)}));
+      }
+      return read.call(this, name);
+    };
+  })()`;
 
   /** Asks the app itself, past this world. */
   const ask = (method, at, headers, sending) =>
@@ -691,7 +701,7 @@ export async function world({
       page: `<!doctype html><title>begin</title><script>
       localStorage.clear(); sessionStorage.clear();
       if (${!!people}) sessionStorage.setItem('two people', '1');
-      for (const [k, v] of Object.entries(${JSON.stringify({ ...kept, ...atOnce(STARTS[start].oneClick) }).replace(/</g, '\\u003c')})) localStorage.setItem(k, v);
+      for (const [k, v] of Object.entries(${JSON.stringify(kept).replace(/</g, '\\u003c')})) localStorage.setItem(k, v);
       location.replace(${JSON.stringify(room)});</script>`,
     };
   };
@@ -711,6 +721,8 @@ export async function world({
         .end(readFileSync(new URL('./ears.js', import.meta.url)));
     if (at.pathname === '/__world/who') return json(persons[Number(at.searchParams.get('i'))]?.sign ?? null);
     if (at.pathname === '/__world/plant.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(plant?.page ?? '');
+    if (at.pathname === '/__world/start.js')
+      return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(atOnce(STARTS[start].oneClick));
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now(), who: now.in });
     else if (at.pathname === '/__world/weather') await weather(said);
@@ -816,7 +828,8 @@ export async function world({
         if (html)
           text = text.replace(
             /<head[^>]*>/i,
-            (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`,
+            (head) =>
+              `${head}<script src="/__world/ears.js"></script>${STARTS[start].oneClick ? '<script src="/__world/start.js"></script>' : ''}${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`,
           );
         else if (/^[[{]/.test(text)) text = JSON.stringify(plant.answer(JSON.parse(text)));
         delete back['content-length'];
