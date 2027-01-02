@@ -11,7 +11,7 @@
     font-weight: 560;
   }
   & p {
-    max-width: 34ch;
+    max-width: 40ch;
     line-height: 1.45;
     text-wrap: balance;
     color: var(--w2);
