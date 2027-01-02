@@ -1,3 +1,5 @@
-print(Object.keys(kit)); print(Object.keys(t));
-await t.go('/'); await t.snap('home-en'); 
-print(await kit.squash(page.locator('body')));
+await t.long('BTC', 1000, { stop: false });
+await t.go('/desk'); await t.settle?.(); 
+const form = page.locator('body');
+await t.snap('desk-en');
+print((await kit.pressable(page)).slice(0,3500));
