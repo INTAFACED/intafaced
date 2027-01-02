@@ -1,9 +1,5 @@
-await page.getByRole('button', { name: /^Follow the trend/ }).click(); await page.waitForTimeout(2500);
-const rv = page.getByRole('button', { name: 'Review strategy' });
-if (await rv.count()) { await rv.click(); await page.waitForTimeout(3000); }
-const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean);
-const run = page.getByRole('button', { name: /backtest|run the test|Test it/i }).last();
-if (await run.count()) { await run.click(); await page.waitForTimeout(12000); }
-await t.snap('lab-2');
+await page.getByRole('button', { name: 'Automate this idea' }).click(); await page.waitForTimeout(4000);
+await t.snap('lab-3');
 const tx = await page.locator('body').innerText();
-return { before: btns, tx: tx.slice(0,2200), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,40) };
+const i = tx.indexOf('Automate');
+return { tx: tx.slice(i, i+2500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,40), inputs: await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'), e.placeholder, e.value, e.closest('label')?.innerText])) };
