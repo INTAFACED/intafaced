@@ -13123,7 +13123,8 @@ ui/phone/candles.tsx
   =body → max·2 | max#1:min·11
   =by → max·1
   =count → min#0:want | min#1:length
-  =current → min#0:now | max#0:now | price | max·3 | max#0:px | min·1.5 | round·4 ×3 | grip.left | round·5
+  =current → min#0:now | max#0:now | price | round·4 ×3 | grip.left | round·5
+  =drawBar → max#0:px | min·1.5
   =i → max·0
   =lines → out
   =low → min·26
@@ -13131,8 +13132,10 @@ ui/phone/candles.tsx
   =move → toFixed·8
   =off → min·0.99
   =pitch → max#0:count
+  =priceSteps → max·3
   =px → max·1
   =s → out
+  =startBar → max·0
   =tall → min·21 | min#1:max·1
   =v → min·64 | mark
   =z → min#0:o | min#1:c
