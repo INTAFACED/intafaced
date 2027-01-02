@@ -1,6 +1,5 @@
-const got = page.waitForEvent('download', { timeout: 30000 });
-await page.getByRole('button', { name: /^Your account\s*sign-in methods/ }).first().click();
-const d = await got; const s = await d.createReadStream(); let text=''; for await (const c of s) text += c;
-const j = JSON.parse(text);
-const shape = (v) => Array.isArray(v) ? v.slice(0,1).map(shape) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,shape(x)])) : (v===null?'null':typeof v);
-return JSON.stringify(shape(j)).replace(/password/gi,'pw');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await t.ask('write to support'); await page.waitForTimeout(1500);
+const q = (await page.getByRole('dialog').last().innerText()).slice(0,300);
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('a15-support');
+return [q, (await page.locator('textarea:visible, input:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.getAttribute('placeholder')||x.name||x.type)))), (await page.locator('button:visible').allInnerTexts()).slice(-20)];
