@@ -1,0 +1,64 @@
+const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/services/svc-get-paid/package.json');
+const { generatePrivateKey, privateKeyToAccount } = need('viem/accounts');
+await kit.room('get-paid');
+const laptop = t;
+const call = (on, path, body) =>
+  on.page.evaluate(
+    async ([path, body]) => {
+      const r = await fetch('/api/get-paid' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    },
+    [path, body],
+  );
+const morning = await call(laptop, '/v1/morning');
+print('morning', morning.status, JSON.stringify(morning.body?.paidInto ?? morning.body));
+const made = await call(laptop, '/v1/offers', { id: crypto.randomUUID(), title: 'One hour', amount: '120', kind: 'once' });
+print('offer', made.status, made.status < 300 ? '' : JSON.stringify(made.body));
+const own = privateKeyToAccount(generatePrivateKey());
+const at = Math.floor(Date.now() / 1000);
+const { network, paidInto } = morning.body;
+const signature = await own.signTypedData({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: network.chainId, verifyingContract: network.token },
+  types: { PayInto: [ { name: 'what', type: 'string' }, { name: 'wallet', type: 'address' }, { name: 'seller', type: 'string' }, { name: 'at', type: 'uint256' } ] },
+  primaryType: 'PayInto',
+  message: { what: 'Pay what I sell into this wallet. This moves no money.', wallet: own.address.toLowerCase(), seller: '@' + paidInto.seller, at: BigInt(at) },
+});
+const set = await call(laptop, '/v1/paid-into', { wallet: own.address, at, signature });
+print('asked', set.status, JSON.stringify(set.body));
+print('read', JSON.stringify((await call(laptop, '/v1/paid-into')).body));
+const phone = await open('phone');
+const row = (on) => on.page.getByRole('button', { name: /Your sales go to another wallet/ }).filter({ visible: true }).first();
+for (const on of [laptop, phone]) {
+  await on.page.goto(kit.PUBLIC + '/home');
+  await row(on).waitFor({ timeout: 60000 });
+  await on.settle();
+  await on.snap('1-home');
+  print(on.size, 'Home says:', await row(on).innerText());
+}
+await row(phone).click();
+await phone.page.getByRole('button', { name: 'Stop this change' }).waitFor();
+await phone.snap('2-where-it-is-stopped');
+print('phone is at', phone.page.url());
+await phone.page.goto(kit.PUBLIC + '/home');
+await phone.settle();
+await kit.wait(6000);
+await phone.snap('3-home-after-seen');
+print('phone after it was seen there:', await row(phone).count());
+await laptop.page.reload();
+await row(laptop).waitFor({ timeout: 60000 });
+print('laptop still says it:', await row(laptop).count());
+await row(laptop).click();
+await laptop.page.getByRole('button', { name: 'Stop this change' }).waitFor();
+await laptop.snap('2-where-it-is-stopped');
+await laptop.page.getByRole('button', { name: 'Stop this change' }).click();
+await laptop.page.getByRole('button', { name: 'Stop this change' }).waitFor({ state: 'hidden' });
+print('after Stop', JSON.stringify((await call(laptop, '/v1/paid-into')).body));
+await laptop.page.goto(kit.PUBLIC + '/home');
+await laptop.settle();
+await kit.wait(4000);
+await laptop.snap('3-home-after-stop');
+print('laptop after Stop:', await row(laptop).count());
