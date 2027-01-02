@@ -1,6 +1,5 @@
-t = await open('phone'); const p = t.page; const d = p.getByRole('dialog').last();
-await d.getByRole('button', {name:'Stop it'}).first().click(); await p.waitForTimeout(3000); print((await kit.pressable(p)).slice(0,500));
-const names = await kit.pressable(p); const m = names.match(/Hold to [a-z ]+/); print(m?.[0]); const at = Date.now();
-if (m) { const h = d.getByRole('button', {name:m[0]}).first(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); }
-for (let i=0;i<30;i++) { await p.waitForTimeout(1000); if (!/You can confirm it|Stop it\b/.test((await d.innerText()).slice(0,200))) break; }
-print('gone after ' + Math.round((Date.now()-at)/1000) + ' s'); print((await d.innerText()).slice(0,500)); await t.snap('pm-stopped');
+t = await open('phone'); const p = t.page;
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
+await p.getByRole('button', {name:'Your account'}).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', {name:/Add a passkey/}).first().click(); await p.waitForTimeout(6000);
+print((await p.getByRole('dialog').last().innerText()).slice(0,600)); print((await kit.pressable(p)).slice(0,600));
