@@ -1,4 +1,15 @@
 const m = page.locator('main.rm');
-await m.getByRole('button',{name:'Daftar kasir'}).or(m.getByText('Daftar kasir',{exact:true})).first().click(); await page.waitForTimeout(3000);
-await t.snap('id-cashiers-empty');
-return [await m.innerText(), await m.locator('button, input, select, a').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.getAttribute('placeholder')||e.type)+(e.disabled?' (off)':'')))];
+const out=[];
+for (const [n,pin] of [['Kasir Uji','246810'],['Manajer Uji','135790']]) {
+  await m.getByRole('textbox').first().fill(n);
+  await m.getByPlaceholder('6 sampai 8 angka').fill(pin);
+  await m.getByRole('button',{name:'Tambah kasir'}).click(); await page.waitForTimeout(3500);
+  out.push(await m.innerText());
+  out.push(await m.locator('a, input, [data-url]').evaluateAll(es=>es.map(e=>e.href||e.value||e.getAttribute('data-url'))));
+  await t.snap('id-cashier-'+(n.startsWith('Kasir')?'link':'link2'));
+  if (n.startsWith('Manajer')) { await m.getByRole('button',{name:/Jadikan/}).click(); await page.waitForTimeout(3000); out.push(await m.innerText()); await t.snap('id-made-manager'); }
+  await m.getByRole('button',{name:'Semua kasir'}).click(); await page.waitForTimeout(1500);
+}
+await t.snap('id-cashiers-list');
+out.push(await m.innerText());
+return out;
