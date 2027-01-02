@@ -1,9 +1,6 @@
-const p = await home('phone'); globalThis.p = p
-await p.page.goto(new URL('/follow', p.page.url()).href)
-await p.page.waitForTimeout(6000)
-await p.snap('ph-follow')
-await p.page.getByRole('button',{name:'Profitable trader, losing copy'}).click()
-await p.page.waitForTimeout(4000)
 await p.snap('ph-answer')
 const x = await p.page.locator('main.fo').innerText()
-return x.slice(0,2500)
+await p.page.evaluate(() => { window.__c = []; Object.defineProperty(navigator.clipboard, 'writeText', { value: async (x) => { window.__c.push(x) }, configurable: true }) })
+await p.page.getByRole('button',{name:'Copy the answer'}).click()
+await p.page.waitForTimeout(1500)
+return x.slice(0,2600)+'\n--- COPY\n'+(await p.page.evaluate(()=>window.__c.at(-1)))
