@@ -1,0 +1,32 @@
+// A BTC long over several levels of the book, with a stop and a target, and the review of its reversal on the phone and on the desk. Nothing is turned.
+print('money', String(await kit.venueMoney(user)));
+print(await t.long('BTC', 60000, { stop: 58800, target: 61200, leverage: 20 }));
+await kit.depth('BTC', 25000);
+const rowsOf = (words) => words.match(/(Est\. (?:exit|entry)|Worst (?:exit|entry))\s*([\d,.]+)/g);
+const ph = await open('phone');
+await ph.go('/coin/BTC');
+await ph.settle();
+await kit.wait(3000);
+await ph.page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last().tap();
+await ph.page.getByRole('button', { name: 'Turn around', exact: true }).filter({ visible: true }).last().tap();
+const sheet = ph.page.getByRole('dialog').last();
+const allow = sheet.getByRole('button', { name: /^(Allow|Agree)/ }).first();
+const entry = sheet.getByText('Est. entry', { exact: true });
+for (let i = 0; i < 60 && !(await kit.vis(entry)); i++) {
+  if (await kit.vis(allow)) await allow.tap().catch(() => {});
+  await kit.wait(500);
+}
+if (!(await kit.vis(entry))) print(await kit.squash(sheet));
+await entry.waitFor({ timeout: 5000 });
+print('phone', rowsOf(await kit.squash(sheet)));
+print(await kit.squash(sheet));
+await sheet.getByText('Est. entry', { exact: true }).scrollIntoViewIfNeeded();
+print(await ph.snap('reversal'));
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+await t.settle();
+await kit.wait(3000);
+await page.getByRole('button', { name: /^Reverse / }).first().click();
+const review = page.getByRole('dialog').last();
+await review.getByText('Est. entry', { exact: true }).waitFor({ timeout: 30000 });
+print('desk', rowsOf(await kit.squash(review)));
+print(await t.snap('reversal'));
