@@ -1,9 +1,2 @@
 globalThis.say = print; const p = mm.t.page;
-await wal(/INTAFACED wallet/);
-await p.goto(kit.PUBLIC + '/home'); await kit.wait(4000); await body(500);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(2000);
-await p.getByPlaceholder(/@handle/).last().fill(addr); await p.getByPlaceholder('0', { exact: true }).last().fill('300'); await kit.wait(2500);
-await p.getByRole('button', { name: /^(Review|Send)/ }).last().click(); await kit.wait(2500);
-await p.getByRole('textbox').last().fill(addr.slice(-4));
-await p.getByRole('checkbox').last().check().catch(() => p.getByText('I am not located in').last().click());
-await kit.wait(800); await mm.t.snap('send'); await hold(p, /Hold to send/); await kit.wait(12000); await mm.t.snap('sent'); await body(600);
+await mm.t.snap('send'); await hold(p, /Hold to send/); await kit.wait(15000); await mm.t.snap('sent'); print((await kit.squash(p.locator('body'))).slice(-500));
