@@ -22,7 +22,8 @@ const move = async (what = ['trade', 'identity', 'protocol', 'venue'], { onShut 
   const done = new Promise((r) => c.on('close', r)); let shutAt = null;
   (async () => { while (shutAt === null && c.exitCode === null) { if (fs.existsSync(PAUSE)) { shutAt = Date.now(); say('DOOR SHUT'); await onShut?.(); } await new Promise((r) => setTimeout(r, 20)); } })().catch((e) => say('onShut failed', String(e.message).slice(0, 300)));
   const code = await done, t1 = Date.now(); let n = 0;
-  while (Date.now() - t1 < 4000) { n = await fetch(`${kit.here.exchange}/tickers`).then((r) => r.json()).then((x) => (Array.isArray(x) ? x.length : Object.keys(x).length)).catch(() => 0); if (n) break; await new Promise((r) => setTimeout(r, 100)); }
+  const marks = async () => { const x = await fetch('http://127.0.0.1:17500/api/v1/venue/tickers').then((r) => r.json()).catch(() => null); return x?.value ? Object.values(x.value).filter((y) => Number.isFinite(Number.parseFloat(y?.mark)) || Number.isFinite(Number.parseFloat(y?.last))).length : 0; };
+  while (Date.now() - t1 < 4000) { n = await marks(); if (n >= 320) break; await new Promise((r) => setTimeout(r, 250)); }
   fs.rmSync(PAUSE, { force: true });
   say('DOOR OPEN after', shutAt ? ((Date.now() - shutAt) / 1000).toFixed(1) + ' s' : 'never shut', 'exit', code, '·', said.split('\n').filter((l) => /switch:/.test(l)).join(' ').trim().slice(0, 300), '· prices', n);
 };
@@ -34,6 +35,7 @@ const wires = (p, n) => { const posts = []; p.on('request', (r) => { if (r.metho
 // Which answers about the account come after the door opens, and does the position's row ever leave?
 await t.go('/trade/futures'); await page.waitForTimeout(5000);
 page.on('response', async (r) => { const u = new URL(r.url()); if (/venue\/(positions|account|open-orders|balances|tickers|summary|orders|together)|together/.test(u.pathname) || r.status() >= 400) { const b = await r.text().catch(() => ''); const bad = [...b.matchAll(/"(?:code|intafacedCode)":"([^"]+)"/g)].map((m) => m[1]); if (r.status() >= 400 || bad.length) say(r.status(), u.pathname, [...new Set(bad)].join(','), b.slice(0, 160)); } });
-let was = ''; let on = true; const row = (async () => { while (on) { const now = await page.evaluate(() => { const x = document.body.innerText; return `row ${/Long 1×[\s\S]{0,40}0\.01065/.test(x) ? 'there' : 'GONE'}; ${[...x.matchAll(/Exits not checked|Waiting for (?:account|open trades|fresh prices|depth)|\d+ s old|Trades late|Checking your account…|can’t be confirmed/g)].map((m) => m[0].replace(/\d+/, '#')).join(', ')}`; }).catch(() => 'no page'); if (now !== was) say(now); was = now; await new Promise((r) => setTimeout(r, 50)); } })();
+const ph = await open('phone'); await ph.page.goto(kit.PUBLIC + '/home').catch(() => {}); await ph.page.waitForTimeout(4000); await frontLike(ph.page.context()); await frontLike(page.context());
+let on = true; const words = '', look = (p, name) => (async () => { let was = ''; while (on) { const now = await p.evaluate(() => { const x = document.body.innerText; return `row ${/Long 1×[\s\S]{0,40}0\.01065/.test(x) ? 'there' : 'GONE'}; ${[...x.matchAll(/Exits not checked|Waiting for (?:account|open trades|fresh prices|depth)|\d+ s old|Trades late|Checking your account…|No\w* answer[^\n]*|[^\n]*can’t be confirmed[^\n]*/g)].map((m) => m[0].replace(/\d+/, '#')).join(', ')}`; }).catch(() => 'no page'); if (now !== was) say(name, now); was = now; await new Promise((r) => setTimeout(r, 50)); } })(); const row = Promise.all([look(page, 'laptop'), look(ph.page, 'phone ')]);
 for (let i = 0; i < 2; i++) { await move(i ? ['trade', 'identity'] : undefined); await page.waitForTimeout(8000); }
 on = false; await row; say('held', JSON.stringify(held).slice(0, 250));
