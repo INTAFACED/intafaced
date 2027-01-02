@@ -1,5 +1,6 @@
-const b = buyer; await b.page.getByRole('button',{name:'Español'}).click(); await b.page.waitForTimeout(3000); await b.snap('45-buyer-till-es');
-print((await b.page.locator('body').innerText()).slice(0,500));
-await b.page.getByRole('button',{name:/INTAFACED/}).click(); await b.page.waitForTimeout(8000); await b.snap('46-buyer-till-es-account');
-print('--- ACCOUNT'); print((await b.page.locator('body').innerText()).slice(-500));
-print((await kit.pressable(b.page)).slice(-500));
+const b = buyer; await hold(b.page, /^Mantené apretado/); await b.page.waitForTimeout(9000); await b.snap('47-buyer-till-paid');
+print((await b.page.locator('body').innerText()).slice(-400));
+await b.page.getByRole('button',{name:'English'}).click().catch(e=>print('no english btn')); await b.page.waitForTimeout(2000);
+await page.waitForTimeout(3000); await t.snap('48-till-paid');
+print('SELLER', (await page.locator('body').innerText()).slice(-600));
+print((await kit.pressable(page)).slice(-600));
