@@ -69,7 +69,7 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
             </button>
           ) : null}
           {first.copy ? (
-            <button type="button" className="press" onClick={first.back}>
+            <button type="button" className="press quiet" onClick={first.back}>
               Import from Hyperliquid
             </button>
           ) : null}

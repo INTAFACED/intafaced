@@ -73,7 +73,7 @@
 .glass .home .ft-doors {
   flex: 1;
   min-height: 0;
-  padding: 12px 20px 18px;
+  padding: 12px 20px 18px 22px;
   overflow: auto;
 }
 .glass .home .ft-doors section {
@@ -81,9 +81,18 @@
 }
 .ph .ft-doors {
   grid-template: none / 1fr;
-  padding: 2px 0 4px;
+  gap: 0;
+  padding: 4px 16px 6px;
   & h2 {
     font-size: 16px;
+  }
+  /* On the phone both stand in one card, with a fine line between them. */
+  & section {
+    padding: 13px 0 15px;
+    border: none;
+    border-block-start: 1px solid var(--hair);
+    border-radius: 0;
+    background: none;
   }
   & h3 {
     font-size: 16px;
@@ -97,6 +106,7 @@
     min-width: 44px;
     min-height: 44px;
     font-size: 13px;
+    text-align: end;
   }
   & .ft-door-do .press {
     flex: 1 1 auto;

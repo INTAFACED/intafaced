@@ -536,7 +536,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </>
       ) : isNew && everything && !scenario ? (
         <>
-          <Lead label="Everything you have" figure={cash(everything)} />
+          <Lead label="Everything you have" figure={<Cents of={cash(everything)} />} />
           <Pane label="Where to begin" className="ft-begin">
             <TwoDoors first={first} go={open} />
           </Pane>
@@ -1064,6 +1064,15 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     </Pane>
   );
 }
+const Cents = ({ of }: { of: string }): JSX.Element => {
+  const [whole, cents] = of.split('.');
+  return (
+    <>
+      {whole}
+      {cents ? <i>{`.${cents}`}</i> : null}
+    </>
+  );
+};
 /** The price moves, and with it the figure and the move it stands for. */
 const Cost = ({ need }: { need: Need }): JSX.Element => {
   const plug = usePlug();
