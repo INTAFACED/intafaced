@@ -205,6 +205,9 @@ function apart(stand, step, told) {
   });
 }
 
+/** What the program that makes a room's tables is told of it. Without `database` a second room on one service would be given the role of the first. */
+export const tablesOf = ({ schema, service, connections, database }) => ({ schema, service, connections, database });
+
 /** Its role and its tables. The steps are the service's own `drizzle`, run as every service of the stack runs them. */
 async function migrate({ room, stackSecrets, dbPort, roomUrl, repo }) {
   const admin = readJson(stackSecrets)?.pgAdmin;
@@ -432,9 +435,8 @@ export function keep(
     practise = (stand) =>
       room.practice.withTheApp ? exchangeOfTheApp(room) : practiceOf(room, { paths, repo: stand.dir, anvil: stand.anvil }),
     migrate = (stand, roomUrl) => {
-      const { schema, service, connections } = room;
       const { stackSecrets } = paths;
-      return apart(stand, 'migrate', { room: { schema, service, connections }, stackSecrets, dbPort, roomUrl, repo: stand.dir });
+      return apart(stand, 'migrate', { room: tablesOf(room), stackSecrets, dbPort, roomUrl, repo: stand.dir });
     },
     start = (env, stand) => startOf(room, { paths, repo: stand.dir, env }),
     answers = (gone) => answersAt(room.port, gone),

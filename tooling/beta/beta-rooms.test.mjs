@@ -27,6 +27,7 @@ import {
   roomPaths,
   serve,
   settingsOf,
+  tablesOf,
 } from './beta-rooms.mjs';
 import { clearStands, makeStand, networkOf, pageOf, standAt } from './beta-rooms-stand.mjs';
 import { PARTS, ROOMS, edgeRooms, onBeta, pagesBeside, partSettings, roomsIn, walletNodesWith } from './beta-rooms-list.mjs';
@@ -491,7 +492,10 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
     assert.equal(url.username, `svc_${one.database ?? one.schema}`);
     // Two rooms on one service never meet in the same tables.
     assert.equal(url.pathname, `/${one.database ?? 'intafaced_local_test'}`);
-    assert.ok(roleSql(one, url.password).includes(`CREATE ROLE ${url.username};`));
+    // By what the program that makes the tables hears, and it hears it as text: the role it makes is the one the room then comes in as.
+    const told = JSON.parse(JSON.stringify(tablesOf(one)));
+    assert.ok(roleSql(told, url.password).includes(`CREATE ROLE ${url.username};`));
+    assert.equal(roleSql(told, url.password), roleSql(one, url.password));
     assert.deepEqual(envOf(one, { paths, dbPort: 18460, env }), own, 'the second start finds the same password and keys');
     assert.match(roleSql(one, url.password), new RegExp(`CONNECTION LIMIT ${one.connections + 2}`));
     return url.password;
