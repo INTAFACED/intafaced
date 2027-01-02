@@ -1,16 +1,5 @@
 const T = globalThis.o; const p = T.page;
-const total = () => p.evaluate(()=>{ const t=document.body.innerText; const m=t.match(/Everything you have\s*\n\s*([^\n]+)/); const w=t.match(/On its way[^\n]*\n?[^\n]*/); const out=t.match(/Went out[^\n]*\n?[^\n]*/); return [m&&m[1], w&&w[0].replace(/\n/g,' '), out&&out[0].replace(/\n/g,' ')].join(' | '); });
-await p.getByRole('textbox',{name:'Amount $'}).fill('400'); await p.waitForTimeout(800);
-const btn = p.getByRole('button',{name:/^Move|Take back \$|\$400/}).last();
-const label = await btn.innerText();
-await btn.click();
-await p.waitForTimeout(1200);
-const seen = [label, 'before reload: '+await total()];
-for (let r=0;r<2;r++){
-  await p.reload();
-  const t0=Date.now(); let last='';
-  while (Date.now()-t0 < 14000) { const v = await total(); if (v!==last){ seen.push(((Date.now()-t0)/1000).toFixed(1)+'s: '+v); last=v; if (seen.length<6) await T.snap('03-reload-'+r+'-'+seen.length); } await p.waitForTimeout(200); }
-  seen.push('--- reload '+r+' done');
-}
-await T.snap('04-after');
-return seen.join('\n');
+await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(2000);
+await T.snap('03-review');
+const txt = await p.locator('body').innerText();
+return { press: JSON.stringify((await kit.pressable(p))).match(/button[^,]*(Confirm|Send|Take|Move|Sign|Enter)[^,]*/g), txt: txt.split('\n').join(' | ').match(/.{0,100}(Amount|Fee)[^]{0,400}/)?.[0] };
