@@ -186,11 +186,11 @@ export class Service implements MoneyWorld {
   }
   /** `url`: at another copy than the first one. */
   door = (room: Room, url = this.url, timeoutMs = 20_000): MoneyDoor =>
-    moneyDoor({ url, service: SERVICE[room], secret: this.secret, timeoutMs });
+    moneyDoor({ s2s: undefined, url, service: SERVICE[room], secret: this.secret, timeoutMs });
 
-  spending = (): DayDoor => dayDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  spending = (): DayDoor => dayDoor({ s2s: undefined, url: this.url, secret: this.secret, timeoutMs: 20_000 });
   /** What a wallet asks before it signs a payment of its own. */
-  leaves = (): LeavesDoor => leavesDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  leaves = (): LeavesDoor => leavesDoor({ s2s: undefined, url: this.url, secret: this.secret, timeoutMs: 20_000 });
   /** A plain transfer that the wallet itself sends. */
   transfer(wallet: string, to: string, amount: string): void {
     const data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [hexOf(to), toUnits(amount)] });

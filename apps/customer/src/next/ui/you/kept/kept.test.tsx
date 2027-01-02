@@ -1798,8 +1798,8 @@ it('says one thing about a main key that this browser doesn’t know, and offers
 });
 // Catches: somebody with two friends who made a key first and then stands before a form that never goes on (the beta, 1 Jan 2027).
 // And three friends, all told that one of them can be away: with a stolen key all three are needed (1 Jan 2027).
-it('asks for four friends at the start, and says what they do for a lost key and for a stolen one', async () => {
-  const three = 'At least three, four recommended. Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable.',
+it('asks for five friends at the start, and says what they do for a lost key and for a stolen one', async () => {
+  const three = 'At least three, five recommended. Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
     offer = is(partial<Offer>({ waits, dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: true }));
   const start = await show({ accounts: some(), offer, draft: is(null) }, 'protect');
   expect(start.indexOf(three)).toBeGreaterThan(0);
@@ -1813,7 +1813,7 @@ it('asks for four friends at the start, and says what they do for a lost key and
     ),
   );
   expect(document.querySelector('.k-try .k-say')!.textContent).toContain(
-    'Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable.',
+    'Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
   );
   const key = is({ address: '0xkey', copied: false, made: 0 }),
     form = async (many: number): Promise<string> => {
@@ -1824,8 +1824,14 @@ it('asks for four friends at the start, and says what they do for a lost key and
   const enough = await form(3);
   expect(enough).toContain('2 of 3 must sign');
   expect(enough).not.toContain(three);
-  expect(enough).toContain('all 3. With a fourth, one can be unavailable if your key is stolen.');
-  expect(await form(4)).not.toContain('With a fourth');
+  // Catches: three or four friends, and nobody says that two of them are enough against somebody who doesn't look.
+  const two = 'Any two of them can take over the account unless you stop them within';
+  for (const many of [3, 4]) expect(await form(many)).toContain(two);
+  expect(await form(5)).not.toContain(two);
+  const kept = (many: number, need: number) =>
+    show({ accounts: some(account({ key: 'main', guardians: friends.slice(0, many), need })), offer }, 'kept money');
+  expect(await kept(3, 2)).toContain(`3 friends on this account. ${two}`);
+  expect(await kept(5, 3)).not.toContain(two);
 });
 
 describe('friends by name', () => {
