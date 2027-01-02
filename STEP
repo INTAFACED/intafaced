@@ -1,5 +1,9 @@
-const r=[];
-await page.locator('button:visible, a:visible',{hasText:/See how it does/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
-await t.snap('49-idea-running');
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); r.push(s.slice(0,1500));
+const p = ph2.page; const r=[];
+await p.bringToFront(); await p.goto('https://app.local-test.invalid/lab'); await p.waitForTimeout(8000);
+await p.locator('button:visible',{hasText:/See how it does|Buy BTC when|Buy the dip|\$200/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,200))); await p.waitForTimeout(5000);
+await ph2.snap('50-idea');
+r.push((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+await p.locator('button:visible',{hasText:/^Stop it/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,300))); await p.waitForTimeout(3000);
+await ph2.snap('51-idea-stop');
+r.push('AFTER PRESS: '+(await p.locator('button:visible').allInnerTexts()).join('|').replace(/\n/g,' ').slice(-400));
 return r.join('\n');
