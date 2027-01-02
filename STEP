@@ -1,6 +1,6 @@
 const p = globalThis.op; globalThis.n = kit.phone().length;
-await p.getByRole('button', { name: /^Take back|^Spending Money you pay with/ }).first().waitFor({ timeout: 5000 }).catch(() => {});
-await p.goto('/my/payday'); await p.waitForTimeout(5000);
+await p.goto('/money'); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /^Pay yourself/ }).first().click(); await p.waitForTimeout(3500);
 print(p.url() + ' H: ' + (await p.locator('h1,h2,h3').allInnerTexts()).join(' | ').slice(0, 400));
 const b = p.getByRole('button', { name: /Set aside a bill/ }); print('set aside: ' + (await b.count()));
-if (await b.count()) { await b.first().click(); await p.waitForTimeout(1500); const d = p.locator('[role=dialog], form, .pp-bill').last(); print((await p.locator('input,select').evaluateAll((a) => a.filter((x) => x.offsetParent).map((x) => `${x.type} ${x.name} ${x.getAttribute('aria-label') ?? x.closest('label')?.innerText ?? ''} ${x.placeholder}`))).join(' | ')); }
+if (await b.count()) { await b.first().click(); await p.waitForTimeout(1500); print((await p.locator('input,select').evaluateAll((a) => a.filter((x) => x.offsetParent).map((x) => `${x.type} ${x.name} ${x.getAttribute('aria-label') ?? x.closest('label')?.innerText ?? ''} ${x.placeholder}`))).join(' | ')); }
