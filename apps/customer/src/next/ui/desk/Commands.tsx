@@ -613,6 +613,7 @@ export function Commands({
   const says = useDeskWords(),
     [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
     { offered: clickOffered, on: clickOn } = useOneClick(),
+    lists = !!p.kept && p.mode !== 'watching',
     beside = useBeside(),
     pays = usePays(p),
     [win] = (val(useFeed(p.money?.trades ?? p.trades ?? NOT_YET)) ?? [])
@@ -685,7 +686,7 @@ export function Commands({
             },
           ]
         : []),
-      ...(p.kept && p.mode !== 'watching'
+      ...(lists
         ? [
             {
               id: 'checklist',
@@ -920,8 +921,7 @@ export function Commands({
     clickOn,
     clickOffered,
     p.slippage,
-    p.kept,
-    p.mode,
+    lists,
     payOut,
     paySays,
   ]);
