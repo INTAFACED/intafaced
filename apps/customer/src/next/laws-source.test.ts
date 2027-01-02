@@ -14970,10 +14970,11 @@ ui/rooms/till/sale.tsx
   =isAbove → shared ×2 | shared.left | amount
   =leaving → leaving
   =left → noBetter#0:shared.left | noBetter#0:shared
-  =lies → amount
+  =lies → ours | amount
   =much → waiting
   =off → short | limit
   =offered → amount ×3
+  =openOurs → spend
   =options → wallet
   =page → value
   =paid → value.buys | value
