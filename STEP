@@ -1,15 +1,25 @@
 const m = page.locator('main.rm');
-const out=[];
-for (const [n,pin] of [['Kasir Uji','246810'],['Manajer Uji','135790']]) {
-  await m.getByRole('textbox').first().fill(n);
-  await m.getByPlaceholder('6 sampai 8 angka').fill(pin);
-  await m.getByRole('button',{name:'Tambah kasir'}).click(); await page.waitForTimeout(3500);
-  out.push(await m.innerText());
-  out.push(await m.locator('a, input, [data-url]').evaluateAll(es=>es.map(e=>e.href||e.value||e.getAttribute('data-url'))));
-  await t.snap('id-cashier-'+(n.startsWith('Kasir')?'link':'link2'));
-  if (n.startsWith('Manajer')) { await m.getByRole('button',{name:/Jadikan/}).click(); await page.waitForTimeout(3000); out.push(await m.innerText()); await t.snap('id-made-manager'); }
-  await m.getByRole('button',{name:'Semua kasir'}).click(); await page.waitForTimeout(1500);
+const boxes = m.locator('.till-limits').getByRole('textbox');
+await boxes.nth(0).fill('50.000'); await boxes.nth(1).fill('500.000');
+await t.snap('id-limits-typed');
+await m.getByRole('button',{name:'Simpan'}).click(); await page.waitForTimeout(3500);
+await t.snap('id-limits-saved');
+const out=[await m.locator('.till-limits').innerText()];
+await page.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
+const links={};
+for (const n of ['Kasir Uji','Manajer Uji']) {
+  await m.locator('.till-staff button').filter({hasText:n}).click(); await page.waitForTimeout(800);
+  await m.getByRole('button',{name:'Salin link'}).click(); await page.waitForTimeout(500);
+  links[n]=await page.evaluate(()=>window.__c.at(-1));
+  await m.getByRole('button',{name:'Semua kasir'}).click(); await page.waitForTimeout(800);
 }
-await t.snap('id-cashiers-list');
+globalThis.links=links;
+await m.getByRole('button',{name:'Kembali ke kasir'}).click(); await page.waitForTimeout(2000);
 out.push(await m.innerText());
+out.push(Object.values(links).map(l=>typeof l==='string'?new URL(l).pathname.replace(/work-.*/,'work-…')+' hash:'+(new URL(l).hash.length):l));
+const c = await kit.another('phone','cashier');
+globalThis.c=c;
+await c.page.goto(links['Kasir Uji']); await c.page.waitForTimeout(4000);
+await c.snap('cashier-begin');
+out.push(await c.page.locator('main.rm').innerText());
 return out;
