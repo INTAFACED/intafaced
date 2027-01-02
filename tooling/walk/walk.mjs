@@ -31,7 +31,9 @@
  * them under the beta's own addresses, which become names of that machine on the way.
  *
  * The person has allowed trading already, as somebody who used the app before. With --untouched they have only signed up. Their first dollars lie
- * in their own wallet, as the beta gives them to everybody new. Some there still have theirs in Spending:
+ * in their own wallet, as the beta gives them to everybody new. They filled in the whole form for signing up. Whoever we send the beta's address
+ * passes the login in front of it and never sees that form: `kit.openTester({ size: 'phone', invited: kit.freshTester() })` is one of them, signed out,
+ * and the first press that needs an account makes it. Some there still have theirs in Spending:
  * `const old = await kit.another('laptop', 'older', { older: true })` is one of them. Prices are the real
  * market's; with --own-prices they are made up (BTC 60000, ETH 3000, SOL 150) and stand still until a step moves one.
  *
