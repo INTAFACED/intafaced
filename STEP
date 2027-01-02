@@ -1,6 +1,6 @@
-print('ASK', await t.ask('long btc risk $100 stop 2%'));
-await t.snap('05-size-by-risk');
-await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-await t.snap('06-review');
-const d = page.getByRole('dialog').last(); print('REVIEW', (await d.innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,1200));
-print('BUTTONS', (await d.getByRole('button').allInnerTexts().catch(()=>[])).join(' | '));
+const c = page.getByRole('button', { name: /^Confirm buy BTC/ }).last();
+if (!(await c.isVisible().catch(()=>false))) { await page.keyboard.press('Escape'); await t.ask('long btc risk $100 stop 2%'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); }
+await c.click(); await page.waitForTimeout(3500);
+await t.snap('07-after-confirm');
+const d = page.getByRole('dialog').last(); print('AFTER', (await d.innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,900));
+print('BOOK', await t.book());
