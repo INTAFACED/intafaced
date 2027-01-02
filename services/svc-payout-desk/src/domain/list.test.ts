@@ -141,14 +141,17 @@ describe('reading a file', () => {
     ['1.250', 'This can be 1250 or 1.25. Write 1250, or 1.25.'],
     ['12.500', 'This can be 12500 or 12.5. Write 12500, or 12.5.'],
     ['2.000', 'This can be 2000 or 2. Write 2000, or 2.'],
-    ['1.125', 'This can be 1125 or 1.125. Write 1125, or 1.1250.'],
+    ['1.125', 'This can be 1125 or 1.125. Write 1125, or an amount with at most two decimals.'],
   ])('%s in a file is refused, and a program is asked about it', (amount, message) => {
     const said = (list: Parameters<typeof readList>[0]) => checkList(readList(list), known()).problems;
     const problem = { code: 'amount_two_ways', message };
     expect(said({ csv: `address;amount\n${A};${amount}` })).toEqual([{ ...problem, line: 2, level: 'error' }]);
+    const small = /or ([\d.]+)\.$/.exec(message)?.[1];
+    // Nobody can be paid 1.125, so for that one only the other way is left.
+    if (small === undefined) return;
     if (parseAmount(amount) <= parseAmount('1000'))
       expect(said({ lines: [{ address: A, amount }] })).toEqual([{ ...problem, line: 1, level: 'warning' }]);
-    expect(said({ csv: `address;amount\n${A};${/or ([\d.]+)\.$/.exec(message)![1]}` })).toEqual([]);
+    expect(said({ csv: `address;amount\n${A};${small}` })).toEqual([]);
   });
   it.each(['0.125', '1250.500', '1.25', '1.2500', '1.25000'])('%s can only be read in one way', (amount) => {
     expect(readList({ csv: `address;amount\n${A};${amount}` })[0]!.amount).toBe(parseAmount(amount));
@@ -205,6 +208,9 @@ describe('every line is checked', () => {
     ['0.000000', 'amount_zero'],
     ['-5', 'amount_negative'],
     ['1.1234567', 'amount_too_fine'],
+    ['0.001', 'amount_too_fine'],
+    ['12.125', 'amount_two_ways'],
+    ['12.1250', 'amount_too_fine'],
     ['"1,250"', 'amount_has_comma'],
     ['"12,5"', 'amount_has_comma'],
     ['12.50 USDC', 'amount_not_valid'],
@@ -289,10 +295,34 @@ describe('every line is checked', () => {
     expect(codes(['address,amount', ...Array.from({ length: 6 }, (_, i) => `0x${String(i + 1).repeat(40)},1`)].join('\n'))).toEqual([
       'list too_many_people',
     ]);
-    expect(codes(`address,amount\n0x${'1'.repeat(40)},1000\n0x${'2'.repeat(40)},1000\n0x${'3'.repeat(40)},500.000001`)).toEqual([
+    expect(codes(`address,amount\n0x${'1'.repeat(40)},1000\n0x${'2'.repeat(40)},1000\n0x${'3'.repeat(40)},500.01`)).toEqual([
       'list over_limit_per_payout',
     ]);
   });
+});
+
+// Catches: 1.11, 0.99 and 0.001, of which the page says $2.10 and $2.101 leaves.
+it('a line with parts of a cent is refused whichever way the list came, also one that was stored before', () => {
+  const amounts = ['1.11', '0.99', '0.001'],
+    people = [A, B, `0x${'3'.repeat(40)}`],
+    lines = readList({ lines: people.map((address, i) => ({ address, amount: amounts[i]! })) }),
+    csv = readList({ csv: `address,amount\n${people.map((address, i) => `${address},${amounts[i]}`).join('\n')}` }),
+    says = 'Write this amount with at most two decimals, like 1250.50. Parts of a cent can’t be paid.';
+  for (const [list, line] of [
+    [lines, 3],
+    [csv, 4],
+  ] as const)
+    expect(checkList(list, known())).toMatchObject({
+      problems: [{ line, level: 'error', code: 'amount_too_fine', message: says }],
+      total: null,
+      hash: null,
+    });
+  // Said once, also where a program's amount could be read in two ways.
+  expect(checkList(readList({ lines: [{ address: A, amount: '1.125' }] }), known()).problems.map((p) => p.code)).toEqual([
+    'amount_too_fine',
+  ]);
+  // Zeros behind the cents are no parts of one.
+  expect(check(`address,amount\n${A},1.110000\n${B},0.9900`)).toMatchObject({ problems: [], total: parseAmount('2.1') });
 });
 
 it('adds up exactly, and gives no total and no fingerprint while something is wrong', () => {

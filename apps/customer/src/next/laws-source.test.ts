@@ -15434,7 +15434,8 @@ ui/rooms/payouts/parts.tsx
   @# asks you to approve this → by
   Couldn’t be paid. The amount came back. → says
   Hold to approve # to → total
-  List() cash#0 → total
+  List() exact#0 → total
+  More → noBetter#0:amount | from
   New address → amount ×2
   People() map#0 → says
   Your wallet, → wallet
@@ -15448,10 +15449,13 @@ ui/rooms/payouts/parts.tsx
   onChange=What is this payment for? → target.value | target
   onChange=Who approves with you → target.value ×2 | target ×2
   rove this firm’s payouts together with @#. → by
+  useOverDay() limitNo#1 → total
+  useOverDay() → total
   …Couldn’t be paid. The amount came back. → address
   …New address → address
   …No answer right now. This is the last we heard. → total
 ui/rooms/payouts/words.ts
+  =exact → of | max·2
   Payouts of # or more need two people. → from
   couldn’t be paid. # came back. → returned
 ui/rooms/pays-to.tsx

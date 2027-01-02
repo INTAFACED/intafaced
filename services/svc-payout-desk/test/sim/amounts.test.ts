@@ -75,7 +75,8 @@ it('whatever is offered, the service then reads every amount exactly like that, 
     const written = values.map(([w, c]) => (next(2) ? w.replace(/\B(?=(\d{3})+$)/g, thousand!) : w) + (c && cent + c));
     const exact = values.map(([w, c]) => parseAmount(c ? `${w}.${c}` : w));
     const ways = offered(written);
-    const wrong = new Set(problemsOf(list(written)).map((p) => p.line));
+    // Parts of a cent were read rightly, and are refused all the same.
+    const wrong = new Set(problemsOf(list(written)).flatMap((p) => (p.code === 'amount_too_fine' ? [] : [p.line])));
     if (wrong.size === 0) continue;
     const right = ways.find((r) => [...r.cells].every(([line, v]) => parseAmount(v) === exact[line - 2]));
     // Our own way of writing never mixes, so the right one is always among those that are offered.
@@ -86,7 +87,9 @@ it('whatever is offered, the service then reads every amount exactly like that, 
         again.every((l) => l.amount !== null),
         `${written.join(' | ')} as ${way.way}`,
       ).toBe(true);
-      expect(formatAmount(sum(again.map((l) => l.amount!)))).toBe(way.total);
+      // One beside them with parts of a cent can't be paid as it stands, so there is no total before it is put right.
+      const isFine = again.some((l) => !way.cells.has(l.line) && l.amount! % parseAmount('0.01') !== 0n);
+      expect(way.total, written.join(' | ')).toBe(isFine ? null : formatAmount(sum(again.map((l) => l.amount!))));
     }
   }
 });

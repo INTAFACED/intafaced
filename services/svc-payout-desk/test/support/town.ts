@@ -197,17 +197,19 @@ export class Someone {
   }
   /** What has to work. While the newest blocks are read, the service says "try again in a moment", and so does a person. */
   async does<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-    return this.town.world.until(
+    const answer = await this.asked<T>(method, path, body);
+    if (answer.status !== 200) throw new Error(`${this.name}: ${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  }
+  private asked = <T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Answer<T>> =>
+    this.town.world.until(
       `${method} ${path}`,
       async () => {
         const answer = await this.call<T>(method, path, body);
-        if (answer.body.error?.code === 'payout_desk.not_up_to_date') return null;
-        if (answer.status !== 200) throw new Error(`${this.name}: ${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
-        return answer.body;
+        return answer.body.error?.code !== 'payout_desk.not_up_to_date' && answer;
       },
       { mine: false },
     );
-  }
   room = () => this.does<DeskRoom>('GET', '');
   opens = (approver: string | null, name = 'North Studio') => this.does<RoomDesk>('POST', '/desk', { name, approver });
   joins = (code: string) => this.does('POST', `/join/${code}`, {});
@@ -217,14 +219,22 @@ export class Someone {
   asks = ({ id, version, warnings }: RoomPayout) =>
     this.does<RoomPayout>('POST', `/payouts/${id}/ask`, { version, acceptWarnings: warnings });
   async signature(payout: RoomPayout, by: PrivateKeyAccount = this.wallet): Promise<{ version: number; signature: Hex }> {
-    const { toSign } = await this.payout(payout.id);
+    // While the newest blocks are read, what was just asked for still stands as a draft. Then a person looks again in a moment.
+    const { toSign } = await this.town.world.until(
+      `${this.name} to read ${payout.id} once it is asked for`,
+      async () => {
+        const now = await this.payout(payout.id);
+        return now.state !== 'draft' && now;
+      },
+      { mine: false },
+    );
     if (toSign === null) throw new Error(`${this.name} has nothing to sign`);
     return { version: payout.version, signature: await by.signTypedData(toSign as TypedData as never) };
   }
   signs = async (payout: RoomPayout) => this.does<RoomPayout>('POST', `/payouts/${payout.id}/sign`, await this.signature(payout));
   /** The same, whatever the answer is. */
   tries = async (payout: RoomPayout, signed?: { version: number; signature: Hex }) =>
-    this.call<RoomPayout>('POST', `/payouts/${payout.id}/sign`, signed ?? (await this.signature(payout)));
+    this.asked<RoomPayout>('POST', `/payouts/${payout.id}/sign`, signed ?? (await this.signature(payout)));
   until = (id: string, state: RoomPayout['state']) =>
     this.town.world.until(
       `${this.name} to see it ${state}`,

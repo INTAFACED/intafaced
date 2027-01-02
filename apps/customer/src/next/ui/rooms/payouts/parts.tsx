@@ -4,11 +4,11 @@ import { dayDate } from '../../../../shared/time.ts';
 import { noBetter } from '../../../base/cents.ts';
 import { add, cmp } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { fromWhen } from '../../../base/from-when.ts';
 import { raiseSays } from '../../../base/raise.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout } from '../../../plug/rooms/payouts.ts';
+import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout, RoomSummary } from '../../../plug/rooms/payouts.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
-import { cash } from '../../columns/figure.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { Copy } from '../get-paid/kit.tsx';
@@ -16,8 +16,8 @@ import { sendsNow } from '../pay/parts.tsx';
 import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
-import { listOf, withHeading } from './list.ts';
-import { isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
+import { changedList, listOf, withHeading } from './list.ts';
+import { exact, isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
 import '../pay/pay.css';
 import './payouts.css';
 
@@ -155,6 +155,8 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
     day = today?.limit ?? null,
     most = day !== null && cmp(day, limits.perPayout) < 0 ? day : limits.perPayout,
     can = frozen || now?.stopped ? '0' : today ? noBetter(sendsNow(now) ?? today.left) : null,
+    /** When their limit lets more go than that. */
+    next = today && !frozen && !now?.stopped && can === noBetter(today.left) && cmp(can, most) < 0 ? today.more : null,
     /** A cent more than one day lets go: whether a higher limit would help at all. */
     more = day !== null && most === day && !frozen ? add(day, '0.01') : null,
     raises = more === null ? '' : raiseSays(today?.raise, more).trim();
@@ -170,6 +172,7 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
           {brief(most)}, {peopleSays(limits.people)}
         </Row>
         {can !== null && cmp(can, most) < 0 ? <Row name="You can pay now">{brief(can)}</Row> : null}
+        {next ? <Row name="More">{`${brief(noBetter(next.amount))} ${fromWhen(next.from, Date.now())}`}</Row> : null}
         <Row name="Fee">None</Row>
       </dl>
       {raises ? <p className="rk-note">{raises}</p> : null}
@@ -185,23 +188,32 @@ export const ApprovesFor = ({ room }: { room: DeskRoom }): JSX.Element | null =>
   room.approvesFor.length ? (
     <p className="rk-note po-pad">{`You approve for ${room.approvesFor.map(({ firm, by }) => `${firm} (@${by})`).join(', ')}.`}</p>
   ) : null;
+/** Their own limit refused this one, and still would: how much goes now and when more can stands on its page. */
+function useOverDay(): (one: RoomSummary) => boolean {
+  const now = useKnown(usePlug().pay?.now);
+  return (one) => one.overDay && one.total !== null && limitNo(now, one.total) !== null;
+}
 /** What waits for them stands first. */
 export function List({ room, to, on }: { room: DeskRoom; to(at: string): void; on?: string | undefined }): JSX.Element {
-  const all = [...room.payouts].sort((a, b) => Number(b.waitsForMe) - Number(a.waitsForMe));
+  const over = useOverDay(),
+    waits = (one: RoomSummary): boolean => one.waitsForMe && !over(one),
+    all = [...room.payouts].sort((a, b) => Number(waits(b)) - Number(waits(a)));
   return all.length ? (
     <div className="po-list">
       {all.map((one) => (
         <button key={one.id} type="button" className="py-hit" aria-current={one.id === on || undefined} onClick={() => to(one.id)}>
-          <Letter of={one.title} dim={!one.waitsForMe && !isMoving(one)} />
+          <Letter of={one.title} dim={!waits(one) && !isMoving(one)} />
           <span>
             <b>{one.title}</b>
             <small>
-              {[stateSays(one), one.role === 'approver' ? one.firm : peopleSays(one.people), dayDate(Date.parse(one.createdAt))].join(
-                ' · ',
-              )}
+              {[
+                stateSays(one, over(one)),
+                one.role === 'approver' ? one.firm : peopleSays(one.people),
+                dayDate(Date.parse(one.createdAt)),
+              ].join(' · ')}
             </small>
           </span>
-          <b className="po-sum">{one.total === null ? '–' : cash(one.total)}</b>
+          <b className="po-sum">{one.total === null ? '–' : exact(one.total)}</b>
           <Sign of="go" />
         </button>
       ))}
@@ -259,9 +271,7 @@ export function New({ engine, to }: { engine: PayoutsPart; to(at: string): void 
   const go = (e: FormEvent): void => {
     e.preventDefault();
     if (off) return;
-    const csv = withHeading(list);
-    if (csv !== list) write(csv);
-    void one.run('make', async () => to((await sure(engine.make(id, title.trim(), csv))).id));
+    void one.run('make', async () => to((await sure(engine.make(id, title.trim(), withHeading(list)))).id));
   };
   return (
     <form className="py-bill po-form" onSubmit={go}>
@@ -294,7 +304,7 @@ function People({ of }: { of: RoomPayout }): JSX.Element {
                 {one.name ? short(one.address) : one.newAddress && of.role === 'owner' ? 'New address' : ''}
               </small>
             </span>
-            <b>{/^\d+(\.\d+)?$/.test(one.amount) ? cash(one.amount) : one.amount || '–'}</b>
+            <b>{/^\d+(\.\d+)?$/.test(one.amount) ? exact(one.amount) : one.amount || '–'}</b>
             {one.state === 'refused' || one.state === 'returned' ? (
               <p className="rk-warn">Couldn’t be paid. The amount came back.</p>
             ) : null}
@@ -368,8 +378,8 @@ function Stands({
     waitsToJoin = isDraft && approver !== null && !approver.joined,
     /** Somebody on it was paid for the same thing before, so it has to be said what this is for. */
     asksWhy = isDraft && of.problems.some((p) => p.paidBefore),
-    /** The service refuses it at their yes, so it is said before anybody gives one. Later it is counted already. */
-    limit = isOwner && isDraft && of.total !== null && !frozen ? limitNo(now, of.total) : null,
+    /** The service refuses it at their yes, so it is said before anybody gives one. Later it is counted already, unless it was that limit that refused it. */
+    limit = isOwner && (isDraft || of.overDay) && of.total !== null && !frozen ? limitNo(now, of.total) : null,
     mine = isOwner && isDraft ? of.errors === 0 && !waitsToJoin : of.waitsForMe,
     off =
       !!one.busy ||
@@ -393,9 +403,7 @@ function Stands({
         className="py-bill po-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const csv = withHeading(edits);
-          if (csv !== edits) edit(csv);
-          does('list', () => engine.change(of, csv));
+          does('list', () => engine.change(of, changedList(edits)));
         }}
       >
         <Top title={of.title} press={() => edit(null)} words="Cancel" />
@@ -409,9 +417,9 @@ function Stands({
   return (
     <div className={`py-bill po-one${of.state === 'paid' ? ' paid' : ''}`}>
       <Top title={of.title} press={() => to('')} words="Done" />
-      <Sum>{of.total === null ? '–' : cash(of.total)}</Sum>
+      <Sum>{of.total === null ? '–' : exact(of.total)}</Sum>
       <p className="py-state" role="status">
-        {stateSays(of)}
+        {stateSays(of, of.overDay && limit !== null)}
       </p>
       {says ? <p className="rk-note">{says}</p> : null}
       {lost ? <p className="rk-warn">No answer right now. This is the last we heard.</p> : null}
@@ -438,13 +446,13 @@ function Stands({
       ) : null}
       {waitsToJoin ? <p className="rk-warn">{`@${approver.handle} has to open your link before this can be approved.`}</p> : null}
       {mine && frozen ? <p className="rk-warn">{FROZEN}</p> : null}
+      <Bad one={one} />
       {limit ? (
         <>
           <p className="rk-warn">{limit}</p>
           <RaiseLimit costs={of.total} />
         </>
       ) : null}
-      <Bad one={one} />
       {mine
         ? hold({
             off,
@@ -454,7 +462,7 @@ function Stands({
                 ? 'Approving…'
                 : of.total === null
                   ? 'Hold to approve'
-                  : `Hold to approve ${cash(of.total)} to ${peopleSays(of.people)}`,
+                  : `Hold to approve ${exact(of.total)} to ${peopleSays(of.people)}`,
           })
         : null}
       {isOwner ? (

@@ -143,21 +143,21 @@ interface Cell {
   readonly quoted: boolean;
 }
 interface Row {
-  /** As a spreadsheet counts: the first one is 1, and empty ones count. */
+  /** As a spreadsheet counts: the first one is 1, and empty ones count. A heading that the app put over the list is 0. */
   readonly line: number;
   readonly cells: Cell[];
   /** As it stands in the file. */
   readonly text: string;
 }
 /** Splits a file into rows and cells. Quoted cells may hold the separator, line breaks and doubled quotes. Empty rows are left out. */
-function parseCsv(text: string): { separator: string; rows: Row[] } {
+function parseCsv(text: string, firstLine: number): { separator: string; rows: Row[] } {
   const body = text.replace(/^\ufeff/, '');
   // The first row with something in it.
   const first = (body.split(/[\r\n]/).find((l) => /[^\s,;]/.test(l)) ?? '').replace(/"[^"]*"/g, '');
   const count = (c: string) => first.split(c).length - 1;
   const separator = [',', ';', '\t'].reduce((best, c) => (count(c) > count(best) ? c : best));
   const rows: Row[] = [];
-  let line = 1;
+  let line = firstLine;
   let cells: Cell[] = [];
   let cell = '';
   let quoted = false;
@@ -216,8 +216,8 @@ function mayBeCut({ cells }: Row, amountAt: number): boolean {
  * more cells than the first one. An honest list can break them, and then the sentence says what to write. What still cannot be seen: a name or
  * a reference that has a comma and then a number in it, without quotes, in a row whose last cell is missing. To a person it looks right too.
  */
-function linesOfCsv(text: string): Array<LineInput & { line: number }> {
-  const { separator, rows } = parseCsv(text);
+function linesOfCsv(text: string, added?: string): Array<LineInput & { line: number }> {
+  const { separator, rows } = added === undefined ? parseCsv(text, 1) : parseCsv(`${added}\n${text}`, 0);
   const no = (why: string) => new Refusal('payout_desk.list_not_readable', why);
   if (rows.length === 0) throw no('The list is empty.');
   // What a reader puts there when it did not understand a letter. The name would stand like that on the person's own page.
@@ -284,6 +284,8 @@ export function readAddress(text: string): Address | null {
   return lowerHex(text);
 }
 const AMOUNT = new RegExp(`^(0|[1-9]\\d{0,11})(\\.\\d{1,${TOKEN_DECIMALS}})?$`);
+/** Nobody reads parts of a cent in a list, and they would leave all the same. So no list with them is ever asked for, however it came. */
+const CENT = parseAmount('0.01');
 const readAmount = (text: string): Amount | null => {
   const amount = AMOUNT.test(text) ? parseAmount(text) : null;
   return amount !== null && amount > 0n ? amount : null;
@@ -295,15 +297,18 @@ function twoWays(text: string): string | null {
   if (whole === undefined || part === undefined) return null;
   const big = whole + part;
   const small = `${whole}.${part}`.replace(/\.?0+$/, '');
-  // 1.125 has three decimals of its own. A fourth one says that they are decimals.
-  return `This can be ${big} or ${small}. Write ${big}, or ${small === text ? `${small}0` : small}.`;
+  // 1.125 has parts of a cent, so only the other way can be paid.
+  return `This can be ${big} or ${small}. ${small === text ? `Write ${big}, or an amount with at most two decimals.` : `Write ${big}, or ${small}.`}`;
 }
 
-export function readList(input: ListInput): ReadLine[] {
+/** `heading`: a first row that the app put over a list without one. The lines that a person hears about are then their own. */
+export function readList(input: ListInput & { readonly heading?: string | undefined }): ReadLine[] {
   if ((input.csv === undefined) === (input.lines === undefined))
     throw new Refusal('payout_desk.list_not_readable', 'Send either `csv` or `lines`.');
+  if (input.heading !== undefined && input.csv === undefined)
+    throw new Refusal('payout_desk.list_not_readable', 'A `heading` goes over a `csv`.');
   const fromFile = input.lines === undefined;
-  const lines = input.lines?.map((l, i) => ({ ...l, line: i + 1 })) ?? linesOfCsv(sure(input.csv));
+  const lines = input.lines?.map((l, i) => ({ ...l, line: i + 1 })) ?? linesOfCsv(sure(input.csv), input.heading);
   return lines.map((l) => {
     const addressText = clean(l.address);
     const amountText = clean(l.amount);
@@ -326,6 +331,10 @@ function whyNotAddress(text: string): [ProblemCode, string] {
   if (/\.\w+$/.test(text)) return ['address_is_a_name', 'This is a name, not an address. Ask for the address that starts with 0x.'];
   return ['address_not_valid', 'This is not an address. An address is 0x and 40 more characters.'];
 }
+const TOO_FINE: [ProblemCode, string] = [
+  'amount_too_fine',
+  'Write this amount with at most two decimals, like 1250.50. Parts of a cent can’t be paid.',
+];
 const CURRENCY = String.raw`(?:us\$|\p{Sc}|usdc|usdt|usd|dollars?|eur|euros?|chf|gbp|inr|rs)`;
 const AROUND = new RegExp(`^${CURRENCY}\\s*|\\s*${CURRENCY}$`, 'giu');
 function whyNotAmount(text: string): [ProblemCode, string] {
@@ -339,11 +348,7 @@ function whyNotAmount(text: string): [ProblemCode, string] {
   if (both !== null) return ['amount_two_ways', both];
   if (/^0*(\.0*)?$/.test(text)) return ['amount_zero', 'The amount is zero.'];
   if (text.startsWith('-')) return ['amount_negative', 'The amount is negative.'];
-  if (/^\d+\.\d{7,}$/.test(text))
-    return [
-      'amount_too_fine',
-      `USDC has at most ${TOKEN_DECIMALS} decimals. Write this amount with ${TOKEN_DECIMALS} or fewer: we do not round it for you.`,
-    ];
+  if (/^\d+\.\d{7,}$/.test(text)) return TOO_FINE;
   if (/\d,\d/.test(text)) return ['amount_has_comma', 'Write the amount with a point and without thousands separators, like 1250.50.'];
   return ['amount_not_valid', 'This is not an amount. Write a plain number, like 1250.50.'];
 }
@@ -405,6 +410,7 @@ export function checkList(lines: readonly ReadLine[], known: Known): CheckedList
     const n = l.line;
     const error = (code: ProblemCode, message: string) => add('error', { line: n, code, message });
     if (l.amount === null) error(...whyNotAmount(l.amountText));
+    else if (l.amount % CENT !== 0n) error(...TOO_FINE);
     else {
       const both = twoWays(l.amountText);
       if (both !== null) add('warning', { line: n, code: 'amount_two_ways', message: both });

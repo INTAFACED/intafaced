@@ -334,7 +334,7 @@ export class World {
     const tag = randomBytes(4).toString('hex');
     return Array.from({ length: count }, (_, i) => ({
       address: `0x${randomBytes(20).toString('hex')}` as Address,
-      amount: `${(i % 50) + 1}.${String(i + 1).padStart(6, '0')}`.replace(/0+$/, ''),
+      amount: `${(i % 50) + 1}.${String((i + 1) % 100).padStart(2, '0')}`.replace(/\.?0+$/, ''),
       reference: `${tag}-${i + 1}`,
       name: `Person ${i + 1}`,
     }));

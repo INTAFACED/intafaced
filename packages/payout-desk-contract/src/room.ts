@@ -62,6 +62,8 @@ export const roomSummarySchema = summarySchema.extend({
   role: z.enum(['owner', 'approver']),
   /** It waits for the signature of whoever asks. */
   waitsForMe: z.boolean(),
+  /** It waits for their signature, and the last one was refused by their own limit for 24 hours. Nothing of it is promised. Only its owner ever reads it. */
+  overDay: z.boolean().default(false),
 });
 export type RoomSummary = z.infer<typeof roomSummarySchema>;
 
@@ -106,6 +108,15 @@ export const roomSchema = z.object({
 });
 export type DeskRoom = z.infer<typeof roomSchema>;
 
+/** `heading`: a first row that names the columns, where the person wrote none and the app put it over their `csv`. Lines are counted without it. */
+const roomListSchema = listInputSchema.extend({
+  heading: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[^\r\n"]+$/, 'A heading is one line.')
+    .optional(),
+});
 const LINES = { lines: [{ address: '0x1111111111111111111111111111111111111111', amount: '12.5', name: 'Ada' }] };
 const SIGNED = `0x${'11'.repeat(65)}`;
 const ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
@@ -200,7 +211,7 @@ export const ROOM_PAYOUT_MAKE = defineProcedure({
   method: 'POST',
   path: '/v1/room/payouts',
   refusals: { ...INPUT, ...WHO, ...DESK, ...CHAIN, ...LIST, 'payout_desk.idempotency_key_reused': 'CONFLICT' },
-  input: z.object({ id: z.string().uuid(), title: fields.label, list: listInputSchema }).strict(),
+  input: z.object({ id: z.string().uuid(), title: fields.label, list: roomListSchema }).strict(),
   output: roomPayoutSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, title: 'January', list: LINES } },
@@ -224,7 +235,7 @@ export const ROOM_PAYOUT_LIST = defineProcedure({
   path: '/v1/room/payouts/:id/list',
   params: id,
   refusals: { ...CHANGES, ...LIST, 'payout_desk.list_changed': 'CONFLICT', 'payout_desk.list_locked': 'CONFLICT' },
-  input: z.object({ version, list: listInputSchema }).strict(),
+  input: z.object({ version, list: roomListSchema }).strict(),
   output: roomPayoutSchema,
   samples: [
     { verdict: 'accept', input: { version: 1, list: LINES } },

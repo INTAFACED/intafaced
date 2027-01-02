@@ -422,6 +422,14 @@ export default {
   'There is no amount.': 'No hay importe.',
   'USDC has at most 6 decimals. Write this amount with 6 or fewer: we do not round it for you.':
     'USDC tiene 6 decimales como máximo. Escribe este importe con 6 o menos: no lo redondeamos por ti.',
+  'Write this amount with at most two decimals, like 1250.50. Parts of a cent can’t be paid.':
+    'Escribe este importe con dos decimales como máximo, como 1250.50. No se pueden pagar partes de un centavo.',
+  'This can be {big} or {small}. Write {big2}, or an amount with at most two decimals.':
+    'Esto puede ser {big} o {small}. Escribe {big2}, o un importe con dos decimales como máximo.',
+  'Line {n} pays the same address.': 'La línea {n} paga a la misma dirección.',
+  'Over your daily limit': 'Por encima de tu límite diario',
+  'This payout was cancelled. Nobody was paid.': 'Este pago se canceló. No se pagó a nadie.',
+  'This payout was cancelled. Nothing was sent.': 'Este pago se canceló. No se envió nada.',
   'Write the amount with a point and without thousands separators, like 1250.50.':
     'Escribe el importe con un punto y sin separadores de miles, como 1250.50.',
   'This is not an amount. Write a plain number, like 1250.50.': 'Esto no es un importe. Escribe un número simple, como 1250.50.',

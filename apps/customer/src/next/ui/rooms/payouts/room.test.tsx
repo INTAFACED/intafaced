@@ -10,7 +10,7 @@ import type { PayNow } from '../../../plug/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Payouts } from './laptop.tsx';
-import { listOf, withHeading } from './list.ts';
+import { changedList, listOf, withHeading } from './list.ts';
 import { PayoutsPhone } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,6 +32,7 @@ const payout = (more: Partial<RoomPayout> = {}): RoomPayout => ({
   firm: 'North Studio',
   role: 'approver',
   waitsForMe: true,
+  overDay: false,
   problems: [],
   paysAgainFor: null,
   approval: null,
@@ -184,10 +185,81 @@ it.each(BOTH)('a list can be used again where the service takes it, and only the
 
 // Catches: the first person of a list without a heading taken for its heading, so that nobody pays them.
 it('puts a heading over a list that has none, and guesses no column', () => {
-  expect(withHeading(`${ADA}, 1250, Ada\n${SAM}, 9.5, Sam`)).toBe(`address,amount,name\n${ADA}, 1250, Ada\n${SAM}, 9.5, Sam`);
-  expect(withHeading(`Ada\t${ADA}\t1250`)).toBe(`name\taddress\tamount\nAda\t${ADA}\t1250`);
+  // Beside what they wrote, word for word, so that the lines they hear about are the ones they see.
+  const list = `\n${ADA}, 1250, Ada\n${SAM}, 9.5, Sam`;
+  expect(withHeading(list)).toEqual({ csv: list, heading: 'address,amount,name' });
+  expect(withHeading(`Ada\t${ADA}\t1250`)).toEqual({ csv: `Ada\t${ADA}\t1250`, heading: 'name\taddress\tamount' });
   // Two numbers: either could be the amount. So nothing is added, and the service says what is missing.
-  for (const list of [`${ADA},1,250`, `${ADA},1250,7`, `name,address,amount\nAda,${ADA},5`, ADA]) expect(withHeading(list)).toBe(list);
+  for (const list of [`${ADA},1,250`, `${ADA},1250,7`, `name,address,amount\nAda,${ADA},5`, ADA])
+    expect(withHeading(list)).toEqual({ csv: list });
   expect(listOf([{ name: 'Lee, Ada', address: ADA, reference: null, amount: '5' }])).toBe(`name,address,amount\n"Lee, Ada",${ADA},5`);
   expect(listOf([{ name: null, address: ADA, reference: 'A7', amount: '5' }])).toBe(`name,address,reference,amount\n,${ADA},A7,5`);
+  // What we wrote out for them to change has our heading, and one they wrote themselves is a line of theirs.
+  const mine = [{ name: 'Ada', address: ADA, reference: null, amount: '5' }];
+  expect(changedList(listOf(mine))).toEqual({ csv: `Ada,${ADA},5`, heading: 'name,address,amount' });
+  expect(changedList(listOf([{ ...mine[0]!, reference: 'A7' }]))).toEqual({
+    csv: `Ada,${ADA},A7,5`,
+    heading: 'name,address,reference,amount',
+  });
+  expect(changedList(`amount,address\n5,${ADA}`)).toEqual({ csv: `amount,address\n5,${ADA}` });
+});
+
+// Catches: "$0.00" for somebody on the list, and "$2.10" over a button that lets $2.101 go.
+it.each(BOTH)('a payout that was stored with parts of a cent shows every digit that leaves, on the %s', async (_, Room) => {
+  const [line] = payout().lines,
+    fine = payout({
+      role: 'owner',
+      people: 3,
+      total: '2.101',
+      lines: ['1.11', '0.99', '0.001'].map((amount, i) => ({ ...line!, line: i + 1, name: `P${i}`, amount })),
+    }),
+    one = await shown(Room, ID, { look: async () => fine }, room({ desk: desk(true), payouts: [fine] }));
+  expect([...one.host.querySelectorAll('.po-people > li > b')].map((b) => b.textContent)).toEqual(['$1.11', '$0.99', '$0.001']);
+  expect(one.host.querySelector('.rk-sum')?.textContent).toBe('$2.101');
+  expect(one.button('Hold to approve $2.101 to 3 people')).toBeDefined();
+  const list = await shown(Room, '', {}, room({ desk: desk(true), payouts: [fine] }));
+  expect(list.host.querySelector('.po-sum')?.textContent).toBe('$2.101');
+});
+
+// Catches: "Waits for you" and a button over a payout that their limit has refused, as if holding it again helped.
+it.each(BOTH)('after their limit refused it, it says how much goes now and when more can, on the %s', async (_, Room) => {
+  const says = 'Your limit lets $60.10 go now, and $900.00 more from 14:05.',
+    pays = (left: string): Partial<PayNow> => ({
+      most: '9000',
+      off: null,
+      today: { left, limit: '5000', more: { from: Date.now() + 3_600_000, amount: '900' } },
+      keeps: { left, words: says },
+    }),
+    refused = payout({ role: 'owner', overDay: true }),
+    at = async (left: string, of = refused) =>
+      shown(Room, ID, { look: async () => of }, room({ desk: desk(true), payouts: [of] }), 'me', pays(left)),
+    over = await at('60.1');
+  expect(over.text()).toContain('Over your daily limit');
+  expect(over.text()).toContain(says);
+  expect(over.text()).not.toContain('Waits for you');
+  expect(over.button('Hold to approve')?.getAttribute('aria-disabled')).toBe('true');
+  // Enough fits again: then it does wait for them.
+  const fits = await at('1250');
+  expect(fits.text()).toContain('Waits for you');
+  expect(fits.button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
+  // An answer that got lost is counted in what is left already, so pressing again stays possible.
+  expect((await at('60.1', payout({ role: 'owner' }))).button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
+  const home = await shown(Room, '', {}, room({ desk: desk(true), payouts: [refused] }), 'me', pays('60.1'));
+  expect(home.text()).toContain('You can pay now$60.10');
+  expect(home.text()).toMatch(/More\$900 from (tomorrow )?\d\d:\d\d/);
+  expect(home.text()).toContain('Over your daily limit');
+  expect(home.text()).not.toContain('Waits for you');
+});
+
+// Catches: a second person who is asked for a new approval of what was cancelled, or who can tell a freeze from it.
+it.each(BOTH)('a payout that was taken back is cancelled for the second person, on the %s', async (_, Room) => {
+  const at = async (more: Partial<RoomPayout>) =>
+      (
+        await shown(Room, ID, { look: async () => payout({ state: 'withdrawn', waitsForMe: false, stoppedBy: 'stopped', ...more }) })
+      ).text(),
+    second = await at({});
+  expect(second).toContain('This payout was cancelled. Nobody was paid.');
+  expect(second).not.toMatch(/approval again|stopped/);
+  // Its owner can ask for it again, so they hear that.
+  expect(await at({ role: 'owner' })).toContain('It needs approval again.');
 });

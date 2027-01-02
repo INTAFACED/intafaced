@@ -170,14 +170,14 @@ it('a firm with a wallet made in the page pays its people once, and all of it is
   await until('it to be written down', () => statSync(join(folder, 'chain')).size, { good: (n) => n > 2.5 * 1024 ** 2, seconds: 120 });
 
   // Approved, and gone in the same moment: whatever the network had of it by then, these people are paid once.
-  const second = await firm.ask(['400', '99.999999'], 'second');
+  const second = await firm.ask(['400', '99.99'], 'second');
   await firm.approve(second.code);
   await crash();
   expect((await start()).epoch, 'the same network goes on').toBe(epoch);
   await firm.signIn();
   expect(await firm.read(first.payout.id)).toMatchObject({ state: 'paid', transaction: { hash: paid.transaction?.hash } });
   await firm.paid(second.payout.id);
-  expect(await firm.holds(second.code)).toBe('8824.150001');
+  expect(await firm.holds(second.code)).toBe('8824.16');
 
   // Somebody else has a wallet, a desk and money of their own, and sees nothing of this one.
   const other = await new Firm().signIn();

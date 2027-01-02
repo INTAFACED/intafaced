@@ -17,7 +17,7 @@ import { deskOf, deskView } from './desks.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 type Role = RoomSummary['role'];
-type Seen = PayoutRow & { readonly role: Role; readonly firm: string; readonly signed: boolean };
+type Seen = PayoutRow & { readonly role: Role; readonly firm: string; readonly signed: boolean; readonly over_day: boolean };
 
 /**
  * Every payout this account has a part in, and no other: what its own desk made, and what was asked for with it as the second person. A list that isn't
@@ -26,7 +26,9 @@ type Seen = PayoutRow & { readonly role: Role; readonly firm: string; readonly s
 const theirs = (db: Db, account: string) => db`
   SELECT p.*, f.name AS firm, CASE WHEN d.account_id = ${account} THEN 'owner' ELSE 'approver' END AS role,
     EXISTS (SELECT 1 FROM approvals s WHERE s.payout_id = p.id AND s.version = p.version
-      AND s.role = CASE WHEN d.account_id = ${account} THEN 'firm' ELSE 'second' END) AS signed
+      AND s.role = CASE WHEN d.account_id = ${account} THEN 'firm' ELSE 'second' END) AS signed,
+    d.account_id = ${account} AND coalesce((SELECT r.said FROM room_promises r WHERE r.payout_id = p.id AND r.version = p.version
+      ORDER BY r.no DESC LIMIT 1) = 'money.over_day', false) AS over_day
   FROM payouts p JOIN firms f ON f.id = p.firm_id JOIN room_desks d ON d.firm_id = p.firm_id
   LEFT JOIN room_approvers a ON a.firm_id = p.firm_id LEFT JOIN landings g ON g.payout_id = p.id
   JOIN payout_versions v ON v.payout_id = p.id AND v.version = coalesce(g.version, p.version)
@@ -55,7 +57,7 @@ const waitsFor = (p: Seen): boolean => p.state === 'awaiting_approval' && !p.sig
 function summaryOf(p: Seen, s: Awaited<ReturnType<typeof summaries>>[number]): RoomSummary {
   const { id, title, state, final, version, createdAt, people, total, errors, warnings, noteCode, result } = s;
   const shown = { id, title, state, final, version, createdAt, people, total, errors, warnings, noteCode, result };
-  return { ...shown, firm: p.firm, role: p.role, waitsForMe: waitsFor(p) };
+  return { ...shown, firm: p.firm, role: p.role, waitsForMe: waitsFor(p), overDay: waitsFor(p) && p.over_day };
 }
 
 export async function roomView(app: App, account: string): Promise<DeskRoom> {

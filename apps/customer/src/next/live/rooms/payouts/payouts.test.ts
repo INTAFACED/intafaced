@@ -59,6 +59,7 @@ const asked = (more: Partial<Both> = {}): Both => ({
   firm: 'North Studio',
   role: 'owner',
   waitsForMe: true,
+  overDay: false,
   problems: [],
   paysAgainFor: null,
   approval: null,
@@ -181,7 +182,7 @@ it('after a lost answer the same call goes out again, and a yes nobody confirmed
   during();
   let tries = 0;
   const made = desk({ '/v1/room/payouts': () => (++tries < 3 ? lost : ok(asked({ state: 'draft' }))) });
-  expect(await made.engine.make(ID, 'January', 'address,amount\n')).toMatchObject({ is: { id: ID } });
+  expect(await made.engine.make(ID, 'January', { csv: 'address,amount\n' })).toMatchObject({ is: { id: ID } });
   expect(new Set(made.calls.map(([, body]) => JSON.stringify(body))).size).toBe(1);
   const silent = desk({ [`${AT}/sign`]: () => lost });
   const answer = await silent.engine.approve(asked());

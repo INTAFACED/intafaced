@@ -91,7 +91,7 @@ it('the approver of an older payout that still waits: says that the same person 
 
 it('a list from a file, put back from the box unchanged: the same lines and the same warnings, for the firm and for the approver', async () => {
   await approved(app, holder, [line(1, '900')]);
-  const csv = `name,address,amount,reference\n\nAda,${addressOf(11)},12.1250,r-1\n"Müller, ""Jo""",${addressOf(12)},"7",5025\n\nCid,${addressOf(12)},3.5,\n`;
+  const csv = `name,address,amount,reference\n\nAda,${addressOf(11)},12.1200,r-1\n"Müller, ""Jo""",${addressOf(12)},"7",5025\n\nCid,${addressOf(12)},3.5,\n`;
   const id = await createPayout(app, { holder, keyed: { key: newId(), hash: sha256(newId()) }, input: { title: 'File', list: { csv } } });
   const before = await payoutView(app, { id });
   expect(await about(id)).toEqual(['3 in_open_payout', '6 address_twice']);
@@ -258,13 +258,13 @@ it('one that is not paid yet, with the same title and other amounts: asked about
 });
 
 it('what somebody got in the last days stands beside their line, and stops nothing', async () => {
-  await pay(await make('Trip', [line(1, '10.50'), line(1, '0.000001'), line(2, '20')]));
+  await pay(await make('Trip', [line(1, '10.50'), line(1, '0.01'), line(2, '20')]));
   await pay(await make('Taxi', [line(1, '2')]), 'Taxi');
   const id = await make('Lunch', [line(1, '7'), line(3, '8')]);
   const { problems, lines } = await payoutView(app, { id });
   expect(problems).toEqual([]);
   expect(lines.map((l) => l.lately)).toEqual([
-    { amount: '12.500001', payouts: 2, title: 'Taxi', paidAt: expect.stringMatching(/^20\d\d-/) },
+    { amount: '12.51', payouts: 2, title: 'Taxi', paidAt: expect.stringMatching(/^20\d\d-/) },
     null,
   ]);
   await ask(app, holder, id);

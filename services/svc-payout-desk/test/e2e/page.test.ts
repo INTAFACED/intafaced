@@ -79,7 +79,7 @@ const sums = (page: Page) => ({
 
 it('a list with mistakes, put right on the page, approved by two, paid to the last digit and proven', async ({ firm }) => {
   const { page, wallets } = await firm('Lantern');
-  const people = w.people(3).map((p, i) => ({ ...p, amount: ['400.000001', '350.75', '420.5'][i]! }));
+  const people = w.people(3).map((p, i) => ({ ...p, amount: ['400.01', '350.75', '420.5'][i]! }));
   const wrong = people.map((p, i) => ({ ...p, address: i === 1 ? ('0x12' as const) : p.address, amount: i === 2 ? '1.250' : p.amount }));
   await check(page, 'December', csv(wrong));
   await page.sees('This is not an address', '.now');
@@ -441,18 +441,18 @@ it('something new in the list since it was opened: the answer stays to be read, 
 
 it('amounts with a comma from a spreadsheet: one press reads all of them, with the total said before it', async ({ firm }) => {
   const { page } = await firm('Komma');
-  const written = ['1.250,75', '1.000', '0,000001'];
+  const written = ['1.250,75', '1.000', '0,01'];
   const people = w.people(3).map((p, i) => `${p.name};${p.address};${written[i]}`);
   await check(page, 'June', ['Nama;Alamat;Jumlah (USDC)', ...people].join('\n'));
-  await page.sees('2,250.750001 USDC in all', '.now .commas');
+  await page.sees('2,250.76 USDC in all', '.now .commas');
   expect(page.text('.hero')).toContain('No total yet');
   await page.press('Read all 3 like this: 1.250,75 is 1,250.75');
   await page.sees('It takes a second person', '.now');
-  expect(amountIn(page.text('.hero .fig'))).toBe(parseAmount('2250.750001'));
+  expect(amountIn(page.text('.hero .fig'))).toBe(parseAmount('2250.76'));
   const [read] = await w.sql<{ amounts: string[] }[]>`
     SELECT array_agg(trim_scale(l.amount)::text ORDER BY l.idx) AS amounts FROM payout_lines l
     JOIN payouts p ON p.id = l.payout_id AND p.version = l.version WHERE p.title = 'June'`;
-  expect(read!.amounts).toEqual(['1250.75', '1000', '0.000001']);
+  expect(read!.amounts).toEqual(['1250.75', '1000', '0.01']);
 });
 
 it('whoever has a desk in this browser is welcomed back by its name after the browser was closed', async ({ firm, open }) => {
