@@ -16589,7 +16589,7 @@ live/money/cash-record.ts → 6 | 6
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 5 | 0
 live/money/comes-to.ts → 2 | 0
-live/money/copied.ts → 17 | 8
+live/money/copied.ts → 18 | 9
 live/money/crossing.ts → 16 | 1
 live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40

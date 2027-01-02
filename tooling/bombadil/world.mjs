@@ -811,7 +811,8 @@ export async function world({
           return gone(res);
         }
       }
-      if (api) open.set(req, { path: at.pathname, at: Date.now() });
+      // A page that is gone waits for nothing: taken back while the weather held it, its question would count as open for good.
+      if (api && !(res.stream ?? res).destroyed) open.set(req, { path: at.pathname, at: Date.now() });
       res.on('close', () => open.delete(req));
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);

@@ -1,3 +1,5 @@
+import { hostOnly } from '@intafaced/feature-kit';
+
 export type ChainRefusalCode =
   'protocol.chain_not_configured' | 'protocol.chain_unreachable' | 'protocol.contract_not_deployed' | 'protocol.chain_id_mismatch';
 
@@ -43,15 +45,6 @@ function redactRpcUrl(raw: string): string {
   }
 }
 
-const URL_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`)]+/gi;
-
-export function redactUrlsInText(text: string): string {
-  return text.replace(URL_IN_TEXT, (match) => {
-    const trimmed = match.replace(/[.,;]+$/, '');
-    return redactRpcUrl(trimmed) + match.slice(trimmed.length);
-  });
-}
-
 function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -84,7 +77,7 @@ function secretFragments(rpcUrl: string): string[] {
 
 function redactSecrets(text: string, rpcUrl?: string): string {
   let out = rpcUrl ? text.split(rpcUrl).join(redactRpcUrl(rpcUrl)) : text;
-  out = redactUrlsInText(out);
+  out = hostOnly(out);
   if (!rpcUrl) return out;
   for (const frag of secretFragments(rpcUrl)) {
     out = out.split(frag).join('[redacted]');

@@ -125,7 +125,8 @@ export class Running {
   }
 
   async finish(): Promise<void> {
-    if (!this.ended) await once(this.child, 'exit');
+    // What it said last can still be on its way to us when it has ended.
+    await this.closed;
     if (this.child.exitCode !== 0) throw new Error(`${this.name} failed:\n${this.output.slice(-3000)}`);
   }
 }

@@ -30,11 +30,13 @@ function beside(
   gaps: readonly Gap[],
   says = useListedThen,
   of: Partial<Account> = {},
+  then = THEN,
+  missing: Known<readonly Gap[]> = { is: 'known', value: gaps, at: 0 },
 ): string {
-  const at = (is: 'known' | 'old') => (is === 'old' ? THEN : Date.now()),
+  const at = (is: 'known' | 'old') => (is === 'old' ? then : Date.now()),
     account = still<Account>({ is: sum, value: partial<Account>(of), at: at(sum) }),
     holdings = still<readonly Holding[]>({ is: list, value: [], at: at(list) }),
-    money = partial<Money>({ gaps: still<readonly Gap[]>({ is: 'known', value: gaps, at: 0 }) }),
+    money = partial<Money>({ gaps: still(missing) }),
     plug = partial<Plug>({ account, holdings, seen: partial<NonNullable<Plug['seen']>>({ account, holdings }), money });
   const Beside = () => <>{says() ?? 'now'}</>;
   const box = document.createElement('div'),
@@ -65,4 +67,13 @@ it('calls an older total what they had only where nothing was missing in it', ()
   expect(beside('old', 'old', [trading], useHad)).toMatch(/^What you had at (14:30|2:30)/);
   expect(beside('old', 'old', [trading], useHad, { part: true })).toMatch(/^What could be read at (14:30|2:30)/);
   expect(beside('known', 'known', [trading], useHad)).toBe('now');
+});
+
+// Catches: "Everything you have" over the sum of half a minute ago, after a reload, while our whole service is silent: nobody had said yet what was missing.
+it('says from when a sum is that nobody can check, however short ago, and nothing of one that is only being read', () => {
+  const lately = Date.now() - 20_000,
+    of = (missing: Known<readonly Gap[]>) => beside('old', 'old', [], useHad, {}, lately, missing);
+  expect(of({ is: 'unknown', why: 'The service could not be reached.' })).toMatch(/^What you had at (14:59|2:59)/);
+  expect(of({ is: 'loading' })).toBe('now');
+  expect(of({ is: 'known', value: [], at: 0 })).toBe('now');
 });
