@@ -22,7 +22,7 @@ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket }
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
-import { StandingAnswers } from './standing.js';
+import { MONEY_READS, StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -570,7 +570,9 @@ export abstract class HyperliquidCore {
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
-    const trueMs = fresh || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
+    // What an order is judged by is asked for: an account can also move where no trade tells of it.
+    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
+    const trueMs = fresh || isJudged || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
     if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
       const text = this.textAt(body, kept, trueMs);
       const longest = forShorter ? undefined : this.longest.get(this.longestKey(body));

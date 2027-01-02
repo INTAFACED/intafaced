@@ -39,12 +39,13 @@ const PAID_MS = 10_000;
 const HOUR_MS = 3_600_000;
 const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
 
-const LIGHT = new Set(['clearinghouseState', 'spotClearinghouseState']);
+/** Positions and money. */
+export const MONEY_READS: ReadonlySet<string> = new Set(['clearinghouseState', 'spotClearinghouseState']);
 const ORDERS = 'frontendOpenOrders';
 const STATE = 'clearinghouseState';
 /** Answers that only a trade, an order or money that moves can change. */
 const STANDS = new Set([
-  ...LIGHT,
+  ...MONEY_READS,
   ORDERS,
   'openOrders',
   'historicalOrders',
@@ -111,7 +112,7 @@ export class StandingAnswers {
     const last = person.answers.get(key);
     if (last !== undefined && last.askedMs > askedMs) return;
     person.answers.set(key, { type, askedMs });
-    const said = type === ORDERS || LIGHT.has(type) ? saidBy(type, text) : undefined;
+    const said = type === ORDERS || MONEY_READS.has(type) ? saidBy(type, text) : undefined;
     if (said === undefined) return;
     const at = `${type}:${listOf(key)}`;
     const before = person.known.get(at);
@@ -148,7 +149,7 @@ export class StandingAnswers {
       const [state, orders] = [person.known.get(`${STATE}:${list}`), person.known.get(`${ORDERS}:${list}`)];
       if (state === undefined || orders === undefined || Math.min(state.askedMs, orders.askedMs) < person.movedMs) return null;
       // Somebody who holds something pays or gets funding at every full hour.
-      if (LIGHT.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
+      if (MONEY_READS.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
       const provenMs = state.sameSinceMs <= answer.askedMs ? Math.max(answer.askedMs, state.askedMs) : answer.askedMs;
       for (const coin of new Set([...state.coins, ...orders.coins])) {
         const { sinceMs } = this.follow(coin);
@@ -191,7 +192,7 @@ export class StandingAnswers {
   }
 
   private againMs(type: string): number {
-    const [soon, late] = LIGHT.has(type) ? LIGHT_AGAIN_MS : LIST_AGAIN_MS;
+    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : LIST_AGAIN_MS;
     const full = Math.min(1, Math.max(0, (this.of.spent() - ROOM[0]) / (ROOM[1] - ROOM[0])));
     return soon + (late - soon) * full;
   }
