@@ -333,6 +333,12 @@ export default {
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',
+  '{who} asks to give {amount} back': '{who} pide devolver {amount}',
+  '{who} asks for a refund': '{who} pide una devolución',
+  'Only you can give it back': 'Solo tú puedes devolverlo',
+  'A cashier asks for a refund': 'Un cajero pide una devolución',
+  '{who} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
+    '{who} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
   '{who} asks to use your card': '{who} pide usar tu tarjeta',
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',

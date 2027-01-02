@@ -1,5 +1,7 @@
 import {
   BANK_PAY_TILL,
+  BANK_PAY_TILL_ASK,
+  BANK_PAY_TILL_ASK_NO,
   BANK_PAY_TILL_BOOK,
   BANK_PAY_TILL_CASH,
   BANK_PAY_TILL_CLOSE,
@@ -142,6 +144,16 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       throw new Error(
         isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No response yet. Press again: it goes back only once.',
       );
+    },
+    async askBack(ask) {
+      const said = await asMe(() => api().call(BANK_PAY_TILL_ASK, { ...ask, ...which }));
+      if (said.ok) return;
+      if (said.code === 'bank.shop_refund_refused') throw new Error(said.message || 'The owner wasn’t asked. Nothing has moved.');
+      throw new Error('Not asked yet. Press again: the owner is asked once.');
+    },
+    async sayNo(id) {
+      const said = await asMe(() => api().call(BANK_PAY_TILL_ASK_NO, { id, ...which }));
+      if (!said.ok) throw new Error('Your no isn’t saved yet. Press again.');
     },
     async guests() {
       // Only a shop in rupiah gives something for new guests.

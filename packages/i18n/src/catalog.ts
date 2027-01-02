@@ -546,6 +546,8 @@ export const en = {
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.shop_refund_asked.title': 'A cashier asks for a refund',
+  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.',
   'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
   'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
   'notify.bank.bill_missed.body': 'Check the payment.',
