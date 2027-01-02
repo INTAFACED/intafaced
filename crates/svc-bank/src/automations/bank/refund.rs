@@ -205,8 +205,9 @@ impl Bank {
                         let _next = super::rail::unanswered(d, &paid, &number);
                     })?;
                 let (what, at) = gave.map_or(("refused_ms", d.now().0), |at| ("gave_ms", at));
-                mark(d, user, id, what, at)?;
+                // First the alarm, then the answer. Stopped in between, the next round asks again. The other way round nobody would ever end it.
                 super::rail::answered(d, &paid, &number)?;
+                mark(d, user, id, what, at)?;
                 if gave.is_none() {
                     return Ok(());
                 }

@@ -243,6 +243,51 @@ fn a_sale_taken_back_after_a_part_brings_the_guest_only_what_is_left() {
     }
 }
 
+/// Catches: an alarm that rings for good and can't be settled, because svc-bank stopped right between the partner's answer and the end of its alarm.
+#[test]
+fn a_refund_that_has_its_answer_rings_no_more_wherever_it_stopped() {
+    for (what, before) in [
+        ("shop_alarms", "ended_ms"),
+        ("shop_refunds", "gave_ms,refused_ms"),
+    ] {
+        let bank = PretendBank::start();
+        let Some(k) = open(&bank) else { return };
+        joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+        let (sale, paid) = (uuid(), uuid());
+        let code = text(&till(&k, OTHER, &sale, "300000").ok(), "code");
+        let bill = Pay {
+            id: &paid,
+            code: &code,
+            minor: "300000",
+            debit: "1620",
+        };
+        pay(&k, HOLDER, &scan(&k, HOLDER, &code), &bill).ok();
+        assert!(sales(&k, OTHER).0);
+        bank.rehearse(&["lose", "refund", "1"]);
+        refund(&k, OTHER, &uuid(), &sale, "100000").ok();
+        bank.rehearse(&["deaf", "refund_lookup", "1"]);
+        let sql = |text: &str| k.db.client().batch_execute(text).unwrap();
+        let round = || {
+            sql("UPDATE bank.shop_refunds SET retry_ms=0");
+            let _stops = k.door.run_bank_orders();
+        };
+        sql("UPDATE bank.shop_refunds SET made_ms=made_ms-3600001");
+        round();
+        assert_eq!(kinds(&k), ["refund_open"]);
+        sql(&format!(
+            "CREATE FUNCTION bank.stops() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'stopped'; END $$;
+             CREATE TRIGGER stops BEFORE UPDATE OF {before} ON bank.{what} FOR EACH ROW EXECUTE FUNCTION bank.stops();"
+        ));
+        round();
+        sql(&format!("DROP TRIGGER stops ON bank.{what}"));
+        for _ in 0..2 {
+            round();
+        }
+        assert_eq!(kinds(&k), Vec::<String>::new(), "{what}");
+        assert_eq!(has(&k, HOLDER), "29.2");
+    }
+}
+
 /// Catches: a refund that the partner never says anything about, with nobody who can end it; and dollars that go twice, or a lie about the statement.
 #[test]
 fn a_refund_without_an_answer_is_settled_once_by_somebody_who_read_the_statement() {
