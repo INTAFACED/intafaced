@@ -1,6 +1,5 @@
 const p = globalThis.p, pg = p.page;
-await pg.getByRole('button',{name:'More',exact:true}).click();
+await pg.getByRole('button',{name:'More',exact:true}).last().click();
 await pg.waitForTimeout(1500);
 await p.snap('ph-more');
-const o=[(await kit.pressable(pg)).toString().match(/(button|tab|radio|textbox) "[^"]*"/g).slice(-16).join(', ')];
-return o.join('\n');
+return (await kit.pressable(pg)).toString().match(/(button|tab|radio|textbox|menuitem) "[^"]*"/g).slice(-16).join(', ');
