@@ -1,11 +1,9 @@
-const dlg = async () => (await page.getByRole('dialog').last().innerText().catch(()=>'(none)')).slice(0,500).replace(/\n/g,' / ');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 const out = [];
-for (const q of ['buy $500 of btc spot', 'sell half my btc coin']) {
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-  await t.ask(q); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-  out.push(q + ' REVIEW ' + await dlg());
-  await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-  out.push('AFTER ' + await dlg());
-}
-await t.snap('a10-coin');
+await t.ask('tax report'); await page.waitForTimeout(1500);
+out.push((await page.getByRole('dialog').last().innerText()).slice(0,300));
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('a11-tax');
+const d = await page.getByRole('dialog').last().innerText().catch(()=>'(nodialog)');
+out.push(page.url()); out.push(d.slice(0,900));
+out.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/download|csv|report|file/i.test(x)).join(' | '));
 return out;
