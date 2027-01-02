@@ -1,0 +1,21 @@
+// The sign-in window of somebody signed out, on a page that says it keeps what is pressed, as the beta's does.
+for (const size of ['laptop', 'phone']) {
+  const s = await kit.openTester({ size });
+  await s.ctx.addInitScript(() => {
+    const mark = () => document.documentElement && (document.documentElement.dataset.felt = 'seen');
+    if (!mark()) new MutationObserver((_, o) => mark() && o.disconnect()).observe(document, { childList: true });
+  });
+  await s.page.goto(kit.PUBLIC ?? 'https://app.local-test.invalid/');
+  await s.settle();
+  const press = s.page.getByRole('button', { name: 'Sign in', exact: true }).or(s.page.getByRole('link', { name: 'Sign in', exact: true })).filter({ visible: true }).first();
+  await press.click();
+  await s.page.locator('.dr-kept').waitFor();
+  await s.page.waitForTimeout(1200);
+  print(size, JSON.stringify(await s.page.evaluate(() => {
+    const p = document.querySelector('.dr-kept'), w = p.closest('[role=dialog]').getBoundingClientRect();
+    const r = document.createRange(); r.selectNodeContents(p);
+    const all = [...r.getClientRects()], f = document.querySelector('.dr-head').getBoundingClientRect();
+    return { left: Math.min(...all.map((x) => x.left)) - w.left, right: w.right - Math.max(...all.map((x) => x.right)), bottom: w.bottom - Math.max(...all.map((x) => x.bottom)), formLeft: f.left - w.left, windowBottom: w.bottom, screen: innerHeight };
+  })));
+  print(await s.snap('kept'));
+}
