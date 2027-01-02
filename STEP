@@ -1,4 +1,5 @@
 const f = o.page;
-const row = f.getByText('Others can find me by it').first();
-print((await row.evaluate(e=>e.closest('li,div,label,button').outerHTML)).slice(0,500));
-await o.snap('find-toggle');
+await f.locator('button.y-row', {hasText:'Others can find me by it'}).click(); await f.waitForTimeout(5000);
+await o.snap('find-toggle2');
+print((await f.locator('button.y-row', {hasText:'Others can find me by it'}).locator('.y-switch').getAttribute('aria-label')));
+print((await f.locator('body').innerText()).match(/[^\n]*(find|confirm|code)[^\n]*/gi)?.join(' || ').slice(0,500));
