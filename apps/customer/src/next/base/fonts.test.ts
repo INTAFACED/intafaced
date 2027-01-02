@@ -55,10 +55,19 @@ const named = (range: string): number[] =>
     return Array.from({ length: to! - from + 1 }, (_, i) => from + i);
   });
 
+// Catches: a large word that falls back to another font for one of its letters, or whose letters come with every page again.
+it('writes large words in letters of their own, which hold every first sign', () => {
+  expect([...signsOf('base/fonts/inter-large.woff2')].sort()).toEqual([...signsOf('base/fonts/inter-first.woff2')].sort());
+  expect(faces.filter((one) => one.includes('/inter-large.woff2')).map((one) => /font-family:([^;]+)/.exec(one)![1])).toEqual([
+    'InterLarge',
+  ]);
+  expect(read('ui/desk/look/tokens.css')).toContain('--large:"Inter Large",var(--font)');
+});
+
 // Catches: an accent or a sign that no letter file draws any more, or the small first file that is fetched whole again because it grew.
 it.each([
   ['ui/glass/glass', 30_000],
-  ['base/fonts/inter', 36_000],
+  ['base/fonts/inter', 28_500],
   ['base/fonts/geist', 17_000],
 ])('%s: the first letters and the rest together are all of them', (file, most) => {
   const [all, first, rest] = [signsOf(`${file}.woff2`), signsOf(`${file}-first.woff2`), signsOf(`${file}-rest.woff2`)];

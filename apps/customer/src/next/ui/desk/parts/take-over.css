@@ -16,6 +16,7 @@
     white-space: nowrap;
   }
   & .takeOver h3 {
+    font-family: var(--large);
     margin-top: 5px;
     color: var(--fg);
     font-size: var(--mid);

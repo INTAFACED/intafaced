@@ -318,6 +318,12 @@ body {
     align-items: center;
     gap: 8px;
     color: var(--signal);
+    font-family:
+      Inter Large,
+      Inter,
+      system-ui,
+      sans-serif,
+      Keys;
     font-size: var(--last);
     letter-spacing: -0.015em;
   }

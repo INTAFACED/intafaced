@@ -119,6 +119,7 @@
     padding: 11px 12px;
   }
   & .decideWords h3 {
+    font-family: var(--large);
     color: var(--fg);
     font-size: var(--mid);
     font-weight: 580;
