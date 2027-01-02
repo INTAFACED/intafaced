@@ -1,7 +1,8 @@
-const pick = (s) => s.split('\n').map((l,i,a)=>/Cottage|On its way|arrived|came back|Unconfirmed|Recent transfers|Set aside/.test(l) ? a.slice(Math.max(0,i-2), i+3).join(' | ') : null).filter(Boolean).slice(0,12).join('\n');
-const out = ['PAY NOW:\n' + pick(await page.locator('body').innerText())];
-await page.getByRole('tab', { name: 'Money' }).click();
-await page.waitForTimeout(2500);
-await t.snap('16-money-after');
-out.push('MONEY:\n' + pick(await page.locator('body').innerText()));
+const pick = (s) => s.split('\n').map((l,i,a)=>/Cottage|On its way|on its way|came back|Unconfirmed|Recent transfers|Set aside|received|Reache/.test(l) ? a.slice(Math.max(0,i-2), i+3).join(' | ') : null).filter(Boolean).slice(0,12).join('\n');
+const out = ['MONEY:\n' + pick(await page.locator('body').innerText())];
+await t.snap('17-money-later');
+await page.getByText(/Test Cottage/).first().click();
+await page.waitForTimeout(2000);
+await t.snap('18-move-page');
+out.push('PAGE ' + page.url() + '\n' + (await page.locator('body').innerText()).slice(0,200) + '\n' + pick(await page.locator('body').innerText()) + '\nDIALOG ' + (await page.getByRole('dialog').allInnerTexts()).join(' / ').slice(0,900));
 return out.join('\n----\n');
