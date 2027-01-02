@@ -81,8 +81,8 @@ export class RealMoneyLock {
   }
 
   /**
-   * Right before the signed move goes out: counts it, on the disk, and throws if it may not go. Asked again for the same key it
-   * counts once and says false. Whatever happens next stays counted, a lost answer too, until `giveBack`.
+   * Right before the signed move goes out: counts it, on the disk, and throws if it may not go. Asked again for the same key within
+   * 24 hours it counts once. False: an earlier try was counted. Whatever happens next stays counted, a lost answer too, until `giveBack`.
    */
   async take(move: RealMoneyMove): Promise<boolean> {
     const { entry, release } = await this.judged(move);

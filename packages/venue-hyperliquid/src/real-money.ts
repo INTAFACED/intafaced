@@ -48,13 +48,15 @@ export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): 
   const account = owner.toLowerCase();
   if (NEVER_ASKS.has(type)) return [];
   if (type === 'order') {
-    const legs = await Promise.all(arr(action.orders, 'orders').map((order) => orderMove(order, { account, facts })));
+    const legs = await Promise.all(
+      arr(action.orders, 'orders').map((order, leg) => orderMove(order, { account, facts, signed: { nonce, leg } })),
+    );
     return legs.filter((leg) => leg !== null);
   }
   if (type === 'modify') {
-    const leg = await orderMove(obj(action.order, 'order'), { account, facts });
-    // A changed order keeps its id, and is counted beside what it was: the smaller one may have traded already.
-    return leg === null ? [] : [String(action.oid) === leg.key ? { ...leg, key: `${leg.key}:${nonce}` } : leg];
+    // A changed order is counted beside what it was: the smaller one may have traded already.
+    const leg = await orderMove(obj(action.order, 'order'), { account, facts, signed: { nonce, leg: 0 } });
+    return leg === null ? [] : [leg];
   }
   // A stop that follows the price only ever closes: nothing else goes out under this name (`trailWire`).
   if (type === 'trailingStop' && action.reduceOnly === true) return [];
@@ -76,15 +78,24 @@ function goesHome(type: string, action: Readonly<Record<string, Json>>, account:
 const isInDollars = (type: string, action: Readonly<Record<string, Json>>): boolean =>
   type === 'usdSend' || type === 'withdraw3' || (type === 'sendToEvmWithData' && action.token === 'USDC');
 
+/** Where in which signature an order goes out. */
+export interface OrderSigned {
+  readonly nonce: string;
+  readonly leg: number;
+}
+
+/** The client id alone isn't enough: once its order has ended, the exchange takes another one under it. */
+export const orderMoveKey = (clientId: string, { nonce, leg }: OrderSigned): string => `${clientId.toLowerCase()}:${nonce}:${leg}`;
+
 async function orderMove(
   raw: Json,
-  { account, facts }: { readonly account: string; readonly facts: MarketFacts },
+  { account, facts, signed }: { readonly account: string; readonly facts: MarketFacts; readonly signed: OrderSigned },
 ): Promise<RealMoneyMove | null> {
   const order = obj(raw, 'order');
   if (order.r === true) return null;
   const market = await facts.market(Number(order.a));
   if (market.kind === 'spot' && order.b === false) return null;
-  return { purpose: 'trade', key: str(order.c, 'client id'), account, usd: await worth(order, market, facts) };
+  return { purpose: 'trade', key: orderMoveKey(str(order.c, 'client id'), signed), account, usd: await worth(order, market, facts) };
 }
 
 /**

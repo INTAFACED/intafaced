@@ -186,6 +186,21 @@ describe('what went out in 24 hours', () => {
     await expect(tally.take(entry('c', day), most)).resolves.toBe(true);
   });
 
+  // Catches: a move tried again days later that goes out beside a full day, because its name was counted once.
+  it('a move tried again after its 24 hours needs room again', async () => {
+    const tally = new TallyFile(':memory:');
+    const entry = (key: string, ms: number) => ({ ...trade(key, '50'), atMs: at(ms).getTime() });
+    const most = parseAmount('120');
+    await tally.take(entry('old', 0), most);
+    await tally.take(entry('b', day), most);
+    await tally.take(entry('c', day), most);
+    await expect(tally.fits(entry('old', day), most)).rejects.toThrow(/24 hours/);
+    await expect(tally.take(entry('old', day), most)).rejects.toThrow(/24 hours/);
+    await tally.giveBack({ purpose: 'trade', key: 'c' });
+    await expect(tally.take(entry('old', day), most)).resolves.toBe(false);
+    await expect(tally.take(entry('d', day), most)).rejects.toThrow(/24 hours/);
+  });
+
   // Catches: two programs that each see the last room and both take it.
   it('two at once never pass the total together', async () => {
     const path = join(folder, 'two.sqlite');

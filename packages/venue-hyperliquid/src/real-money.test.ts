@@ -226,6 +226,23 @@ describe('the real exchange, behind the lock', () => {
     expect(world.sent).toHaveLength(3);
   });
 
+  // Catches: an order that has ended and goes out again under its old name, beside a day that is full.
+  it('every signature that opens takes its own room, also under a name that was used before', async () => {
+    const { go, prepare, send, world } = await real();
+    const again = order('order:real:again', { type: 'market', timeInForce: 'IOC' });
+    const first = await prepare(again);
+    world.answers.push('lost');
+    await send(first);
+    world.answers.push(answered(resting(1)));
+    await send(first);
+    for (const n of [2, 3]) {
+      world.answers.push(answered(resting(n)));
+      await go(again);
+    }
+    expect(await locked(go(again))).toMatch(/largest total/);
+    expect(world.sent).toHaveLength(4);
+  });
+
   it('of several orders signed together, each that opens counts, and one too many stops them all', async () => {
     const { go, world } = await real();
     const together = (...orders: PlaceUserOrderIntent[]): VenueIntent => ({

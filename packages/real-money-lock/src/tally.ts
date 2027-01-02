@@ -9,7 +9,10 @@ export const TALLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface TallyEntry {
   readonly purpose: RealMoneyPurpose;
-  /** What this move is for, the same on every try: an order's own id at the exchange, or the payment's. Never random. */
+  /**
+   * Which signed move this is, the same on every try of it: the payment's own name, or an order's id at the exchange with the nonce it was
+   * signed for. Never random, and never the same for two that can both happen.
+   */
   readonly key: string;
   readonly account: string;
   readonly usd: Amount;
@@ -19,12 +22,12 @@ export interface TallyEntry {
 /**
  * What went out lately. A service with a database keeps it there; `TallyFile` is for a program without one. It must hold four things:
  * the sum and the new entry are one step, so that two at once can't both take the last room; an entry is on the disk before anything
- * is sent; the same key counts once; and only a definite no of the other side takes an entry back, never a lost answer.
+ * is sent; the same key counts once in 24 hours; and only a definite no of the other side takes an entry back, never a lost answer.
  */
 export interface Tally {
   /**
    * Counts the entry if the total of its purpose over 24 hours stays within `atMost`, or throws and counts nothing. False: an earlier
-   * try counted it already.
+   * try counted it already. One that was counted longer ago no longer fills the day, so it needs room again and counts from now.
    */
   take(entry: TallyEntry, atMost: Amount): Promise<boolean>;
   /** The same question, and nothing is counted. */
@@ -32,6 +35,15 @@ export interface Tally {
   giveBack(entry: Pick<TallyEntry, 'purpose' | 'key'>): Promise<void>;
   /** Whether a try counted it, so that it may be on its way or done. */
   counted(entry: Pick<TallyEntry, 'purpose' | 'key'>): Promise<boolean>;
+}
+
+export type CountedBefore = 'never' | 'counted' | 'longer_ago';
+
+/** What an entry under the same key says about this try. For every tally, wherever it is kept. */
+export function countedBefore(row: Pick<TallyEntry, 'account' | 'usd' | 'atMs'> | null, entry: TallyEntry): CountedBefore {
+  if (row === null) return 'never';
+  if (row.account !== entry.account || compare(row.usd, entry.usd) !== 0) throw new RealMoneyRefusedError('key_reused');
+  return row.atMs > entry.atMs - TALLY_WINDOW_MS ? 'counted' : 'longer_ago';
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS taken (
@@ -55,18 +67,22 @@ export class TallyFile implements Tally {
 
   async take(entry: TallyEntry, atMost: Amount): Promise<boolean> {
     return this.inOneStep(() => {
-      if (this.known(entry)) return false;
+      const before = this.before(entry);
+      if (before === 'counted') return false;
       this.hasRoom(entry, atMost);
       this.db
-        .prepare('INSERT INTO taken (purpose, key, account, usd, at_ms) VALUES (?, ?, ?, ?, ?)')
+        .prepare(
+          `INSERT INTO taken (purpose, key, account, usd, at_ms) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (purpose, key) DO UPDATE SET at_ms = excluded.at_ms`,
+        )
         .run(entry.purpose, entry.key, entry.account, formatAmount(entry.usd), entry.atMs);
-      return true;
+      return before === 'never';
     });
   }
 
   async fits(entry: TallyEntry, atMost: Amount): Promise<void> {
     this.inOneStep(() => {
-      if (!this.known(entry)) this.hasRoom(entry, atMost);
+      if (this.before(entry) !== 'counted') this.hasRoom(entry, atMost);
     });
   }
 
@@ -82,12 +98,12 @@ export class TallyFile implements Tally {
     this.db.close();
   }
 
-  private known(entry: TallyEntry): boolean {
-    const row = this.db.prepare('SELECT account, usd FROM taken WHERE purpose = ? AND key = ?').get(entry.purpose, entry.key);
-    if (row === undefined) return false;
-    if (row.account !== entry.account || compare(parseAmount(String(row.usd)), entry.usd) !== 0)
-      throw new RealMoneyRefusedError('key_reused');
-    return true;
+  private before(entry: TallyEntry): CountedBefore {
+    const row = this.db.prepare('SELECT account, usd, at_ms FROM taken WHERE purpose = ? AND key = ?').get(entry.purpose, entry.key);
+    return countedBefore(
+      row === undefined ? null : { account: String(row.account), usd: parseAmount(String(row.usd)), atMs: Number(row.at_ms) },
+      entry,
+    );
   }
 
   private hasRoom(entry: TallyEntry, atMost: Amount): void {
