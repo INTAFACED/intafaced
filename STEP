@@ -1,8 +1,2 @@
-const out = {};
-const pg = t.page ?? page;
-await t.snap('p-coin');
-await pg.getByRole('button',{name:'Close half'}).click(); await pg.waitForTimeout(1200);
-await t.snap('p-half');
-out.btns = (await pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,30)))).slice(0,20);
-out.shut = await pg.locator('[data-shut]').count();
-return JSON.stringify(out);
+t = await home('phone');
+return Object.keys(t).join(',') + ' // open:' + typeof open + ' ' + open.toString().slice(0,200) + ' // page vw ' + JSON.stringify(page.viewportSize());
