@@ -1,0 +1,23 @@
+const t = await open('laptop');
+await t.long('BTC', 8000);
+const read = () => t.page.evaluate(() => [...document.querySelectorAll('.ledger .head')].map((h) => ({
+    wide: h.clientWidth, full: h.scrollWidth,
+    kids: [...h.children].map((k) => [k.tagName, k.className, k.textContent, Math.round(k.getBoundingClientRect().width), k.scrollWidth]),
+    tabs: [...h.querySelectorAll('[data-tab]')].map((b) => [b.textContent, b.hidden, [...b.children].map((s) => [s.tagName, s.clientWidth, s.scrollWidth])]),
+  })));
+await t.ask('Open Pro desk');
+await t.page.waitForTimeout(1500);
+await t.snap('asked');
+await t.page.keyboard.press('Enter');
+await t.page.waitForTimeout(5000);
+for (const [name, gain] of [['six', 61302.25], ['five', 60500], ['nine', 69260.22]]) {
+  await kit.price('BTC', gain);
+  await t.page.waitForTimeout(5000);
+  print(name + ' ' + JSON.stringify(await read()));
+  await t.snap('pro-' + name);
+}
+await kit.price('BTC', 61302.25);
+await t.page.reload();
+await t.page.waitForTimeout(9000);
+print('reload ' + JSON.stringify(await read()));
+await t.snap('pro-reload');
