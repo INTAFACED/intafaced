@@ -1,5 +1,2 @@
-globalThis.b = await kit.another('laptop', 'rio'); globalThis.c = await kit.another('laptop', 'shop');
-print(Object.keys(b), Object.keys(t), user, b.user);
-await t.go('/my/card').catch(e=>print(String(e)));
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('card0');
+for (const [x,n] of [[b,'rio'],[c,'shop']]) { await x.page.goto(`${kit.PUBLIC}/you`); await kit.wait(2500); print(n, x.user, x.page.url(), (await x.page.locator('body').innerText()).slice(0,900)); await x.snap('you-'+n); }
+await c.page.goto(`${kit.PUBLIC}/my/till`); await kit.wait(2500); print((await c.page.locator('body').innerText()).slice(0,900)); await c.snap('till0');
