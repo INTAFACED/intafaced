@@ -5,7 +5,7 @@ import { h, Mark, put } from './kit.js';
 import { go, takesFiles } from './page.js';
 import { D } from './money.js';
 import { isAgainFor } from './now.js';
-import { Act, call, KV, least, monthOf, Pane, plain, Press, S, Small, some, usdc } from './shared.js';
+import { Act, call, KV, least, monthOf, Pane, peopleIn, plain, Press, S, Small, some, usdc } from './shared.js';
 
 /**
  * What this payout is: the one that follows the firm's newest. The key stays until it is made, so pressing twice, again after a lost answer, or in a
@@ -68,7 +68,7 @@ function nextFor(p) {
 export function payAgain(p) {
   form ??= newForm();
   const { l, title } = form,
-    back = p.lines.length - p.lines.filter((x) => x.state === 'paid').length;
+    back = peopleIn(p.lines.filter((x) => x.state !== 'paid'));
   form.again = p;
   title.value = nextFor(p);
   form.wrote = l.box.value = startFrom(p, title.value);
@@ -275,7 +275,7 @@ function Rules() {
                   onclick: () => payAgain(S.paid.get(q.id)),
                 },
                 h('b', null, q.title),
-                h('span', null, some(S.paid.get(q.id).lines.filter((x) => x.state === 'paid').length, 'person', 'people')),
+                h('span', null, some(peopleIn(S.paid.get(q.id).lines.filter((x) => x.state === 'paid')), 'person', 'people')),
                 Mark('go'),
               ),
             ),

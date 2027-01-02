@@ -149,6 +149,13 @@ const SHOPS = {
     cause: () => 'It paid the shop after the dollars had gone back to the customer.',
     step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
   },
+  guest_dollars: {
+    ...MORNING,
+    title: (many) => `${many} ${many > 1 ? "guests don't" : "guest doesn't"} know where their dollars are`,
+    cause: () =>
+      'They went straight to the partner. Either it says nothing that fits, or the day is over on which it would have sent them back.',
+    step: 'Ask the partner about the payment that the console names: Bank operations, Paying shops, Alarms. It ends by itself once it is clear.',
+  },
   difference: {
     ...MORNING,
     title: () => "Shop payments don't add up with the partner",

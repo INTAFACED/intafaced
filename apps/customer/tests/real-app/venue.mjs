@@ -342,8 +342,8 @@ export async function testVenueMinuteHasRoom(weight = TEST_DESK_WEIGHT) {
   if (!onSimulator) return;
   const { status, body } = await testVenue('/test/switches', {});
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
-  const { spent, limit, endsInMs } = body.appWeightMinute;
-  if (limit === null || limit - spent >= weight) return;
+  const { left, endsInMs } = body.appWeightMinute;
+  if (left === null || left >= weight) return;
   journeyTest.setTimeout(journeyTest.info().timeout + endsInMs);
   const until = Date.now() + endsInMs;
   await expect

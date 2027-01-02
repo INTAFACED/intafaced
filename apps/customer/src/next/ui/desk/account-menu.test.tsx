@@ -10,7 +10,12 @@ import type { Standing } from '../../plug/person';
 import Desktop from './index';
 
 // What stands around the menu: its boxes, its lines and its notices.
-vi.mock('./boxes/Boxes', () => ({ Bench: ({ children }: { children: unknown }) => children, Bolder: () => null, Desk: () => null }));
+vi.mock('./boxes/Boxes', () => ({
+  Bench: ({ children }: { children: unknown }) => children,
+  Bolder: () => null,
+  Desk: () => null,
+  useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }),
+}));
 vi.mock('./boxes/Rooms', () => ({ Rooms: () => null }));
 vi.mock('./boxes/DeskBar', () => ({ DeskBar: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));

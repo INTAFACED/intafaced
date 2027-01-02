@@ -42,6 +42,7 @@ import {
   val,
   units,
 } from '../core';
+import { cameAlong, staysFor, takesAlong } from '../../../base/renews';
 import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
@@ -60,7 +61,7 @@ import { Slot } from './loop';
 import { type Mark } from './marks';
 import { normal, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
-import { Stage, type Setup, type Style } from './stage';
+import { Stage, type Look, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
@@ -289,6 +290,7 @@ function View({
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
+  const name = `chart:${box ?? ''}:${m.id}`;
   const build = useEffectEvent(() => {
     const hostEl = host.current!;
     const win = hostEl.ownerDocument.defaultView ?? window;
@@ -334,8 +336,12 @@ function View({
       );
       kept.current = { plug, marketId: m.id, hands, host: hostEl, stage: s };
       ready(s);
+      const look = cameAlong(name) as Look | undefined;
+      if (look) s.looksAgain(look);
     }
+    const ends = [staysFor(() => s.looks() === null), takesAlong(name, () => s.looks() ?? undefined)];
     return () => {
+      for (const end of ends) end();
       if (resumeRaf) win.cancelAnimationFrame(resumeRaf);
       s.pause();
       queueMicrotask(() => {
