@@ -976,16 +976,16 @@ it.each([
 });
 
 // Catches: a phone that kept saying "checking" after sign-out or a failed account read.
-it.each([
-  ['visitor', 'Sign in to trade.'],
-  ['person', 'Your open trades can’t be read right now.'],
+it.each<[Who['as'], string, Partial<Who>]>([
+  ['visitor', 'Sign in to trade.', { blocked: 'Sign in to trade.' }],
+  ['person', 'Your open trades can’t be read right now.', {}],
   // Whoever just signed up read that their open trades can't be read, while their account was still being opened.
   ['person', 'Opening your account…', { blocked: 'Opening your account…', noWalletYet: true }],
-] as const)('explains why the phone has no open trades to read for a %s: %s', (as, words, more = {}) => {
+])('explains why the phone has no open trades to read for a %s: %s', (as, words, more) => {
   orderSheet(
     (plug) => {
       Object.assign(plug, {
-        who: live<Who>({ as, name: null, blocked: as === 'visitor' ? words : null, ...more }),
+        who: live<Who>({ as, name: null, blocked: null, ...more }),
         positions: still({ is: 'unknown', why: 'Unavailable' }),
       });
       return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '600' };
