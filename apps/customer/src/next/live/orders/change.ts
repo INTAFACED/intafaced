@@ -6,7 +6,7 @@
  */
 import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderIntent, type VenueOrder } from '../../../features/trade/plain';
 import type { Aim, Draft, Preview, Trail } from '../../plug';
-import { add, compare, dec, str, sub, ZERO } from './amounts';
+import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { isCoin, judgeCoin } from './coin';
 import { asideAt, freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
@@ -29,6 +29,7 @@ const UNREAD_EXITS = no(
   "What is to protect this order once it fills can't be read right now, so nothing is changed.",
 );
 
+const lessKept = (kept: Scaled, locked: Scaled): Scaled => (kept > locked ? sub(kept, locked) : ZERO);
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const goes = [order, ...exitsOf(f, order.venueClientOrderId ?? '')];
@@ -37,7 +38,11 @@ export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const inCoin = isCoin(f) && order.side === 'sell';
   const summary = inCoin ? f.summary : withMoreFree(f, isCoin(f) ? locked : freed([order], f));
   const { coins } = f;
-  const back = coins && (inCoin ? { ...coins, coin: add(coins.coin, locked) } : { ...coins, dollars: add(coins.dollars, locked) });
+  const back =
+    coins &&
+    (inCoin
+      ? { ...coins, coin: add(coins.coin, locked), kept: lessKept(coins.kept ?? ZERO, locked) }
+      : { ...coins, dollars: add(coins.dollars, locked) });
   return {
     ...f,
     orders: f.orders.filter((o) => !goes.includes(o)),

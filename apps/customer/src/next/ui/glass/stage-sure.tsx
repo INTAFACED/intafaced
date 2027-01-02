@@ -339,7 +339,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r), v),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),

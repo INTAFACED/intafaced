@@ -923,6 +923,8 @@ export interface Preview {
   rate?: Dec | null;
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
+  /** Of a coin that is sold: a loan or a waiting order holds some of it, so a share of this sale is a share of the free part only. */
+  partHeld?: true;
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
   /** An exit waiting for entry when cancellation was reviewed needs a new decision once it covers a trade. */
