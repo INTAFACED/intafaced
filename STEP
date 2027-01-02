@@ -1,7 +1,8 @@
-await me.page.mouse.click(1355, 379, { clickCount: 3 });
-await me.page.keyboard.type('46300', { delay: 60 });
 const s = Date.now();
+await me.page.mouse.click(1296, 858);
 await me.page.waitForTimeout(700);
-const d = Date.now() - s;
-await me.snap('14');
-return [d, Date.now() - s];
+await me.snap('15');
+const a = Date.now() - s;
+await me.page.waitForTimeout(2000);
+await me.snap('15b');
+return [a, Date.now() - s];
