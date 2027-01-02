@@ -1,7 +1,7 @@
 const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,900)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,1200)}`); } };
 t = await open('phone');
-await s('coin', async () => { await t.page.getByText('Bitcoin', { exact: true }).first().click(); await t.page.getByText('Your orders').waitFor({ timeout: 10000 }); });
-await s('row', async () => { await t.page.getByRole('button', { name: /Buy 0\.0125/ }).first().click(); });
 await t.snap('p-7-order-sheet');
-await s('buttons', async () => t.page.getByRole('dialog').last().getByRole('button').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent).trim()).slice(0, 30)));
+await s('cancel', async () => { await t.page.getByRole('button', { name: 'Cancel it' }).click(); await t.page.waitForTimeout(700); });
+await t.snap('p-8-cancel-review');
+await s('dialog', async () => (await t.page.getByRole('dialog').last().innerText()).slice(0, 500));
 return log;
