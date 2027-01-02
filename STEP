@@ -1,11 +1,11 @@
 const out = {};
 t = await home('phone');
 const pg = t.page;
-const vis = () => pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut],[inert]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40))).then(x=>x.slice(0,14));
+const vis = () => pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut],[inert]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40))).then(x=>x.slice(0,8));
 const posts=[]; pg.on('request', r => { if (r.method()==='POST' && /venue\/(prepare|submit)/.test(r.url())) posts.push(new URL(r.url()).pathname.split('/').pop()); });
-const loc = pg.locator('button:visible').filter({hasText:/^Close half/});
-out.count = await loc.count();
-await loc.last().click(); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:'Half'}).first().click(); await pg.waitForTimeout(2000);
 await t.snap('p-half-review');
-out.after = await vis(); out.shut = await pg.locator('[data-shut]').count(); out.posts = [...posts];
+out.after = await vis(); out.shut = await pg.locator('[data-shut]').count(); out.posts0 = [...posts];
+const yes = pg.getByRole('button',{name:/Hold|Confirm/}).last();
+out.yes = await yes.innerText().catch(()=>null);
 return JSON.stringify(out);
