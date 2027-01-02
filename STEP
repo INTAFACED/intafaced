@@ -1,18 +1,16 @@
 page.setDefaultTimeout(20000);
-await page.evaluate(() => {
-  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
-  const sub = { endpoint: 'https://push.example.invalid/phone-' + Math.random().toString(36).slice(2), options: {}, toJSON() { return { endpoint: this.endpoint, keys }; }, async unsubscribe() { return true; } };
-  let on = null;
-  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
-  Notification.requestPermission = async () => 'granted';
-  PushManager.prototype.getSubscription = async () => on;
-  PushManager.prototype.subscribe = async () => (on = sub);
-});
-await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {});
-await page.locator('.leaving .tellme-go').first().click(); await page.waitForTimeout(8000);
-print(await page.locator('.leaving').innerText().catch(() => 'gone'));
-const got = kit.phone(); print(JSON.stringify(got));
-const code = /\b\d{6}\b/.exec(JSON.stringify(got.at(-1) ?? ''))?.[0];
 const box = page.locator('.leaving input[inputmode=numeric]');
-if (code && await box.count()) { await box.fill(code); await page.locator('.leaving .tellme-go').first().click(); await page.waitForTimeout(4000); }
+await box.waitFor({ timeout: 40000 }).catch(() => print('no box'));
+const code = /\b\d{6}\b/.exec(JSON.stringify(kit.phone().at(-1) ?? ''))?.[0];
+if (await box.count()) { await box.fill(code); await page.locator('.leaving .tellme-go').first().click(); await page.waitForTimeout(5000); }
 print(await page.locator('.leaving').innerText().catch(() => 'gone')); print(await t.snap('away-2-on'));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+print(JSON.stringify(await t.long('SOL', 3000, { leverage: 3, stop: 148 })));
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(8000);
+print(await page.locator('.leaving').innerText().catch(() => 'gone')); print(await t.snap('away-3-go'));
+print('phone so far', kit.phone().length);
+await kit.depth('SOL', 50); await kit.price('SOL', 147); await page.waitForTimeout(8000);
+const who = (await page.evaluate(() => Object.keys(localStorage).join(' '))).match(/0x[0-9a-fA-F]{40}/)?.[0];
+if (who) print(kit.bookLine(await kit.venueBook(who)));
+print(JSON.stringify(kit.phone().slice(1)));
