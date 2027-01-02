@@ -1,1 +1,34 @@
-await K.run('leverage')
+const { front, sleep } = K;
+K.acts = {
+  close: async () => { const a = front.closeAll(page, 'BTC-PERP'); const r = await front.review(a); if (!r.sends) throw new Error('no review: ' + r.words.slice(0, 120)); return a; },
+  market: async () => { await t.long('ETH', 500, { stop: 2700, send: false }); return front.theTrade(page); },
+  limit: async () => { await t.long('ETH', 500, { limit: 2900, stop: 2700, send: false }); return front.theTrade(page); },
+  leverage: async () => { K.lev = K.lev === 5 ? 4 : 5; await t.long('SOL', 300, { stop: 130, leverage: K.lev, send: false }); return front.theTrade(page); },
+};
+/** One press lost in the gap, and the same wish pressed again until it is done. */
+K.run = async (kind, { down = 1000, where = 'before', twice = false, beside = null, most = 170 } = {}) => {
+  if (kind === 'close' && !(await K.size('BTC-PERP'))) await t.long('BTC', 1000, { stop: 55000 });
+  await front.windowsAway(page);
+  const n0 = (await K.orders()).length, act = await K.acts[kind]();
+  const stop0 = (await kit.venueBook(user)).orders.length;
+  await K.arm(); await front.send(act);
+  const lost = [await K.killAt(where)];
+  await sleep(down); let ready = await K.back();
+  if (twice) { // It dies again while the same is being pressed again.
+    await K.arm(); let go = true;
+    const pressing = (async () => { while (go) { try { const a = await K.acts[kind](); await front.send(a); await sleep(1500); } catch { await sleep(200); } } })();
+    lost.push(await K.killAt('before')); go = false; await sleep(down); ready = await K.back(); await pressing;
+  }
+  const h = K.hears(page); const other = beside ? K.hears(beside.page) : null;
+  // What they read first, for as long as the window of that press stands there.
+  for (const end = Date.now() + most * 1000; Date.now() < end && !h.at; await sleep(100)) if (kind === 'close' && Date.now() - ready > 6000 && where === 'before') break;
+  const stops = (await kit.venueBook(user)).orders.length;
+  let done = null, tries = 0, last = null;
+  for (const end = Date.now() + most * 1000; Date.now() < end && !done; ) {
+    tries++;
+    try { await front.windowsAway(page); const a = await K.acts[kind](); await front.send(a); const said = await front.answer(a); last = said.result + ': ' + said.words.replace(/\s+/g, ' ').slice(0, 130); if (said.result === 'accepted') done = Date.now(); } catch (e) { last = String(e.message).split('\n')[0].slice(0, 140); await sleep(200); }
+  }
+  h.stop = true; if (other) other.stop = true;
+  const all = await K.orders(); const ids = new Map(); for (const o of all) ids.set(o.venueClientOrderId, (ids.get(o.venueClientOrderId) ?? 0) + 1);
+  return (JSON.stringify({ kind, where, down, twice, lost: lost.map((x) => x.kind), heardAfter: h.at && +((h.at - ready) / 1000).toFixed(1), other: other?.at && +((other.at - ready) / 1000).toFixed(1), doneAfter: done && +((done - ready) / 1000).toFixed(1), tries, lostAtExchange: await Promise.all(lost.map((x) => K.atExchange(x.cloid))), newAtExchange: all.length - n0, twiceTheSame: [...ids.values()].some((n) => n > 1), ordersWhileLost: [stop0, stops], btc: await K.size('BTC-PERP'), eth: await K.size('ETH-PERP'), sol: await K.size('SOL-PERP') }) + '\n   heard: ' + h.words + '\n   last: ' + last);
+};
