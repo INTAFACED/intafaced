@@ -1,5 +1,10 @@
+await me.page.mouse.click(720, 461);
 await me.page.keyboard.type('indon');
 await me.page.keyboard.press('Enter');
+await me.page.waitForTimeout(300);
+await me.page.getByRole('button', { name: 'No', exact: true }).first().click({ timeout: 5000 }).catch(() => me.page.mouse.click(816, 509));
+await me.page.mouse.click(680, 558);
+await me.page.keyboard.type(me.who.password);
 await me.page.waitForTimeout(700);
-await me.snap('08');
+await me.snap('09');
 return 1;
