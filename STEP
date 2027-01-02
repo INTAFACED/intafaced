@@ -1,7 +1,8 @@
-await o.page.setViewportSize({ width: 390, height: 844 });
-await o.page.waitForTimeout(3000);
-await o.snap('buyer-again-narrow');
-await o.page.getByRole('button',{name:'See purchase'}).click();
-await o.page.waitForTimeout(6000);
-await o.snap('buyer-purchase-narrow');
-return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500);
+await o.page.setViewportSize({ width: 1440, height: 900 });
+await o.go('/money'); await o.page.waitForTimeout(5000);
+await o.snap('older-money-laptop');
+const money = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
+await o.page.getByText('What your wins can pay for').click();
+await o.page.waitForTimeout(5000);
+await o.snap('older-payday-laptop');
+return [money, (await o.page.locator('[role=dialog]').last().innerText().catch(()=>'' )).replace(/\n+/g,' | ').slice(0,900), await kit.pressable(o.page)];
