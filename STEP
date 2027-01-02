@@ -1,6 +1,2 @@
 t = await open('phone'); const p = t.page ?? page;
-await p.goto(new URL('/lab', p.url()).href); await p.waitForTimeout(5000);
-const c = p.getByRole('button', {name:'Close the manual'}); if (await c.count()) await c.click();
-print((await kit.pressable(p)).slice(300,1200));
-const b = p.getByRole('button', {name:/every night at 2/i}); if (await b.count()) await b.first().click(); await p.waitForTimeout(4000);
-print((await kit.pressable(p)).slice(300,1200)); await t.snap('ph-given');
+print(p.url()); print((await p.locator('body').innerText()).slice(-700)); await t.snap('ph-lab');
