@@ -2370,7 +2370,7 @@ live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
-live/money/spans.ts
+live/money/spans-sum.ts
   .apart → sub#1:crossed
   .fees → add#0:fees | add#1:fees
   .into → add#0:into | add#1:into
@@ -2380,6 +2380,7 @@ live/money/spans.ts
   .worth → add#0:worth | add#1:worth
   =from → from
   =isAbout → sub#0:a | sub#1:b
+  =most → add#0:CENT
   =worth → add#0:worth | add#1:crossed
   worthThen() BigInt#0 → add#1:max·1
   worthThen() → add#0:from | sub#0:to | sub#1:from
@@ -2607,10 +2608,9 @@ live/money/then.ts
   sharedCloses() → value ×2
   steadyCloses() → one ×2
   steadyPrice() → one ×2 | one.price
-live/money/together.ts
+live/money/together-sums.ts
   .at → min#0:at
   .coins → wallet | trading
-  .everything → everything
   .is → value ×3
   .moments → value
   .on → add#0:on | add#1:rest
@@ -2618,11 +2618,10 @@ live/money/together.ts
   .ours → ours
   .stopped → value
   .unknown → unknown
-  .value → value
   .worth → worth
   = → min#0:at | min#1:at
   =before → one
-  =began → began | value
+  =began → value
   =by → sub#0:lies | sub#1:last.worth | sub#1:last
   =exact → everything
   =fees → value
@@ -2630,16 +2629,10 @@ live/money/together.ts
   =flying → add#1:worth
   =gaps → value
   =is → began
-  =isAlone → value
   =isApart → value.apart | value
-  =isCopy → value
-  =isWhole → everything
-  =known → value
   =lists → value.moved | value
   =loose → value
-  =main → value
   =missing → sub#0:ZERO
-  =more → value
   =near → sub#0:rest
   =open → open
   =own → value.everything | value
@@ -2647,12 +2640,25 @@ live/money/together.ts
   =rows → open | value
   =silent → stands
   =stands → sum | stands.everything | stands | everything
-  =theirs → value
   =total → value ×2 | value.unknown | one
-  =withAll → value
-  =withTotal → value
   isNothing() dec#0 → value.everything | value
   isNothing() → value.everything | value ×2 | value.moved
+live/money/together.ts
+  .everything → everything
+  .value → value
+  =began → began ×2
+  =isAlone → value
+  =isCopy → value
+  =isWhole → everything
+  =known → value
+  =main → value
+  =more → value
+  =theirs → value
+  =total → total
+  =withAll → value
+  =withTotal → value
+  changeUntil() → value
+  overAll() sum#0 → value
   toldOnce() map#0 → add#0:crosses
 live/money/unlisted.ts
   .lay → max#0:at | max#1:at
@@ -9154,6 +9160,7 @@ ui/first/book.tsx
   =slide → max#1:min·20 | round#0:left
   =then → add#0:total | add#1:change
   =there → value
+  =total → everything
   =urgent → room ×2
   About → elsewhere
   Closing half would leave you → many·32 | sub#0:size | sub#1:size
@@ -15217,7 +15224,6 @@ live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
 live/money/lists.ts → 42 | 13
 live/money/loan-sold.ts → 1 | 0
-live/money/money.feature.ts → 0 | 1
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0
@@ -15240,11 +15246,12 @@ live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 21 | 9
+live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 41
-live/money/together.ts → 56 | 18
+live/money/together-sums.ts → 41 | 12
+live/money/together.ts → 17 | 7
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
 live/moves/coin-ask.ts → 3 | 5
