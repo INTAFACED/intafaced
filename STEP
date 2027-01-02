@@ -1,8 +1,14 @@
-const fs = await import('node:fs'); const path = await import('node:path'); const { execFileSync } = await import('node:child_process');
-const { play } = await import(process.cwd() + '/tooling/bombadil/play.mjs'); const { story } = await import(process.cwd() + '/tooling/bombadil/tested.mjs');
-const r = await play({ kit, minutes: 1.2, mood: 'two devices' });
-const states = fs.readFileSync(r.out + '.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((s) => s.metadata);
-const dir = path.join(process.env.RUNNER_TEMP, 'film'); execFileSync(r.bin, ['trace', r.out, '--screenshots', dir, '--json'], { stdio: 'ignore', maxBuffer: 1 << 30 });
-const shots = fs.readdirSync(dir); print(r.states, r.orders, Object.keys(r.broken), shots.length, shots.slice(0, 3));
-execFileSync('tar', ['-czf', path.join(kit.here.out, 'film.tgz'), '-C', dir, '.']);
-fs.writeFileSync(path.join(kit.here.out, 'story.txt'), story(states).join('\n'));
+await t.long('BTC', 100, { stop: false }).catch((e) => print('long', String(e).slice(0, 300))); await t.close('BTC').catch((e) => print('close', String(e).slice(0, 300)));
+print('START', kit.bookLine(await kit.venueBook(user)));
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await page.waitForTimeout(5000);
+const body = await page.locator('body').innerText(); const px = Number(body.match(/Mark\s+([\d,]{5,})/)[1].replace(/,/g, ''));
+const trig = Math.round(px * 1.0003); const say = `buy $300 btc if it breaks ${trig} stop 2%`; print(px, say);
+print('ASK', JSON.stringify(await t.ask(say)).slice(0, 400)); await page.waitForTimeout(800); await t.snap('1-typed');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap('2-review');
+const d = page.locator('dialog.review, dialog, [role=dialog]').last(); print('REVIEW', (await d.innerText().catch(() => 'none')).replace(/\n/g, ' | ').slice(0, 900));
+await page.getByRole('button', { name: /^Allow stops/i }).last().click({ timeout: 6000 }).catch((e) => print('allow', String(e).slice(0, 200))); await page.waitForTimeout(6000); await t.snap('2b-allowed');
+print('REVIEW2', (await d.innerText().catch(() => 'none')).replace(/\n/g, ' | ').slice(0, 900));
+await page.getByRole('button', { name: /^Confirm/i }).last().click({ timeout: 6000 }).catch((e) => print('press', String(e).slice(0, 200))); await page.waitForTimeout(5000); await t.snap('3-after');
+const until = Date.now() + 260000; let was = '';
+while (Date.now() < until) { const b = kit.bookLine(await kit.venueBook(user)); if (b !== was) { print(new Date().toISOString().slice(11, 19), b); was = b; if (/trigger|stop/i.test(b)) await t.snap('4-waits'); } if (!/no position/.test(b)) break; await page.waitForTimeout(2500); }
+await page.waitForTimeout(6000); print('END', kit.bookLine(await kit.venueBook(user))); await t.snap('5-end');
