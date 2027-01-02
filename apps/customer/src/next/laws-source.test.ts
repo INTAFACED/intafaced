@@ -1168,8 +1168,10 @@ live/lines/held-back.ts
   =market → value
   =one → value
   =size → size
-  The price is now # → by
+  The price is now $#: the same size → mark
   at $# → then
+  costs # less → by
+  sells for # more → by
 live/lines/leave.ts
   .amount → cost
   .coveredShare → size
@@ -1406,6 +1408,7 @@ live/lines/sold.ts
   .average → price ×2 | average
   .before → sub#0:ZERO | sub#1:before
   .by → stake
+  .now → mark
   .places → size
   .price → price ×3
   .size → money· | size
@@ -1416,10 +1419,12 @@ live/lines/sold.ts
   =size → amount
   =sold → value ×2
   =worth → amount | price
-  The price is now $# → by
+  The price is now $#: → mark
   bought back at sold at .amount → price
+  costs # more → by
   goneOn() dec#0 → size | worth
   goneOn() → sub#0:worthNow | sub#1:worth | sub#0:worth | sub#1:worthNow
+  is worth # less → by
   size .amount → size
 live/lines/urgent-notice.ts
   .sent → sent ×2
@@ -3980,7 +3985,7 @@ live/pay/spend.ts
   .fromSavings → savings
   .sign → done
   .waits → waits
-  =signOnce → part | shares
+  =signOnce → part | shares | add#0:id
   =why → amount
 live/pay/spends-moved.ts
   steady() → by
@@ -5180,6 +5185,7 @@ live/say/portfolio.ts
   stop #% → num·2 | pct
 live/say/reader.ts
   # is far from the price of → n
+  # is → start ×2
   # or → size
   # times the risk → n
   #× leverage → n ×2
@@ -5199,7 +5205,7 @@ live/say/reader.ts
   =asked → amount
   =at → entry | stop ×2 | target | price·1 | mark | div#0:cost | div#1:size | stop.price
   =away → low
-  =bare → size
+  =bare → size | n
   =bestPos → index
   =big → div#0:asked ×2 | div#1:start
   =bought → t.low
@@ -5226,6 +5232,8 @@ live/say/reader.ts
   =m → low
   =many → exact
   =means → n ×2
+  =much → amount
+  =now → ask | bid
   =off → low
   =ok → below
   =one → n | round·0 | round#0:equity
@@ -5233,7 +5241,6 @@ live/say/reader.ts
   =orders → low ×3
   =part → div#0:n ×2 | div#1:worth | min#0:ONE | min#1:div·ceil | div#1:have
   =partly → share | size
-  =passed → ask | bid
   =pct → num·2
   =price → mul#0:from | mul#1:n
   =profit → low
@@ -11799,6 +11806,7 @@ ui/pay/glass.tsx
   Sure() → waits
   You , not in it → shares
   Your part → each
+  amount=<LimitNear → amount
   of=<Before → before
   off=<Hold → ready
   onChange=<input → target.value ×2 | target ×4
@@ -11831,6 +11839,7 @@ ui/pay/phone.tsx
   Sure() mustSays#1 → to
   Sure() → waits
   You , not in it → shares
+  amount=<LimitNear → amount
   of # is in# They ask for this → each
   of=<Before → before
   off=<Hold → ready
@@ -15137,6 +15146,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
+live/pay/spend.ts → 1 | 1
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
@@ -15439,8 +15449,8 @@ ui/follow/phone.tsx → 6 | 5
 ui/follow/words.ts → 0 | 24
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
-ui/from-wallet/glass.tsx → 0 | 6
-ui/from-wallet/phone.tsx → 0 | 9
+ui/from-wallet/glass.tsx → 0 | 7
+ui/from-wallet/phone.tsx → 0 | 10
 ui/from-wallet/words.ts → 7 | 10
 ui/glass/activity-best.tsx → 0 | 8
 ui/glass/activity-clock.ts → 1 | 0
@@ -15464,7 +15474,7 @@ ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 4 | 20
+ui/glass/money-form.tsx → 4 | 21
 ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
@@ -15480,7 +15490,7 @@ ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
-ui/glass/stage-sure.tsx → 0 | 22
+ui/glass/stage-sure.tsx → 0 | 24
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 78 | 114
 ui/glass/stage.tsx → 1 | 4
@@ -15509,8 +15519,8 @@ ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
 ui/pay/form.ts → 7 | 4
-ui/pay/glass.tsx → 2 | 6
-ui/pay/phone.tsx → 5 | 8
+ui/pay/glass.tsx → 2 | 7
+ui/pay/phone.tsx → 5 | 9
 ui/pay/shares.ts → 1 | 0
 ui/pay/words.ts → 0 | 3
 ui/phone-around/arrives.ts → 1 | 0
@@ -15541,7 +15551,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 4 | 3
-ui/phone/sure.tsx → 1 | 30
+ui/phone/sure.tsx → 1 | 33
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2
