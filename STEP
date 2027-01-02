@@ -1,14 +1,17 @@
 const T = globalThis.o; const p = T.page;
-await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Take back', exact:true}).click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'All', exact:true}).click(); await p.waitForTimeout(800);
-await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(1500);
-const hold = p.getByRole('button',{name:/Hold to move/});
+await T.snap('08-state');
+let hold = p.getByRole('button',{name:/Hold to move/});
+if (!(await hold.count())) {
+  await p.getByRole('button',{name:'Take back', exact:true}).click(); await p.waitForTimeout(1500);
+  await p.getByRole('button',{name:'All', exact:true}).click(); await p.waitForTimeout(800);
+  await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(1500);
+  hold = p.getByRole('button',{name:/Hold to move/});
+}
 const label = await hold.innerText();
 const box = await hold.boundingBox();
 await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down();
-const seen=[label, 'before: '+await total()]; let last='', n=0; let t0=Date.now(), up=false;
-while (Date.now()-t0 < 35000) { const v = await total(); if (v!==last){ seen.push(((Date.now()-t0)/1000).toFixed(1)+'s: '+v); last=v; if (n<5) await T.snap('06-all-'+(n++)); } if (!up && Date.now()-t0>4000) { await p.mouse.up(); up=true; } await p.waitForTimeout(150); }
-await T.snap('07-all-after');
-seen.push((await p.locator('body').innerText()).split('\n').join(' | ').match(/You can spend.{0,400}/)?.[0]);
+const seen=[label, 'before: '+await total()]; let last='', n=0, t0=Date.now(), up=false;
+while (Date.now()-t0 < 25000) { const v = await total(); if (v!==last){ seen.push(((Date.now()-t0)/1000).toFixed(1)+'s: '+v); last=v; } if (!up && (!(await hold.count()) || Date.now()-t0>9000)) { await p.mouse.up(); up=true; seen.push('released at '+((Date.now()-t0)/1000).toFixed(1)); await T.snap('09-sent'); } await p.waitForTimeout(100); }
+await T.snap('10-all-after');
+seen.push((await p.locator('body').innerText()).split('\n').join(' | ').match(/You can spend.{0,500}/)?.[0]);
 return seen.join('\n');
