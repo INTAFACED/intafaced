@@ -1,5 +1,9 @@
-const p = await kit.pressable(page);
-await page.waitForTimeout(3000);
-await t.snap('d-02-desk');
+await page.getByText('Sell / Short', { exact: true }).click();
+await page.getByText('Limit', { exact: true }).first().click(); await page.waitForTimeout(800);
+await page.getByLabel('Reduce only').check(); await page.waitForTimeout(800);
 const checks = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
-return { checks, tail: p.slice(2500) };
+await page.getByLabel(/Post only/).check().catch(e=>{});
+await page.waitForTimeout(800);
+const checks2 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
+await t.snap('d-03-ticket');
+return { checks, checks2 };
