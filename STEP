@@ -1,7 +1,5 @@
-await me.page.keyboard.press('Escape').catch(()=>{});
-const n = await me.page.locator('select').count();
-const r = [n];
-if (n >= 2) { for (const i of [0,1]) { await me.page.locator('select').nth(i).selectOption({ label: 'Spain' }, { timeout: 3000 }).catch(e => r.push(String(e).slice(0,200))); } }
-await me.page.waitForTimeout(700);
-await me.snap('16');
-return r;
+await me.page.mouse.click(195, 802);
+await me.page.waitForTimeout(1200);
+await me.snap('17');
+const s = me.page.locator('select').first();
+return [await me.page.locator('select').count(), (await s.locator('option').allTextContents().catch(()=>[])).filter(x=>/sp|es/i.test(x)).slice(0,20)];
