@@ -83,15 +83,7 @@ updates:
   #
   # The images are pinned by digest like the actions above, so a retagged one can't slip into a build. This keeps them current.
   - package-ecosystem: 'docker'
-    directories:
-      [
-        '/',
-        '/apps/customer',
-        '/crates/svc-bank',
-        '/crates/svc-ledger',
-        '/crates/svc-tax',
-        '/tooling/host',
-      ]
+    directories: ['/', '/apps/customer', '/crates/svc-bank', '/crates/svc-ledger', '/tooling/host']
     schedule:
       interval: 'weekly'
       day: 'thursday'

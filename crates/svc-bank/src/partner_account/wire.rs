@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use postgres::{IsolationLevel, Transaction};
 use service_kit::http::UreqFetch;
-use service_kit::s2s::{CallSigner, s2s_from_env};
+use service_kit::s2s::{CallSigner, Mode, ServiceSigner, s2s_from_env};
 
 use super::ledger::{self, Ledger};
 use crate::db::{Store, StoreError, with_client};
@@ -21,6 +22,18 @@ pub fn call_signer(
     let Some(secret) = env_value(env, "INTERNAL_SERVICE_SECRET") else {
         return Ok(None);
     };
+    Ok(Some(CallSigner::new(
+        "svc-bank",
+        audience,
+        secret,
+        own_key(env)?,
+    )))
+}
+
+/// The bank's own key, with which it signs everything it asks of another service. `None` where no keys are handed out.
+pub fn own_key(
+    env: &BTreeMap<String, String>,
+) -> Result<Option<(Arc<ServiceSigner>, Mode)>, String> {
     let s2s = s2s_from_env(
         env_value(env, "S2S_AUTH_MODE").unwrap_or("off"),
         env_value(env, "S2S_KEYRING"),
@@ -28,11 +41,13 @@ pub fn call_signer(
         env_value(env, "S2S_SIGNING_KEY"),
         "svc-bank",
     )?;
-    let keys = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
-    Ok(Some(CallSigner::new("svc-bank", audience, secret, keys)))
+    match (s2s.signer, s2s.mode) {
+        (Some(signer), Some(mode)) => Ok(Some((signer, mode))),
+        (None, Some(_)) => {
+            Err("S2S_AUTH_MODE: svc-bank calls other services and has no key".into())
+        }
+        (_, None) => Ok(None),
+    }
 }
 
 pub fn ledger_from_env(env: &BTreeMap<String, String>) -> Result<Box<dyn Ledger>, String> {

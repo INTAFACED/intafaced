@@ -1,7 +1,8 @@
 import type { z } from 'zod';
 import { accountPauseSchema, selfFreezeStateSchema } from '@intafaced/contracts/identity';
-import type { ServiceName, ServiceSigner } from '@intafaced/contracts/service-keys';
-import { serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 /** Nobody could say it. Whoever hears this sends nothing, as if the person had frozen their account. */
 export class FreezeUnanswered extends Error {}
@@ -32,7 +33,8 @@ export function freezeReader(at: {
   readonly service: ServiceName;
   /** What svc-identity knows us by: INTERNAL_SERVICE_SECRET, or the one that opens this door alone (IDENTITY_FREEZE_READ_SECRET there). */
   readonly secret: string;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  /** Named by every caller, so that nobody forgets it: undefined where no keys are handed out. */
+  readonly s2s: CallerKey | undefined;
   readonly timeoutMs?: number;
 }): FreezeReader & PauseReader {
   const base = at.url.replace(/\/+$/, '');
