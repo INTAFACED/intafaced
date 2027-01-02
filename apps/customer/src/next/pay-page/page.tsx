@@ -17,6 +17,7 @@ import {
   NEXT,
   nextSays,
   isChecking,
+  isNeverLeft,
   isRunOut,
   paymentSays,
   PER,
@@ -310,8 +311,10 @@ function Buy({
     return (
       <>
         <h2>{title}</h2>
-        {before}
-        <p>{why}</p>
+        {page.shut === 'paid' ? null : before}
+        <p>
+          {page.shut === 'paid' && before !== null && isNeverLeft(was) ? say('Somebody else paid this. Nothing left your wallet.') : why}
+        </p>
         {(page.shut === 'paid' && page.kind === 'sale') || page.busyUntil ? (
           <>
             <p>

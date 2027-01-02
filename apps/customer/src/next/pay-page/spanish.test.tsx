@@ -244,6 +244,13 @@ test.each([
     await vi.waitFor(() => expect(at.querySelector('.gp-wallets button')).not.toBeNull());
     expect(at.textContent).toContain(mine[2]);
     if (speaks === 'es') isSpanish('whoever approved it');
+    // Somebody else was faster: "Already paid" must not read as if it had been them.
+    answers.page = sold({ shut: 'paid' });
+    await looks();
+    await reads(
+      speaks === 'es' ? 'Lo pagó otra persona. No salió nada de tu billetera.' : 'Somebody else paid this. Nothing left your wallet.',
+    );
+    expect(at.textContent).not.toContain(mine[2]);
     await act(async () => root.unmount());
     at.remove();
     rememberBought(CODE, null);

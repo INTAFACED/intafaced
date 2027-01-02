@@ -325,6 +325,11 @@ export function shutSays(
  */
 export const isRunOut = ({ state, address, payments }: Pick<Purchase, 'state' | 'address' | 'payments'>, sends: Page['sends']): boolean =>
   sends === 'buyer' && address === null && state === 'over' && payments.some((p) => p.state === 'stopping' && p.why === null);
+/** It was signed, and the network has said for good that none of it was taken. */
+export const isNeverLeft = (bought: Pick<Purchase, 'payments'> | null): boolean =>
+  bought !== null &&
+  bought.payments.length > 0 &&
+  bought.payments.every(({ state, final }) => final && (state === 'missed' || state === 'stopped'));
 /** The most that can ever be taken by what is signed now. */
 export const most = (page: Pick<Page, 'amount'>, months: number, { say, money }: Speech = ENGLISH): string =>
   months === 1

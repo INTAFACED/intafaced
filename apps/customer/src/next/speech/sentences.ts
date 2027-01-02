@@ -366,6 +366,7 @@ export const SENTENCES = {
       'Un pago aprobado no llegó a tiempo. Podés pagar acá más o menos a partir de las {time}.',
     'An approved payment didn’t arrive in time. This link opens again in a moment.':
       'Un pago aprobado no llegó a tiempo. Este enlace se vuelve a abrir en un momento.',
+    'Somebody else paid this. Nothing left your wallet.': 'Lo pagó otra persona. No salió nada de tu billetera.',
     'Not sent in time': 'No se envió a tiempo',
     'The time to send it is over. We’re checking that nothing left your wallet.':
       'Se terminó el tiempo para enviarlo. Estamos comprobando que no haya salido nada de tu billetera.',
