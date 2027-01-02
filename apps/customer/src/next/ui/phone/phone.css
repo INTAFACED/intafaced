@@ -2612,6 +2612,12 @@ body {
   & .sh-slim {
     padding-right: var(--told);
   }
+  /* On a narrow phone the name of the market needs the room of its sign. */
+  @media (max-width: 380px) {
+    & .sh-slim > :first-child:not(b) {
+      display: none;
+    }
+  }
   /* The name of the market, its price and its change don't fit beside the button in one line. */
   & .sh-slim:has(> span) {
     display: grid;
