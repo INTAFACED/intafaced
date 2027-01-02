@@ -1,4 +1,4 @@
 const tp = await open('phone'); const ph = tp.page;
-await ph.getByRole('button', { name: 'Long', exact: true }).click(); await ph.waitForTimeout(1500);
-await tp.snap('p8-long');
+await ph.getByRole('switch', { name: /Pro: the order book/ }).click(); await ph.waitForTimeout(1500);
 print(String(await kit.pressable(ph)).slice(-1500));
+await tp.snap('p9-pro');
