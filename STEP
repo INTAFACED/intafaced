@@ -1,8 +1,6 @@
-await t.go('/money');
-await t.ask('what can i spend');
-const said = async (pg) => JSON.stringify((await pg.locator('body').innerText()).match(/You can spend[^\n]*/g));
-print('laptop', await said(t.page));
-const p = await home('phone');
-await p.ask('freeze my account');
-await p.snap('p-freeze-ask');
-print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600));
+const p = await open('phone');
+await p.page.getByText('Freeze my account', { exact: true }).first().tap();
+await p.page.waitForTimeout(3000);
+await p.snap('p-freeze-page');
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify(await p.page.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent.trim())).filter(s=>/freeze|hold|break|stop/i.test(s)))));
