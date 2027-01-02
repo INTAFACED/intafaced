@@ -1,1 +1,1 @@
-const out=[]; for (const k of ['sg','th','my','br']) out.push(await globalThis.readOne(k)); return out.join('\n');
+const out=[]; for (const k of ['in','two','noprice']) out.push(await globalThis.readOne(k)); return out.join('\n');
