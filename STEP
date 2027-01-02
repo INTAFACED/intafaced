@@ -1,3 +1,8 @@
+await me.page.keyboard.press('Tab');
 await me.page.keyboard.type('Spain');
-await me.page.waitForTimeout(500);
-await me.snap('10');
+await me.page.waitForTimeout(300);
+await me.page.mouse.click(276, 605);
+await me.page.mouse.click(160, 661);
+await me.page.keyboard.type(me.who.password);
+await me.page.waitForTimeout(300);
+await me.snap('11');
