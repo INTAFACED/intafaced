@@ -168,7 +168,7 @@ export class Watch {
     if (app.head !== null && app.head.time >= BigInt(now)) return;
     const [row] = await app.sql<{ due: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM payments WHERE outcome IS NULL AND (seen IS NOT NULL OR stop_signature IS NOT NULL
-          OR ((signature IS NOT NULL OR agreed) AND NOT waits AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_after < ${now})))
+          OR ((signature IS NOT NULL OR agreed) AND NOT waits AND (was_sent OR wallet_card OR (dead_at IS NULL AND stop_asked_at IS NULL)) AND valid_after < ${now})))
         OR EXISTS (SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id WHERE o.every = 'minute' AND m.seat IN ('asked', 'in')) AS due`;
     if (row?.due || app.head === null) await app.network.makeBlock();
   }
@@ -339,7 +339,7 @@ export class Watch {
    */
   private async send(head: Head): Promise<void> {
     const { app, relayer } = this;
-    // Whoever signed and never sent it loses the sale to the next one, whether or not anything here can send.
+    // Whoever signed and never sent it loses the sale, whether or not anything here can send. It is free for the next one once that is final (`taken.ts`).
     await this.judgeLate(head);
     if (relayer === null) return;
     let work: Promise<void> | undefined;
