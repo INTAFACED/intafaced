@@ -1,5 +1,6 @@
-await page.keyboard.press('Escape');
-await t.go('/money'); await kit.wait(2500);
-await t.snap('s2-money');
-print((await page.locator('body').innerText()).slice(0,1800));
+await t.go('/home'); await kit.wait(1000);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(3000);
+print(page.url());
+await t.snap('s3-pay');
+print((await page.locator('body').innerText()).slice(0,1200));
 print(JSON.stringify(await kit.pressable(page)).slice(0,1500));
