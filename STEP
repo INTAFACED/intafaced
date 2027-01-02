@@ -1,5 +1,5 @@
 const f = op.page;
-await f.getByRole('button', {name:/^T @trader_.*asks you/}).click(); await f.waitForTimeout(8000);
+await f.locator('button:visible', {hasText:'asks you'}).first().click(); await f.waitForTimeout(8000);
 await op.snap('older-bill');
 print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(-600));
 print((await f.locator('button:visible').allInnerTexts()).slice(-6).join(' | ').replace(/\n/g,' '));
