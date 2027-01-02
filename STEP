@@ -1,11 +1,6 @@
 const s = Date.now();
-await me.page.mouse.move(1155, 796);
-await me.page.mouse.down();
-await me.page.waitForTimeout(2000);
-await me.page.mouse.up();
+await me.page.mouse.click(1330, 100);
 await me.page.waitForTimeout(700);
-await me.snap('15');
+await me.snap('17');
 const a = Date.now() - s;
-await me.page.waitForTimeout(3000);
-await me.snap('16');
-return [a, Date.now() - s];
+return [a, await Promise.race([globalThis.paid, new Promise(r => setTimeout(() => r('pending'), 500))])];
