@@ -1,16 +1,9 @@
 const p = mm.t.page, body = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-await p.getByRole('button', { name: /^Your wallet/ }).filter({visible:true}).first().click();
-await kit.wait(2000);
-const d = p.locator('dialog[open]').last();
-print('wallet window', (await d.innerText()).replace(/\s+/g,' ').slice(0,500));
-await d.getByRole('button', { name: /MetaMask/ }).first().click();
-await kit.wait(3000);
-for (let i=0;i<4;i++){ const a = await mm.asks(); print('asks', a?.slice(0,160)); if(!a) break; await mm.yes(); await kit.wait(2500); }
-await p.bringToFront();
+await p.goto(new URL('/money', p.url()).href); await kit.wait(5000);
+await p.getByRole('button', { name: 'Allow trading', exact: true }).first().click(); await kit.wait(2500);
+for (let i=0;i<8;i++){ const a = await mm.asks(); print('asks', a?.slice(0,110)); if(a) await mm.yes(); await p.bringToFront(); await kit.wait(2000);
+  const b = await body(); if(!/Allow trading/.test(b.slice(0,900)) && !a) break;
+  const more = p.getByRole('button', { name: /^(Allow|Agree)/ }).filter({visible:true}).first(); if(!a && await more.count()) { print('press', await more.innerText()); await more.click(); await kit.wait(2000);} }
 await p.goto(new URL('/money', p.url()).href); await kit.wait(9000);
-const t = await body();
-print(t.slice(0,420)); print(t.match(/Recent transfers.{0,900}/)?.[0]);
-print(await mm.t.snap('f-metamask-money'));
-await p.goto(new URL('/money/activity', p.url()).href); await kit.wait(6000);
-print('ACTIVITY', (await body()).slice(0,1500));
-print(await mm.t.snap('g-metamask-activity'));
+const t = await body(); print(t.slice(0,600)); print(t.match(/Recent transfers.{0,500}/)?.[0]);
+print(await mm.t.snap('h-allowed'));
