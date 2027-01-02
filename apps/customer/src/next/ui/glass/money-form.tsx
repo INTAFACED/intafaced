@@ -1230,7 +1230,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       },
       () => {
         turn('sent');
-        fail('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.');
+        fail(say('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.'));
       },
     );
   };
@@ -1518,8 +1518,8 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
   if (!m)
     return (
       <div className="m-form">
-        <h3>This move</h3>
-        <p className="m-lead">{why}</p>
+        <h3>{say('This move')}</h3>
+        <p className="m-lead">{why ? heard(why) : why}</p>
       </div>
     );
   const o = moveSays(m, speech, plain);

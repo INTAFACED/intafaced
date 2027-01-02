@@ -377,11 +377,10 @@ function useSlices(): readonly Slice[] {
     elsewhere = useElsewhere(plug),
     byName = useByName(places.find((p) => p.where === 'wallet')),
     frozen = useFrozen(plug),
-    /** While a place or a price is missing there is no sum for the parts to come to. */ even =
-      places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
   for (const p of places) {
-    const worth = even ? freePart(p) : p.mayLeave;
+    // The same cents as the card of that place, also while another place can't be read.
+    const worth = freePart(p);
     all.push({
       id: p.where,
       name: FREE[p.where],

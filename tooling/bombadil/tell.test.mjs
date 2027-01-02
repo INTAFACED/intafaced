@@ -39,6 +39,15 @@ test('a fault on the screen that was seen once and never again opens no issue', 
   assert.equal(news(night(fault({ again: false, games: 2 })), 'https://run').issues.length, 1);
   assert.equal(news(night(fault({ private: true, again: false, games: 1 })), 'https://run').issues.length, 1);
 });
+// Catches: twelve alarms near money in checks that were green and said nothing (2 January 2027), and an error in Search among them.
+test('what a check saw and let through is told with the change it was seen on', () => {
+  const near = fault({ rule: 'sentOnlyAfterYes', private: true, says: 'buy 0.0123 BTC twice', again: false, games: 1 });
+  const { issues } = news(night(near), 'https://x/runs/123', '77');
+  assert.match(issues[0].body, /^Seen while #77 was checked/);
+  assert.doesNotMatch(JSON.stringify(issues), /0\.0123|sentOnlyAfterYes/);
+  const error = fault({ rule: 'noUncaughtExceptions', again: false, games: 1 });
+  assert.equal(news(night(error), 'https://run').issues.length, 1);
+});
 test('a rule nobody met is told', () => assert.deepEqual(news(night(), 'https://run').untested, ['ordersAreReal']));
 test('a fault keeps its name when amounts and file names change', () => {
   const one = nameOf('noUncaughtExceptions', 'Uncaught Error: Not an exact amount: "12,5168.3" at parse (https://a.test/x-DD9.js:46:8)');

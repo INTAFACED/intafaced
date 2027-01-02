@@ -6,9 +6,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
+import { written } from '../../live/money/cents.ts';
 import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, namedIn } from '../../live/money/moved.ts';
-import type { Dec, Holding, Known, Live, Plug, Who } from '../../plug.ts';
+import type { Account, Dec, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
 import type { SavingsPart } from '../../plug/rooms/savings.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -1206,6 +1207,50 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
       '33.3%',
       '33.3%',
     ]);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+// Catches: "$1,001.52" for the wallet under the bar, with $1,001.53 over it and on its card, while trading couldn't be read (the beta, 2 Jan 2027).
+test('a place has the same cents under the bar, in the total and on its card, also while another place can’t be read', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    place = (where: Place['where'], read: Place['read'], value: string): Place =>
+      partial<Place>({ where, read, value, mayLeave: value, stuck: [], at: Date.now(), keptBy: '' }),
+    { places } = written({ holdings: [], places: [place('trading', 'unknown', '0'), place('wallet', 'known', '1001.528')] }),
+    words = (of: string): string | undefined => box.querySelector(of)?.textContent,
+    plug = partial<Plug>({
+      who: signedIn,
+      money: partial<Money>({
+        activity: () => Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
+        ways: live([]),
+        people: live([]),
+        moves: live([]),
+        places: live(places),
+        gaps: live([
+          partial<Gap>({ id: 'trading', where: 'trading', words: 'Your trading account couldn’t be read', asset: null, amount: null }),
+        ]),
+      }),
+      markets: live([]),
+      holdings: live([]),
+      account: live(partial<Account>({ everything: '1001.528', part: true })),
+      positions: live([]),
+    });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <MoneyRoom {...partial<RoomProps>({ trail: [] })} />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(words('.m-all')).toContain('$1,001.53');
+    // its card writes `value`, and the picture with the cards isn't drawn here
+    expect(places.find((p) => p.where === 'wallet')!.value).toBe('1001.53');
+    expect([...box.querySelectorAll('.m-keys b')].map((x) => x.textContent)).toEqual(['$1,001.53']);
+    // and the cent that isn't there is still promised to nobody
+    expect(words('.m-keys small')).toContain('$1,001.52 can leave');
   } finally {
     act(() => root.unmount());
   }

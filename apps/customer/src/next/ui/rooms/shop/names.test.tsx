@@ -195,7 +195,8 @@ it.each(SHOPS.flatMap(([shop, Room]) => (['es', 'id'] as const).map((lang) => [s
 // Catches: the example in the empty field for a name, which was "Creado" too.
 it('shows an example that is a name', async () => {
   speak('es');
-  expect((await read(InUsd, NOBODY, { at: 'cashiers' })).map((one) => one.trim())).toContain('Made');
+  expect((await read(YourShop, NOBODY, { at: 'cashiers' })).map((one) => one.trim())).toContain('Made');
+  expect((await read(InUsd, NOBODY, { at: 'cashiers' })).map((one) => one.trim())).toContain('Martín');
 });
 // Catches: "Desde 05:46: Made took Rp 6,500", half in Spanish because more than one had the drawer.
 it('says whole who had the drawer, however many they were', async () => {

@@ -275,8 +275,10 @@ jobs:
     name: Bombadil
     needs: [changes]
     if: needs.changes.outputs.bombadil != ''
-    permissions:
+    permissions: # only its last job, which tells what was seen, gets more than reading the files
+      actions: read
       contents: read
+      issues: write
     uses: ./.github/workflows/bombadil-play.yml
     with:
       on: ${{ needs.changes.outputs.bombadil }}
