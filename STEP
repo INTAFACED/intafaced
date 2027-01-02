@@ -1,2 +1,5 @@
-await page.getByPlaceholder('Name, shop, address or link').fill(globalThis.qr); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('qr-pay');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(80,900)+'\n'+(await page.locator('button:visible,[role=radio]:visible').allInnerTexts()).join(' | ').slice(-400);
+const h = page.getByRole('button',{name:/Hold to pay/}).first();
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up();
+await page.waitForTimeout(15000); await t.snap('qr-paid');
+const s = globalThis.seller, p = s.page; await p.waitForTimeout(2000); await s.snap('qr-seller');
+return (await page.locator('body').innerText()).slice(80,600)+'\n---SELLER\n'+(await p.locator('body').innerText()).slice(100,700);
