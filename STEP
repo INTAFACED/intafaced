@@ -1,7 +1,5 @@
 const fs = await import('node:fs'); const path = await import('node:path');
-const got = []; const f = async (r) => { if (/pay|spend|bank|money/.test(r.url()) && r.request().resourceType() !== 'script') { const b = await r.text().catch(() => ''); got.push(`${r.status()} ${new URL(r.url()).pathname.slice(-90)} ${b.slice(0, 260)}`); } };
-page.on('response', f);
-await page.goto(`${kit.PUBLIC}/my/pay`); await t.settle(); await kit.wait(6000); page.off('response', f);
-print([...new Set(got)].join('\n'));
-const rooms = path.join(process.env.RUNNER_TEMP, 'rooms');
-for (const d of fs.readdirSync(rooms)) for (const n of fs.existsSync(path.join(rooms, d)) && fs.statSync(path.join(rooms, d)).isDirectory() ? fs.readdirSync(path.join(rooms, d)) : []) if (/people-pay|money/.test(d) && n.endsWith('.log')) print(d, n, fs.readFileSync(path.join(rooms, d, n), 'utf8').slice(-700));
+const got = page.waitForResponse((r) => r.url().endsWith('/v1/overview'), { timeout: 30000 });
+await page.goto(`${kit.PUBLIC}/my/pay`); print((await (await got).text()).slice(0, 2500));
+const rooms = path.join(process.env.RUNNER_TEMP, 'rooms'); print(fs.readdirSync(rooms));
+for (const d of ['people-pay', 'money', 'savings']) { const at = path.join(rooms, d); if (!fs.existsSync(at)) { print(d, 'no folder'); continue; } for (const n of fs.readdirSync(at)) if (n.endsWith('.log')) print('--', d, n, fs.readFileSync(path.join(at, n), 'utf8').slice(-900)); }
