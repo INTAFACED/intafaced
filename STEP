@@ -1,18 +1,5 @@
-for (const [n, k] of [['langsung', K.two], ['kembali', K.one]]) {
-  const p = k.s.page;
-  await p.goto(`${kit.PUBLIC}/my/shop`); await p.locator('.till-today li button').first().click(); await kit.wait(2500);
-  print(n, 'sale |', (await k.read()).slice(0, 420)); await k.s.snap('sale-' + n);
-  await p.goto(`${kit.PUBLIC}/my/shop/book`); await kit.wait(4000);
-  print(n, 'book |', (await k.read()).slice(0, 700)); await k.s.snap('book-' + n);
-  await p.getByRole('button', { name: 'Close the day' }).click().catch((e) => print('not closed', e.message.slice(0, 90))); await kit.wait(5000);
-  print(n, 'closed |', (await k.read()).slice(0, 500));
-  const file = p.waitForEvent('download', { timeout: 15000 });
-  await p.getByRole('button', { name: 'Save day 1 as a file' }).click();
-  const fs = await import('node:fs'); print(n, 'file |\n' + fs.readFileSync(await (await file).path(), 'utf8'));
-}
-for (const [n, s] of [['straight', t], ['contract', K.p2], ['spending', K.old]]) {
-  await s.snap('guest-' + n); await s.page.goto(`${kit.PUBLIC}/money`); await kit.wait(5000);
-  print(n, 'money |', (await kit.squash(s.page.locator('body'))).slice(60, 260));
-  await s.page.goto(`${kit.PUBLIC}/my/pay`); await kit.wait(5000);
-  print(n, 'pay |', ((await kit.squash(s.page.locator('body'))).match(/.{0,80}(Refunded|Money back).{0,80}/g) ?? ['nothing']).join(' // '));
-}
+await K.p2.page.goto(`${kit.PUBLIC}/my/pay`); await K.p2.page.getByText('Refunded · Rp 60,000').click(); await kit.wait(4000);
+print('contract receipt |', (await kit.squash(K.p2.page.locator('.py-till, .py-room, main').first())).slice(0, 500));
+await K.p2.snap('guest-contract-after');
+await K.p2.page.goto(`${kit.PUBLIC}/money`); await kit.wait(4000);
+print((await kit.squash(K.p2.page.locator('body'))).slice(60, 190));
