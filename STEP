@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(6000);
-await t.snap('l41-monthly-review');
-return {text:(await page.locator('body').innerText()).slice(-900), dialog: await page.locator('[role=dialog]:visible').allInnerTexts()};
+await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await page.waitForTimeout(5000);
+await t.snap('l42-withdraw');
+return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(-900), buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>/wallet|address|Review|Hold|All|Withdraw|\$/i.test(x)).slice(0,20)};
