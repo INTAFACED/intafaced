@@ -519,9 +519,11 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
       // No list tells the block of a move to or from one of these, and Spending is read as seldom as the wallet. So its new place can show it before its
-      // old one was read again.
+      // old one was read again. So can trading, where nothing says yet with which block a deposit left the wallet: it is read five times as often.
       if (
-        (from === 'spending' || [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings')) &&
+        (from === 'spending' ||
+          (from === 'wallet' && to === 'trading') ||
+          [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings')) &&
         !one.left &&
         !one.landed &&
         moved(one, to, true, dec(amount) ?? ZERO)
@@ -530,7 +532,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         one.twiceAt = now;
       }
       if (one.left) one.twiceAt = null;
-      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) apart = true;
+      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) {
+        apart = asks = true;
+        froms.push(null);
+      }
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
       if (isApart(one, worth, now)) apart = true;

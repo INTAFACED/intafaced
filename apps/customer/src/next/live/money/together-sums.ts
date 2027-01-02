@@ -162,8 +162,12 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
       : null;
   // one that fell silent was in the sum with what it had said; whatever else is missing was missing in it
   const isPart = unread || rows.some(({ is }) => !has(is) || (is.value.stands ? is.value.stands.part : lacksPlace(is.value)));
-  if (exact !== null && stands === null && !isApart) lasts.one = { whose: key, sum: exact, at: since };
-  const everything = exact === null || (isApart && !before) ? null : (stands ?? exact);
+  // nobody knows how much one of them has: that is no zero, and without it there is no total
+  const lacksOne = read.some(({ is }) => is.undecided === true && (is.stands?.everything ?? null) === null);
+  if (exact !== null && stands === null && !isApart && !lacksOne) lasts.one = { whose: key, sum: exact, at: since };
+  // the open one has no sum of now either while its transfer can't be placed, and its last whole one is among those that stand
+  const hasOpen = exact !== null || (open?.is.undecided === true && stands !== null);
+  const everything = !hasOpen || lacksOne || (isApart && !before) ? null : (stands ?? exact);
   return {
     value: {
       everything: everything === null ? null : str(everything),
