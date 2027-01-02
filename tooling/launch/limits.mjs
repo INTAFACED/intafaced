@@ -14,7 +14,7 @@ const TRADERS = 20;
 /** Each of them goes in, moves the stop, takes an order back and goes out again in this time: five presses, seven signed requests. */
 const ROUND_MS = Number(process.env.ROUND_SECONDS || '120') * 1_000;
 const PEOPLE = (process.env.PEOPLE || '10,50,100,300').split(',').map(Number);
-/** With so many the exchange is also slow, silent and restarted. It is the number the launch has to hold. */
+/** With so many the exchange is also slow, silent and restarted. */
 const HELD = 100;
 /** Somebody new comes this often: a hundred in twenty minutes. Whoever comes has everything read for the first time. */
 const COMES_EVERY_MS = Number(process.env.COMES_EVERY_SECONDS || '12') * 1_000;
