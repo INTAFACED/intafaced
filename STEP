@@ -1,6 +1,12 @@
 const B = 'https://app.local-test.invalid';
-const ph = globalThis.ph = await home('phone');
-await ph.page.goto(B + '/money'); await kit.wait(4000);
-print(await ph.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')).slice(0, 40)));
-print(await globalThis.limit(ph.page));
-await ph.snap('13-phone-limit');
+await page.goto(B + '/home'); await kit.wait(2000);
+await page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2000);
+await page.getByRole('button', { name: /^Freeze everything/ }).first().click(); await kit.wait(1500);
+const h = page.getByRole('button', { name: 'Hold to freeze' }).last();
+await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox();
+await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await kit.wait(2600); await page.mouse.up(); await kit.wait(5000);
+print(page.url(), (await page.evaluate(() => document.body.innerText)).match(/.*(frozen|unfreeze|freeze).*/gi));
+await t.snap('12-freeze-pressed');
+print(await globalThis.limit());
+print((await page.evaluate(() => document.body.innerText)).match(/.*frozen.*/gi));
+await t.snap('12-frozen');
