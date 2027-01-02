@@ -154,11 +154,8 @@ async function paysSomebody(person, user, { note, fail }) {
     bank('transfers.toUser', { transferId: `rehearsal-${randomUUID()}`, fromSpaceId: space, toUserId: otherId, amount: '1', ...more });
   for (const [words, more, code] of [
     ['somebody pays another person: the bank asks for a yes of theirs first', {}, 'bank.step_up_required'],
-    [
-      'with a yes that nobody gave it asks svc-identity, which knows of none',
-      { stepUpApprovalId: randomUUID() },
-      'action_approval.not_found',
-    ],
+    // Had svc-identity not known who asks, this would be `bank.step_up_unavailable`.
+    ['with a yes that nobody gave it asks svc-identity, which knows of none', { stepUpApprovalId: randomUUID() }, 'bank.step_up_required'],
   ]) {
     const { status, body } = await pay(more);
     const text = JSON.stringify(body);
