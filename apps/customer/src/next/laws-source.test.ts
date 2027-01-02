@@ -7525,6 +7525,9 @@ ui/desk/boxes/BoxMenu.tsx
   MarketRow() price#0 → mark
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
+ui/desk/boxes/BoxMenuInside.tsx
+  onChange=Find market → target.value | target
+  onClick=<button → add#0:kind | add#2:undefined | add#3:id
 ui/desk/boxes/Boxes.tsx
   () → last
   .h → max·200
@@ -7596,6 +7599,12 @@ ui/desk/boxes/desks.ts
   pinned() filter#0 → made ×2
   pinned() workspace#0 → made
   readNode() → add#0:t | add#0:g
+ui/desk/boxes/found.tsx
+  =open → open
+  =size → volume24h
+  MarketRow() pct#0 → move
+  MarketRow() price#0 → mark
+  useFound() size#0 → id ×2
 ui/desk/boxes/glide.ts
   () between#0 → way.from
   () → was ×2 | left ×4 | waits ×2
@@ -7850,6 +7859,10 @@ ui/desk/chart/Traded.tsx
   VAH → high
   VAL → low
   …POC VA – Zoom in to see the days → open
+ui/desk/chart/Typed.tsx
+  =lit → min#0:at
+  onChange=Interval or market → target.value | target
+  onMouseDown=Interval or market → target
 ui/desk/chart/anchors.ts
   () run#2 → after
   =bands → max·0 | min#0:MOST_BANDS
@@ -8031,6 +8044,7 @@ ui/desk/chart/stage.ts
   () show#0 → from
   () show#1 → to
   () stack#1 → min#0:GAP | min#1:max·1
+  () takes#1 → away
   () thin#0 → last ×4
   () toFixed#0 → max·0 | max#1:min·10
   () toPixel#0 → price ×2
@@ -8225,6 +8239,7 @@ ui/desk/index.tsx
   .at → borrowed
   .before → before
   .from → from
+  .picks → stops
   .r → margin
   .row → share
   .stop → stop
@@ -16179,6 +16194,7 @@ ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/Replay.tsx → 0 | 2
 ui/desk/chart/Traded.tsx → 0 | 1
+ui/desk/chart/Typed.tsx → 0 | 1
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
 ui/desk/chart/city-sessions.ts → 0 | 1
@@ -16192,7 +16208,7 @@ ui/desk/chart/stage.ts → 23 | 5
 ui/desk/chart/studies.ts → 0 | 1
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 13 | 0
-ui/desk/index.tsx → 14 | 6
+ui/desk/index.tsx → 15 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1

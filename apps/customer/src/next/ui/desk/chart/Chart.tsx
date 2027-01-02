@@ -17,6 +17,7 @@ import {
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { toPixel } from '../../../base/dec';
 import { veil } from '../../../base/veil';
@@ -54,6 +55,8 @@ import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
 import { Traded } from './Traded';
 import { Picked } from './Drawn';
+import { Typed } from './Typed';
+import { begins } from '../chart-focus';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { goOn, pastAsked, replayFrom } from '../past/now.ts';
@@ -181,15 +184,17 @@ export function Chart({ m, small = false, id = 'main' }: { m: Market; small?: bo
   return <View m={m} chosen={chosen} choose={choose} whole={!small} />;
 }
 /** The chart for the boxes. */
-function Boxed({ id, market, chosen, choose }: BoxProps<ChartChoice>) {
+function Boxed({ id, market, chosen, choose, show }: BoxProps<ChartChoice>) {
   const m = useMarket(market),
     markets = useFeed(usePlug().markets);
   const shell = useShell(),
     { move } = useStopMove();
+  /** Another market is another chart to React. Whoever had the keyboard in this one has it in the next, and never a key of the order. */
+  const held = useRef(false);
   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;
   return m ? (
     <>
-      <View key={m.id} box={id} m={m} chosen={chosen} choose={choose} />
+      <View key={m.id} box={id} m={m} chosen={chosen} choose={choose} show={show} held={held} />
       {other && (
         <Shell.Provider value={{ ...shell, market: other.id }}>
           <FrameContext.Provider
@@ -229,7 +234,12 @@ function View({
   choose,
   whole = false,
   box,
+  show,
+  held,
 }: {
+  /** Another market, by the rules of its box. Without it nothing is typed here. */
+  show?: (market: MarketId) => void;
+  held?: RefObject<boolean>;
   /** Which box of the desk it stands in: Search speaks to that one. */
   box?: string;
   m: Market;
@@ -244,7 +254,8 @@ function View({
     hands = useHands(),
     { settings, workspace } = shell;
   const host = useRef<HTMLDivElement>(null),
-    sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null)],
+    face = useRef<HTMLCanvasElement>(null),
+    sheets = [useRef<HTMLCanvasElement>(null), useRef<HTMLCanvasElement>(null), face],
     { w, mark: ofPlot } = useBox(host);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
@@ -263,6 +274,16 @@ function View({
   useDrawAsked(box, stage, hold);
   const iv = played ? fitting(played) : chosen.step;
   const [chooses, choosing] = useState(false);
+  const [typed, type] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const canvas = face.current!;
+    if (held?.current) canvas.focus({ preventScroll: true });
+    return () => {
+      if (!held || !canvas.closest('.chart')?.contains(canvas.ownerDocument.activeElement)) return;
+      held.current = true;
+      queueMicrotask(() => (held.current = false));
+    };
+  }, [held]);
   useEffect(() => {
     if (!stage || !chooses) return;
     stage.askCandle((at) => {
@@ -331,6 +352,7 @@ function View({
           write,
           menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
           beside: () => now.current.shell.market !== m.id,
+          picks: () => !!now.current.hands.picks?.(m.id),
           still: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
         },
       );
@@ -390,7 +412,22 @@ function View({
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
   const tabbed = !!useFrame()?.tabs;
   return (
-    <section className="chart panel" data-market={m.id}>
+    <section
+      className="chart panel"
+      data-market={m.id}
+      onKeyDown={(e) => {
+        // A selected chart owns what is typed, wherever in it the keyboard stands. Its menus and fields read their own.
+        const leaves = e.key === 'Escape';
+        if (!show || !(leaves || begins(e)) || e.defaultPrevented || composing(e.nativeEvent)) return;
+        const at = e.target as HTMLElement;
+        if (at.closest('input,textarea,select,[contenteditable=true],[popover],[role=menu],[role=dialog]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // From a button of its bar too, and like on the canvas: a tool in hand goes first, then the order has the keys again.
+        if (!leaves) return void (e.repeat || type(e.key));
+        if (!stage?.cancel()) at.blur();
+      }}
+    >
       {/* A press between controls picks this chart for Search without adding a Tab stop. */}
       <div className={tabbed ? 'tools tabbed' : 'tools'} tabIndex={-1}>
         <Named more={false} />
@@ -476,6 +513,17 @@ function View({
         <More />
       </div>
       <SpreadRows plug={plug} markets={[m.id]} />
+      {typed !== null && show && (
+        <Typed
+          first={typed}
+          step={(step) => set({ step })}
+          market={show}
+          done={(back) => {
+            type(null);
+            if (back) face.current!.focus({ preventScroll: true });
+          }}
+        />
+      )}
       <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
@@ -484,7 +532,12 @@ function View({
           tabIndex={0}
           role="application"
           aria-roledescription="chart"
-          aria-label={m.base + ' chart, ' + label(iv) + '. Arrows walk the candles and the price, Enter takes the price into the order.'}
+          aria-label={
+            m.base +
+            ' chart, ' +
+            label(iv) +
+            '. Type an interval or a market. Arrows walk the candles and the price, then Enter takes the price into the order.'
+          }
           onKeyDown={(e) => {
             if (e.key === 'Tab' && !e.shiftKey) {
               const button = host.current?.querySelector<HTMLButtonElement>('.pointActions button');
@@ -511,7 +564,7 @@ function View({
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             <DateMarks plug={plug} m={m} stage={stage} names={!played && m.id === shell.market} />
-            {!menu && <Beside stage={stage} m={m} />}
+            {!menu && typed === null && <Beside stage={stage} m={m} />}
             <Picked
               stage={stage}
               drawings={drawings}
@@ -1019,7 +1072,7 @@ function Keys({ stage, plug, market }: { stage: Stage; plug: ReturnType<typeof u
               }
               if (e.key === 'Escape') {
                 e.stopPropagation();
-                stage.cancel();
+                if (!stage.cancel()) e.currentTarget.blur();
               }
               if (e.key === 'Enter') {
                 e.preventDefault();
