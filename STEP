@@ -1,6 +1,4 @@
-const combos = me.page.locator('select');
-const names = (await combos.nth(0).locator('option').allTextContents()).filter(x=>/Nether|Dutch/.test(x));
-await combos.nth(0).selectOption({ label: names.find(x=>/^(The )?Netherlands$/.test(x)) || names[0] });
-await me.page.waitForTimeout(700);
+await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
+await me.page.waitForTimeout(1200);
 await me.snap('10');
-return names;
+return 'ok';
