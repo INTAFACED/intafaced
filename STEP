@@ -1,4 +1,0 @@
-const p = await home('phone'); await p.page.goto(new URL('/home', p.page.url()).href); await p.page.waitForTimeout(3000);
-await p.ask('long btc 100'); await p.page.waitForTimeout(600); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(3000);
-print((await p.page.locator('[role="dialog"] button:visible, .sheet button:visible').allInnerTexts()).filter(Boolean).slice(0,40).join(' | ').replace(/\n/g,' '));
-await p.snap('trade');
