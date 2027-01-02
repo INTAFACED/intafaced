@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
 import { Picked } from './Drawn.tsx';
-import { Slot } from './loop.ts';
+import { Slot } from './slot.ts';
 import { shared, Stage, type Ears, type Setup } from './stage.ts';
 
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -13,7 +13,7 @@ const at = Date.UTC(2026, 11, 20),
   MINUTE = 60_000;
 const still = <T,>(value: T): Live<T> => ({ read: (): Known<T> => ({ is: 'known', value, at }), watch: () => () => {} });
 /** The price, and who hears of a new one. */
-const price = { mark: '20', ears: new Set<() => void>() };
+const price = { mark: '12', ears: new Set<() => void>() };
 const candles = (n: number, apart: number): Candle[] =>
   Array.from({ length: n }, (_, i) => ({ t: at + i * apart, o: 10 + i, h: 11 + i, l: 9 + i, c: 10 + i, v: 1 }));
 
@@ -107,8 +107,8 @@ it('shows the time under the pointer on a chart of another market, by the candle
     expect(eth.stage.reading.read().place).toBe(1);
     expect(eth.over.lineTo).toHaveBeenCalled();
     expect(eth.over.fillText).not.toHaveBeenCalled();
-    // A new price while the pointer rests is no reason to read the newest candle again.
-    price.mark = '21';
+    // A new price inside the picture paints the last candle alone, and the figures stay at the pointer's time.
+    price.mark = '12.5';
     for (const news of price.ears) news();
     turn(eth);
     expect(eth.stage.reading.read().place).toBe(1);
