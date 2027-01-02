@@ -1,0 +1,27 @@
+await t.go('/money');
+const p = t.page;
+await p.getByText('Pots', { exact: true }).first().waitFor({ timeout: 15000 });
+await p.getByText('Pots', { exact: true }).first().scrollIntoViewIfNeeded();
+await t.snap('1-none');
+print(await t.safe(1000));
+const add = async (name, amount) => {
+  await p.getByRole('button', { name: '+ Add pot', exact: true }).click();
+  const f = p.locator('form').filter({ has: p.getByRole('button', { name: 'Save pot' }) });
+  await f.getByLabel('Pot', { exact: true }).fill(name);
+  await f.getByLabel('Amount ($)', { exact: true }).fill(amount);
+};
+const save = () => p.getByRole('button', { name: 'Save pot', exact: true }).click();
+const says = async () => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Safe money.{0,420}/)?.[0];
+await add('Tax', '400'); await save();
+await p.getByText('Tax', { exact: true }).first().waitFor();
+await add('Holiday', '250.50'); await save();
+await p.getByText('Holiday', { exact: true }).first().waitFor();
+print('TWO ' + await says());
+await t.snap('2-two');
+await add('Rent', '1200');
+print('GROWS ' + (await p.evaluate(() => document.body.innerText)).match(/Must stay safe becomes.*/)?.[0]);
+await t.snap('3-grows');
+await save();
+await p.getByText('Rent', { exact: true }).first().waitFor();
+print('THREE ' + await says());
+await t.snap('4-three');
