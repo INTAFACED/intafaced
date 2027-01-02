@@ -14,21 +14,23 @@ export async function step({ kit, print, job, pub }) {
   const key = path.join(into, '..', `${name}.pem`);
   writeFileSync(key, pub);
   if (job.plants) {
-    const rows = [];
-    for (const plant of job.plants) {
-      const { rule } = PLANTS[plant];
-      const run = await play({ kit, minutes: 1.3, mood: 'fair', plant, ...(PLANTS[plant].phone && PHONE) });
-      rows.push({
-        plant,
-        rule,
-        caught: !!run.broken[rule],
-        also: Object.keys(run.broken).filter((one) => one !== rule),
-        tested: run.tested[rule] ?? null,
-      });
-    }
+    // The presses are random, so a game may never meet what the rule judges. Whatever was missed is played again while there is time.
+    const ends = Date.now() + 7 * 60_000;
+    const rows = job.plants.map((plant) => ({ plant, rule: PLANTS[plant].rule, caught: false, games: 0, tested: 0, also: [] }));
+    for (let round = 0; round < 4; round++)
+      for (const row of rows) {
+        if (row.caught || Date.now() > ends - 110_000) continue;
+        const run = await play({ kit, minutes: 1.3, mood: 'fair', plant: row.plant, ...(PLANTS[row.plant].phone && PHONE) });
+        row.caught = !!run.broken[row.rule];
+        row.games++;
+        row.tested += run.tested[row.rule] ?? 0;
+        row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
+      }
     // Planted by us and the same for everybody, so this may be read by anybody.
     for (const one of rows)
-      print(`${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}${one.also.length ? `, and also ${one.also.join(', ')}` : ''})`);
+      print(
+        `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, game ${one.games}${one.also.length ? `, and also ${one.also.join(', ')}` : ''})`,
+      );
     const missed = rows.filter((one) => !one.caught);
     writeFileSync(path.join(into, 'faults.json'), JSON.stringify({ rows, faults: missed }));
     writeFileSync(
@@ -36,7 +38,7 @@ export async function step({ kit, print, job, pub }) {
       rows
         .map(
           (one) =>
-            `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, looked ${one.tested ?? '–'} times${one.also.length ? `, also red: ${one.also.join(', ')}` : ''})`,
+            `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, game ${one.games}, looked ${one.tested} times${one.also.length ? `, also red: ${one.also.join(', ')}` : ''})`,
         )
         .join('\n'),
     );

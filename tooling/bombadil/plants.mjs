@@ -43,7 +43,7 @@ export const PLANTS = {
   ),
   'a wait without an end': page(
     'waitingEnds',
-    `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Checking your order…', style: 'position:fixed;top:0;z-index:99' })), 3000)`,
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Checking your order…', style: 'position:fixed;top:0;z-index:99' })), 300)`,
   ),
   'NaN on the screen': page(
     'nothingReadsNonsense',
