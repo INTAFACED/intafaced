@@ -1,18 +1,11 @@
-t = await home('phone');
+t = await open('phone');
 const page = t.page;
-await page.waitForTimeout(5000);
-await t.snap('home-spread');
-const out = { size: page.viewportSize() };
-out.home = await page.locator('.coming:visible').first().innerText().catch(e=>String(e).slice(0,200));
-for (const q of ['what do i have open', 'my orders']) {
-  try { await t.ask(q); await page.waitForTimeout(3000);
-    out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 500);
-    await t.snap('search-' + q.split(' ')[0]);
-  } catch (e) { out[q] = String(e).slice(0, 600); }
-  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 2000 }).catch(() => {});
+const out = {};
+for (const [q, name] of [['move my btc stop to 46000', 'review-move-stop'], ['remove my btc stop loss', 'review-remove-stop']]) {
+  try { await t.ask(q); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap(name);
+    out[name] = (await page.getByRole('dialog').last().innerText()).slice(0, 900);
+  } catch (e) { out[name] = String(e).slice(0, 600) + String(await kit.pressable(page)).slice(0, 600); }
+  await page.getByRole('button', { name: /^(Dismiss|Close|Back|Close search)$/ }).filter({visible:true}).last().click({ timeout: 2000 }).catch(() => {});
+  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {});
 }
-try { out.half = String(await t.close('BTC', { half: true, send: false })).slice(0, 900); await t.snap('review-half'); } catch (e) { out.half = String(e).slice(0, 700); }
-await page.getByRole('button', { name: /^(Dismiss|Close|Back)$/ }).filter({visible:true}).last().click({ timeout: 2000 }).catch(() => {});
-try { out.full = String(await t.close('BTC', { send: false })).slice(0, 900); await t.snap('review-full'); } catch (e) { out.full = String(e).slice(0, 700); }
-await page.getByRole('button', { name: /^(Dismiss|Close|Back)$/ }).filter({visible:true}).last().click({ timeout: 2000 }).catch(() => {});
 return out;
