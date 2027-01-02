@@ -92,6 +92,15 @@ it('offers no stop for one that has left, and says of one that isn’t theirs on
   expect(left.button('Cancel bill')).toBeUndefined();
   expect((await open('somebody-elses', [order()], [due()])).text()).toContain('This bill isn’t on your list any more.');
 });
+// Catches: "Cancelled" over a payment that may have left, after which somebody pays it a second time.
+it('says what the bank says of one that is being cancelled: it may be paid already, or its money waits for a frozen account', async () => {
+  const crossed = await open('one', [order({ stage: 'cancelling', wait: { reason: 'bank' } })], []);
+  expect(crossed.text()).toContain('It may already be paid. The bank is checking. Don’t pay it a second time.');
+  expect(crossed.text()).not.toContain('Cancelled');
+  expect(crossed.button('Cancel bill')).toBeUndefined();
+  const held = await open('two', [], [due({ stage: 'cancelling', releaseFrozen: true })]);
+  expect(held.text()).toContain('The money stays set aside until your account is open again.');
+});
 it('says of a monthly one that the press ends all of them', async () => {
   const page = await open(
     'one',

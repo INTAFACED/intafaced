@@ -35,7 +35,7 @@ export function StopBill({ engine, id, back }: { engine: PayPart; id: string; ba
     order = desk.is?.orders.find((one) => one.id === id),
     is: BillLike | undefined = order ?? bill,
     payee = desk.is?.payees.find((one) => one.id === order?.payee),
-    unread = desk.lost !== null || plan.is === 'unknown',
+    unread = desk.lost !== null || !!desk.is?.unavailable || plan.is === 'unknown',
     reading = desk.is === undefined || plan.is === 'loading',
     stop = (): void =>
       void act.run('stop', async () => {
@@ -68,9 +68,10 @@ export function StopBill({ engine, id, back }: { engine: PayPart; id: string; ba
     );
   const name = bill?.name ?? order?.billLabel ?? payee?.name ?? 'Bill',
     amount = order ? fromMinor(order.debit) : bill!.amount,
-    /** Said by the bank, or pressed and on its way. */
-    gone = is.stage === 'cancelled' || is.stage === 'cancelling' || (pressed && OPEN.has(is.stage)),
-    goes = billGoes(is, Date.now(), frozen),
+    /** Once the bank took the press it is being cancelled, also where the list hasn't read that yet. */
+    now: BillLike = pressed && OPEN.has(is.stage) ? { ...is, stage: 'cancelling', wait: undefined } : is,
+    gone = now.stage === 'cancelled' || now.stage === 'cancelling',
+    goes = billGoes(now, Date.now(), frozen),
     may = !gone && OPEN.has(is.stage),
     monthly = !!order?.monthly && !order.monthly.stopped;
   return (
@@ -85,11 +86,9 @@ export function StopBill({ engine, id, back }: { engine: PayPart; id: string; ba
       <p className="py-state" role="status">
         {is.stage === 'cancelled'
           ? 'Cancelled. Nothing leaves.'
-          : gone
-            ? 'Cancelled. The bank is checking that the money is back.'
-            : goes.is === 'over' || goes.is === 'sent'
-              ? 'It has left already, so it can’t be cancelled any more.'
-              : billSays(is, Date.now(), frozen)}
+          : goes.is === 'over' || goes.is === 'sent'
+            ? 'It has left already, so it can’t be cancelled any more.'
+            : billSays(now, Date.now(), frozen)}
       </p>
       {may && monthly ? <p className="rk-note">It comes every month. This ends all of them.</p> : null}
       {may ? (
