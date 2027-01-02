@@ -1,5 +1,6 @@
+const p = t.page;
 await t.go('/markets');
-await page.getByRole('button',{name:/Bitcoin/}).first().click();
-await t.settle?.();
-await t.snap('04-phone-btc');
-return { press: await kit.pressable(page) , url: page.url()};
+await t.snap('04-phone-markets');
+await p.getByRole('button',{name:/^Bitcoin|BitcoinBTC/}).first().click();
+await t.snap('05-phone-btc');
+return { press: await kit.pressable(p) , url: p.url()};
