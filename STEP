@@ -1,7 +1,7 @@
-const { execSync } = await import('node:child_process');
-const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 400); } };
-print(sh(`tail -c 1500 ${kit.here.state}/logs/notify.log`));
-print(sh(`grep -v '"level":30' ${kit.here.state}/logs/bank.log | tail -5 | cut -c1-500`));
 const p = old.page;
-for (const u of ['/my/notifications', '/my/inbox']) { await p.goto(`${kit.PUBLIC}${u}`); await kit.wait(4000); print(u, p.url(), (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 900)); }
-await old.snap('07-notices');
+await p.goto(`${kit.PUBLIC}/home`); await kit.wait(4000);
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2500);
+const body = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ');
+print((await body()).slice(0, 1800));
+print(await p.evaluate(() => [...document.querySelectorAll('[role=menuitem],[role=dialog] button,aside button')].map((e) => (e.innerText || e.getAttribute('aria-label') || '').replace(/\n/g, ' ')).slice(0, 40)));
+await old.snap('07-account');
