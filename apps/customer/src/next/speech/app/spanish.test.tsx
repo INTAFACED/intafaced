@@ -194,6 +194,18 @@ it('a price is never said as a time', () => {
   const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
   expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
 });
+// Catches: "used 14 min ago" said as "hace usado 14 min", with "used 14" taken for the minutes (#23381).
+it('only a figure is counted in minutes or hours', () => {
+  expect(
+    [
+      ...['used 14 min ago', 'used 3 h ago', 'used 5 d ago', 'used 14 min ago, Spain'],
+      ...['came in 14 min ago', 'came in 1 h ago', '14 min ago', 'in 2 h 5 min'],
+    ].map(said),
+  ).toEqual([
+    ...['usado hace 14 min', 'usado hace 3 h', 'usado hace 5 d', 'usado hace 14 min, Spain'],
+    ...['entró hace 14 min', 'entró hace 1 h', 'hace 14 min', 'en 2 h 5 min'],
+  ]);
+});
 // Catches: money that "reaches your wallet on Base" said as if Base were a day.
 it('a network is never said as a day', () => {
   const on = saidBy({ 'It comes on {day}': 'Llega el {day}', 'It comes on {name}': 'Llega en {name}', Friday: 'viernes' });

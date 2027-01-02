@@ -2459,6 +2459,8 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
   const typed = share ? null : good(text),
     /** More than is open: the figures below are those of all of it, and it waits until somebody says so. */
     over = !!typed && !!p && cmp(typed, p.size) > 0,
+    /** The field only turns red: why stands right over the button that is off. */
+    tooMuch = over ? `Your position is only ${many(p.size, 8)} ${a?.symbol ?? ''}` : null,
     part: Dec | null = share ?? (typed && p ? min(div(typed, p.size, 'ceil'), '1') : null);
   const how =
     kind === 'now'
@@ -2500,13 +2502,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             ['All', '1'],
           ]}
           means={v?.size ? many(v.size) : null}
-          wrong={
-            over
-              ? `Your position is only ${many(p.size, 8)} ${a?.symbol ?? ''}`
-              : trouble?.weight === 'stops' && trouble.field === 'size'
-                ? plain(trouble.words)
-                : null
-          }
+          wrong={tooMuch ?? (trouble?.weight === 'stops' && trouble.field === 'size' ? plain(trouble.words) : null)}
           have={p.size}
         />
         <Slider
@@ -2565,8 +2561,17 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         begins={() => beginReview(plug, draft)}
+        note={
+          tooMuch ? (
+            <span className="warn" role="status">
+              {tooMuch}
+            </span>
+          ) : undefined
+        }
         answer={
-          trouble?.weight === 'stops' ? (
+          tooMuch ? (
+            tooMuch
+          ) : trouble?.weight === 'stops' ? (
             plain(trouble.words)
           ) : v?.earns ? (
             <>

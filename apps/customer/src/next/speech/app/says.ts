@@ -84,6 +84,8 @@ interface Pattern {
   readonly days: ReadonlySet<string>;
   /** The gaps that count stop losses: "2 stop losses", and no name. Elsewhere the same gap holds what stops somebody, as in "Your passkey blocks it". */
   readonly counts: ReadonlySet<string>;
+  /** The gaps that count minutes, hours or days: in "used 14 min ago" that is "14", and "used 14" belongs to another sentence. */
+  readonly lasts: ReadonlySet<string>;
   /** It is several labels with " · " between them. In any other one a gap holds no such mark, or it would reach into the label beside it. */
   readonly labels: boolean;
   /** The gaps that stand for sentences of their own: "Then our fee: {words}". In any other one a gap ends where its sentence ends. */
@@ -180,6 +182,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         days: new Set([...says.matchAll(/\bel \{((?:\w*[dD]ay\w*|date\w*|when|until|billTime)\d*)\}/g)].map(([, name]) => name!)),
         whole: new Set(gaps.filter((_, i) => /(?:^|[:.?!] )$/.test(written[i]!) && /^(?: \p{Lu}|$)/u.test(written[i + 1]!))),
         counts: new Set([...english.matchAll(/\{(stops\d*)\} stop loss/g)].map(([, name]) => name!)),
+        lasts: new Set([...english.matchAll(/\{(\w+)\} (?:min|h|d|s|minutes|hours|days|seconds)(?![\p{L}\d])/gu)].map(([, name]) => name!)),
         labels: english.includes(' · '),
         quoted: new Set([...english.matchAll(/“\{(\w+)\}”/g)].map(([, name]) => name!)),
         weight: written.join('').length,
@@ -265,7 +268,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight, clocks, days, counts, labels, whole: free, quoted } of [...near, ...bare]
+    for (const { test, gaps, says, weight, clocks, days, counts, lasts, labels, whole: free, quoted } of [...near, ...bare]
       .sort((a, b) => b.weight - a.weight)
       .flatMap((one) => one.tests.map((test) => ({ ...one, test })))) {
       const [, ...by] = test.exec(text) ?? [];
@@ -282,6 +285,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       if (
         !gaps.every((name, i) => {
           if (counts.has(name) && !/[\d•]/.test(by[i]!)) return false;
+          if (lasts.has(name) && !/^[^\p{L}]*[\d•]/u.test(by[i]!)) return false;
           // What stands in quotation marks is somebody's own name for a thing, or one of ours.
           if (!(free.has(name) && /[.?!]$/.test(by[i]!)) && !quoted.has(name) && name !== 'words' && REACHES.test(by[i]!)) return false;
           const it =

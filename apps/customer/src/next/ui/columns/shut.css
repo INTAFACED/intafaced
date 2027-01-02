@@ -18,7 +18,7 @@
   flex-wrap: nowrap;
   white-space: nowrap;
 }
-/* Why a wallet said no is longer: it breaks beside the two ways on. Nothing is drawn under it then. */
+/* Why a wallet said no is longer: it breaks beside the two ways on, and what stands under the sum moves down by as much. */
 .hero-sum .wallet-shut > span:first-child {
   flex: none;
   width: max-content;
@@ -30,6 +30,13 @@
 }
 .hero-sum .wallet-shut {
   margin-block: -5px;
+}
+.home .hero-head:has(.wallet-shut) {
+  height: auto;
+  min-height: 92px;
+  @media (max-width: 1400px) {
+    grid-template-rows: 28px minmax(28px, auto);
+  }
 }
 :is(.hero-sum, .m-total) .wallet-shut button {
   width: auto;
