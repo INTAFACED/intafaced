@@ -136,6 +136,7 @@ const LINES: readonly (readonly [line: string, says: Says])[] = [
     (coin, n) => `tell me when ${coin!} hits ${n!}`,
   ],
   [`(?:preis)?alarm (?:fur |bei )?${COIN} (?:bei |auf )?${N}${CASH}?`, (coin, n) => `tell me when ${coin!} hits ${n!}`],
+  ['(?:setz(?:e)? )?(?:(?:den|meinen) )?hebel (?:auf |von )?(\\d{1,3}) ?(?:x|fach)?', (n) => `leverage ${n!}x`],
   // ---- a new trade
   [
     `wenn ${COIN} unter ${N}${CASH}? (?:fallt|geht|rutscht),? (?:dann )?(?:geh )?short ${SUM}`,

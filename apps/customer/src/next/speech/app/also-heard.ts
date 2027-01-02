@@ -3,7 +3,7 @@
  * line of the same meaning, and the one reader there is reads that. It comes with the first opening of Search, so no page waits for it.
  */
 import { germanInEnglish } from './german/typed.ts';
-import { inEnglish } from './spanish/typed.ts';
+import { inEnglish, wholeInEnglish } from './spanish/typed.ts';
 
 /**
  * Words that only Spanish has. Its reader of orders takes "a", "me" and "no" for Spanish as well, so without one of these an English line never gets there.
@@ -17,8 +17,6 @@ export function alsoHeard(typed: string): string | null {
   if (german !== null) return german;
   const said = typed.match(new RegExp(SPANISH.source, 'giu')) ?? [];
   if (said.length && (said.length > 1 || !WEAK.test(said[0]!))) return inEnglish(typed);
-  // A whole question or the whole name of a room is that in Spanish alone.
-  const line = inEnglish(typed);
-  return line !== null && !ORDER.test(line) ? line : null;
+  // A whole question, or the whole name of a room, is that in Spanish alone.
+  return wholeInEnglish(typed);
 }
-const ORDER = /^(?:buy|sell|long|short|flip|close|reduce|cancel|stop|target|risk|open|all|half|at|of|with|\$?\d)/;

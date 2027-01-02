@@ -27,6 +27,7 @@ import {
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { labPlaces } from '../../base/lab-places.ts';
+import { askedBy, handAsked, payMeant } from '../pay/meant.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { tradingViewSaid } from '../../base/tradingview.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
@@ -998,6 +999,21 @@ export function Commands({
         };
       return (
         tradingViewSaid(p, chart?.market ?? market, text, () => wishes.chart()?.set.step) ?? deskWish(text, wishes, ways) ?? says(text)
+      );
+    },
+    pay: (text) => {
+      const meant = payMeant(p, heard(text));
+      return (
+        meant && {
+          id: 'pay-said',
+          title: meant.title,
+          kind: 'room',
+          now: () => 'Opens the form. Nothing is sent yet',
+          go: () => {
+            handAsked(askedBy(meant.said));
+            go('more', undefined, 'pay');
+          },
+        }
       );
     },
     beside,

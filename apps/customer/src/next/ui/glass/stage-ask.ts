@@ -5,8 +5,7 @@
 import { coinThere, elsewhereNow } from '../../base/elsewhere.ts';
 import { someRead } from '../../base/known.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
-import { EVERY, short as briefly } from '../pay/words.ts';
-import { listOf } from '../pay/more-words.ts';
+import { askedBy, payMeant, withoutNames } from '../pay/meant.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
@@ -28,7 +27,7 @@ import { alsoNow } from '../../base/also.ts';
 import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { currentStop } from '../../base/held-now.ts';
-import { POLITE, readPay } from '../../base/pay-said.ts';
+import { POLITE } from '../../base/pay-said.ts';
 import { metNoun } from '../../base/stop-words.ts';
 import { several, shareCovered, unsureSays } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
@@ -285,58 +284,16 @@ const BESIDE =
   /^(?:[$\d].*|x|everything|anything|something|them|worst|best|losing|losers?|winning|winners?|red|green|stop|sl|target|tp|limit|leverage|percent|profit|loss|below|above|under|over|about|hits?|reaches|gets|goes|falls?|drops?|rises?|around|near)$/;
 /** "Close my account" ends no trade: the line that closes the account answers it. */
 const ACCOUNT = /^close (?:my |the |this )?account(?: (?:please|now))*$/;
-/** "Pay trading 50" is about a place of their own, and no person. */
-const PLACES =
-  /^(?:trading|wallet|spending|savings?|vault|pot|safe|exchange|futures|spot|account|desk|bank|card|cash|fees?|everyone|everybody|them|him|her)$/i;
-/** Dollars, and the coins that everybody names, also while the list of what is traded isn't there yet. */
-const COIN = /^(?:usdc?|usdt|dollars?|eth|ether|ethereum|btc|bitcoin|sol|solana)$/i;
-/** "Send eth 0.5" is half a coin, and nobody called eth is paid fifty cents. Whoever means a person of that name writes the @. */
-function isCoin(plug: Plug, name: string, words: string): boolean {
-  if (words.toLowerCase().includes(`@${name.toLowerCase()}`)) return false;
-  const is = (one: string | null | undefined): boolean => one?.toLowerCase() === name.toLowerCase();
-  return (
-    COIN.test(name) ||
-    !!known(plug.daily?.assets.read())?.some((a) => is(a.symbol) || is(a.name)) ||
-    !!known(plug.holdings.read())?.some((h) => is(h.asset) || is(h.name))
-  );
-}
-/** A sentence about paying people. An address or a name they gave one stays with the form for addresses. */
+/** A sentence about paying people: its form, filled in. */
 function payOf(plug: Plug, words: string): Opens | null {
-  if (known(plug.pay?.here.read()) !== true) return null;
-  const said = readPay(words.trim().replace(POLITE, ''));
-  if (!said || said.names.some((n) => PLACES.test(n))) return null;
-  const { way, amount, names, note, every, link, me } = said,
-    calls = new Set(someRead(plug.money?.people.read()).flatMap((p) => (p.name ? [p.name.toLowerCase()] : [])));
-  if (way === 'pay' && !names.length && !link) return null;
-  // A handle is one word. "My wallet", "trading account" or "the landlord" is a place of their own, or somebody whom the form for sending asks about.
-  if (way === 'pay' && names.some((n) => /\s/.test(n) || isCoin(plug, n, words))) return null;
-  if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
-  if (names.length > 1 && way === 'pay') return null;
-  // "Send agent 47", where somebody saved is called that: the 47 is who, and nobody called agent gets it.
-  if (way === 'pay' && amount && !/\d/.test(withoutNames(plug, words))) return null;
-  const who = listOf(names.map((n) => `@${n}`)),
-    much = amount ? briefly(amount) : null;
+  const meant = payMeant(plug, words);
+  if (!meant) return null;
+  const { way, link } = meant.said;
   return {
     deed: 'send',
-    title:
-      way === 'split'
-        ? [names.length || !note ? 'Split' : `Split the ${note}:`, much ?? 'a bill', who && `with ${who}`].filter(Boolean).join(' ')
-        : way === 'ask'
-          ? `Ask ${who} for ${much ?? 'money'}`
-          : link
-            ? `A link with ${much ?? 'money'} in it`
-            : `Pay ${who}${much ? ` ${much}` : ''}${every ? ` ${EVERY[every]}` : ''}`,
-    note: way === 'pay' ? 'fills in the form, and pays nothing yet' : 'fills in the form, and asks nobody yet',
-    page: {
-      k: 'pay',
-      way,
-      names,
-      me,
-      link,
-      ...(amount ? { amount } : {}),
-      ...(note ? { note } : {}),
-      ...(every ? { every } : {}),
-    },
+    title: meant.title,
+    note: meant.note,
+    page: { k: 'pay', ...askedBy(meant.said) },
     asset: null,
     sign: way === 'split' ? 'people' : link ? 'link' : 'person',
     verb: 'Open the form',
@@ -607,23 +564,6 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
     sum: n && !/\d\s*(%|percent)/.test(said) ? amountIn(n[2]!, n[3]) : null,
     coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
-}
-/** A word somebody is called by: "@ben", "trader_783165a38938", "783_ben". "Usd100", "5k" and "20usdc" are sums. */
-const isCalled = (w: string): boolean =>
-  /^@./.test(w) ||
-  (/^(?=.*\d)(?=.*[\p{L}_])[\p{L}\p{N}_.'’-]+$/u.test(w) && !/^(?:(?:usdc?|usdt)\d[\d.]*k?|\d+(?:\.\d+)?\p{L}*[.'’-]*)$/iu.test(w));
-/** What is said of a payment without whom it names: the digits in "@trader_783165a38938", or in the "Agent 47" somebody saved, say who and never how much. */
-function withoutNames(plug: Plug, said: string): string {
-  let left = said.split(/\s+/);
-  const saved = (known(plug.money?.people.read()) ?? [])
-    .map((p) => bare(p.name ?? ''))
-    .filter((name) => /\d/.test(name) && /\p{L}/u.test(name))
-    .sort((x, y) => y.length - x.length);
-  for (const name of saved)
-    for (let from = 0; from < left.length; from++)
-      for (let to = left.length; to > from; to--)
-        if (bare(left.slice(from, to).join(' ')) === name) left = [...left.slice(0, from), ...left.slice(to)];
-  return left.filter((w) => !isCalled(w.replace(/^[("'“]+|[)"'”,;:]+$/g, ''))).join(' ');
 }
 /** What the reader says of an exit where only its price was left out: the form asks for that itself. */
 export const PRICE_LEFT = /^Enter a (?:stop|take profit) price/;

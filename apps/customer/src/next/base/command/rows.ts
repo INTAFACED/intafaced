@@ -125,6 +125,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** "Send anna 20": the form that pays by name, with that in it. Home and the phone draw that form in Search themselves. */
+  pay?(text: string): Place | null;
   /** What stands over it, where that isn't a desk. */
   saidAs?: string;
   /** These words name something this screen hasn't, and where that is: "That is on the desk, on a computer". */
@@ -1260,12 +1262,24 @@ export function meantRows(s: Seen, names: Shelf, typed: string): readonly Group[
 const check = (s: Seen, why: string): readonly Group[] => [
   { title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] },
 ];
+/** "Help": the ways to it, and under Enter none that signs them out everywhere. */
+const HELP = /^(?:help(?: me)?|i need help)$/,
+  HELPS = ['place:around', 'place:manual-find', 'place:keys', 'do:letters', 'do:write', 'do:broken'];
+function helpRows(s: Seen, names: Shelf): Row[] {
+  const all = [...s.places().map((p) => placeRow(s, p)), placeRow(s, AROUND), ...deeds(s, names).map((x) => x.row)];
+  return HELPS.flatMap((id) => all.find((r) => r.id === id && !r.off) ?? []);
+}
+/** Nobody here knows the landlord: what is known is the bill. */
+const PAYS_BILL = /^(?:please )?pay (?:my |the |a |this )?(?:rent|(?:[a-z]+ )?bills?)$/;
 function searchAll(s: Seen, words: string): readonly Group[] {
   const raw = inOurWords(ownMoney(words)),
     text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
+  if (HELP.test(plain(raw))) return [{ title: TITLES.help, rows: helpRows(s, names) }];
+  const bills = PAYS_BILL.test(plain(raw)) ? meantRows(s, names, raw) : null;
+  if (bills) return bills;
   // "What is a stop loss" is about the word, and nothing of their own answers it.
   const word = (term(raw) ?? pageAsked(raw)) && typedRow(s, names, text);
   if (word) return [{ title: 'Answer', rows: [word] }];
@@ -1290,6 +1304,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     if (near) return near;
   }
   if (question) return [{ title: 'Answer', rows: [question, ...any] }];
+  const pay = s.host.pay?.(words);
+  if (pay) return [{ title: TITLES.go, rows: [placeRow(s, pay)] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
     return searchAll(s, `tax file ${/\b20\d\d\b/.exec(raw)?.[0] ?? ''}`.trim());

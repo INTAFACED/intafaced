@@ -8,6 +8,7 @@ import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import { sum } from '../../pay/words.ts';
+import { takeAsked } from '../../pay/meant.ts';
 import { MyCode } from '../../pay/my-code.tsx';
 import { usePay } from '../../pay/here.ts';
 import type { ScreenProps } from '../screen.ts';
@@ -80,6 +81,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   // Somebody's own code was opened: the form that pays them stands there, and nothing goes by that.
   useEffect(() => {
     if (kind === 'to' && id) set((was) => ({ n: (was?.n ?? 0) + 1, asked: { names: [id] }, over: null }));
+    // "Send anna 20", said in Search on the desk.
+    const asked = kind ? null : takeAsked();
+    if (asked) set((was) => ({ n: (was?.n ?? 0) + 1, asked, over: null }));
     if (kind === 'ask') set((was) => ({ n: (was?.n ?? 0) + 1, asked: { way: 'ask' }, over: null }));
   }, [kind, id]);
   const bringToShop = (page: Page | null): void => {

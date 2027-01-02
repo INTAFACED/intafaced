@@ -72,6 +72,7 @@ const LINES: readonly (readonly [line: string, says: Says])[] = [
   ['(?:ver |mostrar )?(?:mis )?ordenes(?: abiertas| en espera| pendientes)?', 'open orders'],
   ['cuantas ordenes (?:estan esperando|estan en espera|tengo|hay)(?: abiertas| en espera)?', 'how many orders are waiting'],
   ['(?:ver |mostrar )?mis (?:operaciones|posiciones)(?: abiertas)?|(?:operaciones|posiciones)(?: abiertas)?', 'my trades'],
+  ['(?:pon(?:er)? (?:el )?)?apalancamiento (?:a |de |en )?(\\d{1,3}) ?x?', (n) => `leverage ${n!}x`],
   // ---- bills
   ['(?:que |mis )?facturas (?:vencen|pendientes|por pagar)|que facturas tengo', 'what bills are due'],
   ['(?:estan )?(?:cubiertas mis facturas|mis facturas (?:estan )?cubiertas)', 'are my bills covered'],
@@ -133,7 +134,8 @@ const plain = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[.,;:]+$/, '');
-export function inEnglish(typed: string): string | null {
+/** Only what is a whole question or the name of a room in Spanish. No order comes out of it. */
+export function wholeInEnglish(typed: string): string | null {
   if (typed.length > 160) return null;
   const text = plain(typed);
   lines ??= LINES.map(([line, says]) => [new RegExp(`^(?:${line})$`), says]);
@@ -141,7 +143,13 @@ export function inEnglish(typed: string): string | null {
     const [hit, ...by] = line.exec(text) ?? [];
     if (hit) return typeof says === 'string' ? says : says(...by);
   }
-  const order = orderInEnglish(text);
+  return null;
+}
+export function inEnglish(typed: string): string | null {
+  if (typed.length > 160) return null;
+  const whole = wholeInEnglish(typed);
+  if (whole !== null) return whole;
+  const order = orderInEnglish(plain(typed));
   // "Send 40 to maya" is read everywhere. With a note, or the name in front, it is read from here.
   return order === null || (/^send /.test(order) && !/^send \S+(?: \S+)? to \S+$/.test(order)) ? (payInEnglish(typed) ?? order) : order;
 }

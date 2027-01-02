@@ -4,12 +4,18 @@
  */
 const COIN = String.raw`([a-z][\w:]*)`;
 const SAME: readonly (readonly [RegExp, string])[] = [
+  // "Cancel the waiting DOT order": every order that can be cancelled is waiting, so the word names no market.
+  [
+    /^(cancel|delete|remove|kill) ((?:the|my|that|all|all my|all the) )?(?:waiting|pending|resting|unfilled|open) (?=\$?[a-z][a-z0-9]{1,14} (?:limit )?orders?$)/,
+    '$1 $2',
+  ],
   [/^(?:break ?-?even|b\/e|risk ?-?free|(?:make|go) (?:it )?risk ?-?free|(?:move )?(?:it )?to break ?-?even)$/, 'stop to entry'],
   [new RegExp(String.raw`^(?:liq(?:uidation)?|forced close) price(?: (?:of|on|for))? ${COIN}$`), 'liquidation $1'],
   [new RegExp(String.raw`^${COIN} (?:liq(?:uidation)?|forced close) price$`), 'liquidation $1'],
-  [/^(?:cut|close|kill|dump|sell)(?: all)?(?: my| the)? (?:losing|red|bad)(?: (?:trades?|positions?|ones?))?$/, 'close all my losers'],
+  // "The losing one" is one of them, and the reader asks which where there are several.
+  [/^(?:cut|close|kill|dump|sell)(?: all)?(?: my| the)? (?:losing|red|bad)(?: (?:trades|positions|ones))?$/, 'close all my losers'],
   [/^(?:cut|kill|dump)(?: all)?(?: my| the)? losers$/, 'close all my losers'],
-  [/^(?:close|take|sell)(?: all)?(?: my| the)? (?:winning|green)(?: (?:trades?|positions?|ones?))?$/, 'close all my winners'],
+  [/^(?:close|take|sell)(?: all)?(?: my| the)? (?:winning|green)(?: (?:trades|positions|ones))?$/, 'close all my winners'],
   [/^(?:go flat|flat|flatten|flatten all|panic|get me out(?: of everything)?)$/, 'close everything'],
   [/^(?:same (?:trade|order) again|(?:do it|once) again|repeat(?: that)?|repeat (?:the )?last (?:trade|order))$/, 'again'],
   [/^(?:how much can i (?:buy|trade|use)|available (?:margin|balance)|free margin|purchasing power)$/, 'buying power'],

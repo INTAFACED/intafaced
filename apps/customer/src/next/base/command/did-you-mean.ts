@@ -5,6 +5,7 @@
  * none, and words that end a trade never bring one that opens it.
  */
 import type { Market } from '../../plug.ts';
+import { notesBills } from '../bill-asked.ts';
 import { everyday } from './everyday.ts';
 import { heard } from './heard.ts';
 import { plain } from './plain.ts';
@@ -24,8 +25,11 @@ const MOST = 3,
 /** What a line is made of. A word that is one slip away from one of these, and that nobody knows as it stands, was meant to be it. */
 const MADE_OF = words(
   'buy sell long short close cancel flip reverse stop loss target profit take limit market order orders position trade trades leverage margin price alert withdraw deposit send pay money dollars half everything ' +
-    'funding balance account history settings password support liquidation breakeven entry when above below falls drops ' +
-    'kaufen verkaufen schliessen stornieren hebel auszahlen einzahlen comprar vender cerrar cancelar retirar depositar apalancamiento',
+    'funding balance account history settings password support liquidation breakeven entry when above below falls drops',
+);
+/** The same in German and Spanish, whose verbs end in many ways: "kaufe" is no slip of "kaufen". */
+const ELSEWHERE = words(
+  'kaufen verkaufen schliessen stornieren hebel auszahlen einzahlen comprar vender cerrar cancelar retirar depositar apalancamiento',
 );
 /** Shorter than this a slip makes another word as easily: "sel", "by", "fi". */
 const SHORT: Readonly<Record<string, string>> = {
@@ -56,12 +60,13 @@ function righted(typed: string, names: Shelf): string | null {
     unsure = false;
   const line = typed.replace(/(?<![\p{L}\d@$#])\p{L}{3,}(?![\p{L}\d])/gu, (word) => {
     const w = plain(word).replaceAll(' ', '');
-    if (MADE_OF.has(w) || names.calls.has(w) || names.said.has(w) || everyday(w) || unsure) return word;
+    if (MADE_OF.has(w) || ELSEWHERE.has(w) || names.calls.has(w) || names.said.has(w) || everyday(w) || unsure) return word;
     const short = SHORT[w];
     if (short) return ((changed = true), short);
     if (w.length < 5) return word;
     const near = new Set([
       ...[...MADE_OF].filter((x) => x.length > 3 && slip(w, x)),
+      ...[...ELSEWHERE].filter((x) => slip(w, x) && x.slice(0, -2) !== w.slice(0, x.length - 2)),
       // Two markets of the same name are one name.
       ...[...names.calls, ...names.said].filter(([x]) => x.length > 4 && /^\p{L}+$/u.test(x) && slip(w, x)).map(([x]) => x),
     ]);
@@ -80,6 +85,9 @@ const NOT =
   /** Somebody else, and what they did: a story, and no wish. */ STORY =
     /(?<!\p{L})(?:he|she|they|brother|sister|friend|buddy|fella|guy|uncle|cousin|boss|colleague|husband|wife|bruder|schwester|schwager|kumpel|nachbar\p{L}*|onkel|chef|kollege\p{L}*|hermano|hermana|amigo|amiga|vecino|jefe)(?!\p{L}).*(?<!\p{L})(?:made|swore|said|told|lost|bought|went|says|was|is|had|meinte|sagt\p{L}*|erz(?:ä|ae)hl\p{L}*|hat|ist|war|dijo|dice|gan[oó]|perdi[oó]|compr[oó])(?!\p{L})/iu,
   OTHER_MONEY = /(?<!\p{L})(?:euros?|eur|pounds?|gbp|pfund|francs?|franken|chf|libras?)(?!\p{L})|[€£]/iu;
+/** A chart or its candles: the screens say themselves where those are. */
+const CHART =
+  /(?<!\p{L})(?:charts?|candles?|kerzen|velas|indicators?|rsi|macd)(?!\p{L})|(?<![\p{L}\d])\d{1,2} ?(?:m|h|min|hour|d|w)(?![\p{L}\d])/iu;
 const about = (stems: string): RegExp => new RegExp(String.raw`(?<!\p{L})(?:${stems})(?!\p{L})`, 'iu');
 const CANCEL = about(
     String.raw`cancel\p{L}*|delete|remove|storn\p{L}*|l(?:ö|oe|o)sch\p{L}*|streich\p{L}*|anula\p{L}*|elimina\p{L}*|quita\p{L}*`,
@@ -136,7 +144,7 @@ function coinIn(typed: string, names: Shelf): Market | null {
 /** Null: nothing near it is known, and then no guess stands there. */
 export function didYouMean(s: Seen, names: Shelf, typed: string): Meant | null {
   const text = typed.trim();
-  if (text.length < 3 || text.length > 300 || NOT.test(text) || STORY.test(text)) return null;
+  if (text.length < 3 || text.length > 300 || NOT.test(text) || STORY.test(text) || CHART.test(text)) return null;
   const ask = 'Did you mean',
     out = new Map<string, string>(),
     add = (line: string, note: string): void =>
@@ -218,8 +226,9 @@ export function didYouMean(s: Seen, names: Shelf, typed: string): Meant | null {
   if (PAY.test(text) && !BILL.test(text) && !asks)
     add(much ? `send ${much} to ` : 'send ', much ? 'Say who gets it' : 'Say how much, and to whom');
   if (BILL.test(text)) {
-    add('what bills are due', '');
-    add('can i pay my rent', '');
+    add('can i pay my rent', 'With your bills and what you have');
+    if (notesBills(s.plug)) add('add a bill', 'Money keeps it for you');
+    add('send ', 'To a person or an address');
   }
   if (CARD.test(text)) add('my card', '');
   if (OUT.test(text)) add('take money out', 'To your wallet');
