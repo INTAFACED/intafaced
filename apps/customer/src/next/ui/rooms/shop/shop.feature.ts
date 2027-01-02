@@ -33,7 +33,7 @@ export default {
     'It gets and reads only rupiah.',
     'Its national number stays.',
     'A sale takes one payment.',
-    'Never more goes back than came: managers within the owner’s limits; cashiers ask.',
+    'Refunds: at most what came, managers within the owner’s limits; cashiers ask.',
     'Cashiers read only their own sales; managers never hire.',
     'Removed: out at once.',
     'Parts are never more than the bill.',
