@@ -1,8 +1,7 @@
 const p = me.page;
-await p.locator('select').nth(1).selectOption({ label: 'Philippines' });
-await p.getByText('No', { exact: true }).first().click();
+await p.mouse.click(828/3, 1815/3);
 await p.getByLabel(/Choose a password/).first().fill(me.who.password);
 await me.snap('07');
 const r = await watch(async () => { await p.getByRole('button', { name: 'Create account' }).click({ timeout: 8000 }); globalThis.paid = kit.getFunded(me).catch((e) => String(e)); }, 15000);
 await me.snap('08');
-return r;
+return JSON.stringify(p.viewportSize()) + r;
