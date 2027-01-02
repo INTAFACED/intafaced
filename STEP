@@ -1,7 +1,3 @@
 const p = await open('phone');
-const i = p.page.getByPlaceholder('Pay to').or(p.page.getByRole('textbox',{name:'Pay to'})).first();
-const v = await i.inputValue(); print(v.length, v);
-await i.fill(''); await i.fill('0x000000000000000000000000000000000000dead'); await p.page.waitForTimeout(4000);
-await p.snap('send-phone-2');
-print((await p.page.locator('body').innerText()).slice(0,700));
-print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,60)))).join(' | ').slice(0,400));
+const i = p.page.locator('input:visible').first();
+print('VALUE', (await i.inputValue()).length, await i.inputValue(), await i.getAttribute('maxlength'), await i.getAttribute('aria-label'), await i.getAttribute('placeholder'));
