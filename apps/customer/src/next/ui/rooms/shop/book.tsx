@@ -46,6 +46,12 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
           <dd>{show(day.guests)}</dd>
         </div>
       ) : null}
+      {day.reversed && day.reversed !== '0' ? (
+        <div>
+          <dt>{say('Reversed sales')}</dt>
+          <dd>{show(day.reversed)}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
@@ -67,9 +73,18 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
   const refund = (gap.ours ?? gap.theirs)?.startsWith('-'),
     diff = (BigInt(gap.ours ?? '0') - BigInt(gap.theirs ?? '0')) * (refund ? -1n : 1n),
     amount = show(String(diff < 0n ? -diff : diff)),
-    kind = say(refund ? 'Refund' : 'Sale');
+    kind = say(gap.reversed ? 'Reversal' : refund ? 'Refund' : 'Sale');
   let why: string;
-  if (gap.ours === null)
+  if (gap.reversed)
+    why =
+      gap.ours === null
+        ? say('Only the partner shows this {amount} reversal.', { amount })
+        : gap.theirs === null
+          ? say('The partner hasn’t listed this {amount} reversal.', { amount })
+          : diff > 0n
+            ? say('The partner shows {amount} less reversed.', { amount })
+            : say('The partner shows {amount} more reversed.', { amount });
+  else if (gap.ours === null)
     why = refund
       ? say('Only the partner shows this {amount} refund.', { amount })
       : say('Only the partner shows this {amount} sale.', { amount });
@@ -96,12 +111,13 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
     </li>
   );
 }
-/** Who gave back what, and who had asked for it: what the owner reads in the evening. */
+/** Who gave back what, and who had asked for it: what the owner reads in the evening. And which sales the partner took back. */
 function GaveBack({ gave }: { gave: readonly Gave[] }): JSX.Element | null {
-  const { say, show, date } = useShopMoney();
+  const { say, show, date } = useShopMoney(),
+    title = say(gave.some((one) => one.reversed) ? 'Given back or reversed, last 7 days' : 'Given back, last 7 days');
   return gave.length ? (
-    <section aria-label={say('Given back, last 7 days')}>
-      <h3>{say('Given back, last 7 days')}</h3>
+    <section aria-label={title}>
+      <h3>{title}</h3>
       <ul className="till-new">
         {gave.map((one) => (
           <li key={one.id}>
@@ -110,13 +126,12 @@ function GaveBack({ gave }: { gave: readonly Gave[] }): JSX.Element | null {
               <small>
                 {date(dayDate(Number(one.atMs)), Number(one.atMs))}, {clockTime(Number(one.atMs))}
                 {one.cash ? ` · ${say('cash')}` : null}
+                {one.of ? ` · …${one.of.slice(-6)}` : null}
               </small>
             </span>
             <span>
               <b>{show(one.minor)}</b>
-              <small>
-                <GaveIt by={one.by} asked={one.asked} />
-              </small>
+              <small>{one.reversed ? say('reversed') : <GaveIt by={one.by} asked={one.asked} />}</small>
             </span>
           </li>
         ))}
@@ -150,7 +165,7 @@ function Open({
     m = useShopMoney(),
     { say, heard, usd, signed, show } = m,
     count = countOf(m.counted(typed), from),
-    empty = !open.cash && open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0',
+    empty = !open.cash && open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0' && (open.reversed ?? '0') === '0',
     // Right after closing, a big "Rp 0" reads like a loss. So the day that was just closed stays until something new comes in.
     closed = empty && gaps?.length === 0 ? book.days[0] : undefined,
     day = closed ?? open;
@@ -203,7 +218,7 @@ function Open({
           <p>{say('The day stays open. This page checks again automatically.')}</p>
           <ul className="till-gaps">
             {gaps.map((gap) => (
-              <Unexplained key={gap.receipt} gap={gap} />
+              <Unexplained key={`${gap.receipt} ${!!gap.reversed}`} gap={gap} />
             ))}
           </ul>
         </div>

@@ -953,6 +953,11 @@ it('says every end of dollars that went straight to the partner', async () => {
   expect(await at('returning', was)).toMatch(
     /On its way back.*It was paid, and then reversed\. \$2\.43 is on its way back to your wallet\./,
   );
+  // What the shop gave back before is there already, and only the rest is still on its way.
+  const part = { ...was, backCents: '81' };
+  expect(await at('returning', part)).toContain('$1.62 is on its way back to your wallet.');
+  expect(await at('returning', { ...part, backByMs: String(soon) })).toContain('$1.62 is on its way back to your wallet, by');
+  expect(await at('returning', { ...part, backByMs: String(Date.now() - day) })).toContain('$1.62 should have been back by');
   expect(await at('returned', was)).toMatch(
     /Money back.*It was paid, and then reversed\. \$2\.43 is back in your wallet\. Check with the shop\./,
   );
@@ -971,6 +976,9 @@ it('says of every way to pay that a sale was paid and then reversed', async () =
   expect(await at('arrived', { fromWallet: true })).toMatch(
     /On its way back.*It was paid, and then reversed\. \$2\.43 is on its way back to your wallet\./,
   );
+  const part = await at('arrived', { fromWallet: true, backCents: '81' });
+  expect(part).toContain('It was paid, and then reversed. $1.62 is on its way back to your wallet.');
+  expect(part).not.toMatch(/\$2\.43 is on its way/);
   for (const [more, where] of [
     [{ fromWallet: true }, 'your wallet'],
     [{}, 'your Spending'],

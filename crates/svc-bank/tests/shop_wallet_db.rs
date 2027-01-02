@@ -12,6 +12,7 @@ use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{code_of, identity, scan, tick};
 use crate::shop_price_db::Trades;
 use crate::support::partner_of;
+use crate::till_days_db::stands;
 use crate::till_db::{joins, sales, till};
 use service_kit::{
     http::{Fetch, FetchError, HttpRequest, HttpResponse},
@@ -1004,6 +1005,11 @@ fn a_sale_taken_back_after_it_arrived_brings_the_wallet_what_is_left_once() {
         };
         assert_eq!(back, parts, "{before}: each once");
         assert_eq!(unpaid(&k, &one.sale).as_deref(), Some("reversed"));
+        let [back, reversed] = match before {
+            "part" | "lose" => ["15000", "30000"],
+            _ => ["0", "45000"],
+        };
+        assert_eq!(stands(&k), ["45000", back, reversed, "0", "0"], "{before}");
         let more = [("id", &*uuid()), ("sale", &*one.sale), ("minor", "1000")];
         assert_eq!(
             ask(&k, OTHER, "bankPay.tillRefund", &more).code(),

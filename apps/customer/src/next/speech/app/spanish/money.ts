@@ -2070,4 +2070,11 @@ export default {
   'asked by {who}': 'lo pidió {who}',
   'closed by {who}': 'lo cerró {who}',
   'Given back, last 7 days': 'Devuelto en los últimos 7 días',
+  'Given back or reversed, last 7 days': 'Devuelto o revertido en los últimos 7 días',
+  Reversal: 'Reversión',
+  'Reversed sales': 'Ventas revertidas',
+  'Only the partner shows this {cash} reversal.': 'Solo el socio de pagos muestra esta reversión de {cash}.',
+  'The partner hasn’t listed this {cash} reversal.': 'El socio de pagos aún no muestra esta reversión de {cash}.',
+  'The partner shows {cash} less reversed.': 'El socio de pagos muestra {cash} menos revertidas.',
+  'The partner shows {cash} more reversed.': 'El socio de pagos muestra {cash} más revertidas.',
 };

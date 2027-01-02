@@ -27,7 +27,7 @@ export default {
     'count the drawer',
     'share receipt',
   ],
-  for: 'Open a shop in Indonesia, take QRIS and cash, alone or with staff, and close the day.',
+  for: 'Run a shop in Indonesia: QRIS, cash, staff, closing the day.',
   rooms: ['my/shop'],
   never: [
     'It gets and reads only rupiah.',
@@ -38,6 +38,7 @@ export default {
     'Removed: out at once.',
     'Parts are never more than the bill.',
     'One unexplained rupiah keeps the day open.',
+    'A reversed sale counts nowhere.',
     'Cash counts beside what arrived.',
     'Receipts name simulated money.',
   ],

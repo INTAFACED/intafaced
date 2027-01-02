@@ -7,6 +7,9 @@ use crate::spaces::space::in_tx;
 const EVERY_MS: i64 = 60_000;
 /// What is younger may not have reached both sides yet.
 const SETTLES_MS: i64 = 60_000;
+/// A payment that the partner took back: our books follow within a minute or two, because this look tells its order. Until then it waits, and only what
+/// takes longer is a difference that somebody has to look at.
+const FOLLOWS_MS: i64 = 600_000;
 
 struct Line {
     seq: i64,
@@ -41,6 +44,8 @@ pub(super) struct Gap {
     pub receipt: String,
     pub ours: Option<i64>,
     pub theirs: Option<i64>,
+    /// It is about a sale that the partner took back.
+    pub reversed: bool,
 }
 
 fn number(said: &Json, name: &str) -> Result<i64, Refusal> {
@@ -77,6 +82,7 @@ impl Bank {
                             receipt: r.get(0),
                             ours: r.get(1),
                             theirs: r.get(2),
+                            reversed: r.get(3),
                         })
                         .collect()
                 })
@@ -160,7 +166,8 @@ impl Bank {
 }
 
 /// `kind`, its number, our rupiah and theirs, and for a number that stood in a statement before, the line that says it again. Ours are read by
-/// number from whatever day they are on, and one of ours explains one line of theirs. Filling up explains itself only where it brings rupiah.
+/// number from whatever day they are on, and one of ours explains one line of theirs. Filling up explains itself only where it brings rupiah. Last, whether
+/// it only waits until our book has it too.
 const GAPS: &str = "
 WITH gave AS (
   -- What came back of a payment before all of it did. The partner brings only the rest then.
@@ -191,10 +198,12 @@ WITH gave AS (
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
   FROM bank.shop_lines l WHERE l.day=$1::text::date AND (l.kind<>'filled' OR l.minor<=0)
 )
-SELECT t.kind,t.ref,COALESCE(u.minor,0)::int8,t.minor,t.again FROM theirs t LEFT JOIN ours u ON u.kind=t.kind AND u.ref=t.ref AND t.again=0
-  WHERE u.minor IS DISTINCT FROM t.minor AND t.at_ms<=$4
+SELECT t.kind,t.ref,COALESCE(u.minor,0)::int8,t.minor,t.again,w.waits FROM theirs t LEFT JOIN ours u ON u.kind=t.kind AND u.ref=t.ref AND t.again=0
+  CROSS JOIN LATERAL (SELECT t.kind='returned' AND t.again=0 AND u.ref IS NULL AND t.at_ms>$5 AND EXISTS(SELECT 1 FROM bank.bank_orders o
+    JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=t.ref AND o.stage IN ('arrived','returning')) AS waits) w
+  WHERE u.minor IS DISTINCT FROM t.minor AND (t.at_ms<=$4 OR w.waits)
 UNION ALL
-SELECT u.kind,u.ref,u.minor,0::int8,0::int8 FROM ours u WHERE u.at_ms>=$2 AND u.at_ms<$3 AND u.at_ms<=$4
+SELECT u.kind,u.ref,u.minor,0::int8,0::int8,false FROM ours u WHERE u.at_ms>=$2 AND u.at_ms<$3 AND u.at_ms<=$4
   AND NOT EXISTS(SELECT 1 FROM bank.shop_lines l WHERE l.kind=u.kind AND l.ref=u.ref)
 ORDER BY 1,2,5";
 /// The same for one shop, from every day that it hasn't closed. A refund that is still under way counts as ours, so nothing closes over it.
@@ -203,6 +212,8 @@ WITH ours AS (
   SELECT 'paid' AS kind,receipt AS ref,minor FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL
   UNION ALL
   SELECT 'refund',ref::text,-minor FROM bank.shop_refunds WHERE user_id=$1 AND refused_ms IS NULL AND day IS NULL
+  UNION ALL
+  SELECT 'returned',ref,-minor FROM bank.till_lines WHERE user_id=$1 AND kind='reversed' AND day IS NULL
 ), theirs AS (
   SELECT l.kind,l.ref,-l.minor AS minor,row_number() OVER(PARTITION BY l.ref ORDER BY l.seq) AS n
     FROM bank.shop_lines l WHERE l.kind='paid' AND EXISTS(
@@ -212,8 +223,12 @@ WITH ours AS (
   SELECT l.kind,l.ref,-l.minor,row_number() OVER(PARTITION BY l.ref ORDER BY l.seq)
     FROM bank.shop_lines l WHERE l.kind='refund' AND EXISTS(
     SELECT 1 FROM bank.shop_refunds f WHERE f.ref::text=l.ref AND f.user_id=$1 AND f.day IS NULL)
+  UNION ALL
+  SELECT l.kind,l.ref,-l.minor,row_number() OVER(PARTITION BY l.ref ORDER BY l.seq)
+    FROM bank.shop_lines l WHERE l.kind='returned' AND l.minor<>0 AND EXISTS(
+    SELECT 1 FROM bank.till_sales t WHERE t.receipt=l.ref AND t.user_id=$1 AND t.arrived_ms IS NOT NULL AND t.reversed_day IS NULL)
 )
-SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref AND t.n=1
+SELECT COALESCE(u.ref,t.ref),u.minor,t.minor,COALESCE(u.kind,t.kind)='returned' FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref AND t.n=1
   WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";
 /// Payments and refunds of the day whose dollars aren't in the book as they should be (of one from a wallet the network says it, before it counts as paid
 /// or as back): the number, and the cents that should be there. `$2`:
@@ -335,10 +350,11 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             &[&read.day, &numbers, &kinds, &minors, &times, &places],
         )
         .map_err(broken)?;
-        // A guest's dollars that the partner sent back: whoever paid, and the shop, hear it in the next round and not when it is asked about again by itself.
+        // A payment that the partner took back: whoever paid, and the shop, hear it in the next round and not when it is asked about again by itself. Where that
+        // look comes at the same time, both find the same return under the same number.
         tx.execute(
             "UPDATE bank.bank_orders o SET retry_ms=LEAST(o.retry_ms,$2) FROM bank.shop_payments s, bank.shop_lines l
-             WHERE s.plan=o.plan AND o.wallet AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
+             WHERE s.plan=o.plan AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
             &[&read.day, &now],
         )
         .map_err(broken)?;
@@ -349,9 +365,17 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         } else {
             read.now - SETTLES_MS
         };
-        let mut gaps: Vec<Found> = tx
-            .query(GAPS, &[&read.day, &read.since, &read.until, &settled])
+        let follows = read.now - FOLLOWS_MS;
+        let (coming, off): (Vec<_>, Vec<_>) = tx
+            .query(
+                GAPS,
+                &[&read.day, &read.since, &read.until, &settled, &follows],
+            )
             .map_err(broken)?
+            .into_iter()
+            .partition(|r| r.get::<_, bool>(5));
+        let waiting: i64 = coming.iter().map(|r| r.get::<_, i64>(3).abs()).sum();
+        let mut gaps: Vec<Found> = off
             .iter()
             .map(|r| {
                 let (kind, number): (String, String) = (r.get(0), r.get(1));
@@ -370,7 +394,10 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         let sum: i64 = read.lines.iter().map(|l| l.moved).sum();
         let left = read.closing - read.opening - sum;
         let wrong_lines: i64 = tx
-            .query(GAPS, &[&read.day, &read.since, &read.until, &i64::MAX])
+            .query(
+                GAPS,
+                &[&read.day, &read.since, &read.until, &i64::MAX, &follows],
+            )
             .map_err(broken)?
             .iter()
             .map(|r| r.get::<_, i64>(2) - r.get::<_, i64>(3))
@@ -405,10 +432,11 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             });
         }
         // A day stays open until each of its payments has its end.
-        let mut waits = tx
-            .query_one(UNDER_WAY, &[&read.day])
-            .map_err(broken)?
-            .get::<_, bool>(0);
+        let mut waits = !coming.is_empty()
+            || tx
+                .query_one(UNDER_WAY, &[&read.day])
+                .map_err(broken)?
+                .get::<_, bool>(0);
         for one in share::unexplained(tx, &read.day, (read.since, read.until), now - SETTLES_MS)? {
             match one {
                 Some((about, says, off)) => gaps.push(Found { about, says, off }),
@@ -417,8 +445,8 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         }
         let off: i64 = gaps.iter().map(|g| g.off).sum();
         tx.execute(
-            "UPDATE bank.shop_days SET unexplained=$2::int8,closed_ms=CASE WHEN ended AND $2::int8=0 AND NOT $4 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
-            &[&read.day, &off, &now, &waits],
+            "UPDATE bank.shop_days SET unexplained=$2::int8,waiting=$5::int8,closed_ms=CASE WHEN ended AND $2::int8=0 AND NOT $4 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
+            &[&read.day, &off, &now, &waits, &waiting],
         )
         .map_err(broken)?;
         Ok(gaps)

@@ -293,6 +293,8 @@ export default {
   'Given back, USD': 'Devuelto, USD',
   'Given back, Rp': 'Devuelto, Rp',
   'New guests, USD': 'Clientes nuevos, USD',
+  'Reversed sale': 'Venta revertida',
+  'Reversed, Rp': 'Revertido, Rp',
   'New guests, Rp': 'Clientes nuevos, Rp',
   'Net, USD': 'Neto, USD',
   'Net, Rp': 'Neto, Rp',

@@ -12,8 +12,8 @@ use service_kit::schema::Value;
 use std::fmt::Write;
 
 const SALES: &str =
-    "SELECT t.id::text,t.minor,t.what,t.code,t.made_ms,t.arrived_ms,t.receipt,w.name,t.split::text,t.split_minor,t.closed_ms IS NOT NULL,t.cash_back FROM bank.till_sales t
-    LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.code IS NOT NULL
+    "SELECT t.id::text,t.minor,t.what,t.code,t.made_ms,t.arrived_ms,t.receipt,w.name,t.split::text,t.split_minor,t.closed_ms IS NOT NULL,t.cash_back,v.minor,v.at_ms FROM bank.till_sales t
+    LEFT JOIN bank.till_staff w ON w.id=t.staff LEFT JOIN bank.till_reversals v ON v.user_id=t.user_id AND v.sale=t.id WHERE t.user_id=$1 AND t.code IS NOT NULL
     AND ($2::text IS NULL OR t.staff=$2::text::uuid)";
 
 /// What went back, in rupiah or in dollars, as `refund::view` reads it.
@@ -31,7 +31,7 @@ pub(super) struct Now<'a> {
     pub back_agreed: Option<i64>,
     /// Somebody has said yes to a code in rupiah, and its end isn't known yet.
     pub paying: bool,
-    /// The last payment for it that isn't there: it never got to the shop, or it was taken back later.
+    /// The last payment for it that isn't there: it never got to the shop, or in dollars, it was taken back later. In rupiah the sale itself says that.
     pub unpaid: Option<&'a str>,
 }
 fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
@@ -41,6 +41,14 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
         .iter()
         .filter(|r| r.get::<_, String>(2) == id)
         .collect();
+    let reversed = row
+        .get::<_, Option<i64>>(12)
+        .zip(row.get::<_, Option<i64>>(13));
+    let unpaid = if reversed.is_some() {
+        Some("reversed")
+    } else {
+        now.unpaid
+    };
     let gone: i64 = of_it
         .iter()
         .filter(|r| r.get::<_, Option<i64>>("back_ms").is_some())
@@ -79,7 +87,16 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
             or_null(now.back_agreed.map(|minor| minor.to_string())),
         ),
         ("paying", Json::Bool(now.paying)),
-        ("unpaid", now.unpaid.map_or(Json::Null, Json::str)),
+        ("unpaid", unpaid.map_or(Json::Null, Json::str)),
+        (
+            "reversed",
+            reversed.map_or(Json::Null, |(minor, at)| {
+                Json::obj([
+                    ("minor", Json::str(minor.to_string())),
+                    ("atMs", Json::str(at.to_string())),
+                ])
+            }),
+        ),
         ("cashBack", Json::Bool(row.get(11))),
         ("refunded", Json::str(gone.to_string())),
         (
@@ -88,7 +105,8 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
         ),
     ])
 }
-/// The parts of one bill together are never more than the bill. A part counts from when it has a code, or its cash, until the shop calls it off. Whoever asks
+/// The parts of one bill together are never more than the bill. A part counts from when it has a code, or its cash, until the shop calls it off or the
+/// partner takes it back. Whoever asks
 /// holds the shop's row, so two parts at once are added up one after the other.
 pub(super) fn part_fits(
     tx: &mut postgres::Transaction<'_>,
@@ -104,8 +122,8 @@ pub(super) fn part_fits(
     .map_err(|e| pg(&e))?;
     let row = tx
         .query_one(
-            "SELECT COALESCE(sum(minor) FILTER (WHERE closed_ms IS NULL),0)::int8,COALESCE(bool_and(split_minor=$4),true)
-             FROM bank.till_sales WHERE user_id=$1 AND split=$2::text::uuid AND id<>$3::text::uuid AND (code IS NOT NULL OR given IS NOT NULL)",
+            "SELECT COALESCE(sum(minor) FILTER (WHERE closed_ms IS NULL AND NOT EXISTS(SELECT 1 FROM bank.till_reversals v WHERE v.user_id=t.user_id AND v.sale=t.id)),0)::int8,COALESCE(bool_and(split_minor=$4),true)
+             FROM bank.till_sales t WHERE user_id=$1 AND split=$2::text::uuid AND id<>$3::text::uuid AND (code IS NOT NULL OR given IS NOT NULL)",
             &[&user, &split, &id, &whole],
         )
         .map_err(|e| pg(&e))?;
@@ -327,7 +345,7 @@ struct Last {
 fn last_of_each(d: &Deps<'_>, user: &str) -> Result<Vec<Last>, Refusal> {
     with(d.store(), |c| {
         c.query(
-            "SELECT DISTINCT ON (t.id) t.id::text,t.arrived_ms IS NOT NULL,bank.never_paid(o.stage) OR p.came_ms IS NOT NULL,o.arrived_ms IS NOT NULL AND (p.straight OR p.came_ms IS NOT NULL OR NOT o.wallet)
+            "SELECT DISTINCT ON (t.id) t.id::text,t.arrived_ms IS NOT NULL,bank.never_paid(o.stage) OR p.came_ms IS NOT NULL
              FROM (SELECT id,code,arrived_ms FROM bank.till_sales WHERE user_id=$1 AND code IS NOT NULL AND closed_ms IS NULL ORDER BY made_ms DESC,id LIMIT 100) t
              JOIN bank.shop_payments p ON p.code=t.code JOIN bank.bank_orders o ON o.plan=p.plan
              WHERE o.stage<>'cancelled' ORDER BY t.id,bank.never_paid(o.stage) OR p.came_ms IS NOT NULL,o.due_ms DESC,o.id",
@@ -336,17 +354,12 @@ fn last_of_each(d: &Deps<'_>, user: &str) -> Result<Vec<Last>, Refusal> {
         .map(|rows| {
             rows.iter()
                 .map(|r| {
-                    let (is_in, never, reversed): (bool, bool, bool) =
-                        (r.get(1), r.get(2), r.get(3));
+                    let (is_in, never): (bool, bool) = (r.get(1), r.get(2));
                     Last {
                         sale: r.get(0),
                         paying: !is_in && !never,
-                        unpaid: match (is_in, never) {
-                            (false, true) => Some("missed"),
-                            // Otherwise the shop keeps what it got, whatever became of the payer's dollars.
-                            (true, true) if reversed => Some("reversed"),
-                            _ => None,
-                        },
+                        // What came stays the shop's, whatever became of the payer's dollars, unless the partner took it back (`till_reversals`).
+                        unpaid: (!is_in && never).then_some("missed"),
                     }
                 })
                 .collect()

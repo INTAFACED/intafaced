@@ -31,6 +31,20 @@ const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
     refunds: [],
   },
   paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
+const gone: ShopSale['refunds'][number] = {
+    id: '6b3f2222-30b9-4155-8813-ba61ff346495',
+    sale: id,
+    minor: '15000',
+    state: 'done',
+    atMs: now,
+  },
+  reversedInPart: ShopSale = {
+    ...paid,
+    unpaid: 'reversed',
+    reversed: { minor: '30000', atMs: now },
+    refunded: '15000',
+    refunds: [gone],
+  };
 afterEach(() => document.body.replaceChildren());
 
 async function draw(at: string, part: Partial<ShopPart>, plug = partial<Plug>({})) {
@@ -148,6 +162,7 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
       ['Waiting for payment', 'The last payment didn’t arrive. This code can be paid again.', 'not paid yet'],
     ],
     [{ ...paid, unpaid: 'reversed' }, ['Rp 45,000 reversed', 'This payment was reversed after it arrived.']],
+    [reversedInPart, ['Rp 30,000 reversed', 'Total: Rp 45,000 ·', 'Rp 15,000 given back']],
     [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
   ] as const) {
     const { host, close } = await draw(id, till([sale]));
@@ -632,6 +647,7 @@ it('closes the day only when every rupiah is explained, and once after a lost an
     [[{ ...gap, ours: '-95700', theirs: '-97500' }], 'Refund …4ffca0 The partner shows Rp 1,800 more refunded.'],
     [[{ ...gap, ours: '-97500', theirs: null }], 'Refund …4ffca0 The partner hasn’t listed this Rp 97,500 refund.'],
     [[{ ...gap, ours: null, theirs: '-1' }], 'Refund …4ffca0 Only the partner shows this Rp 1 refund.'],
+    [[{ ...gap, ours: null, theirs: '-52500', reversed: true }], 'Reversal …4ffca0 Only the partner shows this Rp 52,500 reversal.'],
     [null, 'The payment partner isn’t responding'],
   ] as const) {
     const { host, close } = await draw('book', {
@@ -680,6 +696,46 @@ it('says where the shop’s rupiah are, to the owner alone', async () => {
     await close();
   }
 });
+// Catches: a shop that reads money it no longer has, a reversal that nobody can find again, and a part of a bill that nobody can pay any more.
+it('counts nothing of a sale that the partner took back, and says which it was and when', async () => {
+  const split = { id, minor: '100000' },
+    sale: ShopSale = {
+      ...paid,
+      minor: '60000',
+      split,
+      unpaid: 'reversed',
+      reversed: { minor: '40000', atMs: now },
+      refunded: '20000',
+      // One that the partner never heard of went back with the rest.
+      refunds: [
+        { ...gone, minor: '20000' },
+        { ...gone, id: shop.number, minor: '5000', state: 'checking', atMs: null },
+      ],
+    },
+    other = { ...paid, id: '5b3f2222-30b9-4155-8813-ba61ff346495', minor: '7000', what: '' },
+    till_ = await draw('', till([sale, other])),
+    today = till_.host.querySelector('.till-today')!;
+  expect(today.querySelector('.rk-sum')!.textContent).toBe('Rp 7,000');
+  expect(today.querySelector('header')!.textContent).toContain('2 sales · Rp 20,000 given back · Rp 40,000 reversed');
+  expect(today.querySelector('li')!.textContent).toContain('Rp 20,000 given back · Rp 40,000 reversed');
+  await till_.close();
+  const bill = await draw(`split-${id}-100000`, till([sale]));
+  expect(bill.host.textContent).toContain('Rp 0 paid · Rp 100,000 open');
+  await bill.close();
+  const sums = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', reversed: '40000', net: '-40000' },
+    gave = { id, atMs: now, minor: '40000', cash: false, what: 'Two coffees', by: null, asked: null, reversed: true, of: paid.receipt },
+    book = await draw('book', {
+      ...till([]),
+      guests: async () => ({ offer: null, guests: [] }),
+      book: async () => ({ open: sums, gaps: [], days: [], gave: [gave], held: '0' }),
+    }),
+    line = book.host.querySelector('[aria-label="Given back or reversed, last 7 days"] li')!.textContent;
+  expect(book.host.querySelector('header .rk-sum')!.textContent).toMatch(/^[-−]Rp 40,000$/);
+  expect(book.host.textContent).toContain('Reversed salesRp 40,000');
+  expect(line).toMatch(/^Two coffees.* · …111111Rp 40,000reversed$/);
+  expect([...book.host.querySelectorAll('button')].find((one) => one.textContent === 'Close the day')).toHaveProperty('disabled', false);
+  await book.close();
+});
 // Catches: a file whose sums aren't its lines, a note that a spreadsheet runs, and a month that loses its first hours.
 it('makes a file of whole rupiah that adds up', () => {
   const line = { back: false, madeMs: '1798800000000', bankMs: '1798800001000', receipt: 'r1', of: null, fee: '0', by: 'Made', day: '1' },
@@ -687,13 +743,16 @@ it('makes a file of whole rupiah that adds up', () => {
       [
         { ...line, minor: '300000', what: '=1+1' },
         { ...line, back: true, receipt: 'r2', of: 'r1', minor: '100000', what: '', by: 'Ayu', asked: 'Made' },
+        { ...line, back: true, reversed: true, of: 'r1', minor: '200000', what: '', by: null, day: null },
       ],
       'Asia/Makassar',
     ).split('\r\n');
   expect(text[0]).toContain('Time (Asia/Makassar)');
-  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,0,2027-01-01,18:40:01,,1,");
-  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,Ayu,0,0,100000,0,-100000,0,2027-01-01,18:40:01,r1,1,Made');
-  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,0,,,,,');
+  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,0,300000,0,2027-01-01,18:40:01,,1,");
+  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,Ayu,0,0,100000,0,0,-100000,0,2027-01-01,18:40:01,r1,1,Made');
+  // What the partner took back is a line of its own, which names its sale and nobody of the shop.
+  expect(text[3]).toBe('2027-01-01,18:40:00,r1,Reversed sale,,,0,0,0,0,200000,-200000,0,2027-01-01,18:40:01,r1,still open,');
+  expect(text[4]).toBe(',,,Total,,,300000,0,100000,0,200000,0,0,,,,,');
   expect(text.join('\n')).not.toMatch(/\$|USD|dollar/i);
   const january = monthOf('last', new Date(2027, 1, 1));
   expect([january.name, january.to - january.from]).toEqual(['2027-01', 31 * 86_400_000]);
@@ -797,5 +856,5 @@ it('has what a new guest costs on a line and in a column of its own', async () =
     },
     file = bookFile([line], 'UTC');
   expect(file).toContain('New guest');
-  expect(file).toMatch(/"?0"?,"?0"?,"?0"?,"?20000"?,"?-20000"?/);
+  expect(file).toMatch(/"?0"?,"?0"?,"?0"?,"?20000"?,"?0"?,"?-20000"?/);
 });

@@ -6,10 +6,11 @@ use crate::{door::Ctx, spaces::space::in_tx, transfers::notices::RefundAsked};
 use postgres::GenericClient;
 use service_kit::edge::Principal;
 
-/// Nothing of that sale went back since. With a null `no_ms` nobody has answered at all.
+/// Nothing of that sale went back since, and the partner didn't take all of it back. With a null `no_ms` nobody has answered at all.
 const SINCE: &str = "NOT EXISTS (SELECT 1 FROM bank.till_refunds r WHERE r.user_id=a.user_id AND r.sale=a.sale
       AND NOT r.new_guest AND r.refused_ms IS NULL AND r.made_ms>=a.asked_ms)
-    AND NOT EXISTS (SELECT 1 FROM bank.till_cash c WHERE c.user_id=a.user_id AND c.sale=a.sale AND c.kind='back' AND c.at_ms>=a.asked_ms)";
+    AND NOT EXISTS (SELECT 1 FROM bank.till_cash c WHERE c.user_id=a.user_id AND c.sale=a.sale AND c.kind='back' AND c.at_ms>=a.asked_ms)
+    AND NOT EXISTS (SELECT 1 FROM bank.till_reversals v WHERE v.user_id=a.user_id AND v.sale=a.sale)";
 const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id,a.agreed_ms IS NOT NULL,a.staff::text FROM bank.till_refund_asks a
     JOIN bank.till_staff w ON w.id=a.staff";
 
@@ -266,11 +267,15 @@ impl Bank {
                     &format!(
                         "SELECT (SELECT COALESCE(sum(minor),0) FROM bank.till_refunds WHERE user_id=$1 AND sale=$2::text::uuid AND refused_ms IS NULL)::int8,
                            (SELECT COALESCE(-sum(delta),0) FROM bank.till_cash WHERE user_id=$1 AND sale=$2::text::uuid AND kind='back')::int8,
-                           EXISTS(SELECT 1 FROM bank.till_refund_asks a WHERE a.user_id=$1 AND a.sale=$2::text::uuid AND a.no_ms IS NULL AND {SINCE})"
+                           EXISTS(SELECT 1 FROM bank.till_refund_asks a WHERE a.user_id=$1 AND a.sale=$2::text::uuid AND a.no_ms IS NULL AND {SINCE}),
+                           EXISTS(SELECT 1 FROM bank.till_reversals v WHERE v.user_id=$1 AND v.sale=$2::text::uuid)"
                     ),
                     &[&at.shop, &sale],
                 )
                 .map_err(|e| pg(&e))?;
+            if row.get(3) {
+                return Err(no(refund::REVERSED));
+            }
             if row.get(2) {
                 return Err(no("The owner has been asked already."));
             }

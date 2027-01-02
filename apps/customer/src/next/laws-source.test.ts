@@ -5586,7 +5586,7 @@ live/rooms/savings/reading.ts
   spare() → sub#0:coming | sub#1:others
 live/rooms/shop/file.ts
   =cash → sub#1:minor
-  =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest
+  =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest | add#3:reversed
   at() two#0 → month | hour
   bookFile() as#0 → fee
   bookFile() map#0 → by
@@ -15264,12 +15264,12 @@ ui/rooms/pay/shop-pay.tsx
   # of it, at most 2% → ours
   # stays in Spending after → left
   # stays in your wallet aft → left
-  , # of it for us. → ours
   .back → cents
   .ours → ours
   .savings → savings
   .warned → usual
   =code → target.value | target
+  =fee → theirs
   =going → backOnWay.cents
   =hasIt → elsewhere
   =isPaid → elsewhere
@@ -15277,6 +15277,7 @@ ui/rooms/pay/shop-pay.tsx
   =partner → wallet
   =read → is.price
   =ready → lost
+  =there → cents
   Bring # to Spending → arrives
   Bring # to your wallet → arrives
   From Spending → sub#0:costs | sub#1:missing
@@ -15293,6 +15294,8 @@ ui/rooms/pay/shop-pay.tsx
   onChange=Amount in rupiah → target.value | target
   onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves ×2
+  ours=<AtRate → ours
+  theirs=<AtRate → theirs
   · bills up to → upTo
   …Hide code Show code to scan → about
   …on → cents
@@ -15753,7 +15756,7 @@ ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
   =asked → closed ×2 | sale | paying
   =backOf → add#1:cash
-  =came → sub#1:back | sub#1:going
+  =came → add#0:back | add#1:going | add#2:reversed
   =inCash → cash ×2
   =paid → cash
   =sound → lost
@@ -17375,7 +17378,7 @@ ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/prepared.ts → 5 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
 ui/rooms/pay/shop-joins.tsx → 3 | 1
-ui/rooms/pay/shop-pay.tsx → 0 | 20
+ui/rooms/pay/shop-pay.tsx → 0 | 21
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3
