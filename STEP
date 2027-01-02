@@ -1,8 +1,13 @@
-const q = mm.t.page;
-const code = await mm.t.mailedCode(globalThis.mmMail, 'signup-code');
-await q.getByRole('dialog').locator('input:visible').first().fill(String(code)); await q.waitForTimeout(1500);
-const v = q.getByRole('dialog').getByRole('button', { name: /^(Verify|Continue|Confirm)/ });
-if (await v.count()) await v.first().click();
-await q.waitForTimeout(6000);
-await mm.t.snap('m8-about');
-return [(await q.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name)))), await q.getByRole('dialog').allInnerTexts()];
+const q = mm.t.page; const d = q.getByRole('dialog');
+await d.getByLabel(/Full legal name/).fill('Walk Person');
+await d.getByLabel(/Birth date/).fill('01011990');
+for (const label of ['Country of residence', 'Nationality']) {
+  const s = d.getByLabel(label);
+  if (await s.evaluate(e=>e.tagName==='SELECT').catch(()=>false)) await s.selectOption({ label: 'Portugal' });
+  else { await s.fill('Portugal'); await q.keyboard.press('Enter'); }
+}
+await d.getByRole('radio', { name: 'No' }).check();
+await d.getByLabel(/Choose a password/).fill('walk-person-' + Date.now());
+await d.getByRole('button', { name: 'Create account', exact: true }).click(); await q.waitForTimeout(12000);
+await mm.t.snap('m9-created');
+return [(await q.locator('button:visible').allInnerTexts()).slice(0,20), (await q.locator('body').innerText()).slice(0,700)];
