@@ -1,0 +1,33 @@
+const one = await open('phone');
+const p = one.page;
+await p.addInitScript(() => {
+  const real = window.fetch.bind(window);
+  window.__heights = [];
+  window.fetch = async (input, init) => {
+    const url = decodeURIComponent(String(input?.url ?? input));
+    const mode = sessionStorage.getItem('walk-mode');
+    if (!url.includes('explorer.address.txs')) return real(input, init);
+    if (mode === 'down') return new Response(JSON.stringify({ code: 'unavailable' }), { status: 503, headers: { 'content-type': 'application/json' } });
+    const r = await real(input, init);
+    const json = await r.clone().json().catch(() => null);
+    const data = json?.result?.data;
+    if (data) window.__heights.push([data.asOfHeight, data.networkHeight]);
+    if (!data || !mode) return r;
+    data.networkHeight = data.asOfHeight + 42288;
+    if (mode === 'empty') Object.assign(data, { rows: [], nextCursor: null });
+    return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+});
+const set = (m) => p.evaluate((x) => (x ? sessionStorage.setItem('walk-mode', x) : sessionStorage.removeItem('walk-mode')), m);
+const text = () => p.evaluate(() => document.body.innerText);
+const WORDS = /catching up|No transfers yet|can’t be read|couldn’t be read|more list|Nothing has happened|What you do shows/i;
+
+for (const m of ['behind', null]) {
+  await set(m); await one.go('/money'); await p.reload(); await p.waitForTimeout(7000);
+  const box = p.locator('.moved').first();
+  await box.evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(600);
+  print(m ?? 'caught up', JSON.stringify(await box.innerText())); await one.snap(`${m ?? 'whole'}-transfers`);
+}
+await set('behind'); await one.go('/money'); await p.reload(); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: 'Add', exact: true }).first().click(); await p.waitForTimeout(1500);
+print('add money', /Still catching up/.test(await text()));
