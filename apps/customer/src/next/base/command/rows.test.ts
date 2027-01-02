@@ -1363,8 +1363,15 @@ describe('what somebody earned, in other words than "make"', () => {
       expect(says(line, [loading, failed]), line).toBe('Reading your account…');
     }
     // A fee nobody knows is named too: "I can't tell" alone left the person guessing (#23192).
-    const unpaid = asked('How much did I make this week?', () => ({ sums: { ...sums('120.5'), missingFees: 1 } })).rows[0]!.title;
+    const unpaid = asked('How much did I make this week?', () => ({
+      sums: { ...sums('120.5'), missingFees: 1 },
+      gaps: ['The effect of one line on your total is unknown. The sums leave it out'],
+    })).rows[0]!.title;
     expect(unpaid).toBe('I can’t tell from the current account data. A network fee from that time isn’t known.');
+    const gap = 'Your wallet transfers on Test aren’t listed';
+    expect(asked('How much did I make this week?', () => ({ sums: sums('120.5'), gaps: [gap] })).rows[0]!.title).toBe(
+      `I can’t tell from the current account data. ${gap}.`,
+    );
     expect(says('Wie viel habe ich heute verdient?', [failed])).toBe('Deine bisherigen Trades können gerade nicht gelesen werden.');
   });
 
