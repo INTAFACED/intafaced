@@ -1,0 +1,8 @@
+const l = await home('laptop');
+print(await l.long('BTC', 1000, { stop: 45000 }));
+await l.snap('trade');
+print(await l.close('BTC'));
+const p = await home('phone');
+print(await p.long('ETH', 500, { stop: 1500 }));
+await p.snap('phone-trade');
+print(await p.close('ETH'));
