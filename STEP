@@ -1,15 +1,10 @@
-const ph = await open('phone');
-const p = ph.page;
-await p.getByRole('textbox', { name: /last four|characters/ }).fill('1111').catch(async()=>{ await p.locator('input:visible').last().fill('1111'); });
-const tick = p.getByText(/I am not located in/);
-if (await tick.count()) await tick.first().click().catch(()=>{});
-await p.waitForTimeout(1200);
-await p.getByRole('button', { name: /Hold to send/ }).first().click({ delay: 2500 });
-const t0 = Date.now(), seen = [];
-for (let i = 0; i < 40; i++) {
-  await p.waitForTimeout(1200);
-  const s = (await p.locator('body').innerText()).split('\n').filter(l=>/final|undo|^Paid|arriv|on its way|received|Sending|expired/i.test(l) && !/once the network confirms|Get paid|Request/i.test(l)).slice(-7).join(' / ');
-  if (!seen.length || seen[seen.length-1].s !== s) { seen.push({ at: Math.round((Date.now()-t0)/1000), s }); await ph.snap('pay-state-' + seen.length); }
-  if (/Final on the network/.test(s)) break;
-}
-return seen;
+const lt = await home('laptop');
+const p = lt.page;
+await p.keyboard.press('Escape');
+await lt.ask('close my account');
+await p.waitForTimeout(2000);
+await p.keyboard.press('Enter');
+await p.waitForTimeout(3500);
+await lt.snap('close-open');
+const c = await p.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+return { url: p.url().replace(/^https?:\/\/[^/]+/,''), c: c.slice(-20), l: (await p.locator('body').innerText()).split('\n').filter(l=>/clos/i.test(l)).slice(0,14) };
