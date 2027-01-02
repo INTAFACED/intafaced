@@ -821,4 +821,11 @@ export default {
   'Nobody earns or is paid real dollars there.': 'Ahí nadie gana ni cobra dólares reales.',
   'Know who sent the link.': 'Conoce a quien envió el enlace.',
   'We haven’t checked the name of a group or of its leader.': 'No hemos comprobado el nombre de un grupo ni el de su líder.',
+  'A checklist before each trade': 'Una lista antes de cada operación',
+  'Type `checklist` in Search and write what you want to have looked at, up to 8 lines.':
+    'Escribe `checklist` en Buscar y anota lo que quieres haber mirado, hasta 8 líneas.',
+  'Each order that adds risk then shows them in its review, to tick.':
+    'Cada orden que añade riesgo las muestra entonces en su revisión, para marcarlas.',
+  'Switch on **Hold the order until all are ticked**, and the order waits for you. A close, a stop loss or a cancel never does.':
+    'Activa **Retener la orden hasta marcar todo** y la orden te espera. Cerrar, poner un stop loss o cancelar nunca espera.',
 } satisfies Readonly<Record<string, string>>;

@@ -3,7 +3,7 @@
  * transfer to a wallet that is being paid here is kept with its sender, its amount and its time, and the seller alone says which sale it was. Neither the
  * buyer's word nor a fitting amount makes anything paid.
  */
-import { lowerHex, Refusal } from '@intafaced/feature-kit';
+import { lowerHex, messageOf, Refusal } from '@intafaced/feature-kit';
 import type { Hands, Loose } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
@@ -12,9 +12,10 @@ import { idFrom, newCode, nonceOf } from './ids.js';
 import { toAmount } from './money.js';
 import type { Head } from './network.js';
 import { notFound } from './offers.js';
+import { isOwnMoney } from './own-money.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { isOnlyOnce, type OfferRow } from './rows.js';
+import { isOnlyOnce, type OfferRow, type PaymentRow } from './rows.js';
 import { stir } from './shop-door.js';
 import { takenBy } from './taken.js';
 import { iso, transactionOf } from './views.js';
@@ -24,6 +25,8 @@ const EVERY_MS = 4_000,
   PAGE = 2_000n,
   MOST_WALLETS = 500,
   MOST_SHOWN = 100,
+  /** So many transfers in one look are asked about where they came from, the newest first. */
+  MOST_ASKED = 50,
   /** So many sales with transfers beside them at once. The others follow as these are answered. */
   MOST_HANDS = 5;
 /** The purchase of a transfer that its seller took: nobody here has made it. */
@@ -49,6 +52,27 @@ export class ByHand {
   async look(head: Head): Promise<void> {
     if (Date.now() - this.lookedAt < EVERY_MS) return;
     this.lookedAt = Date.now();
+    await this.read(head);
+    await this.sort();
+  }
+  /** Says of each transfer whether it came from outside. What nobody can say now is asked again in the next look, and stands nowhere until then. */
+  private async sort(): Promise<void> {
+    const { app } = this;
+    const open = await app.sql<LooseRow[]>`SELECT * FROM loose WHERE own IS NULL ORDER BY at DESC, tx, log LIMIT ${MOST_ASKED}`;
+    await Promise.all(
+      open.map(async (l) => {
+        try {
+          const own = await isOwnMoney(app, { tx: l.tx, from: l.from_wallet, to: l.to_wallet });
+          if (own !== null)
+            await app.sql`
+              UPDATE loose SET own = ${own} WHERE tx = ${l.tx} AND to_wallet = ${l.to_wallet} AND log = ${l.log} AND from_wallet = ${l.from_wallet}`;
+        } catch (err) {
+          app.log.warn({ err: messageOf(err) }, 'where a transfer came from could not be asked');
+        }
+      }),
+    );
+  }
+  private async read(head: Head): Promise<void> {
     const { sql, network } = this.app;
     const [until] = await sql<{ block: bigint }[]>`SELECT block FROM loose_until`;
     const from = until === undefined ? head.final.number : until.block + 1n;
@@ -75,16 +99,17 @@ export class ByHand {
           INSERT INTO loose (tx, log, block, block_hash, at, from_wallet, to_wallet, units)
           VALUES (${one.tx}, ${one.log}, ${one.block}, ${one.blockHash}, ${times.get(one.blockHash) ?? 0n}, ${one.from}, ${one.to}, ${one.units.toString()})
           ON CONFLICT (tx, to_wallet, log) DO UPDATE SET block = excluded.block, block_hash = excluded.block_hash, at = excluded.at,
-            from_wallet = excluded.from_wallet, units = excluded.units`;
+            own = CASE WHEN loose.from_wallet = excluded.from_wallet THEN loose.own END, from_wallet = excluded.from_wallet, units = excluded.units`;
       const last = to < head.final.number ? to : head.final.number;
       await tx`INSERT INTO loose_until (block) VALUES (${last}) ON CONFLICT (one) DO UPDATE SET block = greatest(loose_until.block, excluded.block)`;
     });
   }
 }
 
-/** No payment of ours sent it, nobody has said yet what it was for, and it didn't come from another wallet of theirs. */
+/** It came from outside, no payment of ours sent it, nobody has said yet what it was for, and it didn't come from another wallet of theirs. */
 const isLoose = (db: Db, owner: string) => db`
-  NOT EXISTS (SELECT 1 FROM payments p WHERE p.seen_tx = l.tx AND p.hand_tx IS NULL)
+  l.own = false
+  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.seen_tx = l.tx AND p.hand_tx IS NULL)
   AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.hand_tx = l.tx AND p.to_wallet = l.to_wallet AND p.hand_log = l.log)
   AND NOT EXISTS (SELECT 1 FROM people u WHERE u.user_id = ${owner} AND u.wallet = l.from_wallet)
   AND NOT EXISTS (SELECT 1 FROM own_wallets w WHERE w.user_id = ${owner} AND w.wallet = l.from_wallet)`;
@@ -139,6 +164,14 @@ export async function likelyFor({ sql }: App, owner: string): Promise<{ offer: s
 }
 
 const over = (why: string) => new Refusal('get_paid.over', why);
+/** Right before anything goes back of a transfer that its seller took: only what came from outside has somebody to go back to. */
+export async function cameFromOutside(db: Db, pay: Pick<PaymentRow, 'hand_tx' | 'hand_log' | 'to_wallet'>): Promise<void> {
+  if (pay.hand_tx === null) return;
+  const [it] = await db<{ own: boolean | null }[]>`
+    SELECT own FROM loose WHERE tx = ${pay.hand_tx} AND log = ${pay.hand_log} AND to_wallet = ${pay.to_wallet}`;
+  if (it?.own === true) throw over('This is your own money, so it can’t be refunded.');
+  if (it?.own !== false) throw over('We can’t see yet where this came from. Nothing was sent. Try again in a moment.');
+}
 /**
  * A membership that was paid like this is money that came for it, and no more: it signs nobody up for a month and opens no group, because nobody has signed
  * and nobody knows who it is. Its seller lets them in by a place of their own (`bring`), until the day that they say.

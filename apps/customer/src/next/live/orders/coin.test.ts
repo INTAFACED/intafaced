@@ -102,8 +102,13 @@ describe('a coin at a price of one’s own', () => {
     expect(made.preview).toMatchObject({ effect: 'shrinks', before: { free: '1000' }, after: { free: '1000' } });
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
     expect([rests(x), x.has('SOL')]).toEqual([['sell 5 at 120'], { all: '10', free: '5' }]);
-    // All of it is now what is still free.
-    expect((await reviewed(tab, sell('130'))).preview.size).toBe('5');
+    // All of it is now what is still free, and that is a part of what the person has (#23634).
+    expect((await reviewed(tab, sell('130'))).preview).toMatchObject({ size: '5', effect: 'shrinks', partHeld: true });
+    // The order that is changed holds nothing against itself: with all ten in it, all ten go.
+    await press(tab, { do: 'change order', orderId: x.resting(SOL)[0]!.venueClientOrderId!, size: '10' });
+    const moved = { do: 'change order', orderId: x.resting(SOL)[0]!.venueClientOrderId!, price: '125' } as const;
+    const all = (await reviewed(tab, moved)).preview;
+    expect([all.size, all.effect, all.partHeld]).toEqual(['10', 'closes', undefined]);
   });
 
   // Catches: a coin worth less than the smallest order that can't wait for its price here, although the exchange takes all of it at any worth.

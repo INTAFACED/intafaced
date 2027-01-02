@@ -212,8 +212,8 @@ export function placeOf(where) {
 }
 const limitOf = (kind, most) => (kind === 'screen' || kind === 'photo' ? most.picture : most[kind]);
 const number = (value, most) => (Number.isFinite(value) && value >= 0 && value <= most ? value : 0);
-/** What came with a message, as it may be kept. Null: it isn't one. */
-export function messageOf(b, { now = Date.now() } = {}) {
+/** What came with a message, as it may be kept. Null: it isn't one. `beside`: the name of a page beside the app, which stands before every place on it. */
+export function messageOf(b, { now = Date.now(), beside = '' } = {}) {
   if (!b || typeof b !== 'object' || !/^[0-9a-f]{16}$/.test(b.id)) return null;
   if (!Array.isArray(b.parts) || b.parts.length > MOST.parts || !Number.isFinite(b.at) || !Number.isFinite(b.now)) return null;
   const parts = [];
@@ -237,7 +237,7 @@ export function messageOf(b, { now = Date.now() } = {}) {
       ...(pieces ? { pieces, gone } : {}),
       ...(pieces && p.at && number(p.ended, 1e14) ? { ended: p.ended } : {}),
       ...(kind === 'video' && Array.isArray(p.rooms) && p.rooms.length
-        ? { rooms: p.rooms.slice(0, MOST.rooms).map((one) => ({ at: number(one?.at, LONGEST), where: placeOf(one?.where) })) }
+        ? { rooms: p.rooms.slice(0, MOST.rooms).map((one) => ({ at: number(one?.at, LONGEST), where: `${beside}${placeOf(one?.where)}` })) }
         : {}),
       ...(kind === 'video' && Array.isArray(p.points) && p.points.length
         ? {
@@ -260,7 +260,7 @@ export function messageOf(b, { now = Date.now() } = {}) {
   if (now - at > 60 * DAY) return null;
   const typed = said(String(b.typed ?? '').slice(0, MOST.typed), MOST.typed);
   if (!parts.length && !typed) return null;
-  const where = placeOf(page.where);
+  const where = `${beside}${placeOf(page.where)}`;
   return {
     id: b.id,
     bubble: /^[0-9a-f]{16}$/.test(b.bubble) ? b.bubble : b.id,
@@ -386,7 +386,7 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     answer(res, 204);
   }
 
-  async function send(req, res, { viewer, email, version, tried }) {
+  async function send(req, res, { viewer, email, version, tried, beside }) {
     const text = await bodyOf(req, most.body);
     if (text === null) return answer(res, 413);
     let b;
@@ -397,7 +397,7 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     }
     // Somebody else has signed in to the beta in this browser since. It waits there for the one who said it.
     if (b?.me && b.me !== meOf(viewer)) return answer(res, 403);
-    const message = messageOf(b);
+    const message = messageOf(b, { beside });
     if (!message) return answer(res, 400);
     const code = codeFor(viewer, message.bubble),
       had = find(root, code),
@@ -450,10 +450,10 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
   }
 
   /** The screen is being recorded: what we need to keep it if its page goes away and nobody comes back. */
-  async function begun(req, res, { viewer, email, version, tried }) {
+  async function begun(req, res, { viewer, email, version, tried, beside }) {
     const text = await bodyOf(req, most.body),
       b = text && JSON.parse(text),
-      message = b && (!b.me || b.me === meOf(viewer)) ? messageOf(b) : null;
+      message = b && (!b.me || b.me === meOf(viewer)) ? messageOf(b, { beside }) : null;
     if (!message) return answer(res, 400);
     const dir = path.join(theirs(viewer), codeFor(viewer, message.id));
     if (fs.existsSync(dir))
@@ -484,7 +484,7 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
       arrived(keep(dir, { message, had: null, code, viewer, email, from: 'search', version, tried, agent }, root));
       return true;
     },
-    async handle(req, res, { viewer, email, version, tried, origins }) {
+    async handle(req, res, { viewer, email, version, tried = null, beside, origins }) {
       const url = new URL(req.url, 'http://front.invalid'),
         does = `${req.method} ${url.pathname.slice(TELL_PATH.length)}`;
       // A page of somebody else's may not speak for them.
@@ -493,8 +493,8 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
       try {
         if (does === 'GET ') return answer(res, 200, JSON.stringify({ me: meOf(viewer), letters: lettersFor(root, viewer) }));
         if (does === 'POST /part') return await part(req, res, { viewer, url });
-        if (does === 'POST /send') return await send(req, res, { viewer, email, version, tried });
-        if (does === 'POST /begun') return await begun(req, res, { viewer, email, version, tried });
+        if (does === 'POST /send') return await send(req, res, { viewer, email, version, tried, beside });
+        if (does === 'POST /begun') return await begun(req, res, { viewer, email, version, tried, beside });
         // They stopped it themselves, and from here on it is theirs to send or not. `name`: they threw that one away.
         if (does === 'POST /left') {
           const [id, name] = ['id', 'name'].map((key) => url.searchParams.get(key) ?? '');

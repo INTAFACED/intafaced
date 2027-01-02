@@ -1159,7 +1159,7 @@ function moneyLine(s: Seen, text: string): Row | null {
         '',
         known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type a name you gave somebody.',
       );
-    draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? 'wallet', to: address };
+    draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? s.host.pays?.(coin) ?? 'wallet', to: address };
     where = `to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
   } else {
     if (verb === 'send' || verb === 'pay') return made(`Send ${shown}`, '', 'To whom?');

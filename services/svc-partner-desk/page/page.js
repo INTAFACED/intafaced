@@ -2,7 +2,7 @@
 import { makeBeside } from './beside.js';
 import { makeDoor } from './door.js';
 import { makeGroup } from './group.js';
-import { LOGO, Mark, clock, h, put, short } from './kit.js';
+import { Feedback, LOGO, Mark, clock, h, put, short } from './kit.js';
 import { makeMember } from './member.js';
 import { onOver, person, signOut, store } from './person.js';
 import { api, inApp, isPractice, isShut, linkTo, now, settings } from './service.js';
@@ -193,7 +193,13 @@ new MutationObserver(thumbs).observe(body, {
   attributes: true,
   attributeFilter: ['disabled'],
 });
-root.append(h('div.bar', null, h('span.brand', null, LOGO()), topLine, h('div.who', null, liveIs, meIs)), rail, tile, body, dock);
+root.append(
+  h('div.bar', null, h('span.brand', null, LOGO()), topLine, Feedback(), h('div.who', null, liveIs, meIs)),
+  rail,
+  tile,
+  body,
+  dock,
+);
 /** Whether the service answers. What was known stays, with the moment it is from. */
 let knownAt = now();
 export const reach = (yes) => {

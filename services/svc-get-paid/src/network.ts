@@ -43,6 +43,10 @@ export const TOKEN_ABI = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
   'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
 ]);
+/** External: ERC-4626, https://eips.ethereum.org/EIPS/eip-4626: what a savings pool writes down whenever it lets dollars out. */
+const SAVINGS = parseAbi([
+  'event Withdraw(address indexed sender, address indexed receiver, address indexed owner, uint256 assets, uint256 shares)',
+]);
 /** About what the token needs for one payment. */
 export const FEE_GAS = 100_000n;
 const DOMAIN_TYPES = [
@@ -217,6 +221,16 @@ export class Network {
           ? []
           : [{ ...traceOf(log), log: n, from, to: at, units: log.args.value }];
       });
+  }
+  /** Who sent this transaction, and whether `from` is a savings pool that let dollars out in it. Null: this network has no such transaction. */
+  async originOf(tx: Hex, from: Address): Promise<{ readonly by: Address; readonly outOfSavings: boolean } | null> {
+    const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+      if (err instanceof TransactionReceiptNotFoundError) return null;
+      throw err;
+    });
+    if (receipt === null) return null;
+    const out = parseEventLogs({ abi: SAVINGS, eventName: 'Withdraw', logs: receipt.logs, strict: true });
+    return { by: lowerHex(receipt.from), outOfSavings: out.some((l) => isAddressEqual(l.address, from)) };
   }
   timeOf = async (blockHash: Hex): Promise<bigint> => (await this.client.getBlock({ blockHash })).timestamp;
   /** Where that transfer stands now. Null: this network has no such transaction any more. */

@@ -257,6 +257,38 @@ test.each([
   }
 });
 
+// Catches: "Sell all of your BTC" and "Sell half of your BTC" over a sale of the free part only, on the laptop and on the phone (#23634).
+test.each([
+  ['1', { effect: 'closes' }, 'Sell all of your BTC'],
+  ['1', { effect: 'shrinks', partHeld: true }, 'Sell part of your BTC'],
+  ['0.5', { effect: 'shrinks' }, 'Sell half of your BTC'],
+  ['0.5', { effect: 'shrinks', partHeld: true }, 'Sell part of your BTC'],
+] as const)('a sale of %s of what is free, which %o, is headed and pressed as "%s"', async (share, does, title) => {
+  const market = 'BTC-USDC',
+    draft: Draft = { do: 'close', market, share, kind: 'market' },
+    preview = partial<Preview>({
+      ...does,
+      size: '0.01547',
+      before: { equity: '10', free: '10', marginUsed: '0' },
+      after: { equity: '10', free: '10', marginUsed: '0' },
+      liquidation: { before: null, after: null },
+      problems: [],
+    });
+  for (const page of [<Review key="mac" draft={draft} />, <PhoneSure key="phone" draft={draft} at={0} />]) {
+    draw(page, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      markets: cell([partial<Market>({ id: market, base: 'BTC', kind: 'spot', priceStep: () => '1' })]),
+      book: () => cell(null) as never,
+      quote: () => cell(null) as never,
+      preview: () => preview,
+      review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
+    });
+    await act(async () => {});
+    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(title);
+    expect(box.textContent).toContain(`Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
+  }
+});
+
 // Catches: "estimated, at –" for the stop and a dash for the worst price of an order that is moved (walked on the beta, 31 Dec 2026).
 test('the review of a moved order shows its prices, also once the old one is gone', async () => {
   const draft: Draft = { do: 'change order', orderId: 'one', price: '41000' },

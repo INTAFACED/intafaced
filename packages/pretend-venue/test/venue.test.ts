@@ -272,6 +272,25 @@ describe('faults', () => {
     venue.world.advance(61_000);
     expect((await send(order())).status).toBe('ok');
   });
+  it('counts what every kind of request weighs, and opens ten connections and no eleventh', async () => {
+    await open({ ...CALM, isLimited: true });
+    await ask('clearinghouseState');
+    await ask('predictedFundings');
+    await send(order());
+    expect(Object.fromEntries(venue.spent)).toEqual({
+      clearinghouseState: { asked: 1, weight: 2, refused: 0 },
+      predictedFundings: { asked: 1, weight: 20, refused: 0 },
+      'exchange:entry': { asked: 1, weight: 1, refused: 0 },
+    });
+    const line = async (): Promise<WebSocket | null> => {
+      const ws = new WebSocket(venue.wsUrl);
+      return await new Promise((done) => ws.once('open', () => done(ws)).once('error', () => done(null)));
+    };
+    const lines: (WebSocket | null)[] = [];
+    for (let i = 0; i < 11; i += 1) lines.push(await line());
+    expect(lines.map((ws) => ws !== null)).toEqual([...Array.from({ length: 10 }, () => true), false]);
+    expect(venue.stream.turnedAway).toBe(1);
+  });
 
   it('partial fills and pieces are chosen by the dice, and a test can order one', async () => {
     await open({ ...CALM, partial: 1, pieces: 1 });

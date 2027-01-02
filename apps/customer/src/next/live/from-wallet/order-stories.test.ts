@@ -41,7 +41,7 @@ const STORIES = Number(process.env['STORIES'] ?? 300);
 const SEEDS = storySeeds({
   count: STORIES,
   // These once found something, on the first versions of what they play.
-  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691, 1_403_098, 1_407_610, 548_362_360, 871_548_983],
+  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691, 1_403_098, 1_407_610, 548_362_360, 871_548_983, 935_979_898],
   about: [
     'apps/customer/src/next/live/from-wallet',
     'apps/customer/src/next/live/moves/sending',
@@ -275,6 +275,28 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     const { faults, log } = await plays(story);
     expect([...new Set(faults.map(({ kind }) => kind))], log.join('\n')).toEqual(kinds);
     expect(log.filter((x) => /wallet sends/.test(x)).length, log.join('\n')).toBeGreaterThanOrEqual(3);
+  });
+  // Catches: a made network that takes one order twice, which CoW's contract doesn't, and a page that calls the order lost because its second transaction failed.
+  it('the wallet gives the same order another number after a lost answer, and the second transaction fails', async () => {
+    const story: Story = {
+      seed: 935_979_898,
+      wallet: 'brought',
+      had: 0,
+      moves: [
+        { does: 'order', tab: 0, what: 2, anyway: true, after: 100 },
+        { does: 'no blocks', for: 900_000, after: 27_414 },
+        { does: 'a block', after: 93_320 },
+        { does: 'go on', tab: 0, which: 0, after: 770 },
+        { does: 'the wallet', how: 'loses the answer', for: 20_000, after: 2_439 },
+        { does: 'the network forgets', after: 23_942 },
+        { does: 'the wallet', how: 'takes its own number', for: 120_000, after: 3_182 },
+        { does: 'go on', tab: 1, which: 0, after: 15_774 },
+        { does: 'what it forgot comes back', after: 15_242 },
+      ],
+    };
+    const { faults, log } = await plays(story);
+    expect(faults, log.join('\n')).toEqual([]);
+    expect(log.filter((x) => /is placed already/.test(x)).length, log.join('\n')).toBe(1);
   });
   // Catches: an excuse for a permission that another device had sent too, which also covers an order, or a permission that isn't in.
   it.each([

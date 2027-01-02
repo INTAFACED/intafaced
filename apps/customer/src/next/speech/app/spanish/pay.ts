@@ -1,5 +1,9 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // Lines to try, read as the same payment (`pays.ts`).
+  'maya 40 dinner': 'maya 40 cena',
+  'split 120 with ana and leo': 'divide 120 con ana y leo',
+  'ask tomas for 24': 'pide 24 a tomas',
   'Change due': 'Cambio',
   'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
   'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',
@@ -440,6 +444,7 @@ export default {
   'No valid date in this line: “{slice}”': 'No hay una fecha válida en esta línea: “{slice}”',
   'Manage link': 'Gestionar enlace',
   'Created {when}': 'Creado el {when}',
+  'Created {clock}': 'Creado a las {clock}',
   'Accept new members': 'Aceptar nuevos miembros',
   'New price': 'Precio nuevo',
   'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.':
@@ -532,6 +537,7 @@ export default {
   'Estimated confirmation in {about}.': 'Confirmación estimada en {about}.',
   'Paid, {sum} refunded': 'Pagado, {sum} reembolsados',
   'Not paid. Can be paid until {when}': 'No pagado. Se puede pagar hasta el {when}',
+  'Not paid. Can be paid until {clock}': 'No pagado. Se puede pagar hasta las {clock}',
   'Payment on its way': 'Pago en camino',
   'Received, confirming': 'Recibido, confirmando',
   'Expired, not paid': 'Vencido, sin pagar',

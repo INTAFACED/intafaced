@@ -20,6 +20,8 @@ async function simulator() {
 }
 // The whole day has more outside: tooling/launch/day-outside.mjs.
 if (process.env.LAUNCH_DAY === 'on') await (await import('./day-outside.mjs')).outside();
+// An exchange that counts what it is asked: tooling/launch/limits-outside.mjs.
+else if (process.env.LAUNCH_LIMITS === 'on') await (await import('./limits-outside.mjs')).outside();
 else await simulator();
 
 const box = [];

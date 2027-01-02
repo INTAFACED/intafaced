@@ -29,6 +29,8 @@ const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
 /** A sentence that ends and another one that begins: what is filled in holds no such place. */
 const REACHES = /(?:\p{L}{2}|\d)[.?!] [\p{Lu}\d$]/u;
+/** The mark between two labels, also where the sentence took the space beside it: "Paid · Taxi" isn't "Paid {who}". */
+const BETWEEN_LABELS = /(?:^| )·(?: |$)/;
 const GAP = /\{(\w+)\}/g;
 /** "0x1111…1111", "@test_ana" and "an•••@mail.com": what stands in them is no word. */
 const ADDRESS = /\b0x\w*…?\w*|[\w.+•-]*@\w[\w.-]*/g;
@@ -286,7 +288,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       .sort((a, b) => b.weight - a.weight)
       .flatMap((one) => one.tests.map((test) => ({ ...one, test })))) {
       const [, ...by] = test.exec(text) ?? [];
-      if (!by.length || (!labels && by.some((it) => it.includes(' · ')))) continue;
+      if (!by.length || (!labels && by.some((it) => BETWEEN_LABELS.test(it)))) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
       if (
         weight < SENTENCE &&
