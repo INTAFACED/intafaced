@@ -188,10 +188,13 @@ export const ApprovesFor = ({ room }: { room: DeskRoom }): JSX.Element | null =>
   room.approvesFor.length ? (
     <p className="rk-note po-pad">{`You approve for ${room.approvesFor.map(({ firm, by }) => `${firm} (@${by})`).join(', ')}.`}</p>
   ) : null;
-/** Their own limit refused this one, and still would: how much goes now and when more can stands on its page. */
+/** Whether a yes of its owner is still to be given and would be new to their limit for 24 hours. One that came and whose answer got lost is counted in it. */
+const isNew = (one: RoomSummary): boolean =>
+  one.role === 'owner' && (one.state === 'draft' || (one.state === 'awaiting_approval' && one.waitsForMe && !one.counted));
+/** Their own limit refuses this one now: how much goes and when more can stands on its page. */
 function useOverDay(): (one: RoomSummary) => boolean {
   const now = useKnown(usePlug().pay?.now);
-  return (one) => one.overDay && one.total !== null && limitNo(now, one.total) !== null;
+  return (one) => one.state === 'awaiting_approval' && isNew(one) && one.total !== null && limitNo(now, one.total) !== null;
 }
 /** What waits for them stands first. */
 export function List({ room, to, on }: { room: DeskRoom; to(at: string): void; on?: string | undefined }): JSX.Element {
@@ -378,8 +381,8 @@ function Stands({
     waitsToJoin = isDraft && approver !== null && !approver.joined,
     /** Somebody on it was paid for the same thing before, so it has to be said what this is for. */
     asksWhy = isDraft && of.problems.some((p) => p.paidBefore),
-    /** The service refuses it at their yes, so it is said before anybody gives one. Later it is counted already, unless it was that limit that refused it. */
-    limit = isOwner && (isDraft || of.overDay) && of.total !== null && !frozen ? limitNo(now, of.total) : null,
+    /** It is refused at their yes, so it is said before anybody gives one. */
+    limit = isNew(of) && of.total !== null && !frozen ? limitNo(now, of.total) : null,
     mine = isOwner && isDraft ? of.errors === 0 && !waitsToJoin : of.waitsForMe,
     off =
       !!one.busy ||
@@ -419,7 +422,7 @@ function Stands({
       <Top title={of.title} press={() => to('')} words="Done" />
       <Sum>{of.total === null ? '–' : exact(of.total)}</Sum>
       <p className="py-state" role="status">
-        {stateSays(of, of.overDay && limit !== null)}
+        {stateSays(of, !isDraft && limit !== null)}
       </p>
       {says ? <p className="rk-note">{says}</p> : null}
       {lost ? <p className="rk-warn">No answer right now. This is the last we heard.</p> : null}

@@ -392,24 +392,25 @@ it('a list that was cancelled unsigned warns about nobody, and one that its owne
   expect((await owner.makes(other)).problems.map(({ code }) => code)).toContain('in_open_payout');
 });
 
-// Catches: a payout that says it waits for its owner after their own limit has refused it, and a second person who learns of that limit.
-it('what the limit for 24 hours refused says so to its owner alone, and waits for them again once it was kept', async () => {
+// Catches: a payout that counts as kept after the limit has refused it, one that doesn't after a lost answer, and a second person who learns of either.
+it('what the limit for 24 hours refused is not counted, and what may be kept is, for its owner alone', async () => {
   const { owner, second } = await opened();
   await town.money.payer(owner.id).day('5');
   const elsewhere = { userId: owner.id, asset: 'USDC' as const, key: `card:${owner.id}`, amount: '4' };
   await town.money.spending().take({ ...elsewhere, counts: 'day', happened: false });
   const payout = await asked(owner);
-  expect(payout).toMatchObject({ waitsForMe: true, overDay: false });
+  expect(payout).toMatchObject({ waitsForMe: true, counted: false });
   const no = await owner.tries(payout);
   expect([no.status, no.body.error?.code]).toEqual([409, 'payout_desk.over_day']);
-  expect(await owner.payout(payout.id)).toMatchObject({ state: 'awaiting_approval', waitsForMe: true, overDay: true });
-  expect((await owner.room()).payouts).toMatchObject([{ id: payout.id, overDay: true }]);
-  expect(await second.payout(payout.id)).toMatchObject({ waitsForMe: true, overDay: false });
+  expect(await owner.payout(payout.id)).toMatchObject({ state: 'awaiting_approval', waitsForMe: true, counted: false });
   await town.money.spending().back(elsewhere);
   // An answer that got lost is no refusal: its dollars may be kept.
   town.losesTakes = 1;
   expect((await owner.tries(payout)).body.error?.code).toBe('payout_desk.money_unseen');
-  expect((await owner.payout(payout.id)).overDay).toBe(false);
+  expect(await owner.payout(payout.id)).toMatchObject({ waitsForMe: true, counted: true });
+  expect((await owner.room()).payouts).toMatchObject([{ id: payout.id, counted: true }]);
+  expect(await second.payout(payout.id)).toMatchObject({ waitsForMe: true, counted: false });
   await owner.signs(payout);
-  expect(await owner.payout(payout.id)).toMatchObject({ waitsForMe: false, overDay: false });
+  expect(await owner.payout(payout.id)).toMatchObject({ waitsForMe: false, counted: true });
+  expect((await second.payout(payout.id)).counted).toBe(false);
 });

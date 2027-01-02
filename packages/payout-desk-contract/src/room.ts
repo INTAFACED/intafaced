@@ -62,8 +62,8 @@ export const roomSummarySchema = summarySchema.extend({
   role: z.enum(['owner', 'approver']),
   /** It waits for the signature of whoever asks. */
   waitsForMe: z.boolean(),
-  /** It waits for their signature, and the last one was refused by their own limit for 24 hours. Nothing of it is promised. Only its owner ever reads it. */
-  overDay: z.boolean().default(false),
+  /** Its owner's signature came here, and the dollars are kept for it or may be: then their own limit for 24 hours counts it already. Only its owner reads it. */
+  counted: z.boolean().default(false),
 });
 export type RoomSummary = z.infer<typeof roomSummarySchema>;
 

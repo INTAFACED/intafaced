@@ -59,7 +59,7 @@ const asked = (more: Partial<Both> = {}): Both => ({
   firm: 'North Studio',
   role: 'owner',
   waitsForMe: true,
-  overDay: false,
+  counted: false,
   problems: [],
   paysAgainFor: null,
   approval: null,

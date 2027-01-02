@@ -32,7 +32,7 @@ const payout = (more: Partial<RoomPayout> = {}): RoomPayout => ({
   firm: 'North Studio',
   role: 'approver',
   waitsForMe: true,
-  overDay: false,
+  counted: false,
   problems: [],
   paysAgainFor: null,
   approval: null,
@@ -230,7 +230,7 @@ it.each(BOTH)('after their limit refused it, it says how much goes now and when 
       today: { left, limit: '5000', more: { from: Date.now() + 3_600_000, amount: '900' } },
       keeps: { left, words: says },
     }),
-    refused = payout({ role: 'owner', overDay: true }),
+    refused = payout({ role: 'owner' }),
     at = async (left: string, of = refused) =>
       shown(Room, ID, { look: async () => of }, room({ desk: desk(true), payouts: [of] }), 'me', pays(left)),
     over = await at('60.1');
@@ -243,7 +243,7 @@ it.each(BOTH)('after their limit refused it, it says how much goes now and when 
   expect(fits.text()).toContain('Waits for you');
   expect(fits.button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
   // An answer that got lost is counted in what is left already, so pressing again stays possible.
-  expect((await at('60.1', payout({ role: 'owner' }))).button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
+  expect((await at('60.1', payout({ role: 'owner', counted: true }))).button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
   const home = await shown(Room, '', {}, room({ desk: desk(true), payouts: [refused] }), 'me', pays('60.1'));
   expect(home.text()).toContain('You can pay now$60.10');
   expect(home.text()).toMatch(/More\$900 from (tomorrow )?\d\d:\d\d/);

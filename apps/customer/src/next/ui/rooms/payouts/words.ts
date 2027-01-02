@@ -21,7 +21,7 @@ const STATE: Readonly<Record<RoomSummary['state'], string>> = {
   withdrawn: 'Cancelled',
   closed: 'Not paid',
 };
-/** `isOver`: their own daily limit refused it, and still would. Holding it again doesn't help before more can go. */
+/** `isOver`: their own daily limit refuses it now. Holding doesn't help before more can go. */
 export const stateSays = (one: RoomSummary, isOver = false): string =>
   isOver
     ? 'Over your daily limit'
