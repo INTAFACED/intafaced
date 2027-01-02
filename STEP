@@ -1,11 +1,5 @@
-await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(2000);
-const c = page.getByRole('button',{name:/^(Withdraw|Turn off|Confirm)/}); if (await c.count() && await c.first().isVisible()) { print('confirm', await c.first().innerText()); await c.first().click(); }
-await page.waitForTimeout(12000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('05-money-after');
-const body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Recent transfers'), body.indexOf('Recent transfers')+700)); print(body.slice(0,300));
-await t.go('/activity'); await page.waitForTimeout(3000); await t.snap('06-activity');
-print('--- ACT'); print((await page.locator('body').innerText()).slice(0,1500));
 const p = await home('phone');
-await p.go('/money'); await p.page.waitForTimeout(3000); await p.snap('07-phone-money');
-print('--- PHONE'); print((await p.page.locator('body').innerText()).slice(0,1500)); print(await kit.pressable(p.page));
+await p.go('/activity'); await p.page.waitForTimeout(4000); await p.snap('08-phone-activity');
+const s = await p.page.locator('body').innerText(); print(s.slice(0,1200));
+await t.go('/activity'); await page.waitForTimeout(3000); await t.snap('06-activity');
+const a = await page.locator('body').innerText(); print('--- LAPTOP'); print(a.slice(0,1500));
