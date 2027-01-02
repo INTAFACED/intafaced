@@ -1,4 +1,6 @@
 const s = await kit.another('laptop', 'shop');
+await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(6000);
+await s.page.getByRole('button', { name: /^Take a payment/ }).click(); await s.page.waitForTimeout(4000);
 const nn = s.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click(); await s.page.waitForTimeout(1500);
-await s.snap('c04-till');
-print(JSON.stringify((await s.page.getByRole('button').allInnerTexts()).filter(Boolean)), JSON.stringify(await s.page.locator('input').evaluateAll(e=>e.map(i=>i.getAttribute('aria-label')))));
+await s.snap('c05-till');
+print(JSON.stringify((await s.page.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')).slice(0,40)), JSON.stringify(await s.page.locator('input').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'), i.placeholder]))));
