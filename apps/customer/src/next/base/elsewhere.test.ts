@@ -7,18 +7,20 @@ it('names what of the total lies in a wallet that isn’t open, and what couldn�
   const says = (wallet: string | null, trading: string | null, more: object = {}) =>
     elsewhereSays({ address: '0x1234567890abcdef', ours: true, wallet, trading, ...more }, (amount) => `$${amount}`);
   const brought = { ours: false };
-  expect(says('50', '10000')).toBe('$50 of it is in your INTAFACED wallet and $10000 in its trading account');
-  expect(says('50', '0')).toBe('$50 of it is in your INTAFACED wallet');
-  expect(says('0', '10000', brought)).toBe('$10000 of it is in the trading account of your wallet 0x1234…cdef');
+  expect(says('50', '10000')).toBe('$50 of the total is in your INTAFACED wallet and $10000 in its trading account');
+  expect(says('50', '0')).toBe('$50 of the total is in your INTAFACED wallet');
+  expect(says('0', '10000', brought)).toBe('$10000 of the total is in the trading account of your wallet 0x1234…cdef');
   expect(says('50', null)).toBe(
-    '$50 of it is in your INTAFACED wallet. The trading account of your INTAFACED wallet couldn’t be read and isn’t counted here',
+    '$50 of the total is in your INTAFACED wallet. The trading account of your INTAFACED wallet couldn’t be read and isn’t counted here',
   );
   expect(says(null, '10000')).toBe(
-    '$10000 of it is in the trading account of your INTAFACED wallet. Your INTAFACED wallet couldn’t be read, so only its trading account is counted here',
+    '$10000 of the total is in the trading account of your INTAFACED wallet. Your INTAFACED wallet couldn’t be read, so only its trading account is counted here',
   );
   expect(says(null, null)).toBe('Your INTAFACED wallet couldn’t be read and isn’t counted here');
   expect(says('0', null)).toBe('The trading account of your INTAFACED wallet couldn’t be read and isn’t counted here');
-  expect(says('0', '0', { onItsWay: '499' })).toBe('$499 of it is on its way between your INTAFACED wallet and another place of yours');
+  expect(says('0', '0', { onItsWay: '499' })).toBe(
+    '$499 of the total is on its way between your INTAFACED wallet and another place of yours',
+  );
   expect(says(null, null, { copy: true })).toBe('Your INTAFACED wallet trades with a copied account, so nothing of it is counted here');
   expect(walletName({ address: '0x1234567890abcdef', ours: false })).toBe('Wallet 0x1234…cdef');
 });

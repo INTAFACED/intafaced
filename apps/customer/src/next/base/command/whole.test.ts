@@ -100,7 +100,7 @@ it('says what of the total lies in a wallet that isn’t open, in both languages
   ];
   const beside = { ...plug, money: { ...plug.money!, elsewhere: live(others) } };
   expect(ask(beside, 'how much do I have')).toContain(
-    '$1,001.55 of it is in your INTAFACED wallet and $10,000.00 in its trading account. Your wallet 0x9234…cdef couldn’t be read and isn’t counted here',
+    '$1,001.55 of the total is in your INTAFACED wallet and $10,000.00 in its trading account. Your wallet 0x9234…cdef couldn’t be read and isn’t counted here',
   );
   expect(ask(beside, 'wie viel habe ich')).toContain(
     'Davon sind 1.001,55 USD in deiner INTAFACED-Wallet und 10.000,00 USD im Handelskonto deiner INTAFACED-Wallet. Deine Wallet 0x9234…cdef konnte nicht gelesen werden und ist hier nicht mitgezählt',
