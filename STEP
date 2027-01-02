@@ -1,6 +1,4 @@
-globalThis.say = print; const q = t.page; const b2 = [];
-q.on('response', async (r) => { if (r.url().includes('people-pay')) b2.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 500)); });
-await q.goto(kit.PUBLIC + '/my/pay'); await kit.wait(15000); print(b2.slice(-3).join('\n'));
-const p = mm.t.page; const b3 = [];
-p.on('response', async (r) => { if (r.url().includes('people-pay')) b3.push(r.status() + ' ' + new URL(r.url()).pathname + ' ' + (await r.text().catch(() => '')).slice(0, 500)); });
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(15000); print(b3.slice(-3).join('\n')); await mm.t.snap('pay');
+const q = t.page; const seen = {};
+q.on('response', async (r) => { const u = new URL(r.url()).pathname; if (u.startsWith('/api/') && (r.status() >= 400 || u.includes('money'))) seen[r.status() + ' ' + u] = (await r.text().catch(() => '')).slice(0, 260); });
+await q.goto(kit.PUBLIC + '/money'); await kit.wait(12000); await q.goto(kit.PUBLIC + '/home'); await kit.wait(8000);
+for (const [k, v] of Object.entries(seen)) print(k, v);
