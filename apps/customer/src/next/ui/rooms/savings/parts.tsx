@@ -179,7 +179,9 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
       {is.brought ? <p className="rk-note">{savesFromOurs(is.brought)}</p> : null}
       <div className="sv-do">
         {is.brought ? (
+          // A button of its own: as the same one it would become "Turn on savings" during this very press, and confirm it.
           <button
+            key="open"
             type="button"
             className="press"
             disabled={busy}
@@ -188,7 +190,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
             Open your INTAFACED wallet
           </button>
         ) : changed ? (
-          <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
+          <button key="on" type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
             {is.busy === 'on'
               ? 'Saving…'
               : now.state === 'must_sign' || now.state === 'stopping'
