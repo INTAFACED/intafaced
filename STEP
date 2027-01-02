@@ -1,4 +1,7 @@
-await page.getByRole('textbox',{name:/Amount/}).fill('27'); await page.waitForTimeout(2000);
-await t.snap('97-move-27');
-const press = (await kit.pressable(page)).split('tab "Add money"')[1]?.slice(0,700);
-return press;
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+const press = (await kit.pressable(page)).split('button "Back"')[1]?.slice(0,500);
+const hold = page.getByRole('button',{name:/^Hold to/}).first();
+if (await hold.count()) { await hold.click({delay:2500}); await page.waitForTimeout(25000); }
+await t.go('/money'); await page.waitForTimeout(6000);
+const s = (await page.locator('body').innerText());
+return { press, wallet: s.match(/Dollars\n\$[\d,.]+/g) };
