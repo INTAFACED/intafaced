@@ -1,8 +1,6 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Create account', exact: true }).click({ timeout: 8000 });
-globalThis.paid = kit.getFunded(me).catch((e) => String(e));
-await me.page.waitForTimeout(800);
+await me.page.getByRole('button', { name: 'Review', exact: true }).click({ timeout: 8000 });
 
 await me.page.waitForTimeout(700);
-await me.snap('13');
+await me.snap('14');
 return Date.now() - s;
