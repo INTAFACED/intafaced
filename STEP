@@ -2,9 +2,9 @@ const press = async (p, name, ms=2500) => { const b = p.page.getByRole('button',
   await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:box.x+box.width/2, y:box.y+box.height/2}]}); await p.page.waitForTimeout(ms);
   await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); };
 const p = await open('phone');
-await p.page.getByRole('button', {name:'Move $26.00 from Trading'}).click(); await p.page.waitForTimeout(5000);
-await p.snap('till-move');
-const h = (await p.page.locator('button:visible').allInnerTexts()).find(x=>/^Hold to/.test(x)); print(h);
-await press(p, h.replace(/\n/g,' ')); await p.page.waitForTimeout(30000);
+await p.page.getByRole('button', {name:'Review', exact:true}).click(); await p.page.waitForTimeout(5000);
+const h = (await p.page.locator('button:visible').allInnerTexts()).filter(x=>/^(Hold|Confirm|Withdraw)/.test(x)); print(h.join(' / '));
+await press(p, h.at(-1).replace(/\n/g,' ')); await p.page.waitForTimeout(30000);
 await p.snap('till-moved');
 print((await p.page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(-300));
+const x = await p.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(-500));
