@@ -1,1 +1,1 @@
-await q.goto(kit.PUBLIC + '/activity'); await q.waitForTimeout(6000); print('ACT ' + (await txt(q)).slice(60, 1300)); await mm.t.snap('3-activity');
+const a = await mm.asks(); print('PENDING ' + String(a).slice(0, 400)); await q.bringToFront(); print((await txt(q)).slice(0, 200));
