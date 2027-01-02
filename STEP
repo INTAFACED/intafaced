@@ -1,6 +1,7 @@
 const ph = await open('phone');
 const d = ph.page.locator('[role=dialog]').last();
-await d.getByRole('textbox', { name: 'To' }).fill('0x' + '4'.repeat(40)); await kit.wait(1500);
-await d.getByRole('button', { name: 'Go on' }).click(); await kit.wait(2500);
+await d.getByRole('button', { name: 'Dollars', exact: true }).click();
+await d.getByRole('textbox', { name: 'Amount' }).fill('1500'); await kit.wait(1500);
+await d.getByRole('button', { name: 'Review' }).click(); await kit.wait(8000);
+await ph.snap('to-other-1500');
 print((await kit.squash(d)).slice(0, 900));
-print(JSON.stringify(await kit.pressable(ph.page)).slice(0, 1500));
