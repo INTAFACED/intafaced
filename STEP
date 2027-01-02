@@ -1,6 +1,11 @@
 const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, b = globalThis.b.page;
-await a.goto(`${kit.PUBLIC}/my/payouts`); await sleep(2000);
-await a.getByRole('textbox', { name: 'Firm' }).fill('TEST North Studio'); await a.getByRole('textbox', { name: 'Who approves with you' }).fill('@' + globalThis.b.who.handle); await a.getByRole('button', { name: 'Open payout desk' }).click(); await sleep(3500);
-print('a', (await kit.squash(a.locator('.po'))).slice(0, 700));
-await a.evaluate(() => { window.__c = ''; navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); const copy = a.getByRole('button', { name: /copy/i }).first(); if (await copy.count()) await copy.click(); await sleep(400); const link = await a.evaluate(() => window.__c); print('link', link);
-if (link) { await b.goto(link); await sleep(3000); print('b', (await kit.squash(b.locator('.po'))).slice(0, 500)); print('b buttons', JSON.stringify(await b.locator('.po button').evaluateAll((x) => x.map((y) => y.textContent)))); }
+const name = /You are signed in as (@\w+)/.exec(await kit.squash(b.locator('.po')))[1];
+await a.getByRole('button', { name: 'Choose somebody else' }).click(); await sleep(500); await a.getByRole('textbox', { name: 'Who approves with you' }).fill(name); await a.locator('.po button[type=submit]').last().click(); await sleep(2500);
+const txt = await kit.squash(a.locator('.po')); const link = /https:\S+join\/\w+/.exec(txt)?.[0]; print('a', txt.slice(0, 300));
+await b.goto(link); await sleep(2500); print('b', (await kit.squash(b.locator('.po'))).slice(0, 400)); const y = b.locator('.po button.press').last(); print('press', await y.innerText()); await y.click(); await sleep(3000); print('b then', (await kit.squash(b.locator('.po'))).slice(0, 300));
+// 400 people, each another address and another amount; the sum is worked out in cents.
+let cents = 0n; const lines = []; for (let i = 1; i <= 400; i++) { const c = 101n + BigInt(i % 97) + BigInt(i % 3); cents += c; lines.push(`0x${[...crypto.getRandomValues(new Uint8Array(20))].map((x) => x.toString(16).padStart(2, '0')).join('')}, ${c / 100n}.${String(c % 100n).padStart(2, '0')}, Person ${i}`); }
+globalThis.sum = `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`; globalThis.lines = lines; print('sum', globalThis.sum);
+await a.goto(`${kit.PUBLIC}/my/payouts/new`); await sleep(1500); await a.getByRole('textbox', { name: 'For' }).fill('January'); await a.locator('.po textarea').fill(lines.join('\n'));
+const t0 = Date.now(); await a.getByRole('button', { name: 'Check the list' }).click(); await a.locator('.po-people li').nth(399).waitFor({ timeout: 40000 }).catch(() => print('no 400 lines')); print('checked in ms', Date.now() - t0, a.url());
+const s = await kit.squash(a.locator('.po-main')); print(s.slice(0, 300), ' … ', s.slice(-700)); print('people', await a.locator('.po-people li').count()); await t.snap('p3-list');
