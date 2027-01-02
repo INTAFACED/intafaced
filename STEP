@@ -1,8 +1,6 @@
-const b = page.getByRole('button', { name: 'Create wallet card' }).filter({visible:true}).first();
-print('exists', await b.count(), 'enabled', await b.isEnabled().catch(e=>'?'));
-const boxes = page.getByRole('textbox').filter({visible:true}); print('boxes', await boxes.count());
-for (let i=0;i<await boxes.count();i++) print(i, await boxes.nth(i).getAttribute('aria-label'), await boxes.nth(i).inputValue());
-await boxes.nth(0).fill('100').catch(()=>{}); await boxes.nth(1).fill('200').catch(()=>{});
-await page.waitForTimeout(800); print('enabled after limits', await b.isEnabled().catch(e=>'?'));
-if (await b.isEnabled().catch(()=>false)) { await b.click({delay:1500}); await page.waitForTimeout(6000); }
-await t.snap('m06-card-after'); print('CARD', (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1500));
+await page.goto(kit.PUBLIC + '/my/pay'); await page.waitForTimeout(3000);
+await t.snap('m07-pay');
+print('PAY', (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1500));
+print('BTNS', (await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,900));
+await page.goto(kit.PUBLIC + '/my/payday'); await page.waitForTimeout(3000);
+await t.snap('m08-payday'); print('PAYDAY', page.url(), (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1500));
