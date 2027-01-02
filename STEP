@@ -1,7 +1,7 @@
-const pass = t.who.password;
-const inp = page.locator('input[type=password]').last();
-await page.getByRole('button', { name: 'Hold to freeze' }).last().waitFor();
-await inp.fill(pass); await kit.wait(400);
-await page.getByRole('button', { name: 'Hold to freeze' }).last().click({ delay: 1600 }); await kit.wait(7000);
-print(page.url(), (await page.evaluate(() => document.body.innerText)).slice(0, 500));
-await t.snap('12-frozen-out');
+await kit.signIn(t, t.who).catch((e) => print(String(e).slice(0, 300)));
+await kit.wait(4000);
+print(page.url(), (await page.evaluate(() => document.body.innerText)).match(/.*(frozen|unfreeze).*/gi));
+print((await globalThis.limit()).slice(0, 300));
+await page.getByRole('button', { name: '$5,000, the most' }).click(); await kit.wait(700);
+print((await page.evaluate(() => document.body.innerText)).match(/.*frozen.*/gi), 'raise button:', await page.getByRole('button', { name: 'Raise to $5,000 a day' }).count());
+await t.snap('12-frozen');
