@@ -31,7 +31,7 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
-  ['./spanish/*.ts', '!./spanish/{index,all,said,ahead,typed,order}.ts'],
+  ['./spanish/*.ts', '!./spanish/{index,all,said,ahead,typed,order,pays}.ts'],
   {
     eager: true,
   },
