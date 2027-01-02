@@ -231,6 +231,15 @@ describe('the practice account', () => {
     stop.meets('BTC-PERP', bar('100', '111', '94', '99'), 5);
     expect(stop.trades[0]).toMatchObject({ result: '-3', ended: 'stop' });
   });
+  it('fills an entry and its stop at the open when the candle opened beyond both', () => {
+    // Catches: a sale at a price above everything the candle traded, which makes a win out of a trade that could only lose.
+    const both = fresh();
+    both.decide(open({ orderType: 'limit', price: '98', stopPrice: '95', targetPrice: null }), 1);
+    both.meets('BTC-PERP', bar('90', '92', '88', '91'), 5);
+    expect(both.positions).toEqual([]);
+    expect(both.fills.map((one) => one.price)).toEqual(['90', '90']);
+    expect(both.cash).toBe(START);
+  });
   it('liquidates a limit entry in its own candle, also one without a stop', () => {
     // Catches: a trade that ends in profit though the same candle had taken everything.
     const it_ = fresh();
