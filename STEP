@@ -1,2 +1,2 @@
 globalThis.say = print;
-say('ASK', ((await mm.asks())||'none').slice(0,200)); await btns(); say(out.slice(-14).map(([u,b])=>u.replace(/^https?:\/\/[^/]+/,'').slice(0,80)).join('\n')); await mm.t.snap('now'); 
+await p.unrouteAll?.({ behavior: 'ignoreErrors' }).catch(()=>{}); await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await btns(); await yesAll('left over',60); await bal(); await mm.t.snap('now');
