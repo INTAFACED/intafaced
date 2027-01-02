@@ -98,4 +98,22 @@ export default {
   'You can use the list again.': 'Puedes usar la lista otra vez.',
   'Nobody was paid, and this payout is over.': 'No se pagó a nadie, y este pago terminó.',
   'Make a new one.': 'Haz uno nuevo.',
+  Nobody: 'Nadie',
+  '{cash} from {clock}': '{cash} desde las {clock}',
+  '{cash} from tomorrow {clock}': '{cash} desde mañana a las {clock}',
+  '{cash} from {day}, {clock}': '{cash} desde el {day}, {clock}',
+  'That is more than your limit for a day lets go now. Nothing left your wallet.':
+    'Eso es más de lo que tu límite de un día deja salir ahora. No salió nada de tu billetera.',
+  'Not paid': 'No pagado',
+  'Over your daily limit': 'Por encima de tu límite diario',
+  'This payout was cancelled. Nobody was paid.': 'Este pago se canceló. No se pagó a nadie.',
+  'This payout was cancelled. Nothing was sent.': 'Este pago se canceló. No se envió nada.',
+  'Write this amount with at most two decimals, like 1250.50. Parts of a cent can’t be paid.':
+    'Escribe este importe con dos decimales como máximo, como 1250.50. No se pueden pagar partes de un centavo.',
+  'This can be {big} or {small}. Write {big2}, or an amount with at most two decimals.':
+    'Esto puede ser {big} o {small}. Escribe {big2}, o un importe con dos decimales como máximo.',
+  'Line {n} pays the same address.': 'La línea {n} paga a la misma dirección.',
+  'Line {n} has the same reference.': 'La línea {n} tiene la misma referencia.',
+  'This address is a contract. Make sure that the person can get USDC out of it.':
+    'Esta dirección es un contrato. Asegúrate de que la persona pueda sacar USDC de ahí.',
 } satisfies Readonly<Record<string, string>>;
