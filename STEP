@@ -1,8 +1,2 @@
-// The phone is sent elsewhere in the same moment, as the app does after a close: the next step still opens its coin.
-const ph = await kit.another('phone');
-await ph.page.goto(kit.PUBLIC + '/home'); await ph.settle();
-let dropped = 0;
-ph.page.on('requestfailed', (r) => { if (r.isNavigationRequest()) dropped++; });
-await ph.page.route('**/coin/SOL', async (r) => { await ph.page.unroute('**/coin/SOL'); await r.abort('aborted'); });
-const said = await ph.close('SOL').catch((e) => 'ended: ' + String(e.message).slice(0, 160));
-print('page loads dropped: ' + dropped + ' | now at ' + new URL(ph.page.url()).pathname + ' | ' + said);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a trade that is not listed","dollars in the wallet that are not there","a review with another amount"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqrslgKFEHSMKVL4mNR4Z\nzJRwe9+69sOw5Tk057oHVZw7LKW13VjlHNEUT/AzVDmBBC8+tAxG0aglpRujYLbo\neSXQDgov3JF0kj1ftHsRk5gtI0mxgtdYOU/5fNdAvuWJEL2XmSl3QObsUeXntGyB\n9Hr2DezU60dllNMex5vhANzsOnpqoLqaJvLQ/IW16joV3oWRSrMLASkJnHpbHVrz\n4ZbsB567LVIuByO8+k5MCYlG7QRH1wcenYAa9OeoWMlynCUmtggP4EGQ7XqOYQWT\nDkrWTyZu0clbD/y084o/lGQHaaiin/nwwAyBFsritbcDaVn/ABU6fSM7Muy8ZTYc\n9TYggPN15nEcyerWsuyqfsUo3GAu+3VFSeal6ZOMNQdIyQX2j5QCoZuKrUlspqNC\n76jh2xarrnMOE2z19TJ7x4sKkAljS0adjKPhAjniS0scPnUtUneRrzK8q95Ze9KU\nFa0mV4ufBphsUNOWz7c/gahMkMdekHXmx1UuDj/i32TtWzn+6YMAn95geIodeHEx\nhKqpVMHsPXNte/W47+l3uLb8i2606H5K8fT839jpXxYhmDDKs79UtxWTs9HE9B8j\nTCqqL9CZkXGuYqIN3frLEgGDXw/oK7/Gd7qLPzwUsby+rEc94viCPG+YKQ31Rha1\nnStajrlKAeBtyeyjLcFYUZkCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
