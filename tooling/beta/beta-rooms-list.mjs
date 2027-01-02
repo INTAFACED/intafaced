@@ -444,8 +444,8 @@ const EVERY_ROOM = [
     walletNodes: { 11155111: here(6262) },
     settings: {
       ONCHAIN_DESK_PRACTICE: 'on',
-      // Our fee on every trade. The app's is 0.025%, and CoW takes whole hundredths of a percent, so 0.02% and never more.
-      ONCHAIN_DESK_FEE_BPS: '2',
+      // TEST: our fee on every trade, a figure to try and the owner's to set. CoW takes whole hundredths of a percent.
+      ONCHAIN_DESK_FEE_BPS: '30',
       ONCHAIN_DESK_FEE_RECIPIENT: testValue('trade', 'TRADE_USER_VENUE_BUILDER_ADDRESS'),
       // An order 5% below Chainlink's price is refused.
       ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',

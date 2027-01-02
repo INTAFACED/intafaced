@@ -25,10 +25,10 @@ export const NETWORK = {
     stopOrder: '0xc9Ef086E54E8F5c358F29F0220D8684bA1E20d62',
   },
   /**
-   * The most we take of a trade, in hundredths of a percent, and who gets it. Both go into what a person signs, so a service can't name another figure or
+   * The most the app signs for us, in hundredths of a percent, and who gets it. Both go into what a person signs, so a service can't name a higher figure or
    * somebody else. This is the TEST address of every test stack (`tooling/profiles/test-owner-values/trade.json`); the one for real money comes at the launch.
    */
-  fee: { mostBps: 2, recipient: '0x116d8f7751E72306d499dD61aE826e46a726c632' },
+  fee: { mostBps: 30, recipient: '0x116d8f7751E72306d499dD61aE826e46a726c632' },
   /** What can be traded, with Chainlink's dollar feed of each and how old its price may be, in seconds. */
   tokens: [
     {
