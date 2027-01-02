@@ -19,7 +19,7 @@ import { composing } from '../../base/keys.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { Sign } from '../columns/kit.tsx';
-import { later } from '../columns/later.tsx';
+import { extra, later } from '../columns/later.tsx';
 import { useExample, useFirstLine } from '../first/entry.ts';
 import { NewDot } from '../you/new-mark.tsx';
 import type { Again } from './compared.ts';
@@ -27,10 +27,12 @@ import { Answer, Ideas } from './dock-first.tsx';
 import { createLine } from './dock-line.ts';
 import { ROOMS, type Room } from './dock-rooms.ts';
 import type { FindsProps } from './finds.tsx';
-import { Lens } from './lens.tsx';
-import { useKeyboard, type Open } from './opens.ts';
+import type { Open } from './opens.ts';
+import { useKeyboard } from './keyboard.ts';
 
 const Finds = later<FindsProps>(() => import('./finds.tsx').then((m) => m.Finds));
+/** The light along its edge. The dock's glass stands without it. */
+const Lens = extra<{ covered: boolean }>(() => import('./lens.tsx').then((m) => m.Lens));
 /** For whoever needs the search before the first letter. */
 export const findsHere = Finds.prefetch;
 /** Without an answer about the account Home stands all the same after this long, and the search comes along. */

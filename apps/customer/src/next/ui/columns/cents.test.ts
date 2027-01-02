@@ -1,7 +1,8 @@
 /** The headline of Activity, its parts and its days are one sum, to the cent. TEST figures. */
 import { expect, test } from 'vitest';
 import { add } from '../../base/dec.ts';
-import { centsTo, groupedCents, knownSubtotal, madeIn, partsIn, withRest } from './cents.ts';
+import { centsTo } from './cents.ts';
+import { groupedCents, knownSubtotal, madeIn, partsIn, withRest } from './cents-of.ts';
 
 const day = (closed: string, funding: string, fees: string, cents: string) => ({ closed, funding, fees, cents });
 const written = (all: readonly string[]) => add('0', ...all.map((one) => one.replace('−', '-').replace(/[$,+]/g, '')));

@@ -26,7 +26,7 @@ export class Feed {
   private readonly source: ReturnType<Plug['candles']>;
   private readonly stop: () => void;
   private readonly tell: (whole: boolean) => void;
-  constructor(plug: Plug, market: MarketId, iv: Interval, tell: (whole: boolean) => void) {
+  constructor(plug: Pick<Plug, 'candles'>, market: MarketId, iv: Interval, tell: (whole: boolean) => void) {
     this.iv = iv;
     this.tell = tell;
     this.source = plug.candles(market, madeOf(iv), 'chart');

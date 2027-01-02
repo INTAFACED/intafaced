@@ -1,6 +1,7 @@
 /** A number in a field, outside the desk. How it is read stands in base/command/numbers.ts; what is ambiguous stands there as it was understood once the hand leaves the field. */
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
-import { plainly } from '../../base/command/numbers.ts';
+import { fieldReads, withoutDoubt, type Counts } from '../../base/command/field-number.ts';
+import { plainly } from '../../base/command/number-read.ts';
 
 export { plainly };
 export const grouped = (t: string): string =>
@@ -8,7 +9,7 @@ export const grouped = (t: string): string =>
 
 /**
  * What stands in a field while it is typed in, and what it means. The person's own signs stay until they leave it. `words`: "0.01 btc" and "$500"
- * may be typed as they are said. A field that was emptied stays empty until the hand leaves it, also where an empty one falls back to a price that was
+ * may be typed as they are said. `counts`: what the field counts, so that "1.000" is asked and never guessed. A field that was emptied stays empty until the hand leaves it, also where an empty one falls back to a price that was
  * offered: what is typed next is the whole price, and never stands in front of the old one. `group`: thousands get their comma while they are typed, and the cursor stays behind the digit it stood behind.
  */
 export function useNumber(
@@ -18,13 +19,14 @@ export function useNumber(
     words = false,
     group = false,
     signed = false,
-  }: { words?: boolean; group?: boolean; /** It may lie below zero. */ signed?: boolean } = {},
+    counts,
+  }: { words?: boolean; group?: boolean; /** It may lie below zero. */ signed?: boolean; counts?: Counts | undefined } = {},
 ): { value: string; onChange(e: ChangeEvent<HTMLInputElement>): void; left(): void } {
   const [raw, hear] = useState<string | null>(null),
     [, draw] = useState(0),
     back = useRef<string | null>(null),
-    own = raw !== null && (plainly(raw) === value || (raw === '' && (back.current ??= value) === value)) ? raw : null,
-    at = own ?? value,
+    own = raw !== null && (fieldReads(raw, counts) === value || (raw === '' && (back.current ??= value) === value)) ? raw : null,
+    at = own ?? withoutDoubt(value),
     ours = group && !at.includes(','),
     hand = useRef<{ el: HTMLInputElement; at: number } | null>(null);
   useLayoutEffect(() => {
@@ -55,7 +57,7 @@ export function useNumber(
       hand.current = { el, at: a.length };
       back.current = null;
       hear(a + z);
-      set(plainly(a + z));
+      set(fieldReads(a + z, counts));
       draw((x) => x + 1);
     },
     left: () => hear(null),

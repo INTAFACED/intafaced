@@ -10,9 +10,11 @@ import type { Plug } from '../../../plug.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
-import { Sign, cash, useKnown } from '../../columns/kit.tsx';
+import { Sign, useKnown } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, thereSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, shutSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import { thereSays } from '../../../get-paid/there.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { BackByHand, CameLoose } from '../loose.tsx';
@@ -520,9 +522,13 @@ function Pay({
     // What can't be read says so, and holds nobody up who can still choose. Only while it is being read is there something to wait for.
     reading = !!plug.spend && read.is === 'loading',
     spend = 'value' in read ? read.value : null,
+    /** A sale is paid from the wallet we made, whichever one is open. So another one is named, with the way to ours, before anybody holds. */
+    brought = spend?.brought,
+    openOurs = plug.spend?.openOurs,
     // A pocket that isn't told is empty. One that is told as null couldn't be read, and is never a zero.
     lies = (pocket: 'spending' | 'wallet'): string | null | undefined => {
       if (!spend) return reading ? undefined : null;
+      if (pocket === 'wallet' && brought) return brought.ours ?? null;
       const one = spend.parts.find((part) => part.pocket === pocket);
       return one ? one.amount : '0';
     },
@@ -605,7 +611,7 @@ function Pay({
             <Sign of="wallet" />
           </i>
           <span>
-            <b>{say('Your wallet')}</b>
+            <b>{say(brought ? 'Your INTAFACED wallet' : 'Your wallet')}</b>
             <small>{of.wallet.words}</small>
           </span>
         </button>
@@ -621,66 +627,75 @@ function Pay({
           )}
         </p>
       ) : null}
-      {bring && picked === 'wallet' && of.wallet.short && !unsure ? <Fill amount={page.amount} bring={bring} /> : null}
-      {compares ? <Six large={isLarge(page)} value={six} type={type} /> : null}
-      <Hold
-        off={off}
-        go={() =>
-          void run('pay', async () => {
-            if (Date.now() >= until) throw new Error(say('This code has expired.'));
-            if (picked === 'card') {
-              if (!card || !sales.cards) throw new Error(say('This card can’t pay this right now'));
-              if (await isSwapped(page, scannedWith(page.code)))
-                throw new Error(
-                  no(
-                    'next.swapped',
-                    'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
-                  ),
-                );
-              if (compares && !isTheirs(page.leader.wallet, six))
-                throw new Error(
-                  no(
-                    'next.six',
-                    'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
-                  ),
-                );
-              if (confirmation && confirmed !== confirmation && !card.frozen) {
-                confirm(confirmation);
-                return;
+      {bring && !brought && picked === 'wallet' && of.wallet.short && !unsure ? <Fill amount={page.amount} bring={bring} /> : null}
+      {compares && !(brought && picked === 'wallet') ? <Six large={isLarge(page)} value={six} type={type} /> : null}
+      {brought && picked === 'wallet' ? (
+        <>
+          <p className="rk-note">{say('{wallet} is open. This is paid from your INTAFACED wallet.', { wallet: brought.name })}</p>
+          <button type="button" className="press" disabled={!!busy || !openOurs} onClick={() => void run('open', async () => openOurs?.())}>
+            {say('Open your INTAFACED wallet')}
+          </button>
+        </>
+      ) : (
+        <Hold
+          off={off}
+          go={() =>
+            void run('pay', async () => {
+              if (Date.now() >= until) throw new Error(say('This code has expired.'));
+              if (picked === 'card') {
+                if (!card || !sales.cards) throw new Error(say('This card can’t pay this right now'));
+                if (await isSwapped(page, scannedWith(page.code)))
+                  throw new Error(
+                    no(
+                      'next.swapped',
+                      'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
+                    ),
+                  );
+                if (compares && !isTheirs(page.leader.wallet, six))
+                  throw new Error(
+                    no(
+                      'next.six',
+                      'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
+                    ),
+                  );
+                if (confirmation && confirmed !== confirmation && !card.frozen) {
+                  confirm(confirmation);
+                  return;
+                }
+                if (card.wallet && !sales.cards.payWalletCard) throw new Error(say('This card can’t pay this right now'));
+                const came = card.wallet
+                  ? await sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
+                  : await sales.cards.send(card.id, page.code, page.amount, 'pay');
+                if (came === 'unanswered') {
+                  wonder(true);
+                  throw new Error(say('No response yet. Don’t pay another way. Hold again to check: your card pays only once.'));
+                }
+                wonder(false);
+                if (came === 'asked' && card.shared) {
+                  send({ by: card.shared.by });
+                  return;
+                }
+                if (came === 'declined') throw new Error(say('The card was declined. Check the sale before trying another way.'));
+              } else {
+                // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
+                const result = await sales.buy(page, { months: 1, opened: until, ...(compares ? { six } : {}) });
+                if ('refused' in result) throw new Error(no(result.refused, result.words));
               }
-              if (card.wallet && !sales.cards.payWalletCard) throw new Error(say('This card can’t pay this right now'));
-              const came = card.wallet
-                ? await sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
-                : await sales.cards.send(card.id, page.code, page.amount, 'pay');
-              if (came === 'unanswered') {
-                wonder(true);
-                throw new Error(say('No response yet. Don’t pay another way. Hold again to check: your card pays only once.'));
-              }
-              wonder(false);
-              if (came === 'asked' && card.shared) {
-                send({ by: card.shared.by });
-                return;
-              }
-              if (came === 'declined') throw new Error(say('The card was declined. Check the sale before trying another way.'));
-            } else {
-              // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
-              const result = await sales.buy(page, { months: 1, opened: until, ...(compares ? { six } : {}) });
-              if ('refused' in result) throw new Error(no(result.refused, result.words));
-            }
-            send({});
-          })
-        }
-      >
-        {busy
-          ? picked !== 'card' && doing
-            ? speech.heard(doing, 'One moment…')
-            : say('Checking…')
-          : picked === 'card' && confirmation && !card?.frozen && confirmed !== confirmation
-            ? say('Hold to confirm {amount}', { amount: money(cash(page.amount)) })
-            : say(picked === 'card' && isAbove(card) ? 'Hold to ask for {amount}' : 'Hold to pay {amount}', {
-                amount: money(cash(page.amount)),
-              })}
-      </Hold>
+              send({});
+            })
+          }
+        >
+          {busy
+            ? picked !== 'card' && doing
+              ? speech.heard(doing, 'One moment…')
+              : say('Checking…')
+            : picked === 'card' && confirmation && !card?.frozen && confirmed !== confirmation
+              ? say('Hold to confirm {amount}', { amount: money(cash(page.amount)) })
+              : say(picked === 'card' && isAbove(card) ? 'Hold to ask for {amount}' : 'Hold to pay {amount}', {
+                  amount: money(cash(page.amount)),
+                })}
+        </Hold>
+      )}
       {bad ? <p role="alert">{bad}</p> : null}
     </>
   );
@@ -700,7 +715,8 @@ export type BuyerProps = SaleProps & {
 export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
-    { say, money } = useSpeech(),
+    speech = useSpeech(),
+    { say, money } = speech,
     now = useNow();
   if (!('value' in read)) return <Checking loading={read.is === 'loading'} />;
   const page = read.value;
@@ -758,7 +774,9 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
         <p role="status">
           {page.freeAt
             ? say('Nobody paid this. You can pay it here from {time}.', { time: clock(page.freeAt) })
-            : say('Somebody is paying this right now.')}
+            : page.opensAt
+              ? shutSays({ ...page, shut: page.shut }, speech)[1]
+              : say('Somebody is paying this right now.')}
         </p>
       ) : page.shut === 'overdue' || until <= now ? (
         <h2>{say('Expired')}</h2>

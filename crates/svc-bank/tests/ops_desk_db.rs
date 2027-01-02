@@ -682,6 +682,9 @@ fn records_the_change_with_its_approver_and_business_key_a_retry_replays_a_diffe
         ),
         1
     );
+    // The first change asked again now is not how things stand, so it isn't answered as done.
+    let late = pause(&b, "BTC", true, false, 0, REASON);
+    assert_eq!(late.cause(), "bank.ops_revision_conflict");
 }
 
 #[test]
@@ -857,6 +860,11 @@ fn the_same_change_replays_without_a_second_approval_a_different_change_on_the_s
     );
     assert_eq!(
         stop(&b, &["card_capture", "bank_move"], 5, STOP_REASON).cause(),
+        "bank.ops_revision_conflict"
+    );
+    stop(&b, &[], 1, STOP_REASON).ok();
+    assert_eq!(
+        stop(&b, &["card_capture", "bank_move"], 0, STOP_REASON).cause(),
         "bank.ops_revision_conflict"
     );
 }

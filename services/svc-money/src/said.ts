@@ -13,6 +13,8 @@ export interface PayerRow {
   readonly day_units: string | null;
   readonly next_units: string | null;
   readonly next_from: Date | null;
+  /** Null: from before this was written down, and then it was a day before `next_from`. */
+  readonly next_asked: Date | null;
 }
 const units = (text: string | null): bigint | null => (text === null ? null : BigInt(text));
 export const saidOf = (row: PayerRow | undefined): Said =>
@@ -21,5 +23,12 @@ export const saidOf = (row: PayerRow | undefined): Said =>
     : {
         offSince: row.off_since?.toISOString() ?? null,
         day: units(row.day_units),
-        next: row.next_from === null ? null : { day: units(row.next_units), from: row.next_from.toISOString() },
+        next:
+          row.next_from === null
+            ? null
+            : {
+                day: units(row.next_units),
+                from: row.next_from.toISOString(),
+                ...(row.next_asked !== null && { asked: row.next_asked.toISOString() }),
+              },
       };

@@ -60,6 +60,8 @@ class TestNode {
   paid: Paid[] = [];
   /** The node for old balances, at `/old`. */
   oldDown = false;
+  /** From this block on the network has put other blocks in place of the ones it gave first. */
+  replacedFrom = Number.POSITIVE_INFINITY;
   readonly asked: Array<{ from: number; to: number }> = [];
   server: Server | undefined;
 
@@ -130,7 +132,8 @@ class TestNode {
         type: '0x2',
         ...(byContract ? { from: FRIEND, to: CONTRACT, value: '0x0' } : { from, to, value: hex(wei) }),
       }));
-    return { hash: hashOf(height + 1), timestamp: hex(height * 10), transactions };
+    const hash = height >= this.replacedFrom ? word(`0xab${hex(height).slice(2)}`) : hashOf(height + 1);
+    return { hash, timestamp: hex(height * 10), transactions };
   }
 }
 
@@ -269,6 +272,32 @@ describe("a wallet's transfers on a network that isn't followed (#16785)", () =>
       [1_200_000, [`in ${2n ** 80n}`]],
     ]);
     expect(next.traced).toBe(false);
+  });
+
+  // Catches: ETH listed as received although its block is no longer part of the network, for as long as the service runs.
+  it('drops a payment whose block the network replaced, and lists what the new blocks hold', async () => {
+    const { node, clock, look } = await open();
+    const kept = [
+      { block: 700_000, from: FRIEND, to: WALLET, wei: 40n },
+      { block: 1_199_500, from: WALLET, to: FRIEND, wei: 3n },
+    ];
+    node.paid = [...kept, { block: 1_199_990, from: FRIEND, to: WALLET, wei: 500n }];
+    expect((await look()).rows.map((row) => [row.blockHeight, units(row)])).toEqual([
+      [1_199_990, ['in 500']],
+      [1_199_500, ['out 3']],
+    ]);
+
+    node.replacedFrom = 1_199_980;
+    node.paid = [...kept, { block: 1_200_010, from: FRIEND, to: WALLET, wei: 6n }];
+    node.head = 1_200_050;
+    clock.now += 60_000;
+    const after = await look({ pages: 2 });
+    expect(after.rows.map((row) => [row.blockHeight, units(row)])).toEqual([
+      [1_200_010, ['in 6']],
+      [1_199_500, ['out 3']],
+      [700_000, ['in 40']],
+    ]);
+    expect(after).toMatchObject({ traced: true, coverage: { tokens: ['ETH', 'USDC'] } });
   });
 
   // Catches: the node for old balances failing and the wallet looking as if no ETH ever moved there, or losing its USDC lines too.

@@ -10,7 +10,8 @@ import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
 import { rateOf, wholeOf } from '../../base/aside.ts';
-import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
+import { coinsWithStops, positionsWithExits } from '../../base/held.ts';
+import { currentStop, stopRisk } from '../../base/held-now.ts';
 import { coverAll, forAll, openPart } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -18,7 +19,8 @@ import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
 import { alsoNow, alsoWords, sortsOf, tradesItself, walkBeside } from '../../base/also.ts';
-import { coinAt, countOf, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn, yoursOf } from '../../base/also-said.ts';
+import { coinAt, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn } from '../../base/also-said.ts';
+import { countOf, yoursOf } from '../../base/also-count.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
@@ -42,33 +44,19 @@ import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
 import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
-import { booked, costs as estimatedCost, gets, knownSubtotal, madeIn, missingFees, sumDigits } from '../columns/cents.ts';
+import { gets } from '../columns/cents.ts';
+import { booked, costs as estimatedCost, knownSubtotal, madeIn, missingFees, sumDigits } from '../columns/cents-of.ts';
 import { feeAhead } from '../columns/outcome.ts';
-import {
-  cash,
-  costOf,
-  day,
-  everyTrade,
-  hour,
-  leftWords,
-  long,
-  many,
-  marketsBy,
-  pct,
-  plain,
-  priced,
-  seenOf,
-  waitingOrder,
-  waitsAt,
-  when,
-  whole,
-} from '../columns/kit.tsx';
-import { unreadHere, walletHas } from '../columns/can.ts';
+import { costOf, day, everyTrade, hour, leftWords, long, marketsBy, plain, seenOf, waitingOrder, waitsAt, when } from '../columns/kit.tsx';
+import { cash, many, pct, priced, whole } from '../columns/figure.ts';
+import { walletHas } from '../columns/can.ts';
+import { unreadHere } from '../columns/can-pay.ts';
 import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words.ts';
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { linesElsewhere } from '../columns/beside.tsx';
 import { coinThere, elsewhereNow, missingOf } from '../../base/elsewhere.ts';
-import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
+import { SOME, hadTotal, hadWords, leftOut } from '../columns/state.tsx';
+import { whyNow } from '../columns/state-move.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
@@ -513,7 +501,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     total
       ? `${unread.length ? `${SOME}:` : 'You have'} ${usd(total, false)}`
       : drawn.is === 'old' && last
-        ? `${hadWords(drawn.at)}: ${usd(last, false)}`
+        ? `${hadTotal(drawn.at, drawn.value.part)}: ${usd(last, false)}`
         : equity === null
           ? 'What lies in trading isn’t known now'
           : `You have ${usd(equity, false)} in trading. The rest isn’t known now`,
@@ -1875,7 +1863,10 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const way = zero
       ? 'goes to zero'
       : `${cmp(move, '0') < 0 ? 'falls' : 'rises'} ${pct(abs(move), cmp(abs(move), '0.1') < 0 ? 1 : 0, false)}`,
-    LOOK = 'Nothing happens to your money. This is only a look, before fees.';
+    // with another wallet of theirs "your money" would be theirs too, and a trade there does move
+    LOOK = readNow(plug).apart
+      ? 'Your other wallets aren’t counted here. This is only a look, before fees.'
+      : 'Nothing happens to your money. This is only a look, before fees.';
   const ends = (e: string | null): string =>
     e === 'stop' ? ', hits its stop loss' : e === 'target' ? ', hits its take profit' : e === 'liquidation' ? ', would be liquidated' : '';
   /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */

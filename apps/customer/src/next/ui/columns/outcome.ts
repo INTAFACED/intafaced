@@ -2,13 +2,16 @@
 import { bankAmount } from '../../base/bank-amount.ts';
 import { savingsMoved } from '../../base/activity-amounts.ts';
 import { carried } from '../../base/carried.ts';
-import { MAY_BE_UNDONE, thereSays } from '../../get-paid/words.ts';
+import { MAY_BE_UNDONE } from '../../get-paid/words.ts';
+import { thereSays } from '../../get-paid/there.ts';
 import { cmp, isZero } from '../../base/dec.ts';
 import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
-import { arrived, costs, exact } from './cents.ts';
-import { day, hour, many, plain, when } from './kit.tsx';
+import { arrived, exact } from './cents.ts';
+import { costs } from './cents-of.ts';
+import { day, hour, plain, when } from './kit.tsx';
+import { many } from './figure.ts';
 
 export interface Outcome {
   /** What the figure is: "Mara received", "Should arrive in your wallet". */
@@ -99,7 +102,8 @@ const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where a
 export const hasLeft = (m: Move): boolean =>
   m.state === 'arrived' || m.state === 'not credited' || (m.state === 'moving' && liesIn(m) === null);
 
-const deliveryOf = (m: Move, inWords = sumIn) =>
+/** What the other side gets, in its own money. Null: nobody knows it. */
+export const deliveryOf = (m: Move, inWords = sumIn): string | null =>
   m.bankDelivery ? bankAmount(m.bankDelivery.currency, m.bankDelivery.minor) : m.arrives === null ? null : inWords(m.asset, m.arrives);
 
 /** The exchange keeps its quote even on a failed withdrawal. A wallet can still have paid the network separately. */

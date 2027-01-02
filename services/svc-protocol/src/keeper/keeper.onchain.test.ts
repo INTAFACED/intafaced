@@ -48,7 +48,7 @@ const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1
 >;
 
 /** Short waits. The rules between them are the contract's own. */
-const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n, key: 100_000n };
 /** What a guardian's wallet shows and signs. */
 const RECOVER = {
   Recover: [
@@ -116,11 +116,17 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
-      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, stop: { stopped: async () => false }, peopleOf: async () => [] }),
+      whileFrozen: whileFrozen({
+        freeze: { frozen: async () => frozen },
+        stop: { stopped: async () => false },
+        peopleOf: async () => takers,
+      }),
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
     });
+  /** Who is known to have the wallet that takes something with an allowance. */
+  let takers: readonly string[] = [];
   /** What else we made with them later on. */
   const more: Address[] = [];
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });
@@ -201,7 +207,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
   it('is found at its address, with the waits it was given', async () => {
-    const waits = { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
+    const waits = { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100, key: 100_000 };
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
     expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [], lets: ['heir'] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
@@ -226,6 +232,37 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(owner, call('setDaily', [safe, daily.address]))).toBe('done');
     expect(await held(safe)).toBe(10_000n);
     await tester().revert({ id: here });
+  });
+
+  // Catches: a payment that runs out of gas, because it was read before a border of three hours and went out after it. Through an allowance it writes most.
+  it('pays with the gas that was read three hours before', async () => {
+    const here = await tester().snapshot();
+    // Whoever has the allowance uses it with a wallet that we made, as in the app.
+    more.push(fresh.address);
+    takers = [ALICE];
+    try {
+      const { timestamp } = await clients.publicClient.getBlock();
+      const terms = { token: coin, perDay: 50n, total: 90n, until: Number(timestamp) + 86_400, payees: [] };
+      expect(await send(owner, call('allow', [safe, fresh.address, terms]))).toBe(true);
+      const pays = call('pay', [safe, coin, shop, 1n]);
+      for (const by of [daily, fresh]) {
+        // From just after one border, so that both payments before the next one stand in the same piece.
+        const now = (await clients.publicClient.getBlock()).timestamp;
+        await later(10_800n - (now % 10_800n) + 5n);
+        expect(await send(by, pays)).toBe(true);
+        const check = await using().check(ALICE, { chainId: chain.id, from: by.address, data: pays });
+        if (check.is === 'refused') throw new Error(check.why);
+        await later(10_800n);
+        const wallet = createWalletClient({ account: by, chain, transport: http(rpcUrl) });
+        const hash = await wallet.sendTransaction({ to: keeper, data: pays, gas: BigInt(check.gas), account: by, chain });
+        const { status, gasUsed } = await clients.publicClient.waitForTransactionReceipt({ hash });
+        expect([status, gasUsed <= BigInt(check.gas)]).toEqual(['success', true]);
+      }
+    } finally {
+      more.pop();
+      takers = [];
+      await tester().revert({ id: here });
+    }
   });
 
   /** Whether money sent there stays with whoever showed this key. */

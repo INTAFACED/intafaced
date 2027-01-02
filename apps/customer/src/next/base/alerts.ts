@@ -61,14 +61,14 @@ export const rangSays = ({ on, way, note }: Pick<Alert, 'on' | 'way' | 'note'>, 
   `Alert · ${name} ${on ? on.says : `${way === 'down' ? 'fell' : 'rose'} to ${at}`}${note ? ` · ${note}` : ''}`;
 /** One ring of one alert: one that rings again has a new name each time. */
 export const ringOf = (a: Pick<Alert, 'id' | 'again' | 'rang'>): string => a.id + (a.again ? `@${a.rang?.at}` : '');
-/** Gives what began to ring since it was asked last, each ring once. What rang before the first time is on the list already. */
-export function newRings(): (list: readonly Alert[]) => readonly Alert[] {
+/** Gives what began to ring since it was asked last, each ring once. What rang before `since` is on the list already. */
+export function newRings(since = Infinity): (list: readonly Alert[]) => readonly Alert[] {
   let rung: ReadonlySet<string> | null = null;
   return (list) => {
     const before = rung,
       now = list.filter((a) => a.state === 'rang' || (a.again && a.rang));
     // One that was set again can ring again, so it is remembered only while it stands there as rung.
     rung = new Set([...[...(before ?? [])].filter((one) => one.includes('@')), ...now.map(ringOf)]);
-    return before ? now.filter((a) => !before.has(ringOf(a))) : [];
+    return now.filter((a) => (before ? !before.has(ringOf(a)) : (a.rang?.at ?? 0) >= since));
   };
 }

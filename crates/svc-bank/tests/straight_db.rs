@@ -29,6 +29,8 @@ struct Spend {
     landed: Option<String>,
     /// Everything that it was told, in order, and nothing twice.
     told: Vec<String>,
+    /// What the partner sent back of it, by the number of each refund: how much, and in which transaction.
+    refunds: BTreeMap<String, (String, String)>,
 }
 #[derive(Default)]
 struct Book {
@@ -65,6 +67,7 @@ impl Book {
                 state: "to_sign",
                 landed: None,
                 told: Vec::new(),
+                refunds: BTreeMap::new(),
             });
             assert!(spend.offer == *ask, "the same number for another payment");
             return (200, spend.view(&id));
@@ -96,6 +99,21 @@ impl Book {
                     assert!(text(ask, "transaction").starts_with("0x"));
                     spend.state = if shows_back { "returned" } else { "held" };
                 }
+            }
+            "/refund" => {
+                // Nobody of us can sign one of these, so without its transaction it would be asked for ever.
+                let of = (text(ask, "amount"), text(ask, "transaction"));
+                let was = spend
+                    .refunds
+                    .entry(text(ask, "refund"))
+                    .or_insert(of.clone());
+                assert_eq!(*was, of, "another transaction for the same refund");
+                let state = if shows_back { "arrived" } else { "sending" };
+                let refund = Json::obj([
+                    ("state", Json::str(state)),
+                    ("final", Json::Bool(shows_back)),
+                ]);
+                return (200, Json::obj([("refund", refund), ("toSign", Json::Null)]));
             }
             // Everything else is of dollars in our contract.
             _ => return (500, Json::str(what)),
@@ -224,8 +242,15 @@ impl Till {
         id
     }
     fn signs(&self, id: &str) {
+        let landed = self.sends(id);
         let mut book = self.wallet.0.lock().unwrap();
         let spend = book.all.get_mut(id).unwrap();
+        (spend.landed, spend.state) = (Some(landed), "held");
+    }
+    /// The dollars of this payment go to its address, whether we know of it or not.
+    fn sends(&self, id: &str) -> String {
+        let book = self.wallet.0.lock().unwrap();
+        let spend = book.all.get(id).unwrap();
         let (whole, cents) = text(&spend.offer, "amount")
             .split_once('.')
             .map(|(a, b)| (a.to_owned(), b.to_owned()))
@@ -237,7 +262,7 @@ impl Till {
         let Json::String(landed) = self.bank.hand("pays", &[&sends.compact()]) else {
             unreachable!("the wallet didn't pay")
         };
-        (spend.landed, spend.state) = (Some(landed), "held");
+        landed
     }
     fn order(&self, id: &str) -> Json {
         let Json::Array(all) = call(&self.k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok()
@@ -379,6 +404,7 @@ fn dollars_on_their_way_back_say_until_when_and_are_back_only_in_the_wallet() {
     till.wallet.0.lock().unwrap().shows_back = false;
     till.later(DAY);
     assert_eq!(till.stage(&id), "returning");
+    assert!(till.rests(&id) <= 5_000);
     till.wallet.0.lock().unwrap().shows_back = true;
     till.later(0);
     assert_eq!(till.stage(&id), "returned");
@@ -444,8 +470,17 @@ fn a_payment_that_the_partner_reverses_later_is_noticed() {
     till.later(10_000);
     till.later(0);
     assert_eq!(till.stage(&id), "arrived");
+    assert!(till.rests(&id) > 50 * MINUTE);
     till.bank.hand("back", &[&format!("\"{id}\"")]);
-    till.later(0);
+    // The partner's statement has it within the minute, and then nobody waits an hour to hear it. So the timer comes by here without asking about everything.
+    for _ in 0..2 {
+        till.k
+            .db
+            .client()
+            .execute("UPDATE bank.shop_days SET checked_ms=0", &[])
+            .unwrap();
+        till.k.door.run_bank_orders().unwrap();
+    }
     let order = till.order(&id);
     assert_eq!(text(&order, "stage"), "returned");
     // The receipt has both: it was paid, and it came back.
@@ -486,8 +521,20 @@ fn what_nobody_signs_ends_by_itself_and_dollars_that_never_come_back_ring() {
             .unwrap();
     };
     passes(3 * MINUTE);
+    // Its address stands at the partner until that closes it. Before that nobody is told that it is over.
+    till.bank.hand("silent", &["true"]);
+    till.later(0);
+    assert_eq!(till.stage(&never), "waiting");
+    till.bank.hand("silent", &["false"]);
     till.later(0);
     assert_eq!(till.stage(&never), "cancelled");
+    // Somebody sends the dollars there by hand all the same: they come back, and the shop isn't paid behind anybody's back.
+    let had = till.has();
+    till.sends(&never);
+    till.later(DAY + MINUTE);
+    assert_eq!(till.has(), had);
+    assert_eq!(till.stage(&never), "cancelled");
+    assert!(till.is_open(&bill.code));
 
     till.bank.hand("ends", &["\"returning\""]);
     let id = till.pays(&bill);
@@ -501,7 +548,7 @@ fn what_nobody_signs_ends_by_itself_and_dollars_that_never_come_back_ring() {
         .client()
         .execute(
             "UPDATE bank.shop_payments SET back_by_ms=back_by_ms-$1 WHERE back_by_ms IS NOT NULL",
-            &[&(2 * DAY)],
+            &[&(4 * DAY)],
         )
         .unwrap();
     till.later(DAY);
@@ -511,6 +558,64 @@ fn what_nobody_signs_ends_by_itself_and_dollars_that_never_come_back_ring() {
     till.later(0);
     assert_eq!(till.stage(&id), "returned");
     assert!(!kinds(&till.k).contains(&"guest_dollars".to_owned()));
+}
+
+#[test]
+fn what_the_shop_gives_back_comes_from_the_partner_in_parts_and_each_once() {
+    let Some(till) = Till::opens() else { return };
+    joins(&till.k, OTHER, "Kopi Ubud", "Ubud").ok();
+    till.bank.hand("givesBack", &["true"]);
+    let had = till.has();
+    let code = text(&opens_code(&till.k, OTHER, &uuid(), MINOR).ok(), "code");
+    let sale = || sales(&till.k, OTHER).1.first().unwrap().clone();
+    assert_ne!(sale().get("cashBack"), Some(&Json::Bool(true)));
+    let payee = text(&scan(&till.k, HOLDER, &code), "payee");
+    let debit = text(&till.price(HOLDER, &payee, &code), "debit");
+    let id = till.pays(&Bill { code, payee, debit });
+    // The till hears of the rupiah before our own look at that payment. It is that payment all the same, so it can go back.
+    till.bank.hand("clock", &["10000"]);
+    assert!(sale().get("arrivedMs") != Some(&Json::Null));
+    till.later(0);
+    assert_eq!(till.stage(&id), "arrived");
+
+    let gives = |id: &str, minor: &str| {
+        let of = text(&sale(), "id");
+        let fields = [("id", id), ("sale", &*of), ("minor", minor)];
+        ask(&till.k, OTHER, "bankPay.tillRefund", &fields)
+    };
+    let refunds = || {
+        till.wallet
+            .0
+            .lock()
+            .unwrap()
+            .all
+            .get(&id)
+            .unwrap()
+            .refunds
+            .clone()
+    };
+    // The partner has done it and its answer gets lost, and then the network takes its time.
+    till.wallet.0.lock().unwrap().shows_back = false;
+    till.bank.hand("lose", &["\"refund\""]);
+    let first = uuid();
+    assert_eq!(text(&gives(&first, "15000").ok(), "state"), "checking");
+    till.later(0);
+    for _ in 0..2 {
+        let said = gives(&first, "15000").ok();
+        assert_eq!(text(&said, "state"), "checking");
+        assert!(said.get("onWayMs").is_some(), "{}", said.compact());
+    }
+    assert_eq!(refunds().len(), 1);
+    till.wallet.0.lock().unwrap().shows_back = true;
+    till.later(0);
+    assert_eq!(text(&gives(&first, "15000").ok(), "state"), "done");
+    // The rest, and then nothing is left. To the cent everything is back, and the partner sent each part once.
+    assert_ne!(gives(&uuid(), "30001").0, 200);
+    assert_eq!(text(&gives(&uuid(), "30000").ok(), "state"), "done");
+    assert_ne!(gives(&uuid(), "1").0, 200);
+    assert_eq!((refunds().len(), till.has()), (2, had));
+    till.is_explained();
+    assert!(kinds(&till.k).is_empty());
 }
 
 /// What the till of the shop says about the last payment for its newest code.
@@ -554,7 +659,10 @@ fn the_shop_hears_that_a_payment_never_came_and_that_one_was_taken_back() {
     // The same code is paid again, and this time it gets there.
     let second = till.pays(&scans());
     assert_eq!(at_till(&till).1, Json::Bool(true));
-    till.later(10_000);
+    till.later(0);
+    // Here too the till asks before our own look.
+    till.bank.hand("clock", &["10000"]);
+    assert!(at_till(&till).2);
     till.later(0);
     assert_eq!(till.stage(&second), "arrived");
     assert_eq!(at_till(&till), (Json::Null, Json::Bool(false), true));

@@ -111,6 +111,7 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_scan_procedures from './notify-scan-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
+import * as m_notify_ways_procedures from './notify-ways-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
@@ -135,7 +136,6 @@ import * as m_support_guest_verify_procedures from './support-guest-verify-proce
 import * as m_support_list_queue_procedures from './support-list-queue-procedures.js';
 import * as m_support_official_channels_procedures from './support-official-channels-procedures.js';
 import * as m_support_read_grants from './support-read-grants.js';
-import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
@@ -936,6 +936,8 @@ const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
 ];
 
+const part_notify_ways_procedures: readonly ProcedureRecord[] = [m_notify_ways_procedures.NOTIFY_WAY_GONE];
+
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_LIST,
   m_ops_alerts_procedures.OPS_ALERTS_PERIODS,
@@ -978,12 +980,7 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
 
 const part_protocol_amm_procedures: readonly ProcedureRecord[] = [m_protocol_amm_procedures.PROTOCOL_AMM_PAIRS];
 
-const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
-  m_protocol_chain_procedures.PROTOCOL_ESCROW_STATUS,
-  m_protocol_chain_procedures.PROTOCOL_ESCROW_DEAL,
-  m_protocol_chain_procedures.PROTOCOL_ESCROW_BUILD,
-  m_protocol_chain_procedures.PROTOCOL_PORTFOLIO_READ,
-];
+const part_protocol_chain_procedures: readonly ProcedureRecord[] = [m_protocol_chain_procedures.PROTOCOL_PORTFOLIO_READ];
 
 const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   m_protocol_pq_account_procedures.PROTOCOL_PQ_ACCOUNT_STATUS,
@@ -1126,21 +1123,6 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_VENUE_WITHDRAWALS_READ,
   m_support_read_grants.SUPPORT_VENUE_LINKS_READ,
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
-];
-
-const part_tax_procedures: readonly ProcedureRecord[] = [
-  m_tax_procedures.TAX_HEALTH,
-  m_tax_procedures.TAX_LOT_BOOK,
-  m_tax_procedures.TAX_PNL_OVER_TIME,
-  m_tax_procedures.TAX_MISSING_BASIS,
-  m_tax_procedures.TAX_BASIS_OVERRIDE_SET,
-  m_tax_procedures.TAX_BASIS_OVERRIDE_REMOVE,
-  m_tax_procedures.TAX_SET_LOT_METHOD,
-  m_tax_procedures.TAX_SET_DAY_METHOD,
-  m_tax_procedures.TAX_PICK_SALE_LOT,
-  m_tax_procedures.TAX_SET_INCLUDE_TRANSFERS,
-  m_tax_procedures.TAX_EXPORT_PREVIEW,
-  m_tax_procedures.TAX_EXPORT_PACK,
 ];
 
 const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
@@ -1448,6 +1430,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_scan_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
+  ...part_notify_ways_procedures,
   ...part_ops_alerts_procedures,
   ...part_ops_console_mode_procedures,
   ...part_ops_ledger_reversals_procedures,
@@ -1472,7 +1455,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
   ...part_support_read_grants,
-  ...part_tax_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_account_copy_procedures,
   ...part_trade_account_trades_procedures,

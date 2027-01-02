@@ -650,14 +650,14 @@ const closureSecret = env.INTERNAL_SERVICE_SECRET;
 const bankClosureCheck = httpClosureChecker({
   url: env.IDENTITY_CLOSURE_BANK_URL,
   secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-bank' } } : {}),
+  s2s: outS2s && { ...outS2s, audience: 'svc-bank' },
 });
 const tradeClosureCheck = httpClosureChecker({
   url: env.IDENTITY_CLOSURE_TRADE_URL,
   secret: closureSecret,
   // It also asks the venues, which answer more slowly than a table of ours.
   timeoutMs: 10_000,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-trade' } } : {}),
+  s2s: outS2s && { ...outS2s, audience: 'svc-trade' },
 });
 const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
@@ -1447,6 +1447,24 @@ setInterval(
   closeDueAccounts((limit) => finishGraceClosures(founderControls, limit), app.log),
   60_000,
 ).unref();
+let screeningAgain = false;
+const screenAgain = () => {
+  if (screeningAgain) return;
+  screeningAgain = true;
+  void tradingChecks
+    .screenAgain()
+    .then(({ screened, held, unreadable }) => {
+      if (screened > 0) app.log.info({ screened, held }, 'identity.screened_again');
+      if (unreadable > 0) app.log.error({ unreadable }, 'identity.screening_unreadable');
+    })
+    .catch((err) => app.log.error({ err: err instanceof Error ? err.message : String(err) }, 'identity.screening_again_failed'))
+    .finally(() => {
+      screeningAgain = false;
+    });
+};
+// The list comes with the settings, so a new one begins with a start. The hour is for whoever the first round couldn't reach.
+screenAgain();
+setInterval(screenAgain, 3_600_000).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;

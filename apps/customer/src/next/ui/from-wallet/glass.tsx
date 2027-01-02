@@ -8,7 +8,8 @@ import { cmp, mul, round, toStep } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { FromWallet, WalletAsk, WalletOrder } from '../../plug/from-wallet.ts';
 import { useMarks } from '../columns/coin.tsx';
-import { Face, Sign, useAsset, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { Face, Sign, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { useAsset } from '../columns/pieces.tsx';
 import { Anew } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
 import { Lens } from '../glass/parts.tsx';
@@ -180,6 +181,7 @@ function WalletForm({
         label={buys ? (f.way === 'repeat' ? 'Each order' : 'You pay') : 'You sell'}
         dollars={buys}
         {...(buys ? {} : { unit: a.symbol })}
+        counts={buys ? 'dollars' : { most: f.have }}
         value={f.text}
         set={f.type}
         go={go}
@@ -227,7 +229,7 @@ function WalletForm({
       <Lens label="When" of={f.ways} on={f.way} set={f.turn} />
       {waits ? (
         <>
-          <Small label={f.way === 'stop' ? 'Stop price' : 'Limit price'} dollars value={f.price} set={f.setPrice} go={go} />
+          <Small label={f.way === 'stop' ? 'Stop price' : 'Limit price'} dollars value={f.price} near={f.mark} set={f.setPrice} go={go} />
           <Picks label="Distance from market" of={f.prices} on={f.price} set={f.setPrice} near />
           <div className="fw-row">
             <span>Until</span>

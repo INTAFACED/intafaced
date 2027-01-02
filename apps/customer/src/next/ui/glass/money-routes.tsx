@@ -9,7 +9,7 @@ import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
 import { useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { carried } from '../../base/carried.ts';
 import type { Page } from '../columns/trail.ts';
-import { paysNetwork, sumIn } from '../columns/outcome.ts';
+import { deliveryOf, paysNetwork, sumIn } from '../columns/outcome.ts';
 import { secs } from './cost-rows.ts';
 import type { Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
@@ -105,12 +105,13 @@ const state = (m: Move): string =>
           : 'on its way';
 function told(m: Move): [string, string] {
   const to = ('name' in m.to && m.to.name) || (m.to.where === 'somebody' ? 'somebody' : NAMES[m.to.where]);
+  const got = deliveryOf(m);
   return [
-    sumIn(m.asset, carried(m)),
+    (m.state === 'arrived' ? got : null) ?? sumIn(m.asset, carried(m)),
     m.needs
       ? `to ${to} waits for ${m.needs.what === 'code' ? 'your code' : m.needs.what === 'signature' ? 'your signature' : 'you'}`
       : m.state === 'arrived'
-        ? m.arrives === null
+        ? got === null
           ? `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}. Received amount unknown`
           : `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}`
         : m.state === 'asking'

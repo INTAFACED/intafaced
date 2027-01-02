@@ -11,7 +11,8 @@ import type { BankOrder, BankPlan, TillShop } from '../../../plug/rooms/bank.ts'
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
-import { HouseIs, Sign, cash, usePlug, useKnown } from '../../columns/kit.tsx';
+import { HouseIs, Sign, usePlug, useKnown } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HALTED } from '../../../base/stopped.ts';
@@ -22,7 +23,7 @@ import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
@@ -375,7 +376,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(first ? { back: first.cents } : {}),
       };
       try {
-        if (isOwn && partner)
+        if (isOwn && (partner || straight))
           await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings, straight });
         else await bank.schedule(plan);
       } catch (error) {
@@ -540,6 +541,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {ownNo}
         </p>
       ) : null}
+      {isOwn && !frozen && !busy && asked.lost === null && costs && !own.tooMuch(costs) ? <RaiseLimit costs={costs} /> : null}
       {over && !isOwn ? (
         <p className="rk-warn">
           {preview.leavesMs

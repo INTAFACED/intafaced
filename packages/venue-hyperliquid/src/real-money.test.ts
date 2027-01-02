@@ -13,6 +13,7 @@ import {
   type VenueSigner,
 } from '@intafaced/venue-contracts';
 import { RealMoneyLock, releaseText, TallyFile } from '@intafaced/real-money-lock';
+import { answerUserVenue } from './http-server.js';
 import { HL_TESTNET, type HlMainnet } from './network.js';
 import { HL_MAINNET_SIGNING, typedDataDigest, type HlTypedData, type L1TypedData } from './signing.js';
 import { HyperliquidUserVenue, InMemoryNonceSource, PERP_COLLATERAL_ASSET, type FetchLike } from './venue.js';
@@ -205,6 +206,23 @@ describe('the real exchange, behind the lock', () => {
     expect(await locked(go(order('order:real:3')))).toMatch(/120\S* of 150/);
   });
 
+  // Catches: a program that asks the lock about its order and hears "never", so that it sends it again.
+  it('says over the wire whether an order went out, also when its answer got lost or the release is gone', async () => {
+    const { venue, lock, world, go } = await real();
+    const ask = async (key: string) => {
+      const path = `/real-money/${venueClientOrderId(REAL.venueId, key)}`;
+      const info = { chainId: 1, deposit: null, lock };
+      return (await answerUserVenue(venue, info, { method: 'GET', path, rawBody: '' }))[1];
+    };
+    expect(await ask('order:a')).toMatchObject({ refused: null, counted: false });
+    world.answers.push('lost');
+    await go(order('order:a'));
+    expect(await ask('order:a')).toMatchObject({ refused: null, counted: true });
+    expect(await ask('order:b')).toMatchObject({ refused: null, counted: false });
+    world.file = null;
+    expect(await ask('order:a')).toEqual({ real: true, refused: 'refused: there is no release', counted: true });
+  });
+
   it('never says "refused" about an order that may be on its way', async () => {
     const { prepare, send, world } = await real();
     world.answers.push('lost');
@@ -224,6 +242,28 @@ describe('the real exchange, behind the lock', () => {
     const done = await Promise.allSettled(orders.map((prepared) => send(prepared)));
     expect(done.filter((d) => d.status === 'fulfilled')).toHaveLength(3);
     expect(world.sent).toHaveLength(3);
+  });
+
+  // Catches: an order that goes out a second time under its old name, and beside a day that is full.
+  it('one name stands for one signature, until the exchange has refused it', async () => {
+    const { go, prepare, send, world } = await real();
+    const again = order('order:real:again', { type: 'market', timeInForce: 'IOC' });
+    const [first, second] = [await prepare(again), await prepare(again)];
+    world.answers.push('lost');
+    await send(first);
+    expect(await send(second)).toEqual({ definite: false, reason: 'already_submitted' });
+    expect(world.sent, 'the second one never left').toHaveLength(1);
+    expect(await locked(go(again))).toMatch(/another amount, account or signature/);
+    world.answers.push(refusedBy('Order could not immediately match against any resting orders.'));
+    await send(first);
+    expect(world.sent, 'the same signature may go again').toHaveLength(2);
+
+    const refused = order('order:real:refused');
+    const once = await prepare(refused);
+    const then = await prepare(refused);
+    world.answers.push(refusedBy('Insufficient margin to place order.'), answered(resting(2)));
+    await send(once);
+    expect(await send(then)).toMatchObject({ definite: true, accepted: true });
   });
 
   it('of several orders signed together, each that opens counts, and one too many stops them all', async () => {

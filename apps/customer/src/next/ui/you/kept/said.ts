@@ -1,6 +1,6 @@
 /** What a change to protected money is, in words, with whom and how much: what somebody confirms is what these say, for the account that stands beside it. */
 import type { Account, Deed, ProtectedOrder, Someone } from '../../../plug/protected.ts';
-import { many } from '../../columns/kit.tsx';
+import { many } from '../../columns/figure.ts';
 import { endsClaim, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import { dateWords } from '../../columns/locale.ts';
 import { long } from './ends.ts';
@@ -135,7 +135,7 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
         ...(account && endsClaim(account) ? ['This also ends your friends’ claim'] : []),
       ].join('. ');
     case 'alive':
-      return 'End the heir’s claim. You are still active';
+      return account && !account.heir?.opens ? 'Show that you are active' : 'End the heir’s claim. You are still active';
     case 'leave':
       return `The whole account goes to ${short(it.to)}`;
     case 'bring back':

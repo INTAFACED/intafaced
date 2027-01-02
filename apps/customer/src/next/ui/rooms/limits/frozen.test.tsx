@@ -27,6 +27,7 @@ const paid = (id: string, more: Partial<Paid>): Paid => ({
 const ward: Ward = {
   offSince: null,
   day: '1000',
+  start: '1000',
   most: '1000',
   wentOut: '97',
   left: '903',
@@ -34,14 +35,15 @@ const ward: Ward = {
   next: null,
 };
 const head = (words: string): JSX.Element => <h2>{words}</h2>;
-let root: Root;
-async function says(is: Standing['is'] | null, open: readonly Paid[], more: Partial<Ward> = {}): Promise<string> {
-  const engine = partial<LimitsPart>({ ward: still(known({ ...ward, ...more })), open: still(known(open)) }),
+let root: Root,
+  time = 0;
+async function says(is: Standing['is'] | null, open: readonly Paid[], more: Partial<Ward> = {}, day?: LimitsPart['day']): Promise<string> {
+  const engine = partial<LimitsPart>({ ward: still(known({ ...ward, ...more })), open: still(known(open)), ...(day ? { day } : {}) }),
     standing = still<Standing>(is === null ? { is: 'loading' } : known(partial<Standing>({ is }))),
     plug = partial<Plug>({ person: partial<NonNullable<Plug['person']>>({ standing }) });
   await act(async () =>
     root.render(
-      <HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug, leave: vi.fn() })}>
+      <HouseIs key={++time} value={partial<ComponentProps<typeof HouseIs>['value']>({ plug, leave: vi.fn() })}>
         <Daily engine={engine} head={head} />
         <Open engine={engine} head={head} />
         <Off engine={engine} head={head} />
@@ -102,4 +104,52 @@ it('says that the card and new trades are stopped while the account is frozen, a
     expect(await says(null, [], { offSince })).not.toMatch(goesOn);
     expect(await says('open', [], { offSince })).toMatch(goesOn);
   }
+});
+
+const press = (words: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll('button, [role=radio]')].find((one): one is HTMLButtonElement => one.textContent === words);
+// Catches: a raise that is pressed without reading from when it counts, one that is offered to a frozen account, and "$5,000" where nobody can have it.
+it('offers a higher limit up to the most, with the time it counts from, and none while the account is frozen', async () => {
+  const day = vi.fn(async () => true as const),
+    open = { start: '1000', most: '5000' } as const;
+  expect(await says('open', [])).not.toContain('5,000');
+  expect(await says('open', [], open, day)).toContain('$5,000, the most');
+  await act(async () => press('$5,000, the most')!.click());
+  expect(document.body.textContent).toMatch(
+    /If you ask now, it counts from tomorrow at \d\d:\d\d\. We tell you at once.*removed shortly before or after, it counts a day later\./,
+  );
+  await act(async () => press('Raise to $5,000 a day')!.click());
+  expect(day).toHaveBeenCalledExactlyOnceWith('5000');
+  for (const is of ['frozen', null] as const) {
+    await says(is, [], open, day);
+    await act(async () => press('$5,000, the most')!.click());
+    expect(press('Raise to $5,000 a day')?.disabled ?? true).toBe(true);
+  }
+  expect(day).toHaveBeenCalledOnce();
+});
+// Catches: a raise that waits and can't be stopped with one press, or is asked for a second time.
+it('says from when the higher one counts, and stops it with one press', async () => {
+  const day = vi.fn(async () => true as const),
+    next = { day: '5000', from: Date.now() + DAY - 60_000 };
+  expect(await says('open', [], { start: '1000', most: '5000', next }, day)).toMatch(
+    /\$5,000 a day from tomorrow at \d\d:\d\d\.Keep \$1,000/,
+  );
+  await act(async () => press('$5,000, the most, from tomorrow')!.click());
+  expect(press('Raise to $5,000 a day')).toBeUndefined();
+  await act(async () => press('Keep $1,000')!.click());
+  expect(day).toHaveBeenCalledExactlyOnceWith('1000');
+});
+// Catches: "from tomorrow" on one that waits two days, so that a payment planned for tomorrow is refused.
+it('names the day where the higher one waits longer than until tomorrow', async () => {
+  const next = { day: '5000', from: Date.now() + 2 * DAY };
+  const text = await says('open', [], { start: '1000', most: '5000', next });
+  expect(text).toMatch(/\$5,000, the most, from \d{1,2} [A-Z][a-z]{2}/);
+  expect(text).not.toContain('from tomorrow');
+});
+// Catches: somebody with a raised limit who can't go back at once, or reads that going back takes a day.
+it('goes back to what everybody has at once', async () => {
+  await says('open', [], { day: '5000', start: '1000', most: '5000', left: '4903' });
+  await act(async () => press('$1,000')!.click());
+  expect(press('Back to $1,000 a day')).toBeDefined();
+  expect(document.body.textContent).toContain('Less holds at once.');
 });

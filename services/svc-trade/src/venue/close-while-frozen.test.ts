@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { signedClose, signedPayBack, signedTakeBack } from '@intafaced/contracts/signed-close';
+import { signedClose, signedCloseBeside, signedPayBack, signedTakeBack } from '@intafaced/contracts/signed-close';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   PRACTICE_VENUE_ID,
   type PlaceUserOrderIntent,
+  subAccountTransferAssetOf,
   type PreparedVenueAction,
   type VenueIntent,
   type VenueSignature,
@@ -178,6 +179,7 @@ beforeEach(async () => {
     newOrders: { stands: async () => stopped },
     tradingRestriction: restriction,
     walletConnection: wallets,
+    strategyRuns: true,
   });
   const fee = await door.prepare(principal, {
     owner,
@@ -233,6 +235,38 @@ describe('in a frozen account', () => {
     expect(await asked(close('0.5'))).toMatchObject({ venue: 'practice', symbol: ETH, side: 'sell', amount: '0.5', reduceOnly: true });
     expect(await asked(order({}))).toBeNull();
     expect(await asked(close('0.5', { type: 'limit', price: a('3300'), timeInForce: 'GTC' }))).toBeNull();
+  });
+
+  // Catches: a trade in an account of theirs beside the main one (a copy's) that stays open because the freeze knows only the main one, and money that leaves it.
+  it('its owner closes what is open in an account beside the main one, and nothing opens or moves there', async () => {
+    const pressAt = async (subAccount: string | null, intent: VenueIntent) => {
+      const { actionKey, prepared } = await door.prepare(principal, { owner, subAccount, signer: byWallet, intent });
+      const done = await door.submit(principal, actionKey, await signed(prepared));
+      return { prepared, outcome: done.outcome };
+    };
+    await pressAt(null, { kind: 'create_sub_account', name: 'TEST copy', subAccountKey: 'own:sub-account:test' });
+    const { subAccount } = (await practice.subAccounts(account)).value[0]!;
+    const move = (direction: 'into_sub_account' | 'out_of_sub_account', amount: string): VenueIntent => ({
+      kind: 'sub_account_transfer',
+      subAccount,
+      direction,
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a(amount),
+      moveKey: `own:move:test:${direction}`,
+    });
+    await pressAt(null, move('into_sub_account', '5000'));
+    // What a copy opened before the freeze. It does that with a permission of its own, which the freeze ends.
+    const opened = await practice.prepare({ ...account, subAccount }, byWallet, order({ amount: a('1') }));
+    expect(await practice.submit(opened, await signed(opened))).toMatchObject({ accepted: true });
+    const heldBeside = async () => (await practice.positions({ ...account, subAccount }, { fresh: true })).value.length;
+    expect(await heldBeside()).toBe(1);
+    restriction.selfFrozenUsers.add(USER);
+    await expect(pressAt(subAccount, order({ amount: a('1') }))).rejects.toMatchObject(FROZEN);
+    await expect(pressAt(null, move('out_of_sub_account', '100'))).rejects.toMatchObject(FROZEN);
+    const { prepared, outcome } = await pressAt(subAccount, close('1'));
+    expect(outcome).toMatchObject({ accepted: true });
+    expect(signedCloseBeside(prepared.typedData as TestVenueTypedData, owner)).toMatchObject({ side: 'sell', amount: '1', subAccount });
+    expect([await heldBeside(), await held()]).toEqual([0, ['long 2']]);
   });
 
   // Catches: an opening order that slips through beside a close, or a close that opens the other side because it came second.

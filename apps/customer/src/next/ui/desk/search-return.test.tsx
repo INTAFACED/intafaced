@@ -14,7 +14,8 @@ const bench = vi.hoisted(() => ({
   hand: { go: vi.fn(), slots: new Map() },
 }));
 vi.mock('./ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
-vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }));
+vi.mock('./parts/Levels', () => ({ AtLevels: () => null }));
+vi.mock('./parts/PriceCurve', () => ({ Profile: () => null }));
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./parts/PriceStudy', () => ({ StopHistory: () => null }));

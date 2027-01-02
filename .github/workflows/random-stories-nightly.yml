@@ -1,6 +1,6 @@
 # Random stories of the wallet orders, of protected accounts, of savings and of ideas that trade by themselves, new ones each night on main: 3,000 of the
 # orders' service, 24,000 rounds of the app, 800 of protected accounts, 216 of savings, thousands of ideas and about a thousand days of people who pay each
-# other and sell by a link (packages/money-judge), for half an hour on each machine. The orders'
+# other and sell by a link (packages/money-judge), for half an hour on each machine, and twelve of the mistakes planted for those days. The orders'
 # stories play against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts and of savings against a
 # chain of their own that is thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change
 # to that code plays new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in
@@ -77,6 +77,18 @@ jobs:
           - { of: savings, part: 59 }
           - { of: savings, part: 60 }
           - { of: savings, part: 61 }
+          - { of: plants, part: 62, kind: people-pay }
+          - { of: plants, part: 63, kind: people-pay }
+          - { of: plants, part: 64, kind: people-pay }
+          - { of: plants, part: 65, kind: people-pay }
+          - { of: plants, part: 66, kind: get-paid }
+          - { of: plants, part: 67, kind: get-paid }
+          - { of: plants, part: 68, kind: get-paid }
+          - { of: plants, part: 69, kind: get-paid }
+          - { of: plants, part: 70, kind: wallet-promises }
+          - { of: plants, part: 71, kind: wallet-promises }
+          - { of: plants, part: 72, kind: wallet-promises }
+          - { of: plants, part: 73, kind: wallet-promises }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,8 +96,8 @@ jobs:
       - uses: ./.github/actions/node-modules
       - name: Build what they need
         env:
-          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || matrix.of == 'money' && '@intafaced/money-judge' || '@intafaced/customer^...' }}
-          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
+          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || (matrix.of == 'money' || matrix.of == 'plants') && '@intafaced/money-judge' || '@intafaced/customer^...' }}
+          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || (matrix.of == 'money' || matrix.of == 'plants') && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
         run: |
           read -ra beside <<< "$BESIDE"
           node_modules/.bin/turbo run build "--filter=$PACKAGE" "${beside[@]}"
@@ -119,8 +131,17 @@ jobs:
           OF: ${{ matrix.of }}
           PART: ${{ matrix.part }}
           SEED: ${{ steps.first.outputs.number }}
+          KIND: ${{ matrix.kind }}
         run: |
           set -o pipefail
+          if [ "$OF" = plants ]; then
+            # Would those days have seen a fault? Each of the planted mistakes still has its place, and one is played on each machine until a day goes wrong: all of
+            # them in eleven nights. The rare ones need hundreds of days, so they get time and no number of days.
+            cd packages/money-judge
+            node dist/plants.js --of "$KIND" --fits | tee "$RUNNER_TEMP/said.txt"
+            node dist/plants.js --of "$KIND" --part "$(( (GITHUB_RUN_NUMBER * 4 + PART) % 44 + 1 ))/44" --from "$SEED" --minutes 30 2>&1 | tee -a "$RUNNER_TEMP/said.txt"
+            exit
+          fi
           if [ "$OF" = money ]; then
             # Everybody can read this, so a wrong day is named by its number alone. Its full log is sealed below: the same number rarely goes wrong twice.
             parts=(get-paid,wallet-promises people-pay,wallet-promises get-paid,wallet-promises,people-pay)
@@ -157,6 +178,11 @@ jobs:
           SEED: ${{ steps.first.outputs.number }}
         run: |
           mkdir -p "$RUNNER_TEMP/failed"
+          if [ "$OF" = plants ]; then
+            { grep -E '^MISSED|^[0-9]+\. .* fits [0-9]+ places' "$RUNNER_TEMP/said.txt" || echo 'the planted mistakes ended without a word'; } \
+              | sed 's/^/- plants: /' > "$RUNNER_TEMP/failed/$PART.txt"
+            exit
+          fi
           # The others say the first number as a heading too. For savings it is a story like the rest.
           heading="seed $SEED"
           if [ "$OF" = savings ] || [ "$OF" = money ]; then heading='no heading'; fi

@@ -184,9 +184,11 @@ export interface Account {
   /**
    * Everything the person owns: this account, plus coins and dollars that lie elsewhere, and every other wallet of theirs (`money.elsewhere`). It is the
    * same whichever of them is open. While a copied account stands, it is that account alone. Not there
-   * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
+   * while a place hasn't answered or doesn't any more: `seen.account` then has the last one from before, with its time.
    */
   everything?: Dec;
+  /** Only in `seen.account`: a place is missing in `everything`, so it is less than they have, or had then where it is from before. */
+  part?: true;
   /**
    * The same without their other wallets: the sum of `holdings`, without those that are `aside`. What somebody trades with is measured against this one
    * (`hereOf`). Left out: they have no other wallet, and `everything` is it.
@@ -1681,6 +1683,8 @@ export interface Plug {
   cardAsks?: Live<readonly import('./plug/rooms/card.ts').CardAsk[]>;
   /** What cashiers of their shops ask them to give back. */
   shopAsks?: Live<readonly import('./plug/rooms/shop.ts').RefundAsked[]>;
+  /** Refunds of dollars that they signed and that haven't left their wallet. */
+  backsWait?: Live<readonly import('./plug/rooms/get-paid.ts').BackWaiting[]>;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account: `plug/also.ts`. */

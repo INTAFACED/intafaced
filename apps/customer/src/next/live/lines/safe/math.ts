@@ -9,9 +9,8 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { CENT, centsDown, centsNear, centsUp, usd } from '../../../base/cents.ts';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
-import type { Bill, Dec, Holding } from '../../../plug.ts';
-import type { Gap, Place, Where } from '../../../plug/money.ts';
-import { parseBillAmount, toImpactBills } from '../../risk/bills.ts';
+import type { Holding } from '../../../plug.ts';
+import type { Gap, Place } from '../../../plug/money.ts';
 import { formatDec, mmOf, parseDec, SCALE, singleMarketLiqPrice, type MarginTier } from '../../risk/draft-impact.ts';
 import type {
   ExchangeAccountMode,
@@ -20,8 +19,8 @@ import type {
   SafeMarketFact,
   SafeOutsideCashResult,
   SafePositionFact,
-  SafeTargetResult,
 } from './types.ts';
+import { isFree, parseExactDec } from './target.ts';
 
 export { CENT };
 export const VENUE_USDC_STEP = 10n ** 12n; // $0.000001 (6 decimals)
@@ -62,31 +61,12 @@ export function roundDecimalsFloor(v: bigint, decimals: number): bigint {
 }
 
 export const minBig = (a: bigint, b: bigint): bigint => (a < b ? a : b);
-export const maxBig = (a: bigint, b: bigint): bigint => (a > b ? a : b);
-
-const DEC_FORM = /^(-)?(\d+)(?:\.(\d+))?$/;
-
-/** Strict exact decimal parser rejecting >18 decimals, NaN, scientific notation, and negative values when `nonNeg` is true. */
-export function parseExactDec(raw: Dec | null | undefined, nonNeg = false): bigint | null {
-  if (raw === null || raw === undefined || typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (!DEC_FORM.test(s)) return null;
-  const dot = s.indexOf('.');
-  if (dot !== -1 && s.length - dot - 1 > 18) return null;
-  const val = parseDec(s);
-  if (val === null) return null;
-  if (nonNeg && val < 0n) return null;
-  return val;
-}
 
 /** Format a non-negative scaled bigint as a dollar string with explicit rounding direction (`floor`, `ceil`, or `half-up`). */
 export function formatUsd(v: bigint, rounding: 'floor' | 'ceil' | 'half-up'): string {
   const safe = v < 0n ? 0n : v;
   return usd(formatDec((rounding === 'ceil' ? centsUp : rounding === 'half-up' ? centsNear : centsDown)(safe)), { bare: true });
 }
-
-/** Where dollars lie that can go to trading at any moment. Everything else goes back by a page of its own, with a limit or a wait of its own. */
-export const isFree = (where: Where): where is 'wallet' | 'spending' => where === 'wallet' || where === 'spending';
 
 /** Whether a gap makes settled cash outside trading (`wallet` or `spending`) unreadable. */
 function blocksOutsideSafeCash(g: Gap): boolean {
@@ -206,89 +186,6 @@ export function computeSafeOutsideCash(
   }
 
   return { status: 'known', amount: total, cents, inTransitToSafe, reason: null };
-}
-
-// ---------------------------------------------------------------- Pillar 1: unified safe money + bills target
-
-/**
- * Resolve the single unified safe-money figure from the person's explicit target and upcoming bills (`live/risk/bills.ts`).
- *
- * - Reuses `toImpactBills` & `parseBillAmount` from `live/risk/bills.ts` (one calculation, zero drift).
- * - Malformed active bills flag `status: 'unknown'` instead of silently dropping them.
- * - When `explicitTarget` is `null` and active bills exist, the figure is pre-filled from `billsTotal`.
- * - When both exist, `effectiveTarget = max(explicitTarget, billsTotal)` so bills are always covered.
- */
-export function resolveSafeTarget(explicitTargetRaw: Dec | null, bills: readonly Bill[], now: number): SafeTargetResult {
-  let explicitTarget: bigint | null = null;
-  if (explicitTargetRaw !== null) {
-    const parsed = parseExactDec(explicitTargetRaw, true);
-    if (parsed === null) {
-      return {
-        status: 'unknown',
-        explicitTarget: null,
-        billsTotal: null,
-        effectiveTarget: null,
-        suggestedFromBills: null,
-        extraCushion: 0n,
-        reason: 'Your safe-money figure couldn’t be read.',
-      };
-    }
-    explicitTarget = parsed;
-  }
-
-  const impactBills = toImpactBills(bills, now);
-  let billsTotal = 0n;
-  for (const b of impactBills) {
-    if (b.locked) continue;
-    const amt = parseBillAmount(b.amount);
-    if (amt === null) {
-      return {
-        status: 'unknown',
-        explicitTarget,
-        billsTotal: null,
-        effectiveTarget: null,
-        suggestedFromBills: null,
-        extraCushion: 0n,
-        reason: 'One of your saved bills can’t be read.',
-      };
-    }
-    billsTotal += amt;
-  }
-
-  if (explicitTarget === null && billsTotal === 0n) {
-    return {
-      status: 'unset',
-      explicitTarget: null,
-      billsTotal: 0n,
-      effectiveTarget: null,
-      suggestedFromBills: null,
-      extraCushion: 0n,
-      reason: null,
-    };
-  }
-
-  if (explicitTarget === null) {
-    return {
-      status: 'known',
-      explicitTarget: null,
-      billsTotal,
-      effectiveTarget: billsTotal,
-      suggestedFromBills: billsTotal,
-      extraCushion: 0n,
-      reason: null,
-    };
-  }
-
-  const effectiveTarget = maxBig(explicitTarget, billsTotal);
-  return {
-    status: 'known',
-    explicitTarget,
-    billsTotal,
-    effectiveTarget,
-    suggestedFromBills: billsTotal > 0n ? billsTotal : null,
-    extraCushion: effectiveTarget - billsTotal,
-    reason: null,
-  };
 }
 
 // ---------------------------------------------------------------- Pillar 4 & 2: forced-close preservation proof

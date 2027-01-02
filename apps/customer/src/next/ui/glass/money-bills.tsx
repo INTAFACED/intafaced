@@ -1,4 +1,5 @@
 import { useBillsInPayday } from '../rooms/payday/index.tsx';
+import { whichDollars } from '../../base/command/numbers.ts';
 /**
  * Quiet Night-look Safe money & upcoming bills pane on Money (next 45 days).
  * Behind the off-by-default `one-line` switch, "Money that must stay safe" and "Upcoming bills" live in one place
@@ -15,7 +16,8 @@ import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { useBillNoted } from '../columns/bill-noted.ts';
-import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import { plainly } from '../columns/number.ts';
 import { Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -124,6 +126,11 @@ export function BillsPane(): JSX.Element | null {
       setError('Enter a name for this bill.');
       return;
     }
+    const which = whichDollars(cleanAmount);
+    if (which) {
+      setError(which);
+      return;
+    }
     if (!isDec(cleanAmount) || cmp(cleanAmount, '0') <= 0) {
       setError('Enter an amount above zero.');
       return;
@@ -180,6 +187,11 @@ export function BillsPane(): JSX.Element | null {
       return;
     }
     const clean = plainly(trimmed.replace(/^\$\s*/, ''));
+    const which = whichDollars(clean);
+    if (which) {
+      setSafeErr(which);
+      return;
+    }
     if (!isDec(clean) || cmp(clean, '0') < 0) {
       setSafeErr('Enter a dollar amount of zero or more.');
       return;

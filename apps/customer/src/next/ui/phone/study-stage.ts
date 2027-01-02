@@ -6,18 +6,30 @@ import { cmp, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
 import type { Mark as Own } from '../columns/chart.tsx';
-import { isAnchor, valuesAt } from '../desk/chart/anchors.ts';
-import { shapeInk } from '../desk/chart/shapes.ts';
-import { grips, kindOf, moved, movesBy, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
-import { Slot } from '../desk/chart/loop.ts';
+import { valuesAt } from '../desk/chart/anchors.ts';
+import '../desk/chart/counts.ts';
+import { shapeInk } from '../desk/chart/shape-ink.ts';
+import {
+  grips,
+  isAnchor,
+  kindOf,
+  moved,
+  movesBy,
+  spotsOf,
+  type Drawing,
+  type Grip,
+  type Shape,
+  type Spot,
+} from '../desk/chart/drawings.ts';
+import { Slot } from '../desk/chart/slot.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
-import { placeOf } from '../columns/trail.ts';
+import { placeOf } from '../columns/market-place.ts';
 import { WHY_NONE } from '../desk/chart/city-sessions.ts';
 import { pricesOf } from '../desk/chart/profile.ts';
 import { Stage, type Shown } from '../desk/chart/stage.ts';
 import { isHole } from '../desk/chart/steps.ts';
-import { figure, nameOf, studyOf, type Used } from '../desk/chart/studies.ts';
+import { figure, nameOf, studyOf, type Used } from '../desk/chart/own-studies.ts';
 import { corner, face, faceIs, plotInk as ink, setFace } from '../desk/look/chart.ts';
 import { DOWN, UP, look, round } from '../glass/tone.ts';
 import type { Hand } from './study-thumb.ts';
@@ -263,7 +275,7 @@ export class PhoneStage extends Stage {
   }
   /** It only asks: letting go opens the review of it, and an alert moves. */
   private pulled(mark: Mark, y0: number): Hand {
-    this.drag = { mark, from: mark.value, to: mark.value, y: y0, moved: false, move: undefined };
+    this.money.take(mark, y0, 0, true);
     this.lay('live');
     const over = (): void => {
       this.pointer = null;
@@ -273,22 +285,19 @@ export class PhoneStage extends Stage {
     };
     return {
       go: (_x, y) => {
-        const d = this.drag;
-        if (!d) return;
-        d.moved = true;
-        d.to = this.tug(y);
+        if (!this.money.to(y)) return;
         this.pointer = { x: this.X - 1, y };
         this.keys = false;
         this.redraw();
       },
       end: (x, y, far) => {
         if (far) this.dropped({ x, y });
-        else this.letGo();
+        else this.money.letGo();
         over();
         return !far;
       },
       drop: () => {
-        this.letGo();
+        this.money.letGo();
         this.manual = null;
         over();
       },

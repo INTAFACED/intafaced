@@ -17,43 +17,22 @@ import { handleIn, putAs } from '../pay/elsewhere.ts';
 import { usePay, useTellsRoom } from '../pay/here.ts';
 import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
-import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can.ts';
-import { MadeOf } from './home.tsx';
+import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can-pay.ts';
+import { MadeOf } from './home-rows.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
-import { Why, useMove } from './state.tsx';
+import { Why } from './state.tsx';
+import { useMove } from './state-move.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
 import { heldAt, heldShort, notSaid, useByName, useLeaves } from './leaves.ts';
 import { BecauseOf } from './because.tsx';
-import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
-import {
-  Face,
-  Fact,
-  Field,
-  Go,
-  Head,
-  HouseIs,
-  Left,
-  Part,
-  Rest,
-  Row,
-  Sign,
-  Tabs,
-  Words,
-  cash,
-  hour,
-  many,
-  pct,
-  tone,
-  useCol,
-  useKnown,
-  useOpen,
-  usePlug,
-  when,
-  useSomeRead,
-} from './kit.tsx';
+import { Stretch } from './stretch.tsx';
+import { At, Back, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
+import { Face, HouseIs, Left, Sign, hour, useKnown, useOpen, usePlug, when, useSomeRead } from './kit.tsx';
+import { Fact, Field, Go, Head, Part, Rest, Row, Tabs, Words, useCol } from './pieces.tsx';
+import { cash, many, pct, tone } from './figure.ts';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
 import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
@@ -597,7 +576,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
               ) : s.at ? (
                 hour(s.at)
               ) : (
-                ''
+                s.due
               )
             }
           />

@@ -163,6 +163,9 @@ export const SENTENCES = {
     Card: 'Tarjeta',
     'Card •• {tail}': 'Tarjeta •• {tail}',
     'Your wallet': 'Tu billetera',
+    'Your INTAFACED wallet': 'Tu billetera de INTAFACED',
+    '{wallet} is open. This is paid from your INTAFACED wallet.': '{wallet} está abierta. Esto se paga desde tu billetera de INTAFACED.',
+    'Open your INTAFACED wallet': 'Abrí tu billetera de INTAFACED',
     'Reading your card': 'Leyendo tu tarjeta',
     'This card can’t pay this right now': 'Esta tarjeta no puede pagar esto ahora',
     'Loading balance': 'Cargando el saldo',
@@ -356,8 +359,17 @@ export const SENTENCES = {
     'Payment in progress': 'Pago en curso',
     'Someone is paying this now. If their payment fails, you can pay here.':
       'Alguien está pagando esto ahora. Si su pago falla, podés pagar acá.',
-    'Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.':
-      'Alguien lo aprobó y todavía no lo envió. Si no llega nada, podés pagar acá a partir de las {time}.',
+    'Someone approved this and hasn’t sent it yet.': 'Alguien lo aprobó y todavía no lo envió.',
+    'Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from about {time}.':
+      'Alguien lo aprobó y todavía no lo envió. Si no llega nada, podés pagar acá más o menos a partir de las {time}.',
+    'An approved payment didn’t arrive in time. You can pay here from about {time}.':
+      'Un pago aprobado no llegó a tiempo. Podés pagar acá más o menos a partir de las {time}.',
+    'An approved payment didn’t arrive in time. This link opens again in a moment.':
+      'Un pago aprobado no llegó a tiempo. Este enlace se vuelve a abrir en un momento.',
+    'Somebody else paid this. Nothing left your wallet.': 'Lo pagó otra persona. No salió nada de tu billetera.',
+    'Not sent in time': 'No se envió a tiempo',
+    'The time to send it is over. We’re checking that nothing left your wallet.':
+      'Se terminó el tiempo para enviarlo. Estamos comprobando que no haya salido nada de tu billetera.',
     'Was that you? Open the wallet you approved it with, and send it from there.':
       '¿Fuiste vos? Abrí la billetera con la que lo aprobaste y envialo desde ahí.',
     'Payment link expired': 'El enlace de pago venció',
@@ -536,6 +548,10 @@ export const SENTENCES = {
     'Your limit lets {amount} go now.': 'Tu límite deja salir {amount} por ahora.',
     'Your limit lets nothing more go now.': 'Tu límite no deja salir nada más por ahora.',
     'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
+    'You can raise it to {amount}. That counts 24 hours after you ask.':
+      'Podés subirlo a {amount}. Cuenta 24 horas después de que lo pidas.',
+    'Your {amount} a day counts from {when}.': 'Tu límite de {amount} por día cuenta desde {when}.',
+    'Raise your daily limit': 'Subir tu límite diario',
     'Your available balance can’t be read right now.': 'No pudimos leer con cuánto podés pagar.',
     '{amount} in your wallet': '{amount} en tu billetera',
     '{amount} in {wallet}': '{amount} en {wallet}',
@@ -868,6 +884,7 @@ export const SENTENCES = {
     'This was paid by phone just now. If you have taken cash for it, hand it back.':
       'Recién pagaron esto con el teléfono. Si ya cobraste en efectivo, devolvelo.',
     '{amount} received': '{amount} recibidos',
+    '{amount} reversed': '{amount} revertidos',
     'The whole bill is paid: {amount}': 'La cuenta está pagada completa: {amount}',
     'The whole bill was paid: {amount}. {back} of it went back.': 'La cuenta se pagó completa: {amount}. De eso se devolvieron {back}.',
     'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
@@ -886,6 +903,7 @@ export const SENTENCES = {
     '{amount} given back in cash': '{amount} devueltos en efectivo',
     cash: 'efectivo',
     received: 'recibido',
+    reversed: 'revertido',
     'closed, not paid': 'cerrado, sin pagar',
     'not paid yet': 'sin pagar todavía',
     'Newest today, by you': 'Lo último de hoy, tuyo',
@@ -1029,6 +1047,7 @@ export const SENTENCES = {
       'Escribí el PIN que te dio el dueño. En este teléfono dura doce horas.',
     'Open the shop again for this account.': 'Abrí el negocio de nuevo con esta cuenta.',
     'The drawer isn’t open. Open it first.': 'La caja no está abierta. Abrila primero.',
+    'Give the shop its own name first. This one reads as ours.': 'Ponele antes al negocio su propio nombre. Este parece nuestro.',
     'That is more than what is left of this bill.': 'Es más de lo que queda de esta cuenta.',
     'This sale can’t be written down like this.': 'Esta venta no se puede anotar así.',
     'This shop has no wallet yet. Its owner signs in on this page once, and then codes work.':
@@ -1482,6 +1501,10 @@ export const REFUSED = {
   'next.pay_short': [
     'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
     'Ahora tenés menos para pagar que hace un momento. No se envió nada. Revisá el importe.',
+  ],
+  'next.ours_pays': [
+    'This is paid from your INTAFACED wallet. Open that one, then pay. Nothing was signed.',
+    'Esto se paga desde tu billetera de INTAFACED. Abrí esa y después pagá. No se firmó nada.',
   ],
   'next.price_changed': [
     'The price just changed. Review it again. Nothing was signed.',

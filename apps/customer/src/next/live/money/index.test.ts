@@ -301,6 +301,29 @@ describe('whose money it is', () => {
       expect(money.ownAccount.read()).toMatchObject({ value: { everything: '10050', free: '10000' } });
     });
 
+    // Catches: the total of two wallets told as what they had, where the one that isn't open never said what lies in it (#23435).
+    it('says that an older total is a part where another wallet was missing in it, and not where all of them were in it', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', no);
+      await theirs();
+      const all = await opened();
+      const shown = () => {
+        const now = all.drawnAccount.read();
+        return 'value' in now && [now.is, now.value.everything, now.value.part];
+      };
+      expect(shown()).toEqual(['known', '19999', true]);
+      reading('b:0xann').set(no);
+      expect(shown()).toEqual(['old', '19999', true]);
+      reading('b:0xann').set(ok([{ asset: 'USDC', free: '9850', locked: '0', total: '9850' }]));
+      const other = [...w.readings].find(([key, one]) => key.startsWith('next-wallet:') && one.read() === no)![1];
+      other.set(rows('50'));
+      expect(shown()).toEqual(['known', '20049', undefined]);
+      reading('b:0xann').set(no);
+      expect(shown()).toEqual(['old', '20049', undefined]);
+    });
+
     // Catches: $300 behind the orders of one wallet counted with whichever wallet is open, or with none, and its fills gone from Activity.
     it('counts what a wallet holds for its orders, and what they traded, with that wallet and once', async () => {
       account('0xann', 'ann', '9850');
@@ -375,6 +398,42 @@ describe('whose money it is', () => {
       // who trades or pays from the open one misses nothing
       const own = (await load('./index')).gaps.read();
       expect('value' in own && own.value).toEqual([]);
+    });
+
+    // Catches: a dash for "Everything you have" on Home from the moment they connect MetaMask until they allow trading with it, while $10,050 lies in their
+    // other wallet (the beta, 2 Jan 2027).
+    it('draws the same total while the open one isn’t connected for trading, and gives it nothing to trade with', async () => {
+      account('0xann', 'ann', '0');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      const refused = { data: null, failure: { message: 'This wallet is not connected to your account.', code: UNCONNECTED }, at: 0 };
+      for (const key of w.answers.keys()) if (key.includes('0xann') && key !== 'wallet 0xann') w.answers.set(key, refused);
+      for (const key of ['f:0xann:origins', 'funding:0xann']) w.answers.set(key, refused);
+      const { derive } = await load('../store');
+      const up = { venue: { id: 'v', displayName: 'Test', practice: true }, chainId: 84532, deposit };
+      w.venueStatus.set({ up, closed: null });
+      w.venueSays.set({ value: up, at: 2 });
+      const connections = ['0xMADE', '0xOLD'].map((address) => ({ address, status: 'live' }));
+      w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
+      w.answers.set('next-hands-in:ann', ok(null));
+      w.answers.set('next-next-door', ok([]));
+      const stands = (address: string) => ({ account: address, stands: address, copy: null });
+      for (const address of ['0xmade', '0xold']) w.answers.set(`next-money-copy-of:${address}:ann`, lately(stands(address)));
+      const standing = derive((get) => {
+        const { address } = get(w.owner as never) as { address: string };
+        return { is: 'known', at: 1, value: address === '0xann' ? null : { account: address, copy: false, paidElsewhere: null } };
+      });
+      (await load('./copied')).asksWhich(standing as never);
+      const all = await opened();
+      const gaps = all.missing.read();
+      expect('value' in gaps && gaps.value).toMatchObject([{ id: 'trading', unconnected: true }]);
+      expect(all.drawnAccount.read()).toMatchObject({
+        is: 'known',
+        value: { everything: '10199', here: '149', equity: null, inTrading: null, free: null },
+      });
+      expect(all.ownAccount.read()).toMatchObject({ is: 'unknown' });
     });
 
     // Catches: a total that jumps by what is under way when they switch, and $499 that read as come in with one wallet open and as gone with the other.
@@ -1273,6 +1332,38 @@ describe('whose money it is', () => {
     w.userId.set('ben');
     w.owner.set({ address: '0xben', unknown: false });
     expect(JSON.stringify([money.drawnAccount.read(), money.holdings.read()])).not.toMatch(/1210|1010|200/);
+  });
+
+  // Catches: "What you had at 05:35: $10,000.00" on a page whose wallet never answered, while they had $11,001.52 at that time (#23435).
+  it('says of a total that lacked a place from the start that it is a part, also once trading is silent as well', async () => {
+    account('0xann', 'ann', '1000');
+    w.answers.set('wallet', no);
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const money = await load('./index');
+    const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+    const part = () => {
+      const now = money.drawnAccount.read();
+      return 'value' in now && [now.is, now.value.everything, now.value.part];
+    };
+    expect(part()).toEqual(['known', '1000', true]);
+    const [balances, inWallet] = [reading('b:0xann'), reading('next-wallet:')];
+    // the account's own answer alone grows old, and nothing stands in for a place: as on the beta
+    const summary = reading('perps-account-summary:0xann');
+    const answered = summary.read();
+    summary.set(no);
+    expect(part()).toEqual(['old', '1000', true]);
+    summary.set(answered);
+    balances.set(no);
+    expect(part()).toEqual(['old', '1000', true]);
+
+    // both answer: that one is whole, and so is what stands of it later
+    balances.set(ok([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+    inWallet.set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '200' }], unread: [] }));
+    expect(part()).toEqual(['known', '1200', undefined]);
+    balances.set(no);
+    expect(part()).toEqual(['old', '1200', undefined]);
   });
 
   // Catches: a partner that stays away freezing the total for good.
@@ -3103,6 +3194,80 @@ describe('whose money it is', () => {
     expect(money.preparedStatements!.read()).toEqual(money.statements.read());
   });
 
+  // Catches: "Still reading your months…" for as long as the exchange holds back the past price of one coin they traded (#23303).
+  it('stops waiting for a past price that doesn’t come, says why, and tells the month once it is there', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', '620.5');
+    history('0xann');
+    w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' } };
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '620.5'), lies('HYPE', '10')]));
+    const rest = { venueClientOrderId: null, symbol: 'HYPE-USDC', role: 'taker', venueFee: '0', builderFee: '0', feeAsset: 'USDC' };
+    const filledAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '40', amount: '10', realisedPnl: null, filledAt };
+    w.answers.set('next-fills-all:0xann', { ...ok([bought]), at: Date.now() });
+    const { moneyWith } = await openStatements();
+    const { statements } = moneyWith();
+    const key = 'next-past:HYPE-USDC 1d';
+    const says = (answer: object) => {
+      w.answers.set(key, answer as never);
+      w.readings.get(key)?.set(answer as never);
+    };
+    // it is on its way, or the exchange holds it back (`answered`)
+    says({ data: null, failure: null, at: 0 });
+    expect(statements.read()).toEqual({ is: 'loading' });
+    vi.setSystemTime(Date.now() + 5_900);
+    expect(statements.read()).toEqual({ is: 'loading' });
+    vi.setSystemTime(Date.now() + 100);
+    expect(statements.read()).toEqual({ is: 'unknown', why: 'The price of HYPE before then is unknown.' });
+    alwaysAt('HYPE-USDC', '40');
+    says(w.answers.get(key)!);
+    expect(statements.read()).toMatchObject({ is: 'known', value: [{ id: '2026-12', running: true }] });
+  });
+
+  // Catches: "Still reading what moved…" and "Still reading your tax reports…" for as long as the exchange holds back one past price (#23337).
+  it('lists what moved without a past price that doesn’t come, says what isn’t known, and fills it in once it is there', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', '620.5');
+    history('0xann');
+    w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' } };
+    const filledAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    // its fee was taken in another coin, so only that coin's past price says what it cost
+    const rest = { venueClientOrderId: null, symbol: 'ETH-USDC', role: 'taker', builderFee: '0', realisedPnl: null, filledAt };
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '40', amount: '10', venueFee: '0.1', feeAsset: 'HYPE' };
+    w.answers.set('next-fills-all:0xann', { ...ok([bought]), at: Date.now() });
+    const arrivedAt = new Date(Date.now() - 4 * 86_400_000).toISOString();
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt }]));
+    const { moneyWith } = await load('./rooms');
+    const money = moneyWith();
+    const key = 'next-past:HYPE-USDC 1d';
+    const says = (answer: object) => {
+      w.answers.set(key, answer as never);
+      w.readings.get(key)?.set(answer as never);
+    };
+    const [moves, all, years] = [money.activity({ what: 'money' }), money.activity({}), money.years!];
+    says({ data: null, failure: null, at: 0 });
+    expect([moves.read(), all.read(), years.read()]).toEqual(Array(3).fill({ is: 'loading' }));
+    vi.setSystemTime(Date.now() + 5_900);
+    expect([moves.read(), years.read()]).toEqual(Array(2).fill({ is: 'loading' }));
+    vi.setSystemTime(Date.now() + 100);
+    expect(moves.read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], sums: { in: '1000' } } });
+    const now = all.read();
+    if (!('value' in now)) throw new Error(now.is);
+    // what the fee was worth isn't known, and is never shown as nothing
+    expect(now.value.lines.find((one) => one.what === 'trade')).toMatchObject({ fee: null });
+    expect(years.read()).toEqual({
+      is: 'unknown',
+      why: expect.stringMatching(/^The price of HYPE on .* is unknown, so the fees have no total\.$/),
+    });
+    alwaysAt('HYPE-USDC', '40');
+    says(w.answers.get(key)!);
+    expect(years.read()).toMatchObject({ is: 'known', value: [{ id: '2026', fees: '-4' }] });
+    expect(all.read()).toMatchObject({ is: 'known', value: { sums: { in: '1000', fees: '-4' } } });
+  });
+
   // Catches: a second person seeing the first person's month as that file arrives.
   it('reads the months for the person here when they arrive', async () => {
     account('0xann', 'ann', '1020.5');
@@ -3418,6 +3583,31 @@ describe('whose money it is', () => {
     for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
       expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
   });
+  // Catches: two shop payments that no line told of, under sums that stood as whole, while the network's reader was hours behind (#23360).
+  it('says from when the wallet’s lines are missing while its network is read late, and adds nothing up', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await openStatements();
+    const { clockTime, dayDate } = await import('../../../shared/time');
+    const passage = { network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows: [], costs: [] };
+    const money = moneyWith();
+    const [all, moves, trades] = [money.activity(), money.activity({ what: 'money' }), money.activity({ what: 'trades' })];
+    const behindSince = Date.now() - 3 * 86_400_000;
+    all.read();
+    const list = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    list.set(ok({ ...passage, behindSince }));
+    const why = `Your wallet transfers on Base Sepolia since ${dayDate(behindSince)}, ${clockTime(behindSince)} are still loading`;
+    for (const one of [all, moves]) expect(one.read()).toMatchObject({ is: 'known', value: { sums: null, coming: [why] } });
+    // what the trades come to is the exchange's alone, and so is the calendar
+    expect(money.days!('1M').read().is).toBe('known');
+    expect(trades.read()).toMatchObject({ value: { sums: { earned: expect.any(String) } } });
+
+    list.set(ok(passage));
+    for (const one of [all, moves]) {
+      expect(one.read()).toMatchObject({ value: { sums: { in: '1000' } } });
+      expect(one.read()).not.toHaveProperty('value.coming');
+    }
+  });
   // Catches: a failed list of withdrawals or of what was sent told as "nothing left trading", so that profit already taken out was offered again (#19651).
   it('knows what left trading only once the exchange’s lists of it are read', async () => {
     account('0xann', 'ann', '1020.5');
@@ -3670,6 +3860,28 @@ describe('whose money it is', () => {
     const row = { hash: '0xa', id: 'w', at: Date.now(), network: 'Test', asset: 'USDC', amount: '249', way: 'in', with: '0xb', sure: true };
     reading('next-passage:')[1].set(ok({ ...passage, rows: [{ ...row, failed: false, link: null }] }));
     expect(all.read()).toMatchObject({ value: { sums: { in: '1249', out: '0' } } });
+  });
+  // Catches: "No transfers yet" for somebody who just paid five people, while the service behind the wallet's list still reads the network.
+  it('says that newer transfers are missing until the wallet’s list has caught up', async () => {
+    account('0xann', 'ann', '1020.5');
+    traded();
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, at: 2 });
+    const passage = { network: 'Base Sepolia', chainId: 84532, from: 1, coins: null, costs: [], rows: [] };
+    w.answers.set('passage', ok({ ...passage, from: null, behindSince: null }));
+    const money = (await load('./rooms')).moneyWith();
+    const all = money.activity({ what: 'money' });
+    const coming = ['Your wallet transfers on Base Sepolia are still loading'];
+    expect(all.read()).toMatchObject({ value: { lines: [{ amount: '1000' }], sums: null, coming, gaps: [] } });
+    // funding is on the exchange's list, and that one is whole
+    expect(money.activity({ what: 'funding' }).read()).not.toHaveProperty('value.coming');
+    expect(money.activity({ what: 'funding' }).read()).toMatchObject({ value: { sums: { funding: expect.any(String) } } });
+    const reading = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    reading.set({ data: null, failure: { message: 'Closed.' }, at: 3 });
+    expect(all.read()).toMatchObject({ value: { coming: ['Your wallet transfers on Base Sepolia couldn’t be read'] } });
+    reading.set(ok(passage));
+    expect(all.read()).toMatchObject({ value: { sums: { in: '1000' } } });
+    expect(all.read()).not.toHaveProperty('value.coming');
   });
   // Catches: half a minute of "still being read" for everybody who just got their play money: it is there from the start, and no list ever tells of it.
   it('doesn’t wait for a list of the play money that an account begins with, and does for what came after it', async () => {

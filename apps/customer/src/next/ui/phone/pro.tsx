@@ -3,6 +3,7 @@
  * own ticket (`usePlan`): the same rules, the same words for what is missing and the same order in the end. Here it is only drawn for one thumb.
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { unsureIn, type Counts } from '../../base/command/field-number.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
@@ -17,20 +18,23 @@ import { needsAccount } from '../../base/ticket-terms.ts';
 import { FIRST_TRAIL, trailBehind, TRAILS } from '../../base/trail.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Market, Side } from '../../plug.ts';
-import { youCanUse } from '../columns/can.ts';
+import { youCanUse } from '../columns/can-pay.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { Fresh } from '../columns/fresh.tsx';
-import { Face, cash, many, pct, plain, priced, tone, useAsset, useDoor, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { Face, plain, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { useAsset, useDoor } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { OrderNote } from '../columns/note.tsx';
 import { SpreadField, useSlips } from '../columns/spread.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { known } from '../columns/trail.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { DeskEvents, Engine, Shell, type DeskEventState } from '../desk/core.tsx';
 import { DraftKeeper, makeDrafts, useDraftEpoch, type Drafts, type Typed } from '../desk/drafts.ts';
 import { asMeant, RUNGS, shifted, usePlan, valid, type Plan } from '../desk/parts/plan.ts';
 import { coverage } from '../desk/protection.ts';
 import { costs, gets, makes } from './cents.ts';
-import { Chips, End, Fact, GoBar, Tick, Top, useTyped, within } from './forms.tsx';
+import { Chips, End, Fact, GoBar, Tick, Top, useTyped } from './forms.tsx';
 import { useOpens } from './opens.ts';
 import { placeOf } from './place.ts';
 import { ProBook } from './pro-book.tsx';
@@ -266,7 +270,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
       : sums.margin && t.free && valid(t.free)
         ? (toPixel(sums.margin) / toPixel(t.free)) * 100
         : 0,
-    empty = t.sizeText === '' && t.issue === EMPTY,
+    empty = (t.sizeText === '' || unsureIn(t.sizeText) !== null) && t.issue === EMPTY,
     issue = t.issue && !empty ? plain(t.issue) : null,
     targetAt = t.targets.fields.length > 0 ? null : t.targetValue || null,
     now = (what: Edit, [, above, below]: readonly [string, string, string], higher: boolean): Dec | '' => {
@@ -275,6 +279,13 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
     };
   const chips = (what: Edit, higher: boolean): readonly (readonly [string, string])[] =>
     AWAY[what].map((x) => [`${higher ? '+' : '−'}${x[0]}`, now(what, x, higher)] as const);
+  const typed = (x: string): void => {
+    if (slid && !selected) {
+      t.unitTo(slid);
+      t.sizeTo(x);
+      slides(null);
+    } else t.typeSize(x);
+  };
   const unitTo = (to: Plan['unit']): void => {
     // The same order counted the other way, in the figures the engine has for it.
     const next = to === 'base' ? v?.size : to === 'quote' ? v?.value && noBetter(v.value) : null,
@@ -504,18 +515,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                   />
                 )}
               </div>
-              <Num
-                label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'}
-                value={t.sizeText}
-                have={(selected ? t.closeIn : t.unit) === 'base' && v?.size ? v.size : null}
-                set={(x) => {
-                  if (slid && !selected) {
-                    t.unitTo(slid);
-                    t.sizeTo(x);
-                    slides(null);
-                  } else t.typeSize(x);
-                }}
-              />
+              <Num label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'} value={t.sizeText} counts={t.sizeCounts} set={typed} />
               <small>
                 {v?.size
                   ? (selected ? t.closeIn : t.unit) === 'base'
@@ -526,6 +526,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                     : '–'}
               </small>
             </div>
+            <WhichNumber value={t.sizeText} pick={typed} unit={t.sizeCounts === 'dollars' ? '$' : base} />
             {byLoss ? (
               <Chips
                 of={(t.unit === 'loss' ? LOSS_SHARES : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const))
@@ -649,7 +650,9 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
         {t.trail && !selected ? <p className="f-say">{trailBehind(t.trail, side, (x) => priced(m, x))}. The exchange moves it.</p> : null}
         {!selected && !t.spread ? (
           <>
-            {t.targets.fields.length > 0 ? <TargetList targets={t.targets} parts={v?.targets} here={() => turn('target')} /> : null}
+            {t.targets.fields.length > 0 ? (
+              <TargetList targets={t.targets} near={q?.mark} parts={v?.targets} here={() => turn('target')} />
+            ) : null}
             <MoreTargets targets={t.targets} at={targetAt} />
           </>
         ) : null}
@@ -796,16 +799,16 @@ function Num({
   label,
   value,
   set,
-  have = null,
+  counts,
   focus,
 }: {
   label: string;
   value: string;
   set(to: string): void;
-  have?: Dec | null;
+  counts?: Counts | undefined;
   focus?: () => void;
 }): JSX.Element {
-  const n = useTyped(value, set, within(have)),
+  const n = useTyped(value, set, counts),
     ref = useRef<HTMLInputElement>(null);
   return (
     <input

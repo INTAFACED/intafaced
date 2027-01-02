@@ -1,9 +1,11 @@
 /** Paying people on the Mac: the same form, review and pages as on the phone, in the hand of the Money room and in the sheet over any other room. */
 import { useContext, useEffect, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
-import { HouseIs, Sign, useOpen, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { HouseIs, Sign, useOpen, usePlug, type Step } from '../columns/kit.tsx';
+import { useStep } from '../columns/pieces.tsx';
 import { useSpokenField } from '../../speech/field.ts';
 import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
@@ -11,7 +13,8 @@ import { useSpeech } from '../../speech/speech.ts';
 import { SpeechSwitch } from '../../speech/switch.tsx';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
-import { plainly, useNumber } from '../columns/number.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
+import { useNumber } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
 import { broughtFor } from '../columns/trail.ts';
 import { ENTER } from '../../base/keys.ts';
@@ -43,32 +46,11 @@ import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, t
 import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
-import {
-  answerOf,
-  at as nameOf,
-  changedOf,
-  dayOf,
-  fullDay,
-  hasPaid,
-  keyOf,
-  lastOf,
-  meansOf,
-  mustSays,
-  NAME_CHANGED,
-  namesNow,
-  needsMe,
-  owedOf,
-  saysOf,
-  stateOf,
-  runsSay,
-  short,
-  spokenThere,
-  sum,
-  whoSees,
-  withOf,
-} from './words.ts';
+import { answerOf, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
+import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
 import { Before } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
+import { useRaise } from './limit-words.ts';
 import { MyCode } from './my-code.tsx';
 import './pay.css';
 
@@ -114,6 +96,7 @@ export function GlassPay({
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
+    raise = useRaise(f.short),
     bring = useBring(lack, (page) => open('bring', broughtFor(page, { k: 'pay', ...f.filled }))),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
@@ -122,7 +105,7 @@ export function GlassPay({
     { say, money } = speech,
     isSpanish = speech.lang === 'es',
     spoken = useSpokenField(f.text, f.type),
-    number = useNumber(f.text, f.type, { group: true }),
+    number = useNumber(f.text, f.type, { group: true, counts: 'dollars' }),
     typed = isSpanish
       ? { value: spoken.value, left: undefined, onChange: (e: ChangeEvent<HTMLInputElement>) => spoken.hear(e.target.value) }
       : number;
@@ -158,7 +141,7 @@ export function GlassPay({
   const stops = f.bad?.weight === 'stops',
     cut = cutNow(f),
     off = asking || (f.way === 'pay' ? !f.draft : !f.request),
-    step = inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined, speech),
+    step = inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? raise ?? bring) : undefined, speech),
     enter = (e: React.KeyboardEvent): void => {
       if (pressedEnter(e) && !off && !step) press();
     };
@@ -200,7 +183,7 @@ export function GlassPay({
           </div>
         </label>
       </div>
-      {isSpanish ? <Meant of={spoken.read} pick={spoken.hear} /> : null}
+      {isSpanish ? <Meant of={spoken.read} pick={spoken.hear} /> : <WhichNumber value={f.text} pick={f.type} unit="$" />}
       <Who f={f} enter={enter} />
       {f.way === 'split' && f.who.length ? <Shares f={f} /> : null}
       <label className="m-line">
@@ -415,7 +398,9 @@ function Share({
   set(t: string | null): void;
   drop(): void;
 }): JSX.Element {
-  const [types, begin] = useState(false);
+  const [types, begin] = useState(false),
+    typed = useNumber(own ?? '', (t) => set(t || null), { counts: 'dollars' }),
+    unsure = unsureIn(own ?? '') !== null;
   return (
     <div>
       <button type="button" className="pay-off" aria-label={`Leave ${nameOf(p)} out`} onClick={drop}>
@@ -428,14 +413,15 @@ function Share({
         inputMode="decimal"
         autoComplete="off"
         placeholder="–"
-        value={types ? (own ?? '') : value ? sum(value) : ''}
+        value={types || unsure ? typed.value : value ? sum(value) : ''}
         onFocus={() => begin(true)}
-        onBlur={() => begin(false)}
-        onChange={(e) => {
-          const t = plainly(e.target.value.replace(/[^\d.,]/g, ''));
-          set(t === '' ? null : t);
+        onBlur={() => {
+          typed.left();
+          begin(false);
         }}
+        onChange={typed.onChange}
       />
+      <WhichNumber value={own ?? ''} pick={set} unit="$" />
     </div>
   );
 }

@@ -709,7 +709,7 @@ export default {
   'Hand it in now. From then on nothing leaves for {n} days.': 'Entrégala ahora. Desde entonces no sale nada durante {n} días.',
   'Hasn’t started yet': 'Aún no ha empezado',
   'Have an invoice? Paste its text{a}': '¿Tienes una factura? Pega su texto{a}',
-  'Have four friends ready': 'Ten cuatro amigos listos',
+  'Have five friends ready': 'Ten cinco amigos listos',
   'Heir: {name} {name2}, once your main key was silent for {n} days. They can’t ask for it yet: that part comes later':
     'Heredero: {name} {name2}, cuando tu clave principal lleve {n} días en silencio. Todavía no puede pedirla: esa parte viene después',
   'Heir: {name} {name2}. They can ask for it once your main key was silent for {n} days':
@@ -1813,6 +1813,7 @@ export default {
   'pending request, {name}': 'solicitud pendiente, {name}',
   read: 'leído',
   received: 'recibido',
+  reversed: 'revertido',
   running: 'en marcha',
   sending: 'enviando',
   signed: 'firmado',
@@ -1907,6 +1908,7 @@ export default {
   '{cash} missing.': 'Faltan {cash}.',
   'Since {clock}: {name} took {cash}, you gave back {cash2}.': 'Desde las {clock}: {name} cobró {cash}, tú devolviste {cash2}.',
   'Since {clock}: {name} took {cash}.': 'Desde las {clock}: {name} cobró {cash}.',
+  'Since {clock}: {hands}': 'Desde las {clock}: {hands}',
   'Since {clock}: you gave back {cash}.': 'Desde las {clock}: devolviste {cash}.',
   'Amount with currency{a}': 'Importe con moneda{a}',
   'Amount, in dollars': 'Importe, en dólares',
@@ -1957,6 +1959,8 @@ export default {
   'This payment was reversed after it arrived. Check your account before you hand anything over.':
     'Este pago se revirtió después de llegar. Revisa tu cuenta antes de entregar algo.',
   'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+  'This payment was reversed. There is nothing to give back.': 'Este pago se revirtió. No hay nada que devolver.',
+  'This is less than a cent. Give it back in cash.': 'Esto es menos de un centavo. Devuélvelo en efectivo.',
   'This sale can’t be given back here. Give the money back in cash.':
     'Esta venta no se puede devolver aquí. Devuelve el dinero en efectivo.',
   // Dollars that go straight from the wallet to the partner that pays the shop.

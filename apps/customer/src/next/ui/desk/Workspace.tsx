@@ -128,6 +128,15 @@ export function KeyGuide() {
           <button className="minor" onClick={() => popup('keys')}>
             Change keys <Icon name="right" size={12} />
           </button>
+          <b>Selected chart</b>
+          {row('Interval', sign('15 enter'))}
+          {row('Market', sign('SOL enter'))}
+          {row('Keys back to the order', 'Esc')}
+          {row('Limit price', 'Press the price scale')}
+          {row('Alert at the pointer', sign('alt A'))}
+          {row('Newest candle', sign('alt R'))}
+          {row('Undo', sign('mod Z'))}
+          {row('Redo', sign('Ctrl Y'))}
         </section>
         <section>
           <b>Boxes</b>

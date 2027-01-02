@@ -13,7 +13,8 @@ import { deskOf, upTo } from '../desk/one-click-send.ts';
 import { useOffer } from '../sent/by-hand.ts';
 import { Judges, seen } from '../sent/judges.tsx';
 import { isSent, PART, scopeOf, sentOf, useSent, type Shown } from '../sent/sent.ts';
-import { useOpens, useTyping } from './opens.ts';
+import { useTyping } from './keyboard.ts';
+import { useOpens } from './opens.ts';
 import { tick } from './touch.ts';
 import './sent.css';
 
@@ -41,7 +42,7 @@ function Line({ at }: { at: number }): JSX.Element | null {
   const whole = (one: Shown): void => {
     const { of, line } = one;
     if (!isSent(of)) return;
-    open({ k: 'done', draft: of.sealed.draft, out: of.out, words: of.sealed.words, since: of.since, heard: of.heard }, at);
+    open({ k: 'done', draft: of.sealed.draft, out: of.out, words: of.sealed.words, since: of.since, heard: of.heard, scope: of.scope }, at);
     // What is still missing or still unknown stays, also once it was read.
     if (line.is !== 'bad' || line.rank >= PART) seen(p, one);
   };

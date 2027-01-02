@@ -6,6 +6,7 @@ import {
   amountSchema,
   backSchema,
   backToSignSchema,
+  backWaitsSchema,
   cardSaleSchema,
   counterSaleSchema,
   walletCardSaleSchema,
@@ -507,6 +508,16 @@ export const BACK_CANCEL = defineProcedure({
   output: backSchema,
   samples: nothingSamples,
 });
+/** Every refund of theirs that waits to be sent, the one that ends first first, however many sales came since. */
+export const BACKS_WAITING = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.waiting',
+  method: 'GET',
+  path: '/v1/backs/waiting',
+  access: signedIn,
+  refusals: WHO,
+  output: z.object({ waiting: z.array(backWaitsSchema) }),
+});
 /** Right before the seller's wallet sends a refund that it signed: one more look, and what it hands to the token. Null: it is there already. */
 export const BACK_SEND = defineProcedure({
   ...base,
@@ -893,6 +904,7 @@ export const COUNTER_SELL = defineProcedure({
     'get_paid.id_used': 'CONFLICT',
     'get_paid.no_wallet': 'PRECONDITION_FAILED',
     'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+    'get_paid.name_ours': 'BAD_REQUEST',
   },
   input: z
     .object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) })

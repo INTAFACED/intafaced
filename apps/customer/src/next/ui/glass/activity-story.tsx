@@ -6,22 +6,19 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { AGAIN, useAgain } from '../columns/again.ts';
-import { NOT_PUBLISHED, PENDING, booked, listed } from '../columns/cents.ts';
+import { NOT_PUBLISHED, booked, listed } from '../columns/cents-of.ts';
+import { PENDING } from '../columns/pending.ts';
 import { paidOn } from '../columns/happened.ts';
-import { Did, summed, useMove, Why } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { Did, summed, useMove } from '../columns/state-move.tsx';
 import {
   Face,
   Sign,
-  cash,
   day,
   everyTrade,
   hour,
-  inCoin,
   long,
-  many,
   plain,
-  priced,
-  tone,
   useKnown,
   useMarket,
   useOpen,
@@ -29,6 +26,7 @@ import {
   useSize,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, inCoin, many, priced, tone } from '../columns/figure.ts';
 import { useRecordOf } from '../columns/made.ts';
 import { GuardedNow, OrderRows } from '../columns/record.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
@@ -507,7 +505,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
                 v={
                   <>
                     <span />
-                    <em>{s.state === 'now' ? 'now' : s.at ? stamp(s.at, l.at) : ''}</em>
+                    <em>{s.state === 'now' ? 'now' : s.at ? stamp(s.at, l.at) : s.due}</em>
                   </>
                 }
               />

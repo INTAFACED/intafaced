@@ -162,6 +162,8 @@ export const pageSchema = z.object({
   busyUntil: instantSchema.nullable().optional(),
   /** With `busy`, where nobody is paying any more: a card's payment was refused, and its number can be used until then. Whose no it was isn't said. */
   freeAt: instantSchema.nullable().optional(),
+  /** With `busy`: from about when the next one can pay, because nothing of that payment can arrive any more. With `busyUntil` its time isn't over yet, without it is. Null: nobody can say, or nobody can pay it then. */
+  opensAt: instantSchema.nullable().optional(),
   network: networkSchema,
   /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
   sends: z.enum(['us', 'buyer']).optional(),
@@ -610,6 +612,20 @@ export const cameSchema = z.object({
     .optional(),
 });
 export type Came = z.infer<typeof cameSchema>;
+/**
+ * A refund that its seller has signed and that hasn't left their wallet. `until`: after that it can't be sent any more and has to be started again. `final`:
+ * the sale can't be undone, so it may leave now. `from`: the wallet it leaves.
+ */
+export const backWaitsSchema = z.object({
+  back: idSchema,
+  payment: idSchema,
+  code: codeSchema,
+  amount: sumSchema,
+  until: instantSchema,
+  final: z.boolean(),
+  from: addressSchema,
+});
+export type BackWaits = z.infer<typeof backWaitsSchema>;
 /** What had come, and the network took back. It counts nowhere, and whoever sold it was told that it is paid. `again`: it is being sent once more. */
 export const undoneSchema = cameSchema
   .pick({ id: true, for: true, kind: true, code: true, amount: true })

@@ -15,7 +15,7 @@ export function news(found, url) {
       const had = issues.get(title);
       if (one.private) {
         const lines = had ?? [
-          'What the app shows or sends about money was not what the exchange holds, or an order went another way than it was confirmed. To meet it:',
+          'What the app shows or sends about money was not what the exchange holds, an order went another way than it was confirmed, or somebody saw what belongs to another person. To meet it:',
           '',
         ];
         const again = `- \`node tooling/bombadil/bombadil.mjs --mood "${mood}"${phone ? ' --phone' : ''} --minutes 5 --machines 6\``;

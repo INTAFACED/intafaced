@@ -28,7 +28,7 @@ export const LEFT_BLANK = {
     INTERNAL_SERVICE_BODY_BIND INTERNAL_SERVICE_SECRET JWT_ACCESS_SECRET`,
 
   'For a room that gets one door and not the secret every service has. Here each has a key of its own.': `
-    IDENTITY_FREEZE_READ_SECRET IDENTITY_OPEN_ACCOUNT_READ_SECRET PROTOCOL_WALLET_OWNER_READ_SECRET
+    IDENTITY_FREEZE_READ_SECRET IDENTITY_OPEN_ACCOUNT_READ_SECRET NOTIFY_WAYS_READ_SECRET PROTOCOL_WALLET_OWNER_READ_SECRET
     PROTOCOL_WALLET_STANDS_READ_SECRET TRADE_PARTNER_DESK_SECRET`,
 
   "The address of a room that starts only when the owner names it (ROOMS). These two can't show our other services who they are yet.": `

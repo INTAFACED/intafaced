@@ -4,7 +4,7 @@
  * uses 16px inputs so iOS never auto-zooms, exact decimal math, and one review before running.
  */
 import { useEffect, useRef, useState } from 'react';
-import { plainly } from '../../base/command/numbers';
+import { plainly } from '../../base/command/number-read.ts';
 import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { coinOf, px, quantity, usd } from './format';

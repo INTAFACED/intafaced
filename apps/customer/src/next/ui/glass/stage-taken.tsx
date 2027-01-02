@@ -5,7 +5,8 @@ import { RISKS } from '../../base/risk.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Draft, MarketId } from '../../plug.ts';
 import { makes } from '../columns/cents.ts';
-import { cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
+import { day, plain } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { LINK_DETAILS, SHARE_DETAILS, offOf, useGiven, useTaken } from '../columns/taken.ts';
 import { Form, Head, useAsk } from './stage-forms.tsx';
 import { useShown, type Line } from './stage-lines.ts';
@@ -103,6 +104,7 @@ export function TakenForm(): JSX.Element {
           <Big
             label="Risk amount"
             dollars
+            counts="dollars"
             value={x.share ? (x.risk ?? '') : x.text}
             set={(p) => {
               x.pick(null);

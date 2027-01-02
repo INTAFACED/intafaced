@@ -5,7 +5,8 @@ import { isAction } from '@antithesishq/bombadil/actions';
 import { back, clicks, forward, hovers, inputs, reload, scroll, waitOnce } from '@antithesishq/bombadil/browser/defaults/actions';
 
 /** Pressing these ends the run for a reason that is no fault, or makes the robot blind: behind dots no figure can be compared. */
-const ENDS = /hide my amounts|\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b.*\baccount\b|language|sign in with|start over/i;
+const ENDS =
+  /hide my amounts|\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b.*\baccount\b|language|español|bahasa|sign in with|start over/i;
 const called = (f) => [f.accessibleName, f.textContent].filter(Boolean).join(' ');
 
 /** The buttons of a trade that can be pressed now, each with what it is. */
@@ -28,6 +29,14 @@ const steps = extract((state) => {
   const all = (s) => [...document.querySelectorAll(s)];
   const form = all('form[aria-label^="Order for"]').find((e) => e.checkVisibility());
   add('confirm', all('dialog.review[open] .confirmFoot button'));
+  // Money (ui/glass/money-form.tsx): its form, its review, a hold that sends, and a transfer that waits for the person.
+  const transfer = all('.m-form.review').find((e) => e.checkVisibility());
+  add('hold', all('.m-form.review button.hold:not([aria-disabled=true])'));
+  add(
+    'transfer',
+    all('.m-hand button.m-go:not([aria-disabled=true])').filter((e) => /^Review/.test(e.innerText)),
+  );
+  add('goes on', all('.m-wait .m-act:not([aria-disabled=true])'));
   add('tick', all('dialog.review[open] input[type=checkbox]'));
   add('review', all('form[aria-label^="Order for"] button[type=submit]'));
   add('side', all('form[aria-label^="Order for"] .side button, form[aria-label^="Order for"] .method button:not(.manualMark)'));
@@ -72,17 +81,33 @@ const steps = extract((state) => {
     'room',
     all('button').filter((e) => /^(Home|Money)$/.test(e.innerText.trim())),
   );
+  // Two people at one browser: the app's own way out, and its own door.
+  const who = window.__truth?.who;
+  if (who !== undefined) {
+    const named = (words) => all('button, a').filter((e) => e.innerText.trim() === words);
+    if (who !== null && Date.now() - window.__truth.since > 8000) {
+      add('account', all('button[aria-label="Trading account"], button[aria-label="Your account"]'));
+      add('leaves', named('Sign out'));
+      add('account', named('Account and security'));
+    }
+    if (who === null && !all('input[name=username]').some((e) => e.checkVisibility())) add('door', named('Sign in'));
+  }
   const box = document.activeElement;
   return {
+    who,
+    atDoor: who === null && all('input[name=username]').some((e) => e.checkVisibility()),
     found,
     typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
     form: !!form,
     small: !!inSheet('input[aria-label="Worth"]').length,
-    review: !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
+    money: window.location.pathname === '/money' && all('.m-hand').some((e) => e.checkVisibility()),
+    /** What a review of a transfer still wants: the last four of an address, or a yes to a risk. */
+    wants: !!transfer?.querySelector('input[type=checkbox]:not(:checked)') || transfer?.querySelector('label.four input')?.value === '',
+    review: !!transfer || !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
     second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
-    // Something on the page has been waiting for a while (rules.ts writes down since when).
-    stuck: Object.values(window.__waited ?? {}).some((since) => Date.now() - since > 5000),
+    // Something on the page has been waiting for a while (ears.js knows since when).
+    stuck: Object.values(window.__waits?.() ?? {}).some((since) => Date.now() - since > 5000),
   };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
@@ -130,6 +155,8 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     if (!one) throw new Error(`no button ${name}`);
     one.click();
   };
+  // A coin that is only bought and sold has no long, no short and no stop.
+  if (!button('Buy / Long') && button('Buy')) return;
   press(side === 'long' ? 'Buy / Long' : 'Sell / Short');
   await frame();
   press(type);
@@ -161,7 +188,9 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   const worth = sheet?.querySelector('input[aria-label="Worth"]');
   if (!worth) return;
   const words = sheet.innerText.replace(/\s+/g, ' ');
-  const price = Number(/(?:rises|falls) ([\d.,]+)/.exec(words)?.[1].replace(/,/g, ''));
+  // The head says "You earn when it falls", or "You add to your short" on top of a trade they have: the price and the side stand in both.
+  const price = Number(/ ([\d.,]+) \S+% in 24h/.exec(words)?.[1].replace(/,/g, ''));
+  const isShort = /(?:^| )Short \S/.test(words.split('% in 24h')[0]);
   const write = (input, value) => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -173,7 +202,110 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   if (isPro || /gets smaller/.test(`${words} ${sheet.innerText}`)) return;
   const stop = sheet.querySelector('input[aria-label="Stop loss, a price"]');
   if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
-  write(stop, String(Number((price * (1 + (/falls/.test(words) ? away : -away) / 100)).toPrecision(5))));
+  write(stop, String(Number((price * (1 + (isShort ? away : -away) / 100)).toPrecision(5))));
+});
+/** Nobody's addresses (FRIENDS in world.mjs). */
+const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
+/** A transfer as a person fills it in: out of trading, into it, or to an address. Review is a real press, and so is the hold. */
+const transfer = ownStep('write a transfer', async (document, window, way, amount, to) => {
+  // Bombadil goes on before a slow step has ended. Two of them in one form would write over each other, so the newer one ends the older.
+  const mine = (window.__transfer = (window.__transfer ?? 0) + 1);
+  const pane = () => (window.__transfer === mine ? [...document.querySelectorAll('.m-hand')].find((e) => e.checkVisibility()) : undefined);
+  const frame = () => new Promise((ok) => window.setTimeout(ok, 80));
+  const find = (s, words) => [...(pane()?.querySelectorAll(s) ?? [])].find((e) => !words || words.test(e.ariaLabel || e.innerText.trim()));
+  const press = async (s, words) => {
+    const one = find(s, words);
+    if (one && one.ariaChecked !== 'true' && one.ariaSelected !== 'true') one.click();
+    await frame();
+    return !!one;
+  };
+  const write = async (s, value) => {
+    for (let i = 0; i < 15 && !find(s); i++) await frame();
+    const input = find(s);
+    if (!input) return false;
+    input.focus();
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await frame();
+    return true;
+  };
+  if (!pane() || find('.m-form.review')) return;
+  // A page beside the form can have tabs of its own, and a page before it to go back to.
+  const TABS = '.m-stays:not([hidden]) .m-form [role=tab]';
+  for (let i = 0; i < 20 && pane() && !find(TABS); i++) {
+    find('.m-back')?.click();
+    await frame();
+  }
+  if (!find(TABS)) return;
+  // Somebody who goes elsewhere in the middle of it leaves it unfinished.
+  const need = (is, what) => {
+    if (!is && find(TABS)) throw new Error(what);
+    return is;
+  };
+  if (way === 'pay') {
+    if (!need(await press(TABS, /^(People|Send)$/), 'no tab for people')) return;
+    // Paying by name comes first, and its button to an address only when it has been read.
+    const byAddress = '.m-people, .m-whom, .m-line input[placeholder^="0x"]';
+    for (let i = 0; i < 25 && find(TABS) && !find(byAddress); i++) await press('button', /^To an address$/);
+    // Whom they know is read while somebody writes, and then the field for an address stands elsewhere: so look again until it is taken.
+    const known = () => find(`.m-people button[title="${to}" i]`);
+    const taken = () => known()?.ariaPressed === 'true' || !!find('.m-whom')?.textContent?.toLowerCase().includes(to);
+    for (let i = 0; i < 25 && find(TABS) && !taken(); i++) {
+      const field = '.m-line input[placeholder^="0x"]';
+      // The last one is for a new address, and carries the one that was written before. Where nobody was ever paid it is a button beside that address.
+      const other = find('.m-people > button:last-child') ?? find('.m-whom button');
+      if (known()) known().click();
+      else if (find(field)) await write(field, to);
+      else other?.click();
+      await frame();
+    }
+    if (!need(taken(), 'no field for an address')) return;
+    await frame();
+  } else {
+    if (!need(await press(TABS, /^(Withdraw|Move)$/), 'no tab to move dollars')) return;
+    const [from, into] = way === 'out' ? ['Trading', 'Your wallet'] : ['Your wallet', 'Trading'];
+    // An account without the one place has nothing to choose there.
+    await press('[role=radiogroup][aria-label=From] [role=radio]', new RegExp(`^${from}$`));
+    await press('[role=radiogroup][aria-label=To] [role=radio]', new RegExp(`^${into}$`));
+  }
+  need(await write('.m-amount input', amount), 'no field for an amount');
+});
+/** What the review of a transfer asks before it can be held: the last four, read off the address above, and a yes to each risk. */
+const agree = ownStep('answer the review', async (document, window) => {
+  const review = [...document.querySelectorAll('.m-form.review')].find((e) => e.checkVisibility());
+  if (!review) return;
+  for (const box of review.querySelectorAll('input[type=checkbox]:not(:checked)')) box.click();
+  const four = review.querySelector('label.four input');
+  const address = /0x[0-9a-f]{40}/i.exec(review.querySelector('.m-address')?.textContent ?? '')?.[0];
+  if (!four || !address) return;
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(four, address.slice(-4));
+  four.dispatchEvent(new window.Event('input', { bubbles: true }));
+});
+/** Somebody signs in at the app's own door, with their password. The world knows both of them, and a step names only which one. */
+const signsIn = ownStep('signs in', async (document, window, i) => {
+  const seen = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
+  const button = (name) => seen('button').findLast((e) => e.innerText.trim() === name);
+  const frame = () => new Promise((ok) => window.setTimeout(ok, 80));
+  const write = (s, value) => {
+    const [input] = seen(s);
+    if (!input) return false;
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    return true;
+  };
+  if (!seen('input[name=username]').length) return;
+  if (!seen('input[type=password]').length) button('Password')?.click();
+  for (let n = 0; n < 15 && !seen('input[type=password]').length; n++) await frame();
+  const { identifier, password } = await (await window.fetch(`/__world/who?i=${i}`)).json();
+  // A robot that pressed elsewhere meanwhile is no longer at the door.
+  if (!write('input[name=username]', identifier) || !write('input[type=password]', password)) return;
+  await frame();
+  button('Sign in')?.click();
+});
+/** Their sign-in was ended from another device, and the page hears it when it is opened again. */
+const ended = ownStep('sign-in ends', async (_document, window) => {
+  await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'sign-in ends' }) });
+  window.location.reload();
 });
 /** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
 const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
@@ -196,7 +328,8 @@ const [lost, never, slow, down, half, cut, price, thin] = [
 ].map(sky);
 const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
 
-const [arrive, leave] = ['dollars arrive', 'dollars leave'].map(sky);
+const late = sky('late');
+const [arrive, leave, blocks] = ['dollars arrive', 'dollars leave', 'slow chain'].map(sky);
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
@@ -212,18 +345,20 @@ const filling = offers(() =>
       ]
     : [],
 );
+/**
+ * Where two people share the browser each has an amount that only they type (play.mjs), so that it is known whose half-written order stands there. Somebody
+ * who isn't signed in has one too: whoever signs in next may have typed it.
+ */
+const amounts = () =>
+  mood('two people') ? [steps.current.who === null ? '1223.19' : ['1391.37', '1577.73'][steps.current.who]] : ['250', '1000', '4000'];
 const drafts = offers(() =>
   writes()
     ? ['long', 'short'].flatMap((side) =>
-        ['market', 'limit'].flatMap((type) =>
-          ['250', '1000', '4000'].flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away))),
-        ),
+        ['market', 'limit'].flatMap((type) => amounts().flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away)))),
       )
     : [],
 );
-const thumbDrafts = offers(() =>
-  steps.current.small ? ['250', '1000', '4000'].flatMap((usd) => [2, 6].map((away) => thumbDraft(usd, away))) : [],
-);
+const thumbDrafts = offers(() => (steps.current.small ? amounts().flatMap((usd) => [2, 6].map((away) => thumbDraft(usd, away))) : []));
 /** A thumb that stays until the button is full. Now and then it leaves too early, and then nothing may be sent. */
 const holds = (ms) =>
   offers(() =>
@@ -250,10 +385,44 @@ const others = offers(() =>
 );
 
 /** In the money rooms dollars come and go with odd cents, and the person walks from one room that shows them to the next. */
-const moneys = offers(() => (!mood('money') ? [] : [0.37, 12.345678, 250.005].flatMap((by) => [arrive('USDC', by), leave('USDC', by)])));
-const moneyStorms = offers(() => (!mood('money') || !rough() ? [] : [slow, down, half].map((storm) => storm('BTC', 1))));
+const moneys = offers(() =>
+  !mood('money')
+    ? []
+    : [...[0.37, 12.345678, 250.005].map((by) => arrive('USDC', by)), ...[0.37, 12.345678].map((by) => leave('USDC', by))],
+);
+const moneyStorms = offers(() =>
+  !mood('money') ? [] : [lost, lost, never, blocks, ...(rough() ? [slow, down, half, cut] : [])].map((storm) => storm('BTC', 1)),
+);
+/** What goes between two places is never so little that a cent of rounding could hide it. Less than the exchange takes, and more than there is, too. */
+const AMOUNTS = ['25', '60.37', '120.005', '250', '19.123456'];
+const transfers = offers(() =>
+  !mood('money') || !steps.current.money || steps.current.review
+    ? []
+    : [
+        ...AMOUNTS.flatMap((much) => [transfer('out', much, ''), transfer('in', much, '')]),
+        ...FRIENDS.flatMap((to) => ['4.27', '12', '0.371'].map((much) => transfer('pay', much, to))),
+        transfer('out', '1', ''),
+        transfer('in', '99999', ''),
+      ],
+);
+const people = offers(() => {
+  const { who, atDoor } = steps.current;
+  if (atDoor) return [signsIn(1), signsIn(1), signsIn(1), signsIn(0)];
+  return who === null ? steps.current.found.filter((one) => one.is === 'door').map((one) => ({ Click: one.at })) : [];
+});
+const endings = offers(() => (mood('two people') && steps.current.who !== null ? [ended()] : []));
+const lates = offers(() =>
+  mood('two people') ? [late('BTC', 1), ...(rough() ? [slow, half, cut].map((storm) => storm('BTC', 1)) : [])] : [],
+);
+const answers = offers(() => (steps.current.wants ? [agree()] : []));
+/** Of two people each also stays for half a minute and trades: whoever only comes and goes never sends an order, and then nobody knows in whose name it left. */
+const trades = () => mood('two people') && steps.current.who !== null && steps.current.second >= 30;
+const unlessTrading = (way) => way.filter(() => !trades());
+/** Somebody in the middle of a transfer mostly ends it, or a minute passes without a dollar on its way. */
 const rooms = offers(() =>
-  !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+  !mood('money', 'two people') || trades() || (steps.current.found.some((one) => one.is === 'transfer') && steps.current.second % 4 > 1)
+    ? []
+    : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
 /** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
 const toDesk = offers(() =>
@@ -279,6 +448,15 @@ export const actions = weighted([
   [80, patience],
   [3, inReview],
   [30, press('tick')],
+  [70, people],
+  [60, unlessTrading(press('leaves'))],
+  [10, unlessTrading(press('account'))],
+  [2, endings],
+  [8, lates],
+  [80, answers],
+  [120, press('transfer')],
+  [40, press('goes on')],
+  [60, transfers],
   [30, press('review')],
   [30, press('window')],
   [30, drafts],

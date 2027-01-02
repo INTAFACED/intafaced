@@ -74,6 +74,12 @@ const isMoving = (p: Purchase): boolean =>
   p.address?.sent.some((x) => !['arrived', 'paid'].includes(x.state) && !x.final) === true ||
   p.payments.some((x) => ['sending', 'stopping'].includes(x.state)) ||
   p.every === 'minute';
+/** Until it looks again. The moment that the page names is looked at when it comes, and not some seconds later. */
+const nextLook = ({ page, bought }: Pick<Now, 'page' | 'bought'>): number => {
+  if (bought && isMoving(bought)) return QUICK_MS;
+  const named = [page?.busyUntil, page?.opensAt, page?.freeAt].flatMap((at) => (at ? [Date.parse(at) - Date.now()] : []));
+  return Math.min(CALM_MS, ...named.filter((ms) => ms > 0).map((ms) => Math.max(QUICK_MS, ms)));
+};
 
 export function usePayPage(code: string | null) {
   const [now, set] = useState<Now>({
@@ -166,7 +172,7 @@ export function usePayPage(code: string | null) {
           latest.current.page === null || latest.current.bought === null || latest.current.bought.state === 'over' ? readPage() : null,
           readBought(),
         ]);
-      if (!over) timer = setTimeout(() => void round(), latest.current.bought && isMoving(latest.current.bought) ? QUICK_MS : CALM_MS);
+      if (!over) timer = setTimeout(() => void round(), nextLook(latest.current));
     };
     void round();
     const seen = (): void => {
@@ -555,6 +561,9 @@ export function usePayPage(code: string | null) {
     act(
       'Preparing',
       withPayer(async (page, bought, payer) => {
+        // The address is asked of the link again, as it was when they bought it.
+        if ((await isSwapped(page, location.hash)) || page.leader.wallet.toLowerCase() !== bought.leader.wallet.toLowerCase())
+          return 'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new link.';
         const said = await ask(get.OPEN_BUY_WORDS, { params: { id: bought.id }, key: key() });
         if (!said.ok) return said.words;
         if (isAhead(said.value.purchase, bought)) {

@@ -1,4 +1,6 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
+import { useElsewhere } from '../account-scope.ts';
+import { scopeOf } from '../sent/sent.ts';
 import { Affords } from '../columns/afford.tsx';
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
@@ -17,14 +19,13 @@ import {
   aheadAt,
   atStop,
   endsAt,
-  exitsOf,
   notSet,
   onLine,
   sinceAt,
   reviewStop,
-  stopOf,
   targetOf,
 } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
@@ -32,7 +33,8 @@ import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { AGAIN, useAgainAfter } from '../columns/again.ts';
 import { EndNote } from '../columns/note.tsx';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
-import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
+import { exact, gets, makes } from '../columns/cents.ts';
+import { costs, afterwards } from '../columns/cents-of.ts';
 import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
@@ -42,25 +44,9 @@ import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underO
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
-import {
-  Face,
-  Sign,
-  cash,
-  day,
-  many,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useDoor,
-  useHeld,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  usePlug,
-  useStep,
-  useSomeRead,
-} from '../columns/kit.tsx';
+import { Face, Sign, day, plain, useKnown, useMarket, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { useAsset, useDoor, useHeld, useDraftMarket, useStep } from '../columns/pieces.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,
@@ -243,7 +229,7 @@ const Foot = ({ back, went, children }: { back?: (() => void) | undefined; went:
 /** A sentence leads straight here, without a form that would draw it: then the review lays its stop and target over the chart itself. */
 function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: string; market: string; side?: ExitSide | undefined }): null {
   const all = useMarks(useAsset(id)),
-    ends = [stopOf(v), targetOf(v)] as const,
+    /** The loss the review beside it leads with. */ ends = [reviewStop(draft, v), targetOf(v)] as const,
     [s, t] = [ends[0].at, ends[1].at],
     both = draft.do === 'open',
     /** A trade that isn't open yet has nothing at the exchange that its lines could be taken for. */ yet = (what: 'stop' | 'target') =>
@@ -330,6 +316,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('checking');
+    const scope = scopeOf(plug);
     sendReviewed(
       plug,
       r,
@@ -339,7 +326,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       () => turn('sending'),
       (out, words, d, times) => {
         turn('sent');
-        after({ k: 'done', draft: d, out, words, ...times }, market ? coinOf(plug, market) : null);
+        after({ k: 'done', draft: d, out, words, ...times, scope }, market ? coinOf(plug, market) : null);
       },
     );
   };
@@ -500,7 +487,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       </Lead>
       {easy && v ? (
         <>
-          <Say>A fast market can make it more.</Say>
+          <Say>In a fast market the loss can be larger.</Say>
           <div className="tells">{v.fee ? <Tell name="Est. fee, ours and the exchange’s">{costs(v.fee)}</Tell> : null}</div>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="say-so" />
@@ -852,8 +839,16 @@ export function LostIs(p: { market: string; words: string; since: number; only?:
   );
 }
 type ReceiptAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
-export const Receipt = (p: ReceiptAsk): JSX.Element =>
-  p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkedAway out={p.out} /> : <ReceiptOf {...p} />;
+export function Receipt(p: ReceiptAsk): JSX.Element {
+  const elsewhere = useElsewhere(usePlug(), p);
+  if (elsewhere)
+    return (
+      <div className="form receipt">
+        <Say warn>{elsewhere}</Say>
+      </div>
+    );
+  return p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkedAway out={p.out} /> : <ReceiptOf {...p} />;
+}
 function ReceiptOf({ draft, out, words, since, heard }: ReceiptAsk): JSX.Element {
   const plug = usePlug(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(() => clock(since)),

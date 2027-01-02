@@ -332,6 +332,10 @@ it('shows the seller everything that came for a sale, and the buyer why nothing 
   expect(open('pay', { page: { ...page, shut: 'busy', freeAt: '2027-01-02T10:05:00Z' } })).toMatch(
     /Nobody paid this\. You can pay it here from .*05/,
   );
+  // Somebody approved it and was too late: nobody is paying, and it opens again once that is there for good.
+  const late = open('pay', { page: { ...page, shut: 'busy', opensAt: new Date(Date.now() + 1_000).toISOString() } });
+  expect(late).toContain('An approved payment didn’t arrive in time. This link opens again in a moment.');
+  expect(late).not.toContain('Somebody is paying');
   close();
 });
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {
@@ -418,6 +422,52 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
     expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
   }
   expect(send).not.toHaveBeenCalled();
+  expect(buy).not.toHaveBeenCalled();
+  act(() => root.unmount());
+});
+// Catches: a sale that shows what lies in MetaMask, lets somebody hold, and then refuses because it is paid from another wallet.
+it('with MetaMask open it names the wallet that pays and what lies there, and opens it before anybody holds', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    openOurs = vi.fn(async () => {}),
+    buy = vi.fn(async () => ({ done: partial<Purchase>({}) }));
+  const draw = (now: Partial<SpendNow>) =>
+    act(async () =>
+      root.render(
+        <Counter
+          plug={partial<Plug>({ spend: { now: live(partial<SpendNow>(now)), trading: live(null), mayLeave: () => false, openOurs } })}
+          at={'pay/' + code}
+          engine={{
+            owner: { read: () => 'alex', watch: () => () => {} },
+            sales: partial<TillPart['sales']>({
+              morning: live(partial<Morning>({ buys: [] })),
+              page: () => live(page),
+              sale: () => live({ offer, came: [] }),
+              doing: live(null),
+              wallet: { read: () => null, watch: () => () => {} },
+              buy,
+            }),
+          }}
+          to={vi.fn()}
+          door={vi.fn()}
+        />,
+      ),
+    );
+  const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name));
+  const wallet = (amount: string) => ({ parts: [{ pocket: 'wallet' as const, amount }] });
+  await draw({ ...wallet('300'), brought: { name: 'MetaMask', amount: '300', pays: true, ours: '30' } });
+  expect(host.textContent).toContain('MetaMask is open. This is paid from your INTAFACED wallet.');
+  expect(host.textContent).toContain('$30.00 now, $25.50 after');
+  expect(host.textContent).not.toContain('$300');
+  expect(button('Hold to pay')).toBeUndefined();
+  await act(async () => button('Open your INTAFACED wallet')!.click());
+  expect(openOurs).toHaveBeenCalledTimes(1);
+  // What nobody can read isn't made up from the wallet that is open.
+  await draw({ ...wallet('300'), brought: { name: 'MetaMask', amount: '300', pays: true } });
+  expect(host.textContent).toContain('Balance unavailable');
+  await draw(wallet('30'));
+  expect(host.textContent).not.toContain('MetaMask');
+  expect(button('Hold to pay $4.50')).toBeDefined();
   expect(buy).not.toHaveBeenCalled();
   act(() => root.unmount());
 });

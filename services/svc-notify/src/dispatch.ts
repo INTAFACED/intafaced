@@ -14,6 +14,7 @@ import {
 import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
 import { deviceOf, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import { devicesThatHear, type LiveSignIns } from './device-hearing.js';
+import type { TakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
@@ -26,6 +27,8 @@ export interface DispatchOptions {
   readonly maxAttempts: number;
   readonly outOfAppEnabled: boolean;
   readonly liveSignIns: LiveSignIns;
+  /** An address or number confirmed before the person took their account back is somebody's who may not be them. */
+  readonly takenBackAt: TakenBackRead;
   readonly disabledChannels?: () => Promise<ReadonlySet<ChannelId>>;
   readonly mutePrefsOf?: (userId: string) => Promise<ChannelMutePrefs> | ChannelMutePrefs;
   readonly planOutOfApp?: (input: {
@@ -153,6 +156,14 @@ export class NotificationDispatcher {
               target = hear[0];
             }
           }
+          if (channel !== 'push' && target) {
+            const stands = await this.stillTheirs(target);
+            if (stands === 'unknown') unsure = true;
+            else if (!stands) {
+              target = undefined;
+              unverified.add(channel);
+            }
+          }
 
           const noSender = this.channels.get(channel).unavailableReason === 'channel.not_configured';
           const owed = channel === 'email' && MAILED_KINDS.has(notification.kind) && noSender;
@@ -231,7 +242,7 @@ export class NotificationDispatcher {
               channel,
               status: 'failed',
               code: null,
-              detail: 'nobody could say which sign-ins are live',
+              detail: 'nobody could say whether it is still theirs',
               retryable: true,
               untold: true,
             });
@@ -386,16 +397,28 @@ export class NotificationDispatcher {
     return hear === 'unknown' ? [] : hear;
   }
 
+  private async stillTheirs(target: ChannelTarget): Promise<boolean | 'unknown'> {
+    const at = await this.options.takenBackAt(target.userId).catch(() => 'unknown' as const);
+    if (at === 'unknown') return at;
+    if (at === null || (target.verifiedAt !== null && target.verifiedAt >= at)) return true;
+    // Whether its row says so now or next time: it isn't told.
+    await this.targets.doubt(target.userId, at).catch(() => undefined);
+    return false;
+  }
+
   private hearing(userId: string, devices: readonly ChannelTarget[]): Promise<readonly ChannelTarget[] | 'unknown'> {
     return devicesThatHear(this.targets, this.options.liveSignIns, userId, devices);
   }
 
-  /** Ends the devices whose sign-in has ended, so that a list of them names only who hears. */
+  /** Ends the devices whose sign-in has ended, and doubts an address of before the account was taken back: a list names only who hears. */
   async endSilentDevices(userId: string): Promise<void> {
-    const devices = (await this.targets.verified(userId)).filter((one) => one.channel === 'push');
+    const verified = await this.targets.verified(userId);
+    const devices = verified.filter((one) => one.channel === 'push');
+    const rest = verified.filter((one) => one.channel !== 'push');
     let late: ReturnType<typeof setTimeout> | undefined;
     // The list is part of the app's start, so a slow answer doesn't hold it up. Nobody is told anything by it.
-    await Promise.race([this.hearing(userId, devices), new Promise((resolve) => (late = setTimeout(resolve, LIST_WAITS_MS)))]);
+    const asked = Promise.all([this.hearing(userId, devices), ...rest.map((one) => this.stillTheirs(one))]);
+    await Promise.race([asked, new Promise((resolve) => (late = setTimeout(resolve, LIST_WAITS_MS)))]);
     clearTimeout(late);
   }
 

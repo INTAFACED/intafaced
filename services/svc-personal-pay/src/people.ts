@@ -3,6 +3,7 @@ import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contrac
 import { openAccountSchema } from '@intafaced/contracts/identity';
 import { IDENTITY_ME, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/feature-kit';
 import type { Lookup, Person } from '@intafaced/personal-pay-contract';
@@ -48,8 +49,15 @@ class Refused extends Error {
 /** Who people are, asked in the name of whoever is signed in: they learn here exactly what they could ask for themselves, and no more often. */
 export class Directory {
   private readonly sign;
-  constructor(private readonly at: { readonly identityUrl: string; readonly protocolUrl: string; readonly word: string }) {
-    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word, s2s: undefined });
+  constructor(
+    private readonly at: {
+      readonly identityUrl: string;
+      readonly protocolUrl: string;
+      readonly word: string;
+      readonly s2s: CallerKey | undefined;
+    },
+  ) {
+    this.sign = serviceCallSigner({ service: 'svc-personal-pay', audience: 'svc-identity', legacySecret: at.word, s2s: at.s2s });
   }
 
   private async ask<T>(
@@ -310,7 +318,7 @@ export interface From {
 }
 /**
  * `from`: a wallet they brought. They have to have shown that it is theirs, and it still takes its own signature to pay. What a contract signs we can't tell
- * (`signedBy`), so none pays, and they hear it before they sign. Left out: the one we made.
+ * (`signedBy`), so none pays, and they hear it before they sign. An activated MetaMask isn't one (`isContract`). Left out: the one we made.
  */
 export async function payerOf(app: App, who: Who, from: string | undefined): Promise<Row & From> {
   if (from === undefined) return { ...(await walletOf(app, who)), brought: false, since: null };
@@ -325,7 +333,7 @@ export async function payerOf(app: App, who: Who, from: string | undefined): Pro
   });
   const its = theirs.find((one) => one.wallet === wallet);
   if (!its) throw notYours();
-  const contract = await app.network.isThere(wallet).catch((err: unknown) => {
+  const contract = await app.network.isContract(wallet).catch((err: unknown) => {
     app.log.warn({ err }, 'whether a wallet is a contract could not be asked');
     throw unseen();
   });

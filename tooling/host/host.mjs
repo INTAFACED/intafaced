@@ -13,11 +13,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { everybody, lastKept, nginx } from './countries.mjs';
+import { everybody, lastKept, nginx, usual } from './countries.mjs';
 import { judged, mustHavePassed, newestPassed } from './passed.mjs';
 import { makeSettings, readOwnerFile, writeSettings } from './settings.mjs';
 import { ROOT, WRITTEN, compose, containers, healthy, host, pause, read, run, said, services, start } from './stack.mjs';
-import { get, pack, put, recoveryCode, seal, unpack, unseal } from './store.mjs';
+import { get, keptAs, pack, put, recoveryCode, seal, settingsAt, unpack, unseal } from './store.mjs';
 
 const began = Date.now();
 const say = (line) => console.log(`■ ${String(Math.round((Date.now() - began) / 1000)).padStart(4)} s  ${line}`);
@@ -31,6 +31,16 @@ const onMain = (sha) => run('git', ['-C', ROOT, 'merge-base', '--is-ancestor', s
 function untouched() {
   const changed = git('status', '--porcelain', '--untracked-files=no');
   if (changed) throw new Error(`files of this checkout were changed by hand, and no check has seen that:\n${changed}`);
+}
+
+/** A machine that was begun before, or comes back, may find the checkout at another version, or a file in it changed since. */
+function asItWasJudged(commit) {
+  const { as, files } = host();
+  if (!judged(as, files)) return;
+  const here = git('rev-parse', 'HEAD');
+  if (here !== commit)
+    throw new Error(`this checkout stands at ${here.slice(0, 12)}, and ${commit.slice(0, 12)} is what was judged: git checkout ${commit}`);
+  untouched();
 }
 
 const [command, ...given] = process.argv.slice(2);
@@ -117,12 +127,16 @@ async function whereFrom() {
   mkdirSync(dir, { recursive: true });
   let all = null;
   for (let tries = 1; !all && tries <= 3; tries += 1)
-    all = await everybody().catch((err) => {
-      say(`the list of countries did not come (${err.message})`);
-      return null;
-    });
+    all = await everybody()
+      .then(usual)
+      .catch((err) => {
+        say(`the list of countries did not come (${err.message})`);
+        return null;
+      });
   if (!all && !existsSync(file)) {
-    const kept = await lastKept().catch((err) => say(`no kept list of countries came (${err.message})`));
+    const kept = await lastKept()
+      .then((one) => ({ ...one, all: usual(one.all) }))
+      .catch((err) => say(`no kept list of countries came (${err.message})`));
     if (kept) say(`the list of countries is the one of ${kept.day}, the last that fitted its checksum`);
     all = kept?.all;
   }
@@ -133,7 +147,8 @@ async function whereFrom() {
   if (all) say(`the front knows the country of ${all.length} blocks of addresses`);
 }
 
-function build() {
+function build(commit = host().commit) {
+  asItWasJudged(commit);
   // Only production knows the commit it was built from, and without that nothing in it can move real money (packages/real-money-lock).
   process.env.BUILT_FROM = host().as === 'production' ? git('rev-parse', 'HEAD') : '';
   const out = compose(['--progress', 'plain', 'build'], { quiet: true, allow: true });
@@ -148,8 +163,10 @@ const broke = (broken) => {
   for (const one of broken) console.log(`✖ ${one.name} does not start: ${JSON.stringify(one)}\n${said(one.name)}`);
   return broken.length > 0;
 };
-async function database() {
-  if (broke(await start(['postgres'], 900))) throw new Error('the database did not start');
+async function database(seconds = 900) {
+  const tell = setInterval(() => say('the database is not there yet: it plays back what came after its last backup'), 60_000);
+  const broken = await start(['postgres'], seconds).finally(() => clearInterval(tell));
+  if (broke(broken)) throw new Error('the database did not start');
 }
 const psql = (sql, ...more) =>
   compose(['exec', '-T', 'postgres', 'psql', '-XAtq', '-F', ' ', '-v', 'ON_ERROR_STOP=1', ...more, '-U', 'intafaced', '-d', 'intafaced'], {
@@ -185,9 +202,10 @@ const valuesIn = (path) =>
 function keepSettings() {
   const sheet = valuesIn(join(ROOT, '.env.d', 'sheet.env'));
   const store = { ...storeOf(sheet), ca: join(ROOT, '.env.d', 'store.pem') };
+  const name = keptAs(ROOT);
   const sealed = seal(pack(ROOT), sheet.RECOVERY_CODE);
+  put(store, `${host().as}/settings/${name}`, sealed);
   put(store, `${host().as}/${LATEST}`, sealed);
-  put(store, `${host().as}/settings/${new Date().toISOString().replace(/[:.]/g, '-')}`, sealed);
 }
 
 /** `COMMIT` names the version, else it is main's newest that may run here. True: that one has made the machine instead of this one. */
@@ -249,6 +267,7 @@ async function first() {
 }
 
 async function finish() {
+  asItWasJudged(host().commit);
   await whereFrom();
   build();
   await database();
@@ -307,14 +326,19 @@ async function back() {
   const ca = option('store-ca');
   if (to && Number.isNaN(Date.parse(`${to.replace(' ', 'T')}Z`))) throw new Error('--to is a time in UTC, such as "2027-01-01 12:30"');
   const { AS: as } = sheet;
+  if (judged(as, [])) untouched();
   await emptyMachine(as);
-  const sealed = get({ ...storeOf(sheet), ca }, `${as}/${LATEST}`);
-  unpack(ROOT, unseal(sealed, sheet.RECOVERY_CODE));
+  const kept = (name) => unseal(get({ ...storeOf(sheet), ca }, `${as}/${name}`), sheet.RECOVERY_CODE);
+  const latest = kept(LATEST);
+  const { text, name, since } = to ? settingsAt(latest, to, (one) => kept(`settings/${one}`)) : { text: latest, since: [] };
+  unpack(ROOT, text);
+  if (name) say(`the settings are the ones of ${name}, as the database of that minute knows them`);
+  if (since.length > 0) say(`decided since, and to be decided again if it still holds: ${since.join(', ')}`);
   const { commit } = host();
   // The last orders before the loss are at the exchange, and the database that comes back doesn't know them.
   const trade = join(ROOT, '.env.d', 'svc-trade.env');
-  const kept = readFileSync(trade, 'utf8').replace(/^TRADE_CAME_BACK_AT=.*\n?/gm, '');
-  writeFileSync(trade, `${kept.trimEnd()}\nTRADE_CAME_BACK_AT=${new Date().toISOString()}\n`, { mode: 0o600 });
+  const asItWas = readFileSync(trade, 'utf8').replace(/^TRADE_CAME_BACK_AT=.*\n?/gm, '');
+  writeFileSync(trade, `${asItWas.trimEnd()}\nTRADE_CAME_BACK_AT=${new Date().toISOString()}\n`, { mode: 0o600 });
   say(`the settings of the lost machine are here again; it ran ${commit.slice(0, 12)}`);
   if (git('rev-parse', 'HEAD') !== commit) {
     git('fetch', '-q', 'origin', commit);
@@ -325,7 +349,8 @@ async function back() {
   compose(['run', '--rm', '-T', '--no-deps', 'backup', 'back', ...(to ? [`${to}${/:\d\d:\d\d/.test(to) ? '' : ':00'}+00`] : [])], {
     quiet: true,
   });
-  await database();
+  // It answers only once every change is played back, however many came since the last backup.
+  await database(86_400);
   for (;;) {
     const [[recovering, now]] = [
       read(
@@ -349,7 +374,8 @@ async function back() {
   say(`the database is back${to ? ` as it was at ${to} UTC` : ', up to the last change that reached the other place'}`);
   await everything();
   compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
-  say('a fresh backup of this machine lies at the other place');
+  keepSettings();
+  say('a fresh backup and the settings of this machine lie at the other place');
   say('the door is shut until somebody opens it. The lost machine must stay off: two of them would trade side by side');
 }
 
@@ -368,6 +394,19 @@ function newOrders(...words) {
   say(out.stdout.trim());
 }
 
+/** What lies beneath our services. Compose makes one anew only if its image or its settings are others now. */
+const BENEATH = ['nats', 'postgres', 'backup', 'front'];
+async function beneath(doorReads) {
+  for (const name of BENEATH) {
+    // Caddy reads its file once, and a changed file under the same name is none to compose.
+    const anew = name === 'front' && doorReads ? ['--force-recreate'] : [];
+    compose(['up', '-d', '--no-build', '--no-deps', ...anew, name], { quiet: true, allow: true });
+    if (broke(await healthy([name]))) return false;
+  }
+  // Whoever lost the database or the bus for a moment finds it again.
+  return !broke(await healthy(services(), 180, { patient: true }));
+}
+
 async function version() {
   const wanted = need(given[0], 'which commit?');
   const { as, files: fixed, commit: before } = made();
@@ -375,15 +414,24 @@ async function version() {
   git('fetch', '-q', 'origin');
   const commit = git('rev-parse', '--verify', `${wanted}^{commit}`);
   if (judged(as, fixed)) say(await mustHavePassed(commit, { as, onMain }));
+  const doorReads = git('diff', '--name-only', before, commit, '--', 'tooling/host/Caddyfile') !== '';
+  const old = Object.fromEntries(
+    ['postgres', 'front'].map((name) => [
+      name,
+      run('docker', ['inspect', '-f', '{{.Image}} {{.Config.Image}}', read('ps', '-aq', name).trim()], { quiet: true }).stdout.trim(),
+    ]),
+  );
   git('checkout', '-q', '--detach', commit);
   fitToVersion();
   await whereFrom();
-  build();
+  build(commit);
   const files = ['docker-compose.apps.yml', ...host().files].flatMap((file) => ['-f', file]);
-  const went = run('node', ['tooling/host/new-version.mjs', ...files], { allow: true });
-  if (!went.ok) {
+  const went = (await beneath(doorReads)) && run('node', ['tooling/host/new-version.mjs', ...files], { allow: true }).ok;
+  if (!went) {
     git('checkout', '-q', '--detach', before);
     fitToVersion();
+    for (const one of Object.values(old)) run('docker', ['tag', ...one.split(' ')], { quiet: true });
+    await beneath(doorReads);
     throw new Error(`the new version did not go in, and ${before.slice(0, 12)} is what the settings name again`);
   }
   compose(['exec', '-T', 'vendor-shell', 'nginx', '-s', 'reload'], { quiet: true });

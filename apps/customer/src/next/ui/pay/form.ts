@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clockTime, dayIn } from '../../../shared/time.ts';
 import { noBetter } from '../../base/cents.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { STOPPED } from '../../base/stopped.ts';
@@ -12,9 +13,11 @@ import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { PayWay } from '../../base/pay-said.ts';
 import { useLack } from './acts.ts';
+import { limitWords, overLimit } from './limit-words.ts';
 import { putAs } from './elsewhere.ts';
 import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
-import { FROZEN, at, dayOf, keyOf, nothingMoved, openSays, short, sum } from './words.ts';
+import { FROZEN, at, short, sum } from './words.ts';
+import { dayOf, keyOf, nothingMoved, openSays } from './more-words.ts';
 
 export interface PayAsked {
   way?: PayWay;
@@ -289,6 +292,8 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
   const shares: Shares | null = useMemo(() => {
     if (way === 'pay' || !amount || !who.length) return null;
     if (way === 'ask') return { mine: null, each: new Map([[keyOf(who[0]!), amount]]), left: '0' };
+    // One share that can mean two amounts holds up all of them.
+    if (who.some((p) => unsureIn(own.get(keyOf(p)) ?? '') !== null)) return null;
     const fixed = new Map([...own].flatMap(([k, t]) => (isDec(t) && cmp(t, '0') >= 0 && inWholeCents(t) ? [[k, t] as const] : [])));
     return sharesOf(amount, who.map(keyOf), me, fixed);
   }, [way, amount, who, me, own]);
@@ -347,6 +352,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
                   ? stops('to', noneAs(to.handle))
                   : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
   const paidBefore = supplier && to && said.note && items ? paidFor(items, to, said.note) : null;
+  const unclear = (p: Payee): boolean => unsureIn(own.get(keyOf(p)) ?? '') !== null;
   /** What is still to be filled in, as the button says it. Null: all of it is. */
   const missing =
     hunted.length > 0
@@ -363,7 +369,9 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
             ? say('Say which invoice')
             : asksFor && saw === undefined
               ? say('Looking…')
-              : null;
+              : way !== 'pay' && who.some(unclear)
+                ? 'Which amount do you mean?'
+                : null;
   const same = shares && sameFor(shares),
     // None while the amount can't be asked for: then the button names nobody's figure.
     asks = shares && to && shares.each.get(keyOf(to));
@@ -487,27 +495,15 @@ function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec 
   if (lang === 'en') return words;
   if (now?.cant) return heard(now.cant);
   if (field !== 'amount') return say('Payments can’t go out right now.');
+  // The same order as in the engine: a limit comes before what is missing.
+  if (now && amount && overLimit(now, amount)) return limitWords(now, speech, amount);
   if (now?.brought && now.most) return say('{amount} in {wallet}', { amount: money(sum(noBetter(now.most))), wallet: now.brought });
   if (now?.most === '0') return say('There are no dollars in your wallet.');
   if (now?.most && amount && cmp(amount, now.most) > 0)
     return say(now.saved ? 'You can pay with {amount} now, your savings included.' : 'Your wallet has {amount}.', {
       amount: money(sum(noBetter(now.most))),
     });
-  return now ? limitWords(now, speech) : say('Your limit lets nothing more go now.');
-}
-/** What their limit for 24 hours lets go now, and when more can. The engine says it in English, and here the same figures say it. */
-export function limitWords({ today, keeps }: PayNow, { lang, say, money, date }: Speech): string {
-  if (lang === 'en' && keeps) return keeps.words;
-  const { left = '0', more = null } = today ?? {},
-    next = more && dayIn(more.from) !== dayIn(Date.now()) ? `${date(dayOf(more.from), more.from)}, ` : '';
-  return [
-    left === '0'
-      ? say('Your limit lets nothing more go now.')
-      : say('Your limit lets {amount} go now.', { amount: money(sum(noBetter(left))) }),
-    more ? say('More from {when}: {amount}.', { when: next + clockTime(more.from), amount: money(sum(noBetter(more.amount))) }) : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  return now ? limitWords(now, speech, amount) : say('Your limit lets nothing more go now.');
 }
 /** "1.250" is 1250 in half of the world and 1.25 in the other. */
 function partly(x: Dec): string {

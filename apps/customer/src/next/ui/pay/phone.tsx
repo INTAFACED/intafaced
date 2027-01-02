@@ -6,13 +6,16 @@ import { useContext, useEffect, useId, useRef, useState, type JSX, type ReactNod
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
-import { HouseIs, Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { HouseIs, Sign, useKnown, usePlug } from '../columns/kit.tsx';
+import { useCol, useStep } from '../columns/pieces.tsx';
 import { useSpokenField } from '../../speech/field.ts';
 import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
 import { useSpeech, type Speech } from '../../speech/speech.ts';
 import { SpeechSwitch } from '../../speech/switch.tsx';
-import { plainly } from '../columns/number.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
+import { useNumber } from '../columns/number.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { Anew } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -26,31 +29,8 @@ import { MyName } from './my-name.tsx';
 import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Hunted, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
-import {
-  answerOf,
-  capital,
-  at as nameOf,
-  changedOf,
-  dayOf,
-  fullDay,
-  hasPaid,
-  keyOf,
-  lastOf,
-  meansOf,
-  mustSays,
-  NAME_CHANGED,
-  namesNow,
-  needsMe,
-  owedOf,
-  saysOf,
-  stateOf,
-  runsSay,
-  short,
-  spokenThere,
-  sum,
-  whoSees,
-  withOf,
-} from './words.ts';
+import { answerOf, capital, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
+import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
 import { useBetween } from './all-between.ts';
 import { BillBar, Face, PayLine } from './lines.tsx';
 import {
@@ -75,6 +55,7 @@ import {
 } from './acts.ts';
 import { Before } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
+import { useRaise } from './limit-words.ts';
 import { pastedInto } from './elsewhere.ts';
 import { usePayRoom, useTellsRoom } from './here.ts';
 import { MyCode } from './my-code.tsx';
@@ -124,6 +105,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
+    raise = useRaise(f.short),
     bring = useBring(lack, (page) => open(broughtAs(page, asked.supplier), at)),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
@@ -223,7 +205,9 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         off={off}
         hold={cut ? <WalletCut words={cut} /> : undefined}
         step={
-          cut ? undefined : inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined, speech)
+          cut
+            ? undefined
+            : inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? raise ?? bring) : undefined, speech)
         }
         press={press}
         answer={cut ? null : f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
@@ -468,7 +452,9 @@ function ShareLine({
   set(t: string | null): void;
   drop(): void;
 }): JSX.Element {
-  const [types, begin] = useState(false);
+  const [types, begin] = useState(false),
+    typed = useNumber(own ?? '', (t) => set(t || null), { counts: 'dollars' }),
+    unsure = unsureIn(own ?? '') !== null;
   return (
     <div className="fct">
       <button type="button" className="pay-drop" aria-label={`Leave ${name} out`} onClick={drop}>
@@ -482,17 +468,18 @@ function ShareLine({
         autoComplete="off"
         enterKeyHint="done"
         placeholder="–"
-        value={types ? (own ?? '') : value ? sum(value) : ''}
+        value={types || unsure ? typed.value : value ? sum(value) : ''}
         onFocus={() => begin(true)}
-        onChange={(e) => {
-          const t = plainly(e.target.value.replace(/[^\d.,]/g, ''));
-          set(t === '' ? null : t);
+        onChange={typed.onChange}
+        onBlur={() => {
+          typed.left();
+          begin(false);
         }}
-        onBlur={() => begin(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
       />
+      <WhichNumber value={own ?? ''} pick={set} unit="$" />
     </div>
   );
 }

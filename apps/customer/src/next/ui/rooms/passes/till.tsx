@@ -1,7 +1,7 @@
 /** A pass held up to the till: nothing but its code, as large as the screen lets it be, and the screen stays on. */
 import { useLayoutEffect, useRef, type JSX } from 'react';
 import type { Pass } from '../../../plug/rooms/passes.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useScreen } from '../screen-on.ts';
 import { TestMoney } from '../test-money.tsx';
 import { Barcode, inFours } from './barcode.tsx';

@@ -57,6 +57,7 @@ export const SHARED = {
   'This was paid by phone just now. If you have taken cash for it, hand it back.':
     'QRIS baru saja dibayar. Kalau uang tunai sudah diterima, kembalikan ke pelanggan.',
   '{amount} received': '{amount} diterima',
+  '{amount} reversed': '{amount} dibatalkan',
   'The whole bill is paid: {amount}': 'Tagihan sudah lunas: {amount}',
   'The whole bill was paid: {amount}. {back} of it went back.': 'Sudah dibayar: {amount}. Di-refund {back}.',
   'Nobody can pay this code any more.': 'QRIS ini sudah tidak bisa dibayar.',
@@ -75,6 +76,7 @@ export const SHARED = {
   '{amount} given back in cash': 'refund tunai {amount}',
   cash: 'tunai',
   received: 'diterima',
+  reversed: 'dibatalkan',
   'not paid yet': 'belum dibayar',
   'Newest today, by you': 'Terbaru hari ini, oleh Anda',
   'Today, by you': 'Hari ini, oleh Anda',
@@ -221,6 +223,7 @@ export const SHARED = {
   // Why something didn't go.
   'Open the shop again for this account.': 'Buka toko lagi dengan akun ini.',
   'The drawer isn’t open. Open it first.': 'Kas awal belum diisi. Isi kas awal dulu.',
+  'Give the shop its own name first. This one reads as ours.': 'Beri toko namanya sendiri dulu. Nama ini terbaca seperti milik kami.',
   'That is more than what is left of this bill.': 'Jumlahnya melebihi sisa tagihan.',
   'This sale can’t be written down like this.': 'Transaksi ini tidak bisa dicatat seperti ini.',
   'Your shift is over. Open your link again and type your PIN.': 'Shift sudah berakhir. Buka lagi link kasir dan masukkan PIN.',
@@ -378,6 +381,8 @@ export const RUPIAH = {
   'Open the drawer first. Cash goes back out of it.': 'Isi kas awal dulu. Uang refund diambil dari laci.',
   'By the book only {amount} lies in the drawer.': 'Menurut laporan, uang di laci hanya {amount}.',
   'This sale isn’t paid yet, so there is nothing to give back.': 'Transaksi ini belum dibayar, jadi tidak ada yang bisa di-refund.',
+  'This payment was reversed. There is nothing to give back.': 'Pembayaran ini sudah dibatalkan. Tidak ada yang bisa dikembalikan.',
+  'This is less than a cent. Give it back in cash.': 'Ini kurang dari satu sen. Kembalikan secara tunai.',
   'This sale can’t be given back here. Give the money back in cash.':
     'Transaksi ini tidak bisa di-refund di sini. Kembalikan uangnya secara tunai.',
   'This sale is older than seven days. It can’t be given back here.':

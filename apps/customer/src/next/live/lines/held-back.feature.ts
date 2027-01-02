@@ -2,7 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Held back by your limit',
-  called: ['what did my limit save me', 'held back', 'limit saved me', 'order my limit stopped'],
+  called: ['what did my limit save me', 'held back', 'limit saved me', 'order my limit stopped', 'blocked by my limit'],
   for: 'Says on Home how far the price has gone against an order that only the person’s own daily limit or “done” stopped.',
   never: [
     'It never says what a trade would have brought.',

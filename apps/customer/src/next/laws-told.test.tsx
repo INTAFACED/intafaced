@@ -4,11 +4,14 @@
  * Four persons are given as our services answer for them: one who trades, the same one after a bad hour, a calm one, and one who has nothing yet. The
  * whole real engine reads them, and every page of the desk, the glass and the phone draws them, also while a part isn't read. Every figure is made up: TEST.
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useState, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Dec, Draft, MarketId, Outcome, Plug } from './plug';
 import type { Moment } from './ui/sheet/moment';
+import { scopeOf } from './ui/sent/sent';
+import { NOT_YET } from './base/known';
+import { useLive } from './base/use-live';
 
 const w = vi.hoisted(() => {
   // The build of React that people get: it draws the same twice as fast.
@@ -874,6 +877,12 @@ for (const m of LISTED) {
   }
 }
 
+/** A receipt shows its figures only in the account that sent the order, so each account that stands here gets its own. */
+function OfWhoSent({ plug, draw }: { plug: Plug; draw: (scope: string) => JSX.Element }): JSX.Element {
+  useLive(plug.noticeScope ?? NOT_YET);
+  const scope = scopeOf(plug);
+  return <Fragment key={scope}>{draw(scope)}</Fragment>;
+}
 /** A card that is drawn on the desk itself, here on a desk of its own, so that its words are read with its box. */
 function Within({ children }: { children: (root: Element) => ReactNode }): JSX.Element {
   const [root, set] = useState<Element | null>(null);
@@ -1198,7 +1207,8 @@ async function screens(plug: Plug) {
   // The desk by its own door first, as in the app: some of its parts load each other, and side by side one was now and then drawn before it was there.
   await import('./ui/desk');
   const [
-    { ColIs, HouseIs, useAsset },
+    { ColIs, HouseIs },
+    { useAsset },
     { Stage },
     { PageOf },
     { Times },
@@ -1221,6 +1231,7 @@ async function screens(plug: Plug) {
     { Story },
   ] = await Promise.all([
     import('./ui/columns/kit'),
+    import('./ui/columns/pieces'),
     import('./ui/glass/stage'),
     import('./ui/columns/pages'),
     import('./ui/columns/times'),
@@ -1346,7 +1357,7 @@ async function screens(plug: Plug) {
     import('./ui/desk/waits').then(async (list) => ({ ...list, ...(await import('./ui/desk/waits/cards')) })),
     import('./ui/desk/parts/Snapshot'),
     import('./ui/desk/after/SaidWas'),
-    import('./ui/desk/parts/PriceStudy'),
+    Promise.all([import('./ui/desk/parts/PriceStudy'), import('./ui/desk/parts/PriceCard')]).then(([of, card]) => ({ ...of, ...card })),
     import('./ui/desk/Answer'),
     import('./ui/desk/parts/Shared'),
     import('./ui/desk/FirstTrade'),
@@ -1416,8 +1427,9 @@ async function screens(plug: Plug) {
       (text): [string, () => JSX.Element] => [`answer ${text}`, () => <answer.Answer text={text} clear={nothing} />],
     ),
   ];
-  const [{ WouldIs, Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
-    import('./ui/glass/would'),
+  const [{ WouldIs }, { Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
+    import('./ui/glass/would-is'),
+    import('./ui/glass/would-here'),
     import('./ui/phone/forms'),
     import('./ui/phone/pro'),
     import('./ui/desk/parts/LastVisit'),
@@ -1429,7 +1441,7 @@ async function screens(plug: Plug) {
   const [glassWould, phoneWould] = [new Would(), new Would()];
   const [{ Laddered }, { MarketPeek }, { Door }, { default: Desktop }, review, moved, strip, { DepthCost }] = await Promise.all([
     import('./ui/desk/Laddered'),
-    import('./ui/desk/parts/MarketPeek'),
+    import('./ui/desk/parts/PeekCard'),
     import('./ui/glass/door'),
     import('./ui/desk'),
     import('./ui/desk/Review'),
@@ -1678,14 +1690,17 @@ async function screens(plug: Plug) {
         : ([[`phone sure ${name}`, () => inHouse(<Sheet page={{ k: 'sure', draft }} />)]] satisfies View[])),
       [`desk sure ${name}`, () => onDesk(<review.Review key={(drawn += 1)} draft={draft} close={nothing} accepted={nothing} />)],
     ]),
-    ...outs.flatMap(([name, draft, out]): View[] =>
-      ([{ k: 'done', draft, out, words: 'TEST words' }] as Parameters<typeof PageOf>[0]['page'][]).flatMap((page): View[] => [
-        [`glass done ${name}`, () => inHouse(<Stage {...room} trail={[page]} />)],
+    ...outs.flatMap(([name, draft, out]): View[] => {
+      const page = (scope: string) => ({ k: 'done' as const, draft, out, words: 'TEST words', scope });
+      return [
+        [`glass done ${name}`, () => inHouse(<OfWhoSent plug={plug} draw={(scope) => <Stage {...room} trail={[page(scope)]} />} />)],
         ...(/^(close all|open|buy a coin)$/.test(name)
-          ? ([[`phone done ${name}`, () => inHouse(<Sheet page={page} />)]] satisfies View[])
+          ? ([
+              [`phone done ${name}`, () => inHouse(<OfWhoSent plug={plug} draw={(scope) => <Sheet page={page(scope)} />} />)],
+            ] satisfies View[])
           : []),
-      ]),
-    ),
+      ];
+    }),
     ['desk moved', () => onDesk(<moved.Moved out={{ ...filled, parts }} close={nothing} />)],
     ['desk day left', () => onDesk(<moved.LeftToday />)],
     ['desk ladder placed', () => onDesk(<Placed />)],
@@ -7449,7 +7464,7 @@ const TELLS =
   /\b(no|none|nothing|never|nobody|without|safe|empty|clear|can leave|every|all of|haven’t|hasn’t|don’t|didn’t|isn’t|aren’t|not|yet|set (one|an?)|add (one|an?)|first|zero|only|covered|protected|done|gone)\b|^[+−]?\$?0(\.0+)?%?( (an?|in|per|this|so) .*)?$/i;
 /** Words that say it isn't read. */
 const UNREAD =
-  /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted/i;
+  /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted|still looking for/i;
 /** True whether or not anything was read. */
 const ANYWAY =
   /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first to sign\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange isn’t reporting how much you can withdraw, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;

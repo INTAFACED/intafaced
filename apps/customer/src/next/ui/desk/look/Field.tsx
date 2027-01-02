@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Dec } from '../../../plug';
-import { plainly } from '../../../base/command/numbers';
+import { fieldReads, withoutDoubt, type Counts } from '../../../base/command/field-number';
+import { WhichNumber } from '../../columns/which-number';
 import { isDec, max, min } from '../../../base/dec';
 import { pointOf } from '../../../base/size';
 import { nudge } from './number';
@@ -16,15 +17,30 @@ type Props = {
   /** How far the arrows, the wheel and a drag may go. What is typed stays as it is typed. */
   range?: readonly [least: Dec, most: Dec];
   hint?: string;
+  /** What is typed here, so that "1.000" is asked and never guessed. */
+  counts?: Counts | undefined;
   /** The window begins in this field. What stands in it is marked, so that typing replaces it. */
   startHere?: boolean;
   finish?: () => void;
 };
-/** "0,5" is a half here too, as in every other field. */
-const read = (typed: string): string => plainly(typed.trim());
 const stepCount = (count: number, shift: boolean) => count * (shift ? 10 : 1);
 
-export function Field({ label, value, change, unit, children, readOnly = false, step = '1', range, hint, finish, startHere }: Props) {
+export function Field({
+  label,
+  value,
+  change,
+  unit,
+  children,
+  readOnly = false,
+  step = '1',
+  range,
+  hint,
+  counts,
+  finish,
+  startHere,
+}: Props) {
+  /** "0,5" is a half here too, as in every other field. */
+  const read = (typed: string): string => fieldReads(typed, counts);
   const id = useId(),
     box = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
@@ -38,7 +54,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
   };
   const adjust = useRef<(n: number) => void>(() => {});
   adjust.current = (n) => {
-    if (!readOnly) change?.(moved(value, n));
+    if (!readOnly) change?.(moved(withoutDoubt(value), n));
   };
   useEffect(() => {
     const el = box.current!;
@@ -61,7 +77,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
         if (readOnly || e.button !== 0 || !(e.target instanceof Element) || e.target.closest('button,select')) return;
         const label = e.target !== input.current;
         if (!label && e.pointerType === 'touch') return;
-        start.current = { value, ...pointOf(e), label };
+        start.current = { value: withoutDoubt(value), ...pointOf(e), label };
         if (label) {
           e.preventDefault();
           input.current?.focus();
@@ -104,7 +120,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
         autoComplete="off"
         spellCheck={false}
         readOnly={readOnly}
-        value={raw !== null && read(raw) === value ? raw : value}
+        value={raw !== null && read(raw) === value ? raw : withoutDoubt(value)}
         onKeyDown={(e) => {
           if (readOnly || e.nativeEvent.isComposing || e.altKey || e.metaKey || e.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(e.key))
             return;
@@ -128,6 +144,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
       />
       {unit && <small>{unit}</small>}
       {children}
+      {change && <WhichNumber value={value} pick={change} unit={counts === 'dollars' ? '$' : ''} />}
     </div>
   );
 }

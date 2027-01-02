@@ -32,6 +32,7 @@ import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { CashReceipt, cashTill, EndShift, TakeCash, withKept, type CashTill } from './cash.tsx';
 import { hasReceipt, ShareReceipt } from './receipt.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
+import { Who } from './who.tsx';
 import { TestMoney } from '../test-money.tsx';
 import '../till/till.css';
 
@@ -394,7 +395,7 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
       <header>
         <h2>{shop.name}</h2>
         <p>
-          {me ?? shop.city}
+          {me ? <Who name={me} /> : shop.city}
           {me || shop.city ? ' · ' : null}
           {me ? (
             <button
@@ -559,7 +560,8 @@ function Sale({
       />
     );
   // The shop in dollars has receipts of its own.
-  const takeAlong = !usd && shop && hasReceipt(sale) ? <ShareReceipt shop={shop} sale={sale} /> : null;
+  const isReversed = sale.unpaid === 'reversed';
+  const takeAlong = !usd && shop && hasReceipt(sale) && !isReversed ? <ShareReceipt shop={shop} sale={sale} /> : null;
   const payInCash = till ? (
     <button type="button" className="till-back" disabled={!!busy} onClick={() => take(true)}>
       {say('Paid in cash instead')}
@@ -604,11 +606,19 @@ function Sale({
       {arrivedMs || onWay ? (
         <>
           <section className="till-receipt" role="status">
-            <h2 className="till-paid long">{say('{amount} received', { amount: show(minor) })}</h2>
+            {isReversed ? (
+              <h2>{say('{amount} reversed', { amount: show(minor) })}</h2>
+            ) : (
+              <h2 className="till-paid long">{say('{amount} received', { amount: show(minor) })}</h2>
+            )}
             {arrivedMs ? null : <p>{say(MAY_BE_UNDONE)}</p>}
             {handBack}
             {what ? <bdi>{what}</bdi> : null}
-            <p>{[arrivedMs ? clockTime(Number(arrivedMs)) : null, by].filter(Boolean).join(' · ')}</p>
+            <p>
+              {arrivedMs ? clockTime(Number(arrivedMs)) : null}
+              {arrivedMs && by ? ' · ' : null}
+              {by ? <Who name={by} /> : null}
+            </p>
             {receipt ? (
               <p>
                 <ReceiptNo of={receipt} />
@@ -617,7 +627,7 @@ function Sale({
             <WentBack sale={sale} />
             <TestMoney />
           </section>
-          {sale.unpaid === 'reversed' ? (
+          {isReversed ? (
             <p role="alert">{say('This payment was reversed after it arrived. Check your account before you hand anything over.')}</p>
           ) : null}
           {open && open.paid === split?.minor ? (
@@ -633,7 +643,7 @@ function Sale({
           {engine ? asksFor : null}
           {next}
           {takeAlong}
-          {!arrivedMs && !signs ? null : cashOnly ? (
+          {isReversed || (!arrivedMs && !signs) ? null : cashOnly ? (
             cashOnly
           ) : !engine ? (
             asksFor
@@ -721,6 +731,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (cash) return say('cash');
   // `busy` is also a card whose owner is still being asked, or said no.
   if (!arrivedMs && onWay) return onWay === 'received' ? say(THERE_IN_LIST) : say('not confirmed yet');
+  if (sale.unpaid === 'reversed') return say('reversed');
   return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());
@@ -790,13 +801,15 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
               <span>
                 <b>{one.what || (one.split ? say('Part of {amount}', { amount: show(one.split.minor) }) : say('Sale'))}</b>
                 <small>
-                  {[
-                    stateOf(one, m),
-                    day.asks?.some((ask) => ask.sale === one.id && !ask.no) ? say('refund asked for') : null,
-                    day.me ? null : one.by,
-                  ]
+                  {[stateOf(one, m), day.asks?.some((ask) => ask.sale === one.id && !ask.no) ? say('refund asked for') : null]
                     .filter(Boolean)
                     .join(' · ')}
+                  {one.by && !day.me ? (
+                    <>
+                      {' · '}
+                      <Who name={one.by} />
+                    </>
+                  ) : null}
                 </small>
               </span>
               <strong className={one.arrivedMs ? undefined : one.closed ? 'dim' : 'open'}>{show(one.minor)}</strong>

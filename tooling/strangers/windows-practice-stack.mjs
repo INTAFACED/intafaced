@@ -44,7 +44,6 @@ const EDGE_UPSTREAMS = {
   NOTIFY_URL: 'notify',
   SUPPORT_URL: 'support',
   QUANT_URL: 'quant',
-  TAX_URL: 'tax',
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',

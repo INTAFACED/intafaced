@@ -43,6 +43,9 @@ services:
       - ./.env.d/roles.sql:/docker-entrypoint-initdb.d/02-own-passwords.sql:ro
     # A stop has to hand over the last changes first.
     stop_grace_period: 90s
+    # After a loss it plays back what came since its last backup before it answers, and on a busy day that takes longer than any count of
+    # tries. Once it has answered, twenty missed ones count again.
+    healthcheck: { start_period: 24h }
 
   backup:
     image: intafaced-postgres:16
@@ -59,14 +62,45 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # No service of ours asks it anything, so here it isn't started.
   redis:
+    profiles: ['nobody-asks-it']
     ports: !reset []
+  # Whoever speaks on it says who they are, and may say and hear what tooling/host/bus.mjs gives them.
   nats:
     ports: !reset []
+    command: !override ['--config=/settings/bus.conf']
+    volumes: ['./.env.d/bus.conf:/settings/bus.conf:ro']
 
   svc-ledger:
-    # A key that comes back with another body is a fault, and a real ledger refuses it.
-    environment: { LEDGER_IDEMPOTENCY_CONFLICT_MODE: refuse }
+    environment:
+      NATS_URL: nats://svc-ledger:${BUS_SVC_LEDGER_KEY:?}@nats:4222
+      # A key that comes back with another body is a fault, and a real ledger refuses it.
+      LEDGER_IDEMPOTENCY_CONFLICT_MODE: refuse
+  svc-bank:
+    environment: { NATS_URL: 'nats://svc-bank:${BUS_SVC_BANK_KEY:?}@nats:4222' }
+  svc-identity:
+    environment: { NATS_URL: 'nats://svc-identity:${BUS_SVC_IDENTITY_KEY:?}@nats:4222' }
+  svc-trade:
+    environment: { NATS_URL: 'nats://svc-trade:${BUS_SVC_TRADE_KEY:?}@nats:4222' }
+  svc-ws:
+    environment: { NATS_URL: 'nats://svc-ws:${BUS_SVC_WS_KEY:?}@nats:4222' }
+  svc-notify:
+    environment: { NATS_URL: 'nats://svc-notify:${BUS_SVC_NOTIFY_KEY:?}@nats:4222' }
+  svc-support:
+    environment: { NATS_URL: 'nats://svc-support:${BUS_SVC_SUPPORT_KEY:?}@nats:4222' }
+  svc-ops:
+    environment: { NATS_URL: 'nats://svc-ops:${BUS_SVC_OPS_KEY:?}@nats:4222' }
+  svc-protocol:
+    environment: { NATS_URL: 'nats://svc-protocol:${BUS_SVC_PROTOCOL_KEY:?}@nats:4222' }
+  svc-follow:
+    environment: { NATS_URL: 'nats://svc-follow:${BUS_SVC_FOLLOW_KEY:?}@nats:4222' }
+  svc-money:
+    environment: { NATS_URL: 'nats://svc-money:${BUS_SVC_MONEY_KEY:?}@nats:4222' }
+  svc-get-paid:
+    environment: { NATS_URL: 'nats://svc-get-paid:${BUS_SVC_GET_PAID_KEY:?}@nats:4222' }
+  nats-streams:
+    environment: { NATS_URL: 'nats://nats-streams:${BUS_NATS_STREAMS_KEY:?}@nats:4222' }
 
   # Hands what svc-notify writes to Apple, Google and Mozilla, whose browsers ring the phones. No company of ours is in between.
   # It stands on the copy, and on production only if the owner's file says PUSH=on.

@@ -4,7 +4,8 @@ import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { MOST_WATCHED_SCANS } from '@intafaced/contracts/notify-scan-procedures';
-import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { createIdentityLiveSignInsRead, createIdentityTakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { registerWaysGone } from './ways-gone.js';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -268,15 +269,19 @@ const opsApprovals = noticeApprovalConsumerFromProcessEnv(s2sKey);
 const channelSettings = new ChannelSettings(new PostgresChannelSettingsStore(sql), opsApprovals, commandLog, () => channels.status());
 const templates = new MessageTemplates(new PostgresTemplateStore(sql));
 const maxAttempts = publishedMaxDeliveryAttempts(env.NOTIFY_MAX_DELIVERY_ATTEMPTS);
+const identityRead = {
+  service: 'svc-notify',
+  baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
+  internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
+  s2s: s2sKey,
+} as const;
+const takenBackAt = createIdentityTakenBackRead(identityRead);
+const liveSignIns = createIdentityLiveSignInsRead(identityRead);
 const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   maxAttempts,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
-  liveSignIns: createIdentityLiveSignInsRead({
-    service: 'svc-notify',
-    baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
-    internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
-    s2s: s2sKey,
-  }),
+  liveSignIns,
+  takenBackAt,
   disabledChannels: () => channelSettings.disabled(),
   mutePrefsOf: (userId) => muteStore.get(userId),
   planOutOfApp: planOutOfApp(categories),
@@ -436,6 +441,7 @@ const telegramDesk = new TelegramDesk({
   bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   reader: tradeDesk,
+  takenBackAt,
   async news(userId, since) {
     const { items } = await store.list({ userId, limit: 100, unreadOnly: false });
     return items
@@ -521,6 +527,13 @@ const ready = () => ({
 });
 registerPublicReadApi(app, { notices, health, ready });
 
+registerWaysGone(app, {
+  sql,
+  targets,
+  liveSignIns,
+  auth: { legacySecret: process.env.INTERNAL_SERVICE_SECRET, verifier: s2s.serviceVerifier, mode: s2s.s2sMode },
+  readSecret: env.NOTIFY_WAYS_READ_SECRET,
+});
 registerTestAgeDoor(app, {
   open: testAgeDoorOpen(process.env),
   internalSecret: process.env.INTERNAL_SERVICE_SECRET,

@@ -32,23 +32,25 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
 
   // An exam that lets one of these through proves nothing about a partner. Each has to fail at its own question, and for its own reason.
   const fails = {
-    midnight: [[2, 17], /Rp 128,406 have left it for a payment of Rp 64,203/],
-    again: [[1, 2, 5, 17], /Rp 195,002 have left it for a payment of Rp 97,501/],
+    midnight: [[2, 18], /Rp 128,406 have left it for a payment of Rp 64,203/],
+    again: [[1, 2, 5, 18], /Rp 195,002 have left it for a payment of Rp 97,501/],
     silence: [[3], /nobody answers, and it says “stopped”/],
     no: [[4], /after a late cancel it says “stopped”/],
-    yes: [[5, 17], /have left it for a payment that was cancelled/],
-    refund: [[6, 17], /Rp 80,005 came back for two parts of Rp 50,003/],
-    empty: [[11, 12], /it has Rp 10,000 and says yes to Rp 10,001/],
-    last: [[12], /the same rupiah are set aside for both/],
-    file: [[17], /the lines of .* come to/],
-    twice: [[17], /its file has 2 lines for .*, not 1/],
-    unasked: [[17], /-Rp 5,000 under .*, and nobody asked for that/],
-    slow: [[7], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
-    margin: [[8], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
-    fixed: [[8], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
-    stranger: [[9, 12], /a stranger said that it is paid, and it believed that/],
-    silentback: [[10, 17], /its rupiah are back, and it says “arrived”/],
-    nameless: [ALL, /doesn’t say which national number the shop has/],
+    yes: [[5, 18], /have left it for a payment that was cancelled/],
+    refund: [[6, 18], /Rp 80,005 came back for two parts of Rp 50,003/],
+    second: [[7], /it signs one refund under two numbers that can both still go/],
+    empty: [[12, 13], /it has Rp 10,000 and says yes to Rp 10,001/],
+    last: [[13], /the same rupiah are set aside for both/],
+    file: [[18], /the lines of .* come to/],
+    twice: [[18], /its file has 2 lines for .*, not 1/],
+    unasked: [[18], /-Rp 5,000 under .*, and nobody asked for that/],
+    slow: [[8], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
+    margin: [[9], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
+    fixed: [[9], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
+    stranger: [[10, 13], /a stranger said that it is paid, and it believed that/],
+    silentback: [[11, 18], /its rupiah are back, and it says “arrived”/],
+    unread: [[19], /what you paid is your loss/],
+    nameless: [ALL.filter((n) => n !== 19), /doesn’t say which national number the shop has/],
   };
   assert.deepEqual(Object.keys(fails), Object.keys(broken.WAYS));
   for (const [how, [questions, why]] of Object.entries(fails))
@@ -62,7 +64,7 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     const said = await sits(t, pretend, 'ever', ['clock']);
     assert.deepEqual(
       numbersOf(said, null).filter((n) => ALL.includes(n)),
-      [2, 3, 4, 5],
+      [2, 3, 4, 5, 7],
     );
     assert.deepEqual(numbersOf(said, false), []);
   });
@@ -72,7 +74,7 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     const ends = (name) => spawnSync(process.execPath, [at('./exam.mjs'), at(name)], { encoding: 'utf8' });
     const [good, bad] = [ends('./pretend.mjs'), ends('./broken.mjs')];
     assert.deepEqual([good.status, bad.status], [0, 1], good.stderr + bad.stderr);
-    assert.match(good.stdout, /\nPassed: 13 of 13 right/);
-    assert.match(bad.stdout, /\nFailed: 11 of 13 right, 2 wrong/);
+    assert.match(good.stdout, /\nPassed: 15 of 15 right/);
+    assert.match(bad.stdout, /\nFailed: 13 of 15 right, 2 wrong/);
   });
 });

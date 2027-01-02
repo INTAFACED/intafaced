@@ -1,8 +1,10 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
 import { sameValue } from '../../../base/known.ts';
+import { nth } from '../doing.ts';
 import type { Known, Time } from '../../../plug.ts';
-import { isAnchor, lineAt, type Run } from './anchors.ts';
-import { type Profile, pricesOf } from './profile.ts';
+import type { Run } from './anchors.ts';
+import { counts } from './counted.ts';
+import type { Profile } from './profile.ts';
 import { strokeIn, strokeOn } from './stroke.ts';
 import { type Added, gripsTool, movedTool, placed } from './tools.ts';
 
@@ -100,6 +102,8 @@ export const SHAPES: readonly Tool[] = [
 export const toolOf = (shape: string | null | undefined): Tool | undefined => SHAPES.find((s) => s.shape === shape);
 /** What a drawing is. One that a newer app drew with a tool this one doesn't know is the older shape it was kept as. */
 export const kindOf = (d: Drawing): Shape => (d.as && toolOf(d.as) ? (d.as as Shape) : d.shape);
+/** A VWAP from a candle somebody picked (`anchors.ts`). */
+export const isAnchor = (d: Drawing): boolean => kindOf(d) === 'vwap';
 export const spotsOf = (shape: Shape): number => toolOf(shape)?.spots ?? 2;
 /** A new one, as it is kept. */
 export const begun = (id: string, shape: Shape, at: readonly Spot[]): Drawing => {
@@ -141,7 +145,7 @@ export function onPaper(d: Drawing, s: Paper): P[] {
   if (d.shape !== 'profile') return d.at.map((a) => [s.x(a.t), s.y(a.p)]);
   // A time and no price: its ends stand on the price at which most was traded.
   const its = s.profile(d);
-  return d.at.map((a) => [s.edge(a.t), s.y(its ? pricesOf(its).poc : a.p)]);
+  return d.at.map((a) => [s.edge(a.t), s.y((its && counts()?.pricesOf(its).poc) ?? a.p)]);
 }
 
 /** How far a point is from a piece of a line; `on` goes past its second end. */
@@ -191,7 +195,7 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
       return i;
     }
   }
-  if (isAnchor(d)) return lineAt(d, s, px, py, near) === null ? null : 'body';
+  if (isAnchor(d)) return (counts()?.lineAt(d, s, px, py, near) ?? null) === null ? null : 'body';
   const added = gripsTool(d, kind, px, py, c, s, near);
   if (added !== undefined) return added;
   const [a, b] = c as [P, P];
@@ -276,9 +280,13 @@ interface Change {
   is: Drawing | undefined;
 }
 type Step = readonly Change[];
+/** `n`: when it was done, or undone. */
+type Done = { readonly n: number; readonly step: Step };
 interface Steps {
-  readonly back: Step[];
-  ahead: Step[];
+  readonly back: Done[];
+  ahead: Done[];
+  /** When something new was done last. */
+  fresh: number;
 }
 const has = (all: Drawings, id: string): Drawing | undefined => all.find((d) => d.id === id);
 const between = (a: Drawings, b: Drawings): Step => [
@@ -318,22 +326,26 @@ function goesOn(steps: Steps, from: Drawings, to: Drawings): Drawings {
 }
 /** `after` has to be a list of its own: an empty one that several markets start from would share their steps. */
 export function did(before: Drawings, after: Drawings): void {
-  const steps = stepsOf.get(before) ?? { back: [], ahead: [] };
-  steps.back.push(between(before, after));
+  const steps = stepsOf.get(before) ?? { back: [], ahead: [], fresh: 0 };
+  steps.fresh = nth();
+  steps.back.push({ n: steps.fresh, step: between(before, after) });
   if (steps.back.length > 100) steps.back.shift();
   steps.ahead = [];
   goesOn(steps, before, after);
 }
+/** When the step was done that would come next, and the last new one. 0: none. */
+export const nextOf = (now: Drawings, way: 'back' | 'ahead'): number => stepsOf.get(now)?.[way].at(-1)?.n ?? 0;
+export const freshOf = (now: Drawings): number => stepsOf.get(now)?.fresh ?? 0;
 /** The list one step back, or one ahead. Undefined: there is none. A step on what another tab removed since is passed over. */
 export function stepFrom(now: Drawings, way: 'back' | 'ahead'): Drawings | undefined {
   const steps = stepsOf.get(now),
     back = way === 'back';
   if (!steps?.[way].length) return undefined;
-  for (let step = steps[way].pop(); step; step = steps[way].pop()) {
+  for (let step = steps[way].pop()?.step; step; step = steps[way].pop()?.step) {
     const next = done(back ? turned(step) : step, now);
     if (next === now) continue;
     const made = between(now, next);
-    steps[back ? 'ahead' : 'back'].push(back ? turned(made) : made);
+    steps[back ? 'ahead' : 'back'].push({ n: nth(), step: back ? turned(made) : made });
     return goesOn(steps, now, next);
   }
   return now;

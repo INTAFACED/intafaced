@@ -6,7 +6,9 @@ import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts'
 import { Engine, Shell } from '../core.tsx';
 import { HandsContext, type Hands } from '../parts.ts';
 import { Chart } from './Chart.tsx';
+import { DrawMenu } from './Draw.tsx';
 import { Feed } from './feed.ts';
+import './own-studies.ts';
 import { Stage, type Ears, type Setup } from './stage.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
@@ -91,7 +93,7 @@ function makeHost(): HTMLDivElement {
 
 // Catches: Remove all skipping the last drawing on Undo, and Undo in one chart also removing what was drawn in another of the same coin (#20552).
 // Stage alone cannot check how the menu saves drawings, nor how charts share them.
-it('goes one step at a time from the Draw menu and the keyboard, in whichever chart of the coin it is pressed', () => {
+it('goes one step at a time from the Draw menu and the keyboard, in whichever chart of the coin it is pressed', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('Path2D', StubPath2D);
   const save = vi.fn();
@@ -116,7 +118,8 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     orders: live([]),
     fills: live([]),
   });
-  const shell = partial<ContextType<typeof Shell>>({ market: m.id, settings: { volume: false, rail: false, levels: true } });
+  const tell = vi.fn();
+  const shell = partial<ContextType<typeof Shell>>({ tell, market: m.id, settings: { volume: false, rail: false, levels: true } });
   const hands = partial<Hands>({ held: live(null) });
   const host = document.createElement('div');
   document.body.append(host);
@@ -126,6 +129,8 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     act(() => root.render(h(Engine, { value: plug }, h(Shell, { value: shell }, chart))));
     const [stage, beside, apart] = [...new Set(ready.mock.contexts as Stage[])] as [Stage, Stage, Stage];
     act(() => stage.level('100'));
+    // The bar over a drawing comes with the first one, and the desk brings the menus once it stands.
+    await act(async () => void (await Promise.all([import('./Drawn'), DrawMenu.prefetch()])));
     const first = stage.drawings;
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Copy"]')!.click());
     const both = stage.drawings;
@@ -142,6 +147,9 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     const canvases = host.querySelectorAll('canvas[role="application"]');
     const key = (mod: KeyboardEventInit, chart = 0) =>
       act(() => void canvases[chart]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...mod })));
+    // The list of what is drawn takes its files in the first time the menu opens.
+    await act(async () => void toggle('open'));
+    act(() => void toggle('closed'));
     save.mockClear();
     choose('Remove all');
     expect(document.activeElement).toBe(canvases[0]);
@@ -214,8 +222,12 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     expect(beside.drawings).toEqual(coloured);
     act(() => void note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(document.activeElement).toBe(canvases[1]);
+    // From any button of the chart it is the chart's: an interval is pressed there, and undone from there.
     plot.querySelector<HTMLButtonElement>('[aria-label="Draw"]')!.focus();
-    expect(undo({ ctrlKey: true })).toBe(false);
+    expect(undo({ ctrlKey: true })).toBe(true);
+    expect(beside.drawings).toEqual(withLevel);
+    expect(undo({ ctrlKey: true, key: 'y', code: 'KeyY' })).toBe(true);
+    expect(beside.drawings).toEqual(coloured);
 
     press('.picked [aria-label="Remove"]');
     expect(beside.drawings).toEqual(drawn);
@@ -224,6 +236,7 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     expect(beside.drawings).toEqual(coloured);
     expect(undo({ ctrlKey: true, shiftKey: true })).toBe(true);
     expect(beside.drawings).toEqual(drawn);
+    expect(tell).toHaveBeenLastCalledWith('Redo · Level removed');
   } finally {
     act(() => root.unmount());
     host.remove();
@@ -652,10 +665,11 @@ describe('Stage pause/resume lifecycle', () => {
     };
     const stage = new Stage(host, [makeCanvas(), makeCanvas(), makeCanvas()] as const, plug, market, setup, ears);
     try {
-      Reflect.set(stage, 'asked', { mark: { key: 'stop', kind: 'stop', value: '95' }, to: '94', as: 'stop' });
+      const hand = Reflect.get(stage, 'money') as object;
+      Reflect.set(hand, 'asked', { mark: { key: 'stop', kind: 'stop', value: '95' }, to: '94', as: 'stop' });
       stage.answered(true);
       stage.pause();
-      expect(Reflect.get(stage, 'asked')).toBeNull();
+      expect(Reflect.get(hand, 'asked')).toBeNull();
     } finally {
       stage.end();
     }

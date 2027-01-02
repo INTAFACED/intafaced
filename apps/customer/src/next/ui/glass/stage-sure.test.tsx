@@ -35,7 +35,8 @@ import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
-import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
+import { Brings, soon, type Soon } from '../columns/home.tsx';
+import { MadeOf } from '../columns/home-rows.tsx';
 import { HouseIs, usePlug, type House, type Step } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leftFor } from '../columns/left.ts';
@@ -95,6 +96,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    who: cell({ as: 'person', name: null, blocked: null }),
     noticeScope,
     told,
     holds,
@@ -291,6 +293,50 @@ test('the review of a moved order shows its prices, also once the old one is gon
     act(() => orders.set([]));
     for (const says of ['41,000', '40,000', '35,000']) expect(box.textContent).toContain(says);
   }
+});
+
+// Catches: the chart's stop line with the loss from the worst entry while the review beside it said a smaller one (#23355).
+test.each([
+  ['dollars', { in: 'quote', amount: '500' }, '−$10.65'],
+  ['what they risk', { in: 'risk', amount: '13.11' }, '−$13.11'],
+] as const)('the stop line on the chart says the loss its review leads with, sized in %s', async (_, size, loss) => {
+  const market = 'ETH-PERP',
+    draft: Draft = { do: 'open', market, side: 'long', size, kind: 'market', stop: '1507.3', target: 'none' },
+    preview = partial<Preview>({
+      effect: 'opens',
+      size: '0.325',
+      price: '1538',
+      worst: '1545.6',
+      ifStop: '-13.11',
+      filled: { ifStop: '-10.65', ifTarget: null },
+      exits: { stop: '1507.3', target: null },
+      before: { equity: '1000', free: '900', marginUsed: '0' },
+      after: { equity: '1000', free: '800', marginUsed: '0' },
+      liquidation: { before: null, after: null },
+      problems: [],
+    });
+  let lines: readonly ChartLine[] = [];
+  draw(
+    <LinesAt.Provider
+      value={(shown) => {
+        lines = shown?.lines ?? [];
+      }}
+    >
+      <Review draft={draft} />
+    </LinesAt.Provider>,
+    {
+      fills: cell([partial<Trade>({})]) as never,
+      who: cell({ as: 'person', name: null, blocked: null }),
+      markets: cell([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '0.1' })]),
+      book: () => cell(null) as never,
+      quote: () => cell(null) as never,
+      preview: () => preview,
+      review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
+    },
+  );
+  await act(async () => {});
+  expect(box.querySelector('.ends .end strong')!.textContent).toBe(loss);
+  expect(lines.find((l) => l.kind === 'stop')?.word).toBe(`Stop loss ${loss}`);
 });
 
 // The wallet step replaces the hold button after the review arrives. The old Enter may still be down.

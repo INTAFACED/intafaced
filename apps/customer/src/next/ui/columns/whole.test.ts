@@ -1,7 +1,7 @@
 /** Whole dollars. TEST figures. */
 import { expect, it } from 'vitest';
 import { gapLine } from '../../base/total.ts';
-import { many, rough, usable, whole } from './kit.tsx';
+import { many, rough, usable, whole } from './figure.ts';
 import { leftOut } from './state.tsx';
 
 // Catches: "$3,599" on Home for a trade that the desk says is worth $3,599.89, because the cents were cut off (seen on the beta).
@@ -46,5 +46,9 @@ it('names what is missing in one sentence, and why only on a line of its own', (
   const base = { words: 'Your wallet on Base couldn’t be read' };
   expect(leftOut([orders])).toBe('Your wallet for orders couldn’t be read.');
   expect(leftOut([base, orders])).toBe('Your wallet on Base and your wallet for orders couldn’t be read.');
+  // Catches: "Its trading account isn’t shown couldn’t be read." on Home, for a wallet that was never connected (2 Jan 2027).
+  const never = { words: 'This wallet isn’t connected for trading. Its trading account isn’t shown' };
+  expect(leftOut([never])).toBe(`${never.words}.`);
+  expect(leftOut([never, base, orders])).toBe(`Your wallet on Base and your wallet for orders couldn’t be read. ${never.words}.`);
   expect([base, orders].map(gapLine)).toEqual([base.words, 'Your wallet for orders couldn’t be read. Its money is still in your wallet.']);
 });

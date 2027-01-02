@@ -22,10 +22,11 @@ import type {
 import type { Alert, Alerts, Asset, Done, Swap } from '../../plug/markets.ts';
 import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Place, Way } from '../../plug/money.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
-import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { useStepOf } from '../columns/pieces.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
-import { AlertForm, Amount, End, GoBar, MarginForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { AlertForm, Amount, CloseForm, End, GoBar, MarginForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { PhoneSureMoney } from './sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -982,7 +983,7 @@ test('an alert that could not be taken away leaves the form usable, and its word
   }
 });
 
-function marginSheet() {
+function marginSheet(form = <MarginForm id="BTC" market="BTC-PERP" way="take" at={0} />) {
   const partial = <T,>(some: Partial<T>): T => some as T,
     live = <T,>(value: T): Live<T> => {
       const now = { is: 'known', value, at: 1 } as const;
@@ -1026,6 +1027,7 @@ function marginSheet() {
       markets: live([market]),
       quote: () => quote,
       candles: () => Object.assign(live([]), { older: async () => false }),
+      book: () => live(partial<Book>({})),
       marginFor: (_, price) => (comes[price] ? { change: 'take', amount: comes[price] } : null),
       preview: (draft) => {
         const amount = draft.do === 'margin' ? draft.amount : '0',
@@ -1033,6 +1035,7 @@ function marginSheet() {
         if (most === null) return partial<Preview>({ problems: [], liquidation });
         const above = cmp(amount, most) > 0;
         return partial<Preview>({
+          after: partial<Preview['after']>({ free: '600' }),
           problems: above ? [{ field: 'size', weight: 'stops', words: 'Too much' }, ...says] : says,
           liquidation,
           ownMargin: {
@@ -1052,9 +1055,7 @@ function marginSheet() {
       act(() =>
         root.render(
           <HouseIs.Provider value={partial<House>({ plug: { ...plug } })}>
-            <Opens.Provider value={open}>
-              <MarginForm id="BTC" market="BTC-PERP" way="take" at={0} />
-            </Opens.Provider>
+            <Opens.Provider value={open}>{form}</Opens.Provider>
           </HouseIs.Provider>,
         ),
       ),
@@ -1200,6 +1201,30 @@ test('Review of a margin is on while the trade is read again, and where it is of
     // Nothing typed yet is no mistake: the line says what can come out.
     type(field(), '');
     expect(over()).toContain('can come out');
+  } finally {
+    close();
+  }
+});
+
+// Catches: Review off under more than is open, and no word why (#23270).
+test('closing more than is open says over the button how much there is, typing or not, and closes nothing', () => {
+  const { button, open, close, box } = marginSheet(<CloseForm id="BTC" market="BTC-PERP" at={0} />),
+    field = () => box.querySelector<HTMLInputElement>('.f-amount input')!,
+    over = () => box.querySelector('.f-go .f-note')?.textContent ?? '',
+    off = () => button('Review').getAttribute('aria-disabled') === 'true';
+  try {
+    act(() => field().focus());
+    type(field(), '0.05');
+    expect(over()).toBe('Your position is only 0.01 BTC');
+    act(() => field().blur());
+    expect(over()).toBe('Your position is only 0.01 BTC');
+    expect(off()).toBe(true);
+    act(() => button('Review').click());
+    expect(open).not.toHaveBeenCalled();
+    type(field(), '0.005');
+    act(() => field().blur());
+    expect(over()).toBe('');
+    expect(off()).toBe(false);
   } finally {
     close();
   }

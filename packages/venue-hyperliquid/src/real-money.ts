@@ -48,11 +48,13 @@ export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): 
   const account = owner.toLowerCase();
   if (NEVER_ASKS.has(type)) return [];
   if (type === 'order') {
-    const legs = await Promise.all(arr(action.orders, 'orders').map((order) => orderMove(order, { account, facts })));
-    return legs.filter((leg) => leg !== null);
+    const legs = await Promise.all(arr(action.orders, 'orders').map((order) => orderMove(order, { account, facts, nonce })));
+    const opens = legs.filter((leg) => leg !== null);
+    // Two under one name would count as one. Nobody sends such a list, so its size isn't known.
+    return new Set(opens.map((leg) => leg.key)).size === opens.length ? opens : opens.map((leg) => ({ ...leg, usd: null }));
   }
   if (type === 'modify') {
-    const leg = await orderMove(obj(action.order, 'order'), { account, facts });
+    const leg = await orderMove(obj(action.order, 'order'), { account, facts, nonce });
     // A changed order keeps its id, and is counted beside what it was: the smaller one may have traded already.
     return leg === null ? [] : [String(action.oid) === leg.key ? { ...leg, key: `${leg.key}:${nonce}` } : leg];
   }
@@ -76,15 +78,16 @@ function goesHome(type: string, action: Readonly<Record<string, Json>>, account:
 const isInDollars = (type: string, action: Readonly<Record<string, Json>>): boolean =>
   type === 'usdSend' || type === 'withdraw3' || (type === 'sendToEvmWithData' && action.token === 'USDC');
 
+/** External: once an order has ended, Hyperliquid may take another under its client id. So its signature is counted with it, by its nonce. */
 async function orderMove(
   raw: Json,
-  { account, facts }: { readonly account: string; readonly facts: MarketFacts },
+  { account, facts, nonce }: { readonly account: string; readonly facts: MarketFacts; readonly nonce: string },
 ): Promise<RealMoneyMove | null> {
   const order = obj(raw, 'order');
   if (order.r === true) return null;
   const market = await facts.market(Number(order.a));
   if (market.kind === 'spot' && order.b === false) return null;
-  return { purpose: 'trade', key: str(order.c, 'client id'), account, usd: await worth(order, market, facts) };
+  return { purpose: 'trade', key: str(order.c, 'client id'), signed: nonce, account, usd: await worth(order, market, facts) };
 }
 
 /**

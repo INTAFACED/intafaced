@@ -6,7 +6,7 @@ import { noBetter, noLess } from '../../../base/cents.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec } from '../../../plug.ts';
 import type { DueBill } from '../../../plug/payday.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { figureOf, type Money, type Told } from './first.ts';
 import { ReviewMoney } from './report.tsx';
 

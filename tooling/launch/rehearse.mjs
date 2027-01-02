@@ -3,6 +3,7 @@
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
+import { logsKeepQuiet } from './logs.mjs';
 import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
 import { ROOT, compose, containers, onHost, pause, run, said, services, weight } from './stack.mjs';
 
@@ -121,6 +122,7 @@ async function walk() {
   const { stranger } = await import('./stranger.mjs');
   await open();
   await stranger({ note, fail });
+  logsKeepQuiet({ note, fail });
 }
 
 /** Production's own rules, with what the owner hasn't decided left blank. */
@@ -148,6 +150,7 @@ async function prod() {
     await refuses(service, code, `planted ${name} in ${service} is caught`, ['-f', 'planted.yml']);
   }
   databaseIsShut();
+  busIsShut();
   // The owner's file here is silent about it, as it is until somebody decides.
   if (services().includes('push')) fail('production pushes to phones although nobody said so');
   else note("production pushes to nobody's phone until the owner says so");
@@ -174,6 +177,18 @@ function databaseIsShut() {
     if (!ok && text.includes(sign)) note(words);
     else fail(`${words}: it said ${text.slice(0, 300)}`);
   }
+}
+
+/** Who stands inside our own network and speaks to the message bus without a key. */
+function busIsShut() {
+  const ask =
+    "const s=require('net').connect(4222,'nats');s.on('data',(d)=>process.stdout.write(d));s.on('close',()=>process.exit());s.write('CONNECT {\"verbose\":true}\\r\\nPING\\r\\n');setTimeout(()=>process.exit(),4000)";
+  const { text } = run('docker', ['run', '--rm', '--network', 'intafaced_default', 'intafaced/app:dev', 'node', '-e', ask], {
+    quiet: true,
+    allow: true,
+  });
+  if (text.includes('Authorization Violation') && !text.includes('PONG')) note('the message bus answers nobody without a key');
+  else fail(`the message bus took somebody without a key: it said ${text.slice(0, 300)}`);
 }
 
 async function refuses(service, code, words, more = []) {
