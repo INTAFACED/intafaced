@@ -1,4 +1,6 @@
-await page.locator('.addGrid button').first().hover();
-await page.waitForTimeout(600);
-print(await page.evaluate(()=>[...document.querySelectorAll('.addPlaces > i')].map(e=>{const r=e.getBoundingClientRect(); const s=getComputedStyle(e); const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return {n:e.textContent,x:Math.round(r.x+11),y:Math.round(r.y+11),op:s.opacity,vis:s.visibility,z:s.zIndex,pe:s.pointerEvents,top:top===e?'itself':(top?.tagName+' '+String(top?.className?.baseVal ?? top?.className).slice(0,40))}})));
-await t.snap('06-numbers');
+await page.locator('.addGrid button').first().focus();
+for (const k of ['2','3','4','5','6']) {
+  await page.keyboard.press(k); await page.waitForTimeout(500);
+  print(k, await page.locator('.addWhere [role=status]').innerText(), (await page.locator('.addPlaces .landing').innerText()).replace(/\n/g,' '), await page.evaluate(()=>{const r=document.querySelector('.addPlaces .landing').getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join(' ')}), await page.evaluate(()=>{const e=document.querySelector('.addPlaces > i[data-on]'); const r=e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), document.elementFromPoint(r.x+11,r.y+11)===e?'seen':'hidden'].join(' ')}));
+  if (k==='3') await t.snap('07-place-3');
+}
