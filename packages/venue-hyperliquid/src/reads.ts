@@ -1469,12 +1469,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const user = this.user(account);
-    const now = this.clock();
     const raw = (await this.perDex((dex) => this.waitingOrders(user, dex))).flat();
-    // The oldest of the lists says of when it all is.
-    const trueAt = ['', ...this.perpDexs].map(
-      (dex) => this.trueAt({ type: 'frontendOpenOrders', user, ...(dex === '' ? {} : { dex }) }) ?? now,
-    );
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfWaitingExits(raw);
     const list: SizedAsSent[] = [];
@@ -1487,7 +1482,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         placedAtMs: typeof open.timestamp === 'number' ? open.timestamp : null,
       });
     }
-    return this.asAsked(await this.sized(account, list), new Date(Math.min(...trueAt.map((at) => at.getTime()))));
+    return this.asOf(await this.sized(account, list));
   }
 
   /**

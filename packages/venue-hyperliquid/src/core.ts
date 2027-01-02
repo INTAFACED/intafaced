@@ -21,8 +21,6 @@ import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
-import { atMarks } from './reprice.js';
-import { MONEY_READS, StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -338,14 +336,11 @@ export abstract class HyperliquidCore {
   private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
-  /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
-  private readonly standing: StandingAnswers | null;
-  private marks: Map<string, string> | null = null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
   /** By account and list, without its beginning: the earliest one that was asked for lately and is short enough to share. */
-  private readonly longest = new Map<string, { readonly startTime: number; wantedMs: number }>();
+  private readonly longest = new Map<string, { readonly startTime: number; readonly wantedMs: number }>();
   private readonly reading = new Map<
     string,
     { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean; callers: Set<AbortSignal | null> }
@@ -472,16 +467,6 @@ export abstract class HyperliquidCore {
                 }),
           })
         : null;
-    const trades = this.marketStream;
-    this.standing =
-      trades === null || account !== null
-        ? null
-        : new StandingAnswers({
-            trades,
-            clock: this.clock,
-            lists: ['', ...new Set(options.perpDexs ?? [])],
-            spent: () => (this.weightBudget === null ? 0 : this.weightBudget.used() / this.weightBudget.budget.limit),
-          });
     this.onWeightMinute = options.onWeightMinute ?? null;
     this.onStreamed = options.onStreamed ?? null;
     this.perpDexs = [...new Set(options.perpDexs ?? [])];
@@ -530,15 +515,8 @@ export abstract class HyperliquidCore {
   protected async infoAsked(body: Record<string, Json>): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
     const now = this.clock();
     const answer = await this.info(body);
-    return { answer, askedAt: this.trueAt(body) ?? now };
-  }
-
-  /** The newest moment for which the kept answer is known to be true, or null where none is kept. */
-  protected trueAt(body: Record<string, Json>): Date | null {
-    const key = JSON.stringify(body);
-    const kept = this.kept.get(key);
-    if (kept === undefined) return null;
-    return new Date((kept.user === null ? null : this.standing?.trueUntil(key, kept.user)) ?? kept.askedMs);
+    const kept = this.kept.get(JSON.stringify(body));
+    return { answer, askedAt: kept ? new Date(kept.askedMs) : now };
   }
 
   /** The answer as it came, for a caller that needs to know whether it is still the same one. */
@@ -570,15 +548,6 @@ export abstract class HyperliquidCore {
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
-    // What an order is judged by is asked for: an account can also move where no trade tells of it.
-    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
-    const trueMs = fresh || isJudged || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
-    if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
-      const text = this.textAt(body, kept, trueMs);
-      const longest = forShorter ? undefined : this.longest.get(this.longestKey(body));
-      if (longest !== undefined && longest.startTime === body.startTime) longest.wantedMs = now;
-      if (text !== null) return text;
-    }
     const sinceOf = LISTS_SINCE[type];
     if (sinceOf && !fresh) {
       const longer = this.longerThan(body, now);
@@ -614,10 +583,7 @@ export abstract class HyperliquidCore {
           const newer = type === 'l2Book' ? stream?.answer(body) : undefined;
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
-          if (epoch === this.epochOf(user, type)) {
-            this.keep(key, { text, user, type }, startedMs);
-            if (user !== null) this.standing?.learn({ key, user, type, text, askedMs: startedMs });
-          }
+          if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type }, startedMs);
           if (sinceOf) this.noteLongest(body, text, forShorter);
           return text;
         })
@@ -680,7 +646,6 @@ export abstract class HyperliquidCore {
       const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
       for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
       this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
-      if (!approval) this.standing?.moved(u, this.clock().getTime());
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -694,41 +659,6 @@ export abstract class HyperliquidCore {
       for (const [k, v] of reads) if (v.user === user && outdated.includes(v.type)) reads.delete(k);
   }
 
-  /** A kept answer as it is at a later moment for which it is still true, or null where that can't be told. */
-  private textAt(body: Record<string, Json>, kept: { readonly text: string; readonly askedMs: number }, trueMs: number): string | null {
-    const said = parseJson(kept.text);
-    if (said === null || typeof said !== 'object' || Array.isArray(said)) return kept.text;
-    const time = typeof said.time === 'number' ? { time: said.time + trueMs - kept.askedMs } : {};
-    if (body.type !== 'clearinghouseState' || arr(said.assetPositions ?? [], 'assetPositions').length === 0)
-      return JSON.stringify({ ...said, ...time });
-    const { type: _type, ...of } = body;
-    const orders = this.kept.get(JSON.stringify({ type: 'frontendOpenOrders', ...of }));
-    const markets = this.marketsCache?.index.byCoin;
-    const marks = this.marksNow();
-    if (orders === undefined || markets === undefined) return null;
-    const now = atMarks(said, {
-      markOf: (coin) => marks.get(coin),
-      tiersOf: (coin) => markets.get(coin)?.marginTiers ?? null,
-      orders: arr(parseJson(orders.text), 'open orders').map((one) => obj(one, 'open order')),
-    });
-    return now && JSON.stringify({ ...now, ...time });
-  }
-
-  /** Every market's mark as the live connection says it, followed from the first time somebody needs one. */
-  private marksNow(): ReadonlyMap<string, string> {
-    if (this.marks === null) {
-      const marks = (this.marks = new Map<string, string>());
-      this.marketStream?.watchMarks({
-        onMarks: (pushed, isWhole) => {
-          if (isWhole) marks.clear();
-          for (const [coin, mark] of pushed) marks.set(coin, mark);
-        },
-        onRefusal: () => marks.clear(),
-      });
-    }
-    return this.marks;
-  }
-
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
@@ -738,10 +668,7 @@ export abstract class HyperliquidCore {
   private keep(key: string, read: { text: string; user: string | null; type: string }, askedMs?: number): void {
     const now = this.clock().getTime();
     if (this.kept.size >= 2_000)
-      for (const [k, v] of this.kept) {
-        const stands = v.user !== null && this.standing !== null && this.standing.trueUntil(k, v.user, { isAsked: false }) !== null;
-        if (!stands && now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
-      }
+      for (const [k, v] of this.kept) if (now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
     this.kept.set(key, { ...read, atMs: now, askedMs: askedMs ?? now });
   }
 

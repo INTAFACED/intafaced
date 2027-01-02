@@ -289,11 +289,6 @@ export class HyperliquidMarketStream {
     return this.socketHealthy(now) ? since : null;
   }
 
-  /** When the open connection last said anything at all. Null while there is none. */
-  heardAt(): number | null {
-    return this.socket?.open ? this.socket.heardMs : null;
-  }
-
   forgetAccount(user: string): void {
     this.account?.forget(user);
   }
@@ -344,8 +339,8 @@ export class HyperliquidMarketStream {
 
   watchTrades(coin: string, watcher: TradesStreamWatcher): () => void {
     return this.watchCoin({ type: 'trades', coin, watcher, all: this.watchers.trades }, (existing, now) => {
-      if (existing.liveSinceMs === null || !this.socketHealthy(now)) return;
-      watcher.onTrades([...(existing.trades ?? [])].reverse());
+      if (existing.liveSinceMs === null || !this.socketHealthy(now) || existing.trades === null) return;
+      watcher.onTrades([...existing.trades].reverse());
     });
   }
 
