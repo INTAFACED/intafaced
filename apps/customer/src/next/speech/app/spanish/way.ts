@@ -168,4 +168,11 @@ export default {
   'Newest candle': 'Vela más reciente',
   Redo: 'Rehacer',
   'Alert at the pointer': 'Alerta en el puntero',
+  // ---------------------------------------------------------------- on a line of the chart
+  'Entry {pnl}': 'Entrada {pnl}',
+  'Trigger {size}': 'Activación {size}',
+  '{guard} trails {trail}': '{guard} sigue a {trail}',
+  'Stop our server': 'Stop en nuestro servidor',
+  'Stop loss our server': 'Stop loss en nuestro servidor',
+  'Take profit our server': 'Take profit en nuestro servidor',
 } as const satisfies Readonly<Record<string, string>>;
