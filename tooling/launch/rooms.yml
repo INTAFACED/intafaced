@@ -1,0 +1,39 @@
+# On top of stand-in.yml, for the payment rooms (tooling/launch/rooms.mjs): a chain of our own, whose dollars are worth nothing, and the three
+# services that pay from a wallet, which ask its contract before they start.
+x-chain-first: &chain-first
+  dollars: { condition: service_healthy }
+services:
+  chain:
+    image: ghcr.io/foundry-rs/foundry:v1.5.1
+    restart: unless-stopped
+    command:
+      [
+        'anvil --host 0.0.0.0 --port 8545 --chain-id 84532 --block-base-fee-per-gas 0 --block-time 2 --silent',
+      ]
+    networks: { default: {} }
+  dollars:
+    image: intafaced-outside:1
+    init: true
+    restart: unless-stopped
+    command: ['node', 'tooling/launch/dollars.mjs']
+    environment: { APP_ENV: test }
+    networks: { default: {} }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:7572/').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 2s
+      retries: 90
+    depends_on:
+      chain: { condition: service_started }
+      outside: { condition: service_healthy }
+  svc-money:
+    depends_on: *chain-first
+  svc-personal-pay:
+    depends_on: *chain-first
+  svc-get-paid:
+    depends_on: *chain-first

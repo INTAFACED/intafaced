@@ -43,7 +43,7 @@ export function toldBy(text, values) {
 }
 
 /** Only what stands outside our machine may know it: the post box and the stand-in exchange. */
-const OUTSIDE = ['outside', 'mail', 'phone', 'store'];
+const OUTSIDE = ['outside', 'mail', 'phone', 'store', 'chain', 'dollars'];
 export function logsKeepQuiet({ note, fail }) {
   const values = new Map([...ofTheMachine(), ...held]);
   let lines = 0;

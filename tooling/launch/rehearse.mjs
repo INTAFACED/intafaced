@@ -4,6 +4,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
 import { logsKeepQuiet } from './logs.mjs';
+import { roomsSettings } from './rooms-settings.mjs';
 import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
 import { ROOT, compose, containers, onHost, pause, run, said, services, weight } from './stack.mjs';
 
@@ -120,8 +121,10 @@ async function load() {
 
 async function walk() {
   const { stranger } = await import('./stranger.mjs');
-  await open();
+  const { rooms } = await import('./rooms.mjs');
+  await open(roomsSettings, ['tooling/launch/rooms.yml']);
   await stranger({ note, fail });
+  await rooms({ note, fail });
   logsKeepQuiet({ note, fail });
 }
 
