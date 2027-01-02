@@ -1,3 +1,8 @@
-await page.goto(new URL('/card',page.url()).href); await page.waitForTimeout(6000);
-await t.snap('l08-card');
-return {url:page.url(), text:(await page.locator('body').innerText()).slice(0,2200), buttons: await page.getByRole('button').allInnerTexts()};
+await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(3000);
+await t.go('/money');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('card'); await page.waitForTimeout(1500);
+await t.snap('l09-search-card');
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+await t.snap('l10-card');
+return {url:page.url(), text:(await page.locator('body').innerText()).slice(0,2200)};
