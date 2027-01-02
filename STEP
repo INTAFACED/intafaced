@@ -1,4 +1,5 @@
-await t.type('Worth', '100'); print(await P.s('03-keys'), (await t.names()).slice(0, 900)); print(await t.state());
-await t.hideKeys().catch((e) => print('no done:', e.message)); await kit.wait(700); print(await P.s('04-keys-gone')); print(await t.state());
+print('same page?', await t.js(() => [Array.isArray(window.__ev), Math.round(performance.now() / 1000), (window.__ev ?? []).filter((x) => !/nodes/.test(x)).slice(-16)]), 'heard', (await t.heard()).slice(-14));
+if (!(await t.see('Worth', { box: true })).there) { await t.tap(/^Buy Bitcoin/); await t.there('Worth', { box: true }); }
+await t.type('Worth', '100'); print(await P.s('03-keys'), (await t.names()).slice(0, 700)); print(await t.state());
+await t.hideKeys().catch((e) => print('no done:', e.message)); await kit.wait(700); print(await P.s('04-keys-gone'));
 await t.tap(/^Create an account/); await t.there(/^Review/, { most: 45000 }); print(await P.s('05-account'));
-await t.tap(/^Review/); await kit.wait(1500); print(await P.s('06-review'), await t.names());
