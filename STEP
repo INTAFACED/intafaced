@@ -1,3 +1,6 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'Give money back'}).click(); await p.waitForTimeout(2000); await s.snap('qr-back-form');
-return (await p.locator('body').innerText()).slice(100,800)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(200,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.value));
+await p.locator('main').last().locator('input:visible').last().fill('9000'); await p.waitForTimeout(800);
+const h = p.getByRole('button',{name:/Hold to give back/}); const l = await h.innerText();
+await h.hover(); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up();
+await p.waitForTimeout(8000); await s.snap('qr-back-done');
+return l+'\n'+(await p.locator('body').innerText()).slice(100,800);
