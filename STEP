@@ -1,5 +1,4 @@
-const inp = page.locator('input[placeholder="0"]').first()
-await inp.fill('30'); await page.waitForTimeout(1000)
+await page.getByRole('textbox', { name: /Keep in wallet/ }).fill('30'); await page.waitForTimeout(1000)
 await t.snap('16-savings-keep')
 await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(3000)
 const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean)
