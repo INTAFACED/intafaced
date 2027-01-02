@@ -1,6 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await page.getByRole('button',{name:'People'}).or(page.getByRole('tab',{name:'People'})).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'Every month'}).click(); await page.waitForTimeout(2500);
-const u = await page.getByRole('textbox').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'),i.labels?.[0]?.innerText,i.placeholder]));
-await t.snap('l39-pay-monthly');
-return {u, text:((await page.locator('body').innerText()).match(/Move\nPeople\nAdd money[\s\S]{0,700}/)||[''])[0]};
+await page.getByPlaceholder('0').first().fill('5').catch(()=>{});
+const inp=await page.getByRole('textbox').all();
+await inp[0].fill('5'); await page.getByPlaceholder('Their @handle').fill('@trader_04a45c3a04ab'); await page.getByPlaceholder('Say what it is for').fill('Rent share');
+await page.waitForTimeout(3000);
+await t.snap('l40-pay-monthly-filled');
+return {text:((await page.locator('body').innerText()).match(/Move\nPeople\nAdd money[\s\S]{0,700}/)||[''])[0], buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>/Say|Pay|Hold|Send|Review|Set|Check/.test(x))};
