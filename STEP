@@ -1,21 +1,2 @@
-globalThis.me2 = await kit.openTester({ size: 'phone', shotName: (x) => `again-${x}.webp` });
-const c = await me2.ctx.newCDPSession(me2.page);
-await c.send('Network.enable');
-await c.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 90000, uploadThroughput: 45000 });
-const s = Date.now(); const log = [];
-const go = me2.page.goto('/', { timeout: 120000 }).then(() => log.push('load ' + (Date.now() - s)));
-let last = null, on = true;
-const poll = (async () => { while (on) {
-  const t = await me2.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160)).catch(() => null);
-  if (t !== null && t !== last) { log.push((Date.now() - s) + ': ' + t); last = t; }
-  await new Promise((r) => setTimeout(r, 200)); } })();
-const v = me2.page.viewportSize();
-await new Promise((r) => setTimeout(r, 4000));
-for (let i = 0; i < 3; i++) {
-  await me2.page.mouse.click(450 / 1170 * v.width, 2410 / 1170 * v.width).catch((e) => log.push(String(e).slice(0, 80)));
-  log.push('pressed Markets ' + (Date.now() - s));
-  if (i < 2) await new Promise((r) => setTimeout(r, 4000));
-}
-await go; await new Promise((r) => setTimeout(r, Math.max(0, 22000 - (Date.now() - s)))); on = false; await poll;
-await me2.snap('22s');
-return log.join('\n');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a trade that is not listed, on the phone"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAwOmu+9v1MZt9+4J7EP7b\n8lc87F3lsnVHVGYSk65NB4AGjXAPGmo6ioSF4Sd9EpzAR4FVobGkcN74/seXONMu\naDDWmngyAf207/poXi4SUmpm/A24DF1i+UEzw3HIay2hslFmal86FH24Z8lSzA1I\n5px8P8XWqkFB4WHEf9B5IhfM2phNwHvRGCTmI2M0Xcsg4JELDmF8Jz1W7ZmmHFN2\niEgoQxRP+nOlMsZPIXXpiPDD+oHTbF+9BHmA3cNtYmI0B1hTR2+2h+YEQzndUYeD\nA4ZFqkLUuC0Z9XEjhC4CRqfdst74H7LvxLBEhg2yANx6JTorQ25eAXtHxY3Sp8eK\nT9K38v6+EYA6EvFIiboGUedOKgvCMROVKNkxOul5j7XKaeckK0j8r0GkCQKgYRT3\nt/hu9uYbnJhSQ+uqAiCWKSBsCW3Oh4bh034D4IcOPrl3eaigwPfxscEIYqyGw5Od\npSgA88YbB5qmWjTrwijOk3kBIC6NGJZhtMW/1jdm0AOhLNmE12+WuFU0Lf6n87kw\n2amXNUwLgQv14UydRG+sGFOoSh8zap/GZQW5wUfDbNawXpLxqlYuQmMqnyOyc2NJ\n2yocANNC6x+52XDkNr2BQwYurq8F/f7EgOqJYIE3fJRxqwX8Fv0QwEp5oIjj8GnW\nk+qE0q8XWWuKG9F/tj8xIm8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
