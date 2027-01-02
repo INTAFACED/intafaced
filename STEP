@@ -1,15 +1,7 @@
-await globalThis.kctx?.close().catch(()=>{});
-const shim = () => {
-  const c = navigator.credentials; if (c.__shim) return; c.__shim = true;
-  const wrap = (cred, ask, created) => { if (!cred || !ask) return cred; const own = cred.getClientExtensionResults.bind(cred);
-    let first; const id = new Uint8Array(cred.rawId); const salt = ask.eval?.first ? new Uint8Array(ask.eval.first.buffer ?? ask.eval.first) : new Uint8Array();
-    return crypto.subtle.digest('SHA-256', new Uint8Array([...id, ...salt])).then((h) => { first = h; Object.defineProperty(cred, 'getClientExtensionResults', { value: () => ({ ...own(), prf: { ...(created ? { enabled: true } : {}), results: { first: first.slice(0) } } }) }); return cred; }); };
-  for (const [name, created] of [['create', true], ['get', false]]) { const real = c[name].bind(c);
-    c[name] = async (o) => { const ask = o?.publicKey?.extensions?.prf; if (!ask) return real(o); const pk = { ...o.publicKey, extensions: { ...o.publicKey.extensions } }; delete pk.extensions.prf; return wrap(await real({ ...o, publicKey: pk }), ask, created); }; }
-};
-const L = await home('laptop'); await L.page.addInitScript(shim);
-t = await open('phone'); await t.page.addInitScript(shim);
-await t.page.goto(new URL('/', t.page.url()).href); await t.page.waitForTimeout(6000);
-await t.page.getByRole('button', {name:/Protect your money/}).click(); await t.page.waitForTimeout(5000);
-await t.page.getByRole('button', {name:'Create main key'}).click(); await t.page.waitForTimeout(12000);
-print((await t.page.getByRole('dialog').last().innerText()).slice(0,300));
+t = await open('phone'); const p = t.page;
+const friend = p.getByRole('textbox', {name:/A friend/}); const rnd = () => '0x' + [...Array(40)].map(()=>'0123456789abcdef'[Math.random()*16|0]).join('');
+for (const a of [F.user, rnd(), rnd(), rnd()]) { await friend.fill(a); await p.getByRole('button', {name:'Add', exact:true}).first().click(); await p.waitForTimeout(1200); }
+await p.getByRole('textbox', {name:/Your heir/}).fill(H.user); await p.getByRole('button', {name:'Add', exact:true}).last().click(); await p.waitForTimeout(3000);
+await p.getByRole('button', {name:'Review'}).click(); await p.waitForTimeout(4000);
+const h = p.getByRole('button', {name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(30000);
+await t.snap('pm-held'); const x = await p.getByRole('dialog').last().innerText(); print(x.slice(-900)); print((await kit.pressable(p)).slice(0,600));
