@@ -1,0 +1,33 @@
+const words = (p) => p.locator('h1, h2').filter({ hasText: /Everything you have|What you had|What could be read|In your trading account/ }).filter({ visible: true }).first().locator('xpath=ancestor::*[self::div][1]/..').innerText().catch((e) => `none: ${String(e).slice(0, 120)}`);
+for (const size of ['phone']) {
+  const one = await open(size);
+  const p = one.page;
+  await one.go('/home');
+  await p.waitForTimeout(6000);
+  print(size, 'whole:', (await words(p)).replace(/\s+/g, ' ').slice(0, 300));
+  let phase = 1;
+  const failed = new Set();
+  const no = (route) => route.fulfill({ status: 503, json: { code: 'unavailable', message: 'TEST: the walk lets this fail' } });
+  await p.route('**/api/**', (route) => {
+    const at = decodeURIComponent(new URL(route.request().url()).pathname);
+    const hit = /embeddedWallet\.read/.test(at) || (phase === 2 && /\/venue\/.*(session|balances|positions|account)|\/v1\/(balances|positions|account[^/]*|together)$/.test(at) && route.request().method() === 'GET');
+    if (!hit) return route.fallback();
+    failed.add(at);
+    return no(route);
+  });
+  await one.go('/home');
+  await p.waitForTimeout(12000);
+  print(size, 'wallet silent:', (await words(p)).replace(/\s+/g, ' ').slice(0, 300));
+  await one.snap('1-wallet-silent');
+  phase = 2;
+  for (let i = 0; i < 30; i++) {
+    await p.waitForTimeout(2000);
+    if (/ at \d| places /.test(await words(p))) break;
+  }
+  await p.waitForTimeout(3000);
+  print(size, 'trading silent too:', (await words(p)).replace(/\s+/g, ' ').slice(0, 300));
+  await one.snap('2-trading-silent-too');
+  print(size, 'search:', await one.ask('how much money do i have').catch((e) => String(e).slice(0, 200)));
+  await one.snap('3-search');
+  print(size, 'failed:', [...failed].join(' '));
+}
