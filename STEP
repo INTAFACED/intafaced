@@ -1,5 +1,5 @@
-const l = await home(); await l.page.goto('https://app.local-test.invalid/home'); await l.page.waitForTimeout(3000);
-await l.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await l.page.waitForTimeout(4000);
-await l.snap('pay-open');
-print((await l.page.getByRole('dialog').first().innerText().catch(()=>'')).slice(0,800));
-print(await kit.pressable(l.page));
+const q=(await open('laptop')).page;
+await q.getByRole('textbox',{name:'They get $'}).fill('45');
+await q.getByRole('textbox',{name:'To',exact:true}).fill('0x000000000000000000000000000000000000dEaD'); await q.waitForTimeout(3000);
+print(await kit.pressable(q));
+print((await q.getByRole('dialog').first().innerText()).slice(0,700));
