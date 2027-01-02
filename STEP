@@ -1,0 +1,16 @@
+const q = page;
+await t.go('/trade/futures');
+await q.waitForTimeout(2500);
+const menu = async () => { await q.getByRole('button', { name: 'Draw', exact: true }).filter({ visible: true }).first().click(); await q.locator('.pop.draws').filter({ visible: true }).waitFor(); await q.waitForTimeout(400); };
+const shut = async () => { await q.keyboard.press('Escape'); await q.waitForTimeout(300); };
+const both = async (what) => { const m = q.locator('.pop.draws').filter({ visible: true }); for (const n of ['Undo', 'Redo']) print(`laptop, ${what}: ${n} ${(await m.getByRole('button', { name: new RegExp('^' + n) }).isDisabled()) ? 'greyed' : 'can be pressed'}`); };
+await menu(); await both('fresh page'); print(await t.snap('4-desk-fresh')); await shut();
+await menu(); await q.locator('.pop.draws').filter({ visible: true }).getByRole('button', { name: /^Level/ }).first().click(); await q.waitForTimeout(400);
+const c = await q.locator('canvas[role=application]').first().boundingBox();
+await q.mouse.click(c.x + c.width * 0.4, c.y + c.height * 0.4);
+await q.waitForTimeout(600);
+await menu(); await both('a line drawn'); print(await t.snap('5-desk-drawn'));
+await q.locator('.pop.draws').filter({ visible: true }).getByRole('button', { name: /^Undo/ }).click(); await q.waitForTimeout(400); await both('that line undone, menu still open');
+await q.locator('.pop.draws').filter({ visible: true }).getByRole('button', { name: /^Redo/ }).click(); await q.waitForTimeout(400); await both('and drawn again'); await shut();
+await q.reload(); await q.waitForTimeout(4000);
+await menu(); await both('after the reload'); print(await t.snap('6-desk-reload')); await shut();
