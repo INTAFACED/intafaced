@@ -1,6 +1,9 @@
 const s = await kit.another('laptop', 'shop');
 await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(6000);
 await s.page.getByRole('button', { name: /^Take a payment/ }).click(); await s.page.waitForTimeout(4000);
-const nn = s.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click(); await s.page.waitForTimeout(1500);
-await s.snap('c05-till');
-print(JSON.stringify((await s.page.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')).slice(0,40)), JSON.stringify(await s.page.locator('input').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'), i.placeholder]))));
+const nn = s.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click(); await s.page.waitForTimeout(800);
+await s.page.getByLabel('Amount in dollars').fill('8'); await s.page.getByRole('button', { name: 'Show code' }).click(); await s.page.waitForTimeout(6000);
+await s.snap('c06-code');
+const tx = await s.page.locator('body').innerText(); print(tx.replace(/\n+/g,' | ').slice(0,900));
+const links = await s.page.locator('a[href*="/pay/"]').evaluateAll(e=>e.map(x=>x.href)); print('links', links.length);
+const codes = await s.page.evaluate(() => [...document.querySelectorAll('[data-url],[data-link],[aria-label*="/pay/"],[title*="/pay/"],[data-value*="/pay/"]')].map(e => (e.getAttribute('data-url')||e.getAttribute('data-link')||e.getAttribute('aria-label')||e.getAttribute('title')||'').slice(0,30))); print(JSON.stringify(codes.length), JSON.stringify((await s.page.getByRole('button').allInnerTexts()).filter(Boolean)));
