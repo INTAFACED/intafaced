@@ -93,30 +93,6 @@ export default {
   'Your own {what}, {cash}, isn’t counted here': 'Tu propio {what}, {cash}, no se cuenta aquí',
   'Your own {what} aren’t counted here': 'Tus propios {what} no se cuentan aquí',
   'Your own {what} isn’t counted here': 'Tu propio {what} no se cuenta aquí',
-  '{cash} in your INTAFACED wallet and {cash2} in its trading account aren’t counted here':
-    'Aquí no se cuentan {cash} en tu billetera de INTAFACED ni {cash2} en su cuenta de trading',
-  '{cash} in your INTAFACED wallet isn’t counted here': 'Aquí no se cuentan {cash} en tu billetera de INTAFACED',
-  '{cash} in your INTAFACED wallet isn’t counted here, and its trading account couldn’t be read':
-    'Aquí no se cuentan {cash} en tu billetera de INTAFACED, y no se pudo leer su cuenta de trading',
-  '{cash} in the trading account of your INTAFACED wallet isn’t counted here':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera de INTAFACED',
-  '{cash} in the trading account of your INTAFACED wallet isn’t counted here, and the wallet couldn’t be read':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera de INTAFACED, y no se pudo leer la billetera',
-  'Your INTAFACED wallet couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera de INTAFACED y aquí no se cuenta',
-  'The trading account of your INTAFACED wallet couldn’t be read and isn’t counted here':
-    'No se pudo leer la cuenta de trading de tu billetera de INTAFACED y aquí no se cuenta',
-  '{cash} in your wallet {at} and {cash2} in its trading account aren’t counted here':
-    'Aquí no se cuentan {cash} en tu billetera {at} ni {cash2} en su cuenta de trading',
-  '{cash} in your wallet {at} isn’t counted here': 'Aquí no se cuentan {cash} en tu billetera {at}',
-  '{cash} in your wallet {at} isn’t counted here, and its trading account couldn’t be read':
-    'Aquí no se cuentan {cash} en tu billetera {at}, y no se pudo leer su cuenta de trading',
-  '{cash} in the trading account of your wallet {at} isn’t counted here':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera {at}',
-  '{cash} in the trading account of your wallet {at} isn’t counted here, and the wallet couldn’t be read':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera {at}, y no se pudo leer la billetera',
-  'Your wallet {at} couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera {at} y aquí no se cuenta',
-  'The trading account of your wallet {at} couldn’t be read and isn’t counted here':
-    'No se pudo leer la cuenta de trading de tu billetera {at} y aquí no se cuenta',
   'sent {times} times': 'enviado {times} veces',
   Name: 'Nombre',
   'Only you see it': 'Solo lo ves tú',

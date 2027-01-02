@@ -5,7 +5,7 @@ import { onTheWay } from '../../base/rest.ts';
 import { ideasMoved, type IdeaStopped } from '../../base/ideas-moved.ts';
 import { add, toPixel } from '../../base/dec.ts';
 import { coinIn, entry, guarding, movesOf, resting, withWaits, type Coin, type CoinThere, type IfMoved } from '../../base/if-moved.ts';
-import { countedIn, inCents, totalOf } from '../../base/total.ts';
+import { countedIn, hasApart, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Dec, Holding, Known, Market, MarketId, Order, Plug, Position, Quote, WhatIf } from '../../plug.ts';
@@ -60,6 +60,8 @@ export interface Now {
   lying: readonly Coin[];
   markets: ReadonlyMap<MarketId, Market>;
   all: number;
+  /** `all` has another wallet of theirs in it, whose trades and coins stand in no row here: what prices would make of all of it isn't known. */
+  apart: boolean;
 }
 function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
   const by = new Map<string, Holding>();
@@ -106,6 +108,7 @@ export function readNow(plug: Plug): Now {
     ),
     markets,
     all: toPixel((a && totalOf(a)) ?? '0'),
+    apart: hasApart(a),
   };
 }
 
