@@ -1,1 +1,1 @@
-page.setDefaultTimeout(5000); await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(1500); print((await kit.pressable(page)).toString().slice(0,2500)); for (const a of ['/more/pay','/all/pay','/do/pay','/money?room=pay']) 0; await t.snap('money');
+page.setDefaultTimeout(5000); await page.goto('https://app.local-test.invalid/home'); await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(1500); print(page.url()); print((await kit.pressable(page)).toString().slice(0,1800)); await t.snap('all');
