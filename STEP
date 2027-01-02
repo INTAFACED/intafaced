@@ -1,3 +1,5 @@
 globalThis.say = print;
-await mm.t.snap('fw2'); const open = async () => { await p.getByRole('button',{name:/Order from your own wallet|Wallet orders/}).first().click(); await kit.wait(4000); };
-await yesAll('v',150); await kit.wait(3000); say((await kit.squash(p.getByRole('dialog').last())).slice(-500)); await mm.t.snap('fw2');
+// the service wants to hear once more who they are, before the wallet is asked: played on its first answer, because this stack never asks for it
+let first = 0;
+await p.route('**/api/v1/venue/prepare', async (route) => { const b = route.request().postDataJSON(); if (JSON.stringify(b).includes('"withdraw"') && !b.stepUpApprovalId) { first++; return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'identity.step_up_required', message: 'confirm' }) }); } return route.fallback(); });
+await wd(); say('asked for who', first, 'ASK', ((await mm.asks())||'none').slice(0,100)); await btns(); say(p.url()); await mm.t.snap('code');
