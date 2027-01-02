@@ -1,6 +1,4 @@
 t = await open('laptop'); const p = t.page;
-await p.waitForTimeout(45000);
-await p.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{}); await p.waitForTimeout(800);
-await t.snap('s2rest');
-const body = await p.locator('body').innerText();
-return body.split('In the last 24 hours')[1]?.slice(0,500) + '\n---OWN\n' + body.split('What you own')[1]?.slice(0,300);
+await p.reload(); await p.waitForTimeout(8000);
+await p.getByRole('tab',{name:'Activity'}).click(); await p.waitForTimeout(3000); await t.snap('s2act');
+return (await p.locator('body').innerText()).slice(0,2000);
