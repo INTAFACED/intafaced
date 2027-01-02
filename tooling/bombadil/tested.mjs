@@ -108,7 +108,7 @@ const ordersOf = ({ intent }) =>
 const takes = (one) => /^(cancel|replace|amend)/.test(one.intent?.kind ?? '');
 /** A stop or a target that is set or moved on a trade that is open. */
 const exits = (one) =>
-  /^(protect|move_trigger)$/.test(one.intent?.kind ?? '') ||
+  /^(stop_loss|take_profit|trailing_stop|move_trigger)$/.test(one.intent?.kind ?? '') ||
   ordersOf(one).some((o) => o.trigger && o.reduceOnly && !o.parentClientOrderKey);
 const role = (one, is) => ordersOf(one).filter((o) => o.trigger?.role === is).length;
 const adds = (one) => ordersOf(one).some((o) => !o.reduceOnly && !o.trigger);
@@ -219,9 +219,14 @@ export const SITUATIONS = {
     g.looks.some((l) => l.review && g.weather.some((w) => w.kind.startsWith('elsewhere ') && Math.abs(w.at - l.at) < 700)),
   'another device closes a trade': met((w, g) => w.kind === 'elsewhere closes' && !!open(before(g, w.at), `${w.coin}-PERP`)),
   'an unsent order after a reload': (g) =>
-    g.steps.some(
-      (one, i) => one === 'Reload' && g.steps.slice(Math.max(0, i - 12), i).some((was) => /^(write an order|fill the ticket)/.test(was)),
-    ),
+    g.steps.some((one, i) => {
+      if (one !== 'Reload') return false;
+      const wrote = g.steps.slice(0, i).findLastIndex((was) => /^(write an order|fill the ticket)/.test(was));
+      return (
+        wrote >= 0 &&
+        !g.steps.slice(wrote, i).some((was) => /^(Reload|Open the page|Hold the button|Key Enter|Press (twice )?"Confirm)/.test(was))
+      );
+    }),
   'an order fills while it is being cancelled': sent((one, g) => {
     const [was, now] = [before(g, one.at), g.held.find((t) => t.at > one.at + 500)];
     const gone = was?.orders.filter((o) => isEntry(o) && !now?.orders.some((x) => x.ref === o.ref)) ?? [];
