@@ -1,9 +1,7 @@
 const o = globalThis.older, q = o.page;
-await q.getByRole('button',{name:'Set aside until due day'}).click(); await q.waitForTimeout(2000);
-await o.snap('135-older-set-aside');
-await q.getByRole('button',{name:/^Hold to/}).click({delay:2500}); await q.waitForTimeout(15000);
-await o.snap('136-older-set-aside-done');
-const done = (await q.locator('body').innerText()).slice(-700);
+await q.setViewportSize({width:1440,height:900}); await q.waitForTimeout(4000);
 await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(12000);
-await o.snap('137-older-money-after');
-return { done, money: (await q.locator('body').innerText()).slice(0,600) };
+await q.getByRole('button',{name:'Pay somebody'}).first().click(); await q.waitForTimeout(3000);
+const url = q.url();
+await o.snap('138-older-laptop-pay');
+return { url, press: (await kit.pressable(q)).slice(-900) };
