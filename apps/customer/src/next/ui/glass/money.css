@@ -3514,7 +3514,7 @@
       margin-bottom: 22px;
     }
   }
-  @container places (max-height: 351px) {
+  @container places (max-height: 340px) {
     .money .f-right.pays:has(.spending) .vessel.wallet .v-in > :not(.v-head) {
       display: none;
     }
@@ -3524,7 +3524,7 @@
       display: none;
     }
   }
-  @container places (max-height: 312px) {
+  @container places (max-height: 301px) {
     .money .f-right.pays:has(.spending) :is(.spending, .m-pair) .v-head {
       height: 34px;
       & small {
@@ -3541,12 +3541,12 @@
     }
   }
   @container places (max-height: 233px) {
-    .money .f-right .m-pair .v-head {
+    .money .f-right .m-pair:has(.aparts) .aparts .v-head {
       height: 34px;
     }
   }
   /* Not even a line each: then they would lie over the months. */
-  @container places (max-height: 287px) {
+  @container places (max-height: 276px) {
     .money .f-right.pays:has(.spending) .m-pair .aparts {
       display: none;
     }
