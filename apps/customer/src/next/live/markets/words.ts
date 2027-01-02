@@ -1,7 +1,7 @@
 /** What a market is called stands in `base/market-names.ts`. What it is, and what else people say for it, stands in `said.ts`. */
 import type { Market } from '../../plug';
 
-export { NAMED, NAMES } from '../../base/market-names';
+export { NAMED, NAMES } from '../../base/market-names.ts';
 
 type Group = Market['group'];
 

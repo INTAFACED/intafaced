@@ -17,8 +17,12 @@ const GROUP = {
   commodity: 'commodity energy',
   currency: 'currency fx forex',
 } as const;
-/** Companies whose whole name is a word of every day: "my strategy" is no order in MSTR. They are found by their short name, and by their other names. */
-const A_WORD = new Set(['strategy', 'circle', 'volatility', 'perplexity']);
+/** Companies and coins whose whole name is a word of every day: "my strategy" is no order in MSTR. They are found by their short name, and by their other names. */
+const A_WORD = new Set(
+  'strategy circle volatility perplexity cognition coherent compound curve dash gas immutable injective lighter maker mantle optimism plasma sky sonic stacks stellar story zoom'.split(
+    ' ',
+  ),
+);
 /** What the screen calls it where its own list has no name: whoever reads "Tesla" there types "tesla". */
 function shownAs(m: Market): string[] {
   const coin = m.id.replace(/-(PERP|USDC)$/, ''),

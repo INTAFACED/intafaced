@@ -92,7 +92,7 @@ const NO_NAME = new Set(
   (
     'again last sole same only other another way side first second next new old big small whole entire full half current open opened remaining single yesterday today tomorrow tonight now later ' +
     'please thanks everything anything something nothing which what when where whatever whichever losing winning red green profit loss losses market markets price place places here there them this that these those its ' +
-    'right left back top bottom level levels money cash account balance stop target risk size leverage margin worth extra total each every both any one ones two three thing things best worst biggest smallest ' +
+    'right left back top bottom dip dips bounce breakout rally pullback level levels money cash account balance stop target risk size leverage margin worth extra total each every both any one ones two three thing things best worst biggest smallest ' +
     'nochmal wieder letzte letzten letzter gleiche gleichen selbe selben dasselbe andere anderen anderer neue neuen alte alten ganze ganzen drauf dazu gestern heute morgen jetzt später bitte danke alles etwas ' +
     'nichts damit dabei davon dafür hier dort diese diesen dieser dieses welche welchen offene offenen einzige einzigen verbleibende markt preis konto geld hälfte rest richtung seite eine einen einem einer eins meine meinen meiner mein'
   ).split(' '),
