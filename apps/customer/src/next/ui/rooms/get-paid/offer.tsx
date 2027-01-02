@@ -108,7 +108,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
 export function ByHand({ code, title }: { code: string; title?: string }): JSX.Element | null {
   const { engine, Box, to, money } = useHere(),
     sale = known(useLive(engine.sale(code))),
-    others = useCameElse(sale?.offer);
+    others = useCameElse(sale?.offer, engine.wallet);
   return sale && (sale.loose?.length || others.length) ? (
     <Box {...(title === undefined ? {} : { title, more: sum(sale.offer.amount), className: 'gr-hand' })}>
       <div className={title === undefined ? 'gr-in alone' : 'gr-in'}>

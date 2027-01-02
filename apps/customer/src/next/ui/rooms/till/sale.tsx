@@ -347,7 +347,7 @@ export function Seller({ sales, code, to, asked }: SaleProps & { to(where: strin
     { say, money, no } = useSpeech(),
     now = useNow(),
     { busy, bad, run } = useOne(),
-    elseCame = useCameElse('value' in status ? status.value.offer : undefined);
+    elseCame = useCameElse('value' in status ? status.value.offer : undefined, sales.wallet);
   // What was read last stays on the page when a read fails, and says that it is old. What may have changed since isn't said as if it were so now.
   if (!('value' in status)) return <Checking loading={status.is === 'loading'} />;
   const { offer, came, undone, refusedUntil } = status.value,

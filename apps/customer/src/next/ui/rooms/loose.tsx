@@ -1,5 +1,5 @@
 /** What came to this wallet without the link. Only the seller knows what it was for, so they say it, and the two answers stand beside each amount. */
-import { useContext, useState, type JSX } from 'react';
+import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { clockTime } from '../../../shared/time.ts';
 import { cameElse, type CameElse } from '../../base/came-else.ts';
 import { cmp } from '../../base/dec.ts';
@@ -65,12 +65,19 @@ export function CameLoose({
     </section>
   );
 }
-/** What came to this wallet in another coin and may have been meant for that link or sale. Nothing once it is paid. */
-export function useCameElse(of: Pick<Sale['offer'], 'amount' | 'paid' | 'createdAt'> | undefined): readonly CameElse[] {
+/**
+ * What came in another coin and may have been meant for that link or sale. Nothing once it is paid, and nothing where it pays another wallet than the one
+ * that is open here: then whoever stands at the till reads nothing of their own there.
+ */
+export function useCameElse(
+  of: Pick<Sale['offer'], 'amount' | 'paid' | 'createdAt' | 'wallet'> | undefined,
+  wallet: GetPaidPart['wallet'],
+): readonly CameElse[] {
   const plug = useContext(HouseIs)?.plug,
+    open = useSyncExternalStore(wallet.watch, wallet.read, wallet.read),
     moves = useKnown(plug?.money?.moves),
     holdings = useKnown(plug?.holdings);
-  if (!of || of.paid === true || !moves || !holdings) return [];
+  if (!of?.wallet || of.wallet.toLowerCase() !== open?.toLowerCase() || of.paid === true || !moves || !holdings) return [];
   return cameElse({ amount: of.amount, since: Date.parse(of.createdAt), now: Date.now() }, moves, holdings);
 }
 /** `opens`: the form that sends it back, filled in. Without one, it says where that is. */
@@ -108,11 +115,10 @@ export function InAnotherCoin({
                 {say('Send it back')}
               </button>
             </div>
-          ) : (
-            <p className="rk-note">{say('Send it back from Money.')}</p>
-          )}
+          ) : null}
         </div>
       ))}
+      {opens ? null : <p className="rk-note">{say('Send it back from Money.')}</p>}
       <BackByHand />
     </section>
   );
