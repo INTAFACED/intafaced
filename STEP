@@ -1,8 +1,7 @@
 t = await open('phone');
 const pg = t.page;
-await pg.getByRole('button', { name: /Back$/ }).first().click().catch(()=>{});
-await pg.waitForTimeout(1000);
-await t.go('/money');
+await pg.getByRole('button', { name: 'To an address' }).first().click();
 await pg.waitForTimeout(3000);
-await t.snap('p-money');
-return { buttons: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,60), month: (await pg.locator('body').innerText()).match(/Month by month[\s\S]{0,300}/)?.[0] };
+const focus = await pg.evaluate(() => { const a = document.activeElement; return a && [a.tagName, a.getAttribute('placeholder'), a.closest('label')?.innerText].join(' | '); });
+await t.snap('p-send');
+return {focus};
