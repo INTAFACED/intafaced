@@ -137,7 +137,7 @@ contract AccountKeeperAllowancesTest is KeeperKit {
         require(taken == 900, "a stolen one took more than its total");
         // It has terms for dollars, so it has none for anything else.
         _yes(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(0), AccountKeeper.Limit(1 ether, 1 ether))));
-        _later(DAY);
+        _later(SLOW);
         _yes(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(0), AccountKeeper.Limit(1 ether, 1 ether))));
         _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(0), shop, 1)), NOT_YOURS);
         _no(owner, _allowCall(daily, _terms(0, 0, 0)), NOT_ALLOWED);
@@ -169,7 +169,7 @@ contract AccountKeeperAllowancesTest is KeeperKit {
         _yes(owner, _payLater(shop, 9_000));
         _yes(owner, abi.encodeCall(AccountKeeper.setLimit, (safe, address(usd), AccountKeeper.Limit(5_000, 5_000))));
         _yes(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
-        _later(DAY);
+        _later(SLOW);
         _yes(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
         _yes(owner, _stopAll());
         uint256 before = usd.balanceOf(safe);
@@ -209,7 +209,7 @@ contract AccountKeeperAllowancesTest is KeeperKit {
     function test_the_daily_key_stops_everything_once() public {
         _yes(owner, _allowCall(app, _terms(100, 1_000, 30 days)));
         _yes(owner, _payLater(shop, 9_000));
-        _later(DAY);
+        _later(SLOW);
         _yes(daily, _stopAll());
         _no(daily, _stopAll(), NOT_YOURS);
         _no(daily, _payCall(shop, 1), NOT_YOURS);

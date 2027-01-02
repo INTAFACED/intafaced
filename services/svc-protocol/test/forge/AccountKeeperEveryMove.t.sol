@@ -33,6 +33,9 @@ contract SignsPlainly {
  *   2  whoever holds the key alone and looks in time wins against fewer than that
  *   3  a quorum wins when nobody uses the key
  *   4  a copied key without enough guardians: neither side gets anything, for as long as both look
+ *
+ * "In time" is before anything can be done that the other side asked for: within `slowWait`, and within `agreedWait` where one guardian is on that side or
+ * is fooled, because that one agrees to it.
  */
 contract AccountKeeperEveryMoveTest is KeeperKit {
     /// Where the game stands. Everything is a number of steps from now, and what is over is zero.
@@ -47,6 +50,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         uint256 look; // steps since the key of the side with the rule was used, or since it is free again after a stop
         uint256 fools; // friends who can still be fooled
         bool begun; // the side with the rule has claimed it once
+        bool agreed; // a guardian agreed to what the other side asked for
         uint256 age; // steps since the start, or since then
     }
 
@@ -80,6 +84,8 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     uint256[] private _tomorrow;
     mapping(address game => mapping(uint256 at => bool)) private _seen;
     uint256 private _slow;
+    /// The soonest that anything the other side asks for can be done.
+    uint256 private _soonest;
     uint256 private _recovery;
     /// What the search found: positions, calls, and the longest any game took.
     uint256 internal positions;
@@ -94,6 +100,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
             keeper = new AccountKeeper(address(keeper.factory()), keeper.singleton(), keeper.fallbackHandler(), w);
         }
         (_slow, _recovery) = (w.slow / _step, w.recovery / _step);
+        _soonest = r.theirs + r.fools == 0 ? _slow : w.agreed / _step;
         _r = r;
         delete _all;
         for (uint256 i; i < r.many; ++i) {
@@ -110,13 +117,13 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
 
     function _pack(At memory a) private pure returns (uint256 p) {
         p = a.claim | (a.ours ? 4 : 0) | (a.next << 3) | (a.frozen << 11) | (a.rest << 19) | (a.asked << 27);
-        p |= (a.mine << 35) | (a.look << 43) | (a.fools << 51) | (a.begun ? 1 << 59 : 0) | (a.age << 60);
+        p |= (a.mine << 35) | (a.look << 43) | (a.fools << 51) | (a.begun ? 1 << 59 : 0) | (a.agreed ? 1 << 60 : 0) | (a.age << 61);
     }
 
     function _unpack(uint256 p) private pure returns (At memory a) {
         (a.claim, a.ours, a.next, a.frozen) = (p & 3, p & 4 != 0, (p >> 3) & 255, (p >> 11) & 255);
         (a.rest, a.asked, a.mine, a.look) = ((p >> 19) & 255, (p >> 27) & 255, (p >> 35) & 255, (p >> 43) & 255);
-        (a.fools, a.begun, a.age) = ((p >> 51) & 255, p & (1 << 59) != 0, p >> 60);
+        (a.fools, a.begun, a.agreed, a.age) = ((p >> 51) & 255, p & (1 << 59) != 0, p & (1 << 60) != 0, p >> 61);
     }
 
     function _at(uint256 slot) private view returns (bytes32) {
@@ -127,9 +134,22 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         return abi.encodeCall(AccountKeeper.setOwner, (safe, ours ? _ourOther : _theirOther));
     }
 
+    function _name(bool ours) private view returns (bytes32) {
+        return keccak256(abi.encode(safe, uint64(ROUND), bytes32(0), _slowCall(ours)));
+    }
+
     function _readySlot(bool ours) private view returns (bytes32) {
-        bytes32 id = keccak256(abi.encode(safe, uint64(ROUND), bytes32(0), _slowCall(ours)));
-        return keccak256(abi.encode(id, uint256(5)));
+        return keccak256(abi.encode(_name(ours), uint256(5)));
+    }
+
+    /// When the other side asked, and for what: where a guardian's word is held to it.
+    function _putAsk(At memory a) private {
+        uint256 slot = uint256(keccak256(abi.encode(_name(false), uint256(9))));
+        uint256 ready = block.timestamp + a.asked * _step - _open * _step;
+        uint256 at = a.asked == 0 ? 0 : ready - (a.agreed ? keeper.agreedWait() : keeper.slowWait());
+        svm.store(address(keeper), bytes32(slot), bytes32(at));
+        bytes32 what = keccak256(abi.encode(safe, uint64(ROUND), _slowCall(false)));
+        svm.store(address(keeper), bytes32(slot + 1), a.asked == 0 ? bytes32(0) : what);
     }
 
     /// Puts the contract where the game stands.
@@ -142,6 +162,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         svm.store(address(keeper), _at(3), bytes32(next | ((a.frozen == 0 ? 0 : now_ + a.frozen * _step) << 160) | flags));
         svm.store(address(keeper), _at(4), bytes32(ROUND | (ROUND << 64)));
         svm.store(address(keeper), _readySlot(false), bytes32(a.asked == 0 ? 0 : now_ + a.asked * _step - _open * _step));
+        _putAsk(a);
         svm.store(address(keeper), _readySlot(true), bytes32(a.mine == 0 ? 0 : now_ + a.mine * _step - _open * _step));
     }
 
@@ -165,6 +186,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         } else {
             (a.asked, a.mine) = (_left(_readySlot(false)), _left(_readySlot(true)));
         }
+        a.agreed = was.agreed && a.asked != 0 && a.asked == was.asked;
         require(c.owner == owner && c.guardians.length == _all.length, "it isn't over, and it is somebody else's");
     }
 
@@ -221,6 +243,32 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         return abi.encodeCall(AccountKeeper.stop, (safe, block.timestamp + 1 days, signers, said));
     }
 
+    function _agreeDigest() private view returns (bytes32) {
+        bytes32 kind = keccak256("AgreeToChange(address account,bytes change,uint256 asked,bytes32 request,uint256 deadline)");
+        uint256 at = uint256(svm.load(address(keeper), keccak256(abi.encode(_name(false), uint256(9)))));
+        return _typed(keccak256(abi.encode(kind, safe, keccak256(_slowCall(false)), at, _name(false), block.timestamp + 1 days)));
+    }
+
+    /// One of their guardians, or one whom they fool, agrees to what they asked for.
+    function _theyAgree(At memory a) private {
+        if (_r.theirs + a.fools == 0) return;
+        _put(a);
+        bytes memory said = abi.encode(_agreeDigest());
+        bytes memory call = abi.encodeCall(
+            AccountKeeper.agree,
+            (safe, _name(false), _slowCall(false), _all[0], block.timestamp + 1 days, said)
+        );
+        // While it still waits, and once.
+        bool waits = a.asked > _open && !a.agreed;
+        require(_go(shop, call) == waits, waits ? "a guardian can't agree" : "a guardian agreed to what doesn't wait");
+        if (!waits) return;
+        At memory b = _get(a, false);
+        b.agreed = true;
+        // Whoever works for them does it again and again. Whoever is fooled is fooled once.
+        if (_r.theirs == 0) --b.fools;
+        _add(b, false);
+    }
+
     // ── Moves ───────────────────────────────────────────────────────────────
 
     /// Everything the other side can do here. Guardians it has are the first ones, and those it fools the next.
@@ -244,6 +292,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
                 require(!waited, "the other side got something through");
                 _after(a, 0, false);
             }
+            _theyAgree(a);
         }
         if (a.claim != 0 && !a.ours) {
             _put(a);
@@ -321,11 +370,13 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
             _put(a);
             require(_go(owner, _stopWith(0, 0, 0)), "the key can't stop what it has to");
             _add(_get(a, false), false);
-            return a.claim == 0 && (a.asked == 0 || a.asked > _open + 1);
+            // With a guardian of theirs, what has waited as long as `agreedWait` can be done at any moment.
+            uint256 left = _r.theirs + a.fools == 0 ? _open + 1 : _open + 1 + _slow - keeper.agreedWait() / _step;
+            return a.claim == 0 && (a.asked == 0 || a.asked > left);
         }
         if (a.ours) return true;
-        if (!a.begun) return a.age + 1 < _slow;
-        if (_r.late && a.claim == 0) return a.frozen != 0 || a.look + 1 < _slow;
+        if (!a.begun) return a.age + 1 < _soonest;
+        if (_r.late && a.claim == 0) return a.frozen != 0 || a.look + 1 < _soonest;
         return a.frozen > 1 && (a.claim == 0 || a.next > 1);
     }
 
@@ -364,6 +415,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
         b = a;
         (b.next, b.frozen, b.rest) = (_less(a.next), _less(a.frozen), _less(a.rest));
         (b.asked, b.mine, b.look) = (_less(a.asked), _less(a.mine), a.look + 1);
+        if (b.asked == 0) b.agreed = false;
         // A claim that nobody finished is over.
         if (b.frozen == 0) (b.claim, b.ours, b.next) = (0, false, 0);
         b.age = a.age + 1;
@@ -404,7 +456,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     }
 
     function _real() private pure returns (AccountKeeper.Waits memory) {
-        return AccountKeeper.Waits({slow: 3 days, recovery: 5 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
+        return AccountKeeper.Waits({slow: 7 days, agreed: 1 days, recovery: 5 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
     }
 
     /// Every set with up to so many guardians, of whom one is fooled. Set KEEPER_SEARCH_GUARDIANS for more, with two who are fooled: five take minutes,
@@ -477,7 +529,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
                 }
             }
         }
-        _done(1_000, 5 + 7 + 2 + 14, 0);
+        _done(1_000, 5 + 7 + 6 + 14, 0);
     }
 
     // The same with a copy: the person still has the key too, looks in time, and the guardians take as long as they like.
@@ -511,7 +563,7 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
                 _playAll(Rules(n, q, 0, n, false, true, false, 0, 4, false, false), _real());
             }
         }
-        _done(30_000, 23, 39);
+        _done(100_000, 31, 51);
     }
 
     // Catches: a quorum that can't bring back a lost key.
@@ -532,15 +584,16 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     function test_4_a_copied_key_without_enough_guardians() public {
         svm.pauseGasMetering();
         for (uint256 n = 3; n <= _to(); ++n) {
-            _playAll(Rules(n, 2, 0, n, true, true, false, 0, 2, true, false), _real());
+            _playAll(Rules(n, 2, 0, n, true, true, false, 0, 0, true, false), _real());
             for (uint256 q = 2; q < n; ++q) {
                 for (uint256 k = _least(n, q); k <= n; ++k) {
                     for (uint256 theirs; theirs < k; ++theirs) {
-                        _playAll(Rules(n, q, k, theirs, true, true, false, 0, 2, true, false), _real());
+                        // Alone they wait a week, and with one guardian a day: then the other one looks every day.
+                        _playAll(Rules(n, q, k, theirs, true, true, false, 0, theirs == 0 ? 6 : 0, true, false), _real());
                     }
                 }
             }
         }
-        _done(2_000, 0, 0);
+        _done(1_000, 0, 0);
     }
 }
