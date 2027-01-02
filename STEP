@@ -1,8 +1,7 @@
-await page.getByRole('button', { name: /^Set BTC stop to/ }).click();
-await page.waitForTimeout(6000);
 await page.keyboard.press('Escape');
-await page.waitForTimeout(500);
-await t.ask('which trades have no stop loss');
+t = await home('phone');
+await t.ask('naked positions');
 await page.waitForTimeout(3000);
-await t.snap('nostop-after');
-return (await page.locator('body').innerText()).split('\n').filter(x=>/stop|45,410/i.test(x)).slice(0,14);
+await t.snap('p-naked');
+const a = (await page.locator('body').innerText()).split('\n').filter(x=>/stop/i.test(x)).slice(0,10);
+return a;
