@@ -1,7 +1,8 @@
 globalThis.say = print;
-await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await p.evaluate(() => { window.__asks = false; });
-await p.getByRole('button',{name:'Sign it',exact:true}).filter({visible:true}).first().click(); await kit.wait(6000);
-say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('sign-asked'); out.length=0;
-await p.getByRole('tab',{name:'Markets',exact:true}).first().click(); await kit.wait(2000); say('now', p.url());
-await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent());
-await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await bal(); await btns(); await mm.t.snap('sign-after');
+// once more, with the code: confirmed in time, it goes once
+await p.evaluate(() => { window.__asks = true; });
+await p.mouse.click(1384,172); await kit.wait(1500); await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
+await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await hold(p, /Hold to/); await kit.wait(6000); await btns();
+await p.mouse.click(1090,141); await p.keyboard.type(otp(),{delay:60}); await kit.wait(600); await p.getByRole('button',{name:'Confirm',exact:true}).filter({visible:true}).first().click({timeout:4000}).catch(()=>{}); await kit.wait(6000);
+say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('code-asked'); out.length=0;
+await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click(); await kit.wait(2000); await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent()); await btns();
