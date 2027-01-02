@@ -1,4 +1,2 @@
-console.log('keys', Object.keys(mm), 't', Object.keys(mm.t), 'page', !!mm.t.page, !!mm.page);
-const pg = mm.t.page ?? mm.page ?? page;
-console.log(pg.url());
-console.log(await kit.pressable(pg));
+console.log('hello from walk');
+return { keys: Object.keys(mm), t: Object.keys(mm.t), url: page.url() };
