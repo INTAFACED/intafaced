@@ -1,7 +1,6 @@
+const f = await (async()=>{ const u = globalThis.friend; return u })();
 const out={};
-await t.go('/account').catch(e=>out.err=e.message.slice(0,300)); await t.draws(2); await t.snap('l-account');
-out.a=(await page.locator('body').innerText()).slice(0,2200);
-await page.getByText('Savings',{exact:true}).first().count();
-const u = await kit.another('laptop','friend');
-out.friendKeys=Object.keys(u);
+await t.go('/pay').catch(e=>out.err=e.message.slice(0,600)); await t.draws(2); await t.snap('l-pay');
+out.pay=(await page.locator('body').innerText()).slice(0,1600);
+out.frienduser = await kit.another ? 'ok' : '';
 return out;
