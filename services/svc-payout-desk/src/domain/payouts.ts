@@ -179,6 +179,9 @@ export async function aloneWith(
   return { from, isSafe: firm.wallet_kind === 'safe', others: await aloneInAnHour(app, { db, firmId: firm.id, payoutId }) };
 }
 
+/** The token has taken the number of this version for nothing, because its owner's wallet said so (`room/stops.ts`). */
+const takenForNothing = (tx: Db) => tx`
+  EXISTS (SELECT 1 FROM room_stops s WHERE s.payout_id = v.payout_id AND s.version = v.version AND s.seen)`;
 /**
  * A payout of a desk in the app that was withdrawn before its owner's signature was ever kept or was on its way to be: nobody has anything that could pay it.
  * `p` and `v` are the payout and its version. At a desk of its own a firm can send what it signed itself, so there nobody can say this.
@@ -196,7 +199,7 @@ const alive = (tx: Db, firmId: string, payoutId: string) => tx`
   SELECT v.payout_id, v.version, v.list_hash, v.pays_again_for, p.title, p.created_at, p.final, p.withdrawn_at IS NOT NULL AS withdrawn,
     g.block_time, g.payout_id IS NOT NULL AS landed
   FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id JOIN payout_versions v ON v.payout_id = p.id
-  WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) AND NOT (${neverSigned(tx)})))`;
+  WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) AND NOT (${neverSigned(tx)}) AND NOT (${takenForNothing(tx)})))`;
 
 /** What one approver was enough for so far, all of it. */
 export const aloneUsed = async (app: App, firmId: string): Promise<Amount> =>
@@ -302,7 +305,7 @@ export async function alsoInNewer(db: Db, payout: Pick<PayoutRow, 'id' | 'firm_i
       LEFT JOIN landing_lines o ON o.payout_id = g.payout_id AND o.idx = l.idx
       WHERE p.firm_id = ${payout.firm_id} AND p.id <> ${payout.id} AND v.requested_at > ${version.requested_at}
         AND l.address IN (SELECT address FROM mine) AND o.outcome IS DISTINCT FROM 'returned'
-        AND CASE WHEN g.payout_id IS NULL THEN NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) AND NOT (${neverSigned(db)})
+        AND CASE WHEN g.payout_id IS NULL THEN NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) AND NOT (${neverSigned(db)}) AND NOT (${takenForNothing(db)})
           ELSE v.version = g.version END
       GROUP BY l.address, p.id, v.version, g.payout_id ORDER BY l.address, p.id, sum(l.amount) DESC
     )

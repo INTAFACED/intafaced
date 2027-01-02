@@ -46,6 +46,9 @@ export interface SafeMoneyStore extends Live<SafeMoneySetting> {
   readonly silence: Live<Silence>;
   /** Save a new safe-money figure (`>= 0`) or clear it (`null`). Returns `false` if invalid or account scope is unread. */
   setTarget(amount: Dec | null, now?: Time): boolean;
+  /** Only the account service keeps pots, so only the store that saves there has them. */
+  addPot?(name: string, amount: Dec, now?: Time): boolean;
+  removePot?(id: string, now?: Time): boolean;
   /** Mark wins up to `at` handled so the same realized win is not offered again. */
   markWinHandled(at?: Time): void;
   /** Record dismissal of a line (3 ignores silence non-forced lines; `win` also marks win handled). */

@@ -35,6 +35,7 @@ export interface Wallets {
   /** What nobody reads of their other wallets: that they couldn't be read, or which one is blocked. Whoever adds up says it, and has a part. */
   readonly unread: readonly Gap[];
 }
+const NO_GAPS: readonly Gap[] = [];
 const OTHERS = 'Your other wallets couldn’t be read';
 const gapOf = (id: string, words: string, since = 0): Gap => ({ id, where: 'wallet', words, asset: null, amount: null, since });
 /** The same store, as that wallet sees it. */
@@ -100,6 +101,11 @@ export const wallets: Store<Answer<Wallets | null>> = derive((get): Answer<Walle
 export const theirs = (get: Get): readonly Their[] | null => {
   const now = get(wallets);
   return has(now) ? (now.value?.all ?? null) : null;
+};
+/** What nobody reads of their other wallets. Whoever adds them up, or says that there is nothing, has to say this beside it. */
+export const unreadOf = (get: Get): readonly Gap[] => {
+  const now = get(wallets);
+  return has(now) ? (now.value?.unread ?? NO_GAPS) : NO_GAPS;
 };
 const isAlone = (get: Get): boolean | 'loading' => {
   const now = get(wallets);
@@ -183,7 +189,6 @@ const drawnTogether = derive((get): Known<Account> => {
   return all.value.since === undefined ? { is: 'known', value, at: all.at } : { is: 'old', value, at: all.value.since };
 });
 export const drawnAccount: Live<Account> = derive((get) => get(isAlone(get) === true ? open.drawnAccount : drawnTogether));
-const NO_GAPS: readonly Gap[] = [];
 const UNREAD: readonly Gap[] = [gapOf('wallet-others', OTHERS)];
 /** What is missing of the total: of the open wallet, and of the others by their names. */
 export const missing: Live<readonly Gap[]> = derive((get): Known<readonly Gap[]> => {

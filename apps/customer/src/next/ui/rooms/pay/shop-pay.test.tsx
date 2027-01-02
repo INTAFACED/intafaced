@@ -2,6 +2,7 @@
 import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { billTime } from '../../../base/bill-goes.ts';
 import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { MoneyProblem, Move } from '../../../plug/money.ts';
@@ -877,6 +878,10 @@ it('says every end of dollars that went straight to the partner', async () => {
   expect(await at('returning', { backByMs: String(Date.now() + day) })).toMatch(
     /Not paid.*The shop couldn’t be paid\. \$2\.43 is on its way back to your wallet, by .* at the latest\./,
   );
+  // Catches: "by 16:54 at the latest" for 16:54:43, and "should have been back" while that minute still runs.
+  const soon = Math.floor(Date.now() / 60_000) * 60_000 + 10 * 60_000;
+  expect(await at('returning', { backByMs: String(soon + 1_000) })).toContain(`by ${billTime(soon + 60_000)} at the latest.`);
+  expect(await at('returning', { backByMs: String(soon) })).toContain(`by ${billTime(soon)} at the latest.`);
   expect(await at('returning')).toContain('$2.43 is on its way back to your wallet.');
   expect(await at('returning', { backByMs: String(Date.now() - day) })).toMatch(
     /\$2\.43 should have been back by .*\. We’re asking the partner\./,

@@ -3,6 +3,7 @@ import { dec, str, type Scaled } from '../../../data/decimal';
 import type { Bill, Danger, Dec, Draft, DraftImpact, Known, Live, MarketId, Preview } from '../../plug';
 import type { WorstDayMove } from '../../plug/lines';
 import type { Gap, Place } from '../../plug/money';
+import type { SafePot } from '../../plug/safe-money';
 import type { Leaving } from '../../plug/waits';
 import { account, leaveBps, orNull, ownListing, positions, readFills, risked, summary, whose, withdrawable } from '../account';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
@@ -183,6 +184,8 @@ export interface RiskDeps {
   readonly bills?: Live<readonly Bill[]>;
   /** Unified safe-money target when the `one-line` switch is on. */
   readonly safeMoneyTarget?: () => string | null;
+  /** The names given to parts of it, which come on top of the bills. */
+  readonly safePots?: () => readonly SafePot[] | undefined;
   /** True when safe money or upcoming bills could not be read (offline/failed). */
   readonly safeMoneyUnread?: () => boolean;
   /** Full unrounded money snapshot, used to count fresh exact cash-only outside balances without rounding or volatile coins. */
@@ -202,6 +205,7 @@ export function createRisk({
   setting,
   bills,
   safeMoneyTarget,
+  safePots,
   safeMoneyUnread,
   have,
   places,
@@ -280,6 +284,7 @@ export function createRisk({
         platformFeeBps: platformFeeBps ? platformFeeBps() : null,
         bills: activeBills,
         safeMoneyTarget: safeMoneyTarget ? safeMoneyTarget() : null,
+        safePots: safePots?.(),
         safeMoneyUnread: unreadSafe,
         draftBook: depth(draft.market),
         draftMarketId: draft.market,

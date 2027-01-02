@@ -4,6 +4,7 @@
  */
 import type { Bill, Dec, Holding, Time, Trade } from '../../../plug.ts';
 import type { Gap, Place, Where } from '../../../plug/money.ts';
+import type { SafePot } from '../../../plug/safe-money.ts';
 import type { MarginTier } from '../../risk/draft-impact.ts';
 
 export type ExchangeAccountMode = 'standard' | 'unified' | 'portfolio_margin' | null;
@@ -83,6 +84,8 @@ export interface SafeAccountFacts {
   readonly mode: 'practice' | 'test' | 'watching';
   /** Explicit safe-money figure saved by the person (`null` if unset). */
   readonly explicitTarget: Dec | null;
+  /** The names they gave to parts of it. */
+  readonly pots?: readonly SafePot[];
   /** Upcoming bills from `live/risk/bills.ts`. */
   readonly bills: readonly Bill[];
   /** Non-null when safe money or bills could not be read from the account service (offline/failed — never act as if unset). */

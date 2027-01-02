@@ -1,5 +1,6 @@
 //! Bills to somebody never paid before. Up to `NEW_PAYEE_FREE` in a day goes at once, all of them together. What is above that waits a day
 //! from the moment it was set up, so whoever gets into an account can't empty it through a made-up landlord, not in halves either.
+//! Somebody paid before is known only up to an amount (`known`). A bill above it goes by the same rule as one to somebody new.
 use postgres::GenericClient;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
@@ -12,6 +13,15 @@ use crate::errors::Refusal;
 use crate::partner::{NEW_PAYEE_FREE, NEW_PAYEE_WAIT_MS, door::Allowance};
 use crate::spaces::space::{at, pg, with};
 use crate::transfers::notices::BillToNewPayee;
+
+/// Whether this person's recipient is known for so much: up to the largest bill to them that its owner was told of and that then waited its day,
+/// and a tenth more, so that the next rent doesn't wait. A bill that went because of this never raises it. All four are SQL.
+fn known(user: &str, payee: &str, amount: &str, by: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id={user} AND p.payee={payee} AND p.waited AND p.stage='paid' \
+         AND p.sent_at<={by} AND {amount}*10<=p.amount*11)"
+    )
+}
 
 /// Last possible first payment with 24 unfrozen hours behind it. Walk
 /// backwards over the same union of pauses that extends a new bill's wait.
@@ -78,12 +88,20 @@ fn verdict(
     let row = c
         .query_one(
             &format!(
-                "SELECT EXISTS (SELECT 1 FROM bank.dated_bills WHERE user_id=$1 AND payee=$2 AND stage='paid' AND sent_at <= {known}), \
+                "SELECT {known}, \
                  (SELECT coalesce(sum(amount),0)::text FROM bank.dated_bills WHERE user_id=$1 AND early AND stage<>'cancelled' \
                   AND id IS DISTINCT FROM NULLIF($3::text,'')::uuid AND sent_at > {since_at})",
-                since_at = at("$4"),known = at("$5")
+                since_at = at("$4"),
+                known = known("$1", "$2", "$6::text::numeric", &at("$5"))
             ),
-            &[&b.user, &b.payee, &id, &since, &known_by(now.0, pauses)],
+            &[
+                &b.user,
+                &b.payee,
+                &id,
+                &since,
+                &known_by(now.0, pauses),
+                &format_amount(b.amount),
+            ],
         )
         .map_err(|e| pg(&e))?;
     if row.get(0) {
@@ -139,17 +157,22 @@ pub(super) fn planned(
         let row=c.query_one(&format!("SELECT 'practice-bill:'||lower(trim($1::text)),coalesce(sum(b.amount),0)::text
             FROM bank.dated_bills b WHERE b.user_id=$2 AND b.stage='reserved' AND b.sent_at IS NULL AND b.due_at<={due}
             AND b.set_up_at + interval '24 hours' > b.due_at AND b.amount<=$3::text::numeric
-            AND NOT EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id=b.user_id AND p.payee=b.payee AND p.stage='paid' AND p.sent_at<={known})",
-            due=at("$4"),known=at("$5")), &[&name,&user,&NEW_PAYEE_FREE,&due.0,&known_by(due.0,&history)]).map_err(|e|pg(&e))?;
+            AND NOT {known}",
+            due=at("$4"),known=known("b.user_id","b.payee","b.amount",&at("$5"))), &[&name,&user,&NEW_PAYEE_FREE,&due.0,&known_by(due.0,&history)]).map_err(|e|pg(&e))?;
         let earlier = parse_amount(row.get(1)).map_err(Refusal::Other)?;
-        let bill = Bill {
+        let mut bill = Bill {
             user: user.to_owned(),
             payee: row.get(0),
-            amount: amount.saturating_add(earlier),
+            amount,
             free_at,
             sent: false,
             routed: false,
         };
+        // Known for its own amount: then what the others take of the room for somebody new doesn't touch it.
+        if verdict(c, "", &bill, due, &history)? == (None, false) {
+            return Ok((None, false));
+        }
+        bill.amount = amount.saturating_add(earlier);
         verdict(c, "", &bill, due, &history)
     })
 }
@@ -200,7 +223,15 @@ pub(super) fn record(
     now: Instant,
     early: bool,
 ) -> Result<(), Refusal> {
-    tx.execute(&format!("UPDATE bank.dated_bills SET sent_at={}, early=$3 WHERE id=$1::text::uuid AND sent_at IS NULL",at("$2")),&[&id,&now.0,&early]).map_err(|e|pg(&e))?;
+    tx.execute(
+        &format!(
+            "UPDATE bank.dated_bills SET sent_at={at}, early=$3, waited=(rang AND NOT $3 AND {at}>=set_up_at+interval '24 hours') \
+             WHERE id=$1::text::uuid AND sent_at IS NULL",
+            at = at("$2")
+        ),
+        &[&id, &now.0, &early],
+    )
+    .map_err(|e| pg(&e))?;
     Ok(())
 }
 
@@ -227,15 +258,16 @@ pub(crate) fn later(
 }
 
 /// With what was set up for new people in the day before it, this bill is more than may go to them at once. So halves are told of too.
-fn beyond_free(c: &mut impl GenericClient, id: &str, known: i64) -> Result<bool, Refusal> {
+fn beyond_free(c: &mut impl GenericClient, id: &str, by: i64) -> Result<bool, Refusal> {
     let row = c
         .query_one(
-            "SELECT coalesce(sum(o.amount),0)>$2::text::numeric FROM bank.dated_bills b JOIN bank.dated_bills o \
+            &format!("SELECT coalesce(sum(o.amount),0)>$2::text::numeric FROM bank.dated_bills b JOIN bank.dated_bills o \
                ON o.user_id=b.user_id AND o.stage<>'cancelled' AND o.set_up_at<=b.set_up_at \
                AND o.set_up_at>b.set_up_at-$3::int8*interval '1 millisecond' \
-             WHERE b.id=$1::text::uuid AND b.stage<>'cancelled' AND NOT EXISTS (SELECT 1 FROM bank.dated_bills p WHERE p.user_id=o.user_id \
-               AND p.payee IN (o.payee,b.payee) AND p.stage='paid' AND p.sent_at<=timestamptz 'epoch'+$4::int8*interval '1 millisecond')",
-            &[&id, &NEW_PAYEE_FREE, &NEW_PAYEE_WAIT_MS, &known],
+             WHERE b.id=$1::text::uuid AND b.stage<>'cancelled' AND NOT {} AND NOT {}",
+               known("o.user_id", "o.payee", "o.amount", &at("$4")),
+               known("b.user_id", "b.payee", "b.amount", &at("$4"))),
+            &[&id, &NEW_PAYEE_FREE, &NEW_PAYEE_WAIT_MS, &by],
         )
         .map_err(|e| pg(&e))?;
     Ok(row.get(0))
@@ -277,7 +309,8 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
                 return Ok(());
             }
             let set_up = Instant(bill.free_at.saturating_sub(NEW_PAYEE_WAIT_MS));
-            if beyond_free(c, &id, known_by(set_up.0, &history))? {
+            let rings = beyond_free(c, &id, known_by(set_up.0, &history))?;
+            if rings {
                 bill.free_at = super::dated::first_day(set_up.0, &history);
                 let day = Instant(due.max(set_up.0));
                 let leaves = verdict(c, &id, &bill, day, &history)?.0.unwrap_or(day);
@@ -293,11 +326,11 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
                     })
                     .map_err(Refusal::Other)?;
             }
-            // Every date of one plan was set up in the same moment. One notice, for the first of them, is enough.
+            // One notice is enough for every date of one plan, which all have its sum. Another bill of the same moment has its own.
             c.execute(
-                "UPDATE bank.dated_bills b SET told=true FROM bank.dated_bills a WHERE a.id=$1::text::uuid AND (b.id=a.id \
-                 OR (b.bank_routed AND a.bank_routed AND b.user_id=a.user_id AND b.payee=a.payee AND b.set_up_at=a.set_up_at))",
-                &[&id],
+                "UPDATE bank.dated_bills b SET told=true,rang=$2 FROM bank.dated_bills a WHERE a.id=$1::text::uuid AND b.user_id=a.user_id AND b.set_up_at=a.set_up_at \
+                 AND (b.id=a.id OR b.id IN (SELECT o.id FROM bank.bank_orders o JOIN bank.bank_orders s ON s.plan=o.plan WHERE s.id=a.id))",
+                &[&id, &rings],
             )
             .map(|_| ())
             .map_err(|e| pg(&e))
