@@ -2,7 +2,7 @@
  * The desk of a past moment. Everything a box can ask for answers as of that moment: prices out of the `Tape`, money out of a practice account in this
  * page. Nothing in here can reach an account, and what the past doesn't tell (the book, the trades, funding) is absent or says so.
  */
-import { cmp, div, isZero, mul, round, sub } from '../../../base/dec.ts';
+import { cmp, div, isZero, mul, round, sub, toStep } from '../../../base/dec.ts';
 import type {
   Account,
   Dec,
@@ -41,10 +41,15 @@ const AT_HAND = 10;
 /** What an order costs them, as the ticket of now says it: a taker at the market, a maker far from it. Null: it can't be said. */
 function costsOf(real: Plug, market: MarketId): Terms['costs'] | null {
   const now = real.quote(market).read();
-  if (!('value' in now)) return null;
+  const list = real.markets.read(),
+    steps = 'value' in list ? list.value.find((m) => m.id === market) : undefined;
+  if (!('value' in now) || !steps) return null;
+  // Far below the market and on a step of it: the ticket says no fee for a price that nobody could order at.
+  const low = mul(now.value.mark, '0.9', 'floor'),
+    far = toStep(low, steps.priceStep(low), 'floor');
   const rate = (kind: 'market' | 'limit'): Dec | null => {
     const draft: Draft = { do: 'open', market, side: 'long', kind, size: { in: 'quote', amount: '10000' }, stop: 'none', target: 'none' },
-      { fee, size, price, worst } = real.preview(kind === 'limit' ? { ...draft, price: mul(now.value.mark, '0.9', 'floor') } : draft);
+      { fee, size, price, worst } = real.preview(kind === 'limit' ? { ...draft, price: far } : draft);
     // The ticket counts the fee at the worst price that the order may get.
     const at = worst ?? price;
     return fee && size && at && !isZero(size) && !isZero(at)
@@ -277,6 +282,8 @@ export function createPastDesk(
   prices();
 
   const sealed = new WeakMap<Reviewed, { readonly by: Plug; readonly from: number }>();
+  const begun = [...seen];
+  let whole = false;
   const plug: Plug = {
     mode: 'practice',
     get replayAt() {
@@ -284,7 +291,11 @@ export function createPastDesk(
     },
     who: fixed({ as: 'person', name: null, blocked: null }),
     markets: now(() => markets),
-    quotes: now(() => Object.fromEntries([...seen].flatMap((id) => (quoteOf(id) ? [[id, quoteOf(id)!] as const] : [])))),
+    // The desk gives its small charts the most traded markets as soon as there are prices. With only the first one here, each showed that one.
+    quotes: now(() => {
+      whole ||= begun.every((id) => tape.settled(id));
+      return whole ? Object.fromEntries([...seen].flatMap((id) => (quoteOf(id) ? [[id, quoteOf(id)!] as const] : []))) : null;
+    }),
     quote(id) {
       let one = quotes.get(id);
       if (!one) quotes.set(id, (one = now(() => quoteOf(id))));

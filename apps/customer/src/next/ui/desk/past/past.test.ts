@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Reviewed, Step } from '../../../plug.ts';
 import type { PastCandle, PastPart } from '../../../plug/past.ts';
 import { lasts } from '../chart/steps.ts';
@@ -74,12 +74,17 @@ describe('what may be seen', () => {
     expect(tape.on(T0 + 41 * H, () => {})).toBe(false);
   });
   it('asks again when no answer came, and says when the exchange keeps nothing that old', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
     // Catches: an empty chart that says nothing.
     const none = new Tape(source({ page: async () => [] }), 'BTC-PERP', '1m', T0, () => NOW).candles('BTC-PERP', '1m');
     await soon();
     expect(none.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('keeps no candles') as string });
     const late = new Tape(source({ page: async () => null }), 'BTC-PERP', '1m', T0, () => NOW).candles('BTC-PERP', '1m');
     await soon();
+    // Once isn't late: a page that nobody asked for lately takes the exchange a moment.
+    expect(late.read()).toMatchObject({ is: 'loading' });
+    await vi.advanceTimersByTimeAsync(1_300);
     expect(late.read()).toMatchObject({ is: 'unknown', why: 'The candles are late. We keep asking.' });
   });
   it('leaves out a drawing that stands on a later candle', () => {
@@ -251,6 +256,51 @@ describe('the desk of a past moment', () => {
     for (let i = 0; i < 50; i++) desk.on('1h');
     expect(Number(desk.account.result)).toBeGreaterThan(0);
     expect(asked).toEqual([]);
+  });
+  it('counts what an order costs them, also where nine tenths of the price is no price', async () => {
+    // Catches: a practice without fees because the ticket was asked about a price between two steps.
+    const now = real([]),
+      whole: Plug = {
+        ...now,
+        markets: known([{ ...btc, priceStep: () => '1' }]),
+        quotes: known({}),
+        quote: () => known({ mark: '2005' } as never),
+        watchlist: now.watchlist,
+        preview: (d) => ({ fee: 'price' in d && d.price?.includes('.') ? null : '5', size: '5', price: '2000' }) as never,
+      },
+      desk = createPastDesk(whole, source(), 'BTC-PERP', '1h', T0 + 30 * H, () => NOW);
+    await soon();
+    await desk.plug.send((await desk.plug.review(draft)) as Reviewed);
+    expect(desk.free).toBe(false);
+    expect(Number(desk.account.cash)).toBeLessThan(Number(START));
+  });
+  it('hands the desk its prices together, so that no small chart shows the large one again', async () => {
+    // Catches: three charts of bitcoin, because the other markets came a moment later.
+    let eth: (rows: readonly PastCandle[]) => void = () => {};
+    const now = real([]),
+      both: Plug = {
+        ...now,
+        markets: known([btc, { ...btc, id: 'ETH-PERP', base: 'ETH', name: 'Ethereum' }]),
+        quotes: known({}),
+        quote: now.quote,
+        preview: now.preview,
+        watchlist: { ...known(['BTC-PERP', 'ETH-PERP']), set: () => {} },
+      },
+      pages = source(),
+      desk = createPastDesk(
+        both,
+        source({ page: (m, step, before) => (m === 'ETH-PERP' ? new Promise((r) => (eth = r)) : pages.page(m, step, before)) }),
+        'BTC-PERP',
+        '1h',
+        T0 + 30 * H,
+        () => NOW,
+      );
+    await soon();
+    expect(desk.plug.quote('BTC-PERP').read()).toMatchObject({ is: 'known' });
+    expect(desk.plug.quotes.read()).toMatchObject({ is: 'loading' });
+    eth((await pages.page('ETH-PERP', '1h', T0 + 100 * H)) ?? []);
+    await soon();
+    expect(Object.keys((desk.plug.quotes.read() as { value: object }).value)).toEqual(['BTC-PERP', 'ETH-PERP']);
   });
   it('sends no review of a moment that is over', async () => {
     // Catches: a practice order at a price that has moved on.

@@ -18,7 +18,9 @@ const PAGE = 720;
 const DEEP = 3;
 /** So many questions stand before the exchange at once. The market that is replayed waits for nobody. */
 const SIDE_BY_SIDE = 2;
-const AGAIN_MS = 2_500;
+/** A page nobody asked for lately takes the exchange a moment. So the first times are soon, then every two and a half seconds. */
+const AGAIN_MS = [400, 800, 1_500, 2_500] as const;
+const STILL = 'Loading';
 const NONE: readonly Candle[] = [];
 
 interface Row extends PastCandle {
@@ -33,6 +35,8 @@ class Strip {
   /** The newest closed candle has been read: what comes next hasn't happened yet. */
   ended = false;
   why = '';
+  /** So often in a row the exchange had no answer. */
+  late = 0;
   busy: Promise<void> | null = null;
   constructor(from: Time) {
     this.until = from;
@@ -112,19 +116,23 @@ export class Tape {
   private async read(market: MarketId, step: Step, one: Strip): Promise<void> {
     if (!one.rows.length && !one.begins) {
       // One answer holds what came before, and enough of what follows to play on at once.
-      const to = Math.min(one.until + AHEAD * closes(0, step), this.clock());
+      const to = Math.min(one.until + AHEAD * closes(0, step), this.end(step));
       if ((await this.take(market, step, one, to, false)) && one.rows.length) one.until = to;
       if (to >= this.clock()) one.ended = true;
     }
     while (!one.why && !one.ended && this.behind(step, one)) {
       const from = one.until,
-        to = Math.min(from + PAGE * closes(0, step), this.clock());
+        to = Math.min(from + PAGE * closes(0, step), this.end(step));
       if (to <= from) {
         one.ended = true;
         break;
       }
       if (!(await this.take(market, step, one, to, true))) break;
     }
+  }
+  /** When the candle that is open now closes. A question up to there is the same for everybody, so the exchange has it at hand. */
+  private end(step: Step): Time {
+    return closes(opens(this.clock(), step), step);
   }
   private behind(step: Step, one: Strip): boolean {
     return one.until < this.moment + (AHEAD / 2) * closes(0, step);
@@ -145,15 +153,18 @@ export class Tape {
   private async take(market: MarketId, step: Step, one: Strip, before: Time, on: boolean): Promise<boolean> {
     const page = await this.turn(market, () => this.source.page(market, step, before).catch(() => null));
     if (!page) {
-      one.why = 'The candles are late. We keep asking.';
+      // Said only once it takes long: until then it is still loading.
+      const wait = AGAIN_MS[Math.min(one.late++, AGAIN_MS.length - 1)];
+      one.why = one.late > 2 ? 'The candles are late. We keep asking.' : STILL;
       setTimeout(() => {
         one.why = '';
         void this.fill(market, step, one);
-      }, AGAIN_MS);
+      }, wait);
       this.tell();
       return false;
     }
     one.why = '';
+    one.late = 0;
     const now = this.clock(),
       all = page.map((c): Row => ({ ...c, end: closes(c.t, step) })).filter((c) => c.end <= now),
       first = one.rows[0]?.t ?? Number.POSITIVE_INFINITY,
@@ -205,7 +216,7 @@ export class Tape {
         ? { is: 'known', value: list, at: Date.now() }
         : one.begins
           ? { is: 'unknown', why: 'The exchange keeps no candles this fine that far back.' }
-          : one.why
+          : one.why && one.why !== STILL
             ? { is: 'unknown', why: one.why }
             : { is: 'loading' };
       return said;
@@ -294,6 +305,11 @@ export class Tape {
   /** Every price of it is here at the moment. */
   ready(market: MarketId): boolean {
     return this.price(market) !== null;
+  }
+  /** Its first answer is here, or the exchange lets us wait for it. */
+  settled(market: MarketId): boolean {
+    const one = this.strip(market, this.finest);
+    return one.rows.length > 0 || one.begins || one.late > 2;
   }
   /** No candle has closed since: the moment has come up to now. */
   get over(): boolean {
