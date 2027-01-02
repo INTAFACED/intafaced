@@ -1,5 +1,4 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-await page.getByRole('button', { name: 'Back to Pay' }).click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^Scan a shop’s code/ }).click(); await page.waitForTimeout(3000); await t.draws(20); await t.snap('l-scan'); out.a = (await txt()).slice(0,900); out.press=(await kit.pressable(page)).toString().slice(300,1500);
+await page.getByRole('button', { name: /^K ?Kopi Satu · Rp 45,000/ }).first().click().catch(async()=>{ await page.getByText('Kopi Satu · Rp 45,000').click(); }); await page.waitForTimeout(6000); await t.draws(30); await t.snap('l-kopi'); out.a = (await txt()).slice(0,800); out.press=(await kit.pressable(page)).toString().slice(300,900);
 return JSON.stringify(out);
