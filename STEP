@@ -1,6 +1,2 @@
-const two = await kit.another('laptop', 'two'); page = two.page;
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(8000); await two.snap('11-two-home');
-print(Object.keys(two));
-const s = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-for (const w of ['BTC', 'Open positions', 'stop loss stays']) { const i = s.indexOf(w); print(w, i < 0 ? 'NO' : s.slice(Math.max(0, i - 60), i + 120)); }
+const two = await kit.another('laptop', 'two');
+print(kit.bookLine(await kit.venueBook(two.user())));
