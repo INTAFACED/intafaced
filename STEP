@@ -1,0 +1,4 @@
+await t.snap('a-home');
+await t.ask('buy 0.03 btc over 30 minutes with a stop at 45000');
+await t.snap('a-ask-spread');
+console.log((await page.locator('body').innerText()).slice(0,3000));
