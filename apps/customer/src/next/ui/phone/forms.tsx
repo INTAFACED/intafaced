@@ -1321,7 +1321,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        {asksWorth && (signsUp || !trouble) ? <Opened signsUp={signsUp} free={free} /> : null}
+        {asksWorth ? <Opened signsUp={signsUp} free={trouble ? null : free} /> : null}
         {signsUp ? <StartsWith /> : <Say of={stuck || (less && !limit) ? undefined : trouble} />}
         {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
         {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}
