@@ -62,6 +62,7 @@ import {
   tugged,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
+import { stroked } from './stroke.ts';
 import { evened } from './tools.ts';
 import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
 
@@ -2623,8 +2624,22 @@ export class Stage implements Drawn {
     const c = list[solid(at - by) ? at - by : at + by] ?? list[at];
     return c && !isHole(c) ? { t: c.t, p: Number(this.exact((c.h + c.l + c.c) / 3)) } : { t: this.timeOf(x), p: Number(this.exact(1)) };
   }
+  /** Exactly there, between two candles and between two prices: what a hand draws snaps to nothing. */
+  private free(x: number, y: number): Spot {
+    const [across, up] = [Math.max(0, Math.min(this.X, x)), Math.max(0, Math.min(this.bottom + 8, y))];
+    return { t: this.timeOf(across), p: this.ruler.value(up) };
+  }
+  private get brushes(): boolean {
+    return this.tool === 'brush';
+  }
   /** A drawing's end jumps to the high, low, open or close it is almost on. */
-  protected hit(x: number, y: number, magnet = true, shape: Shape | undefined = this.making?.shape ?? this.tool ?? undefined): Spot {
+  protected hit(
+    x: number,
+    y: number,
+    magnet = true,
+    shape: Shape | undefined = (this.making && kindOf(this.making)) ?? this.tool ?? undefined,
+  ): Spot {
+    if (shape === 'brush') return this.free(x, y);
     if (shape === 'profile') return { t: this.border(x), p: Number(this.priceAt(y)) };
     if (shape === 'vwap') return this.candleAt(x);
     const place = this.placeOfX(x),
@@ -2644,7 +2659,7 @@ export class Stage implements Drawn {
   /** Where a hand puts an end: Ctrl or ⌘ holds the snapping off, and Shift keeps the line from `from` level, upright or halfway between. */
   private aimed(e: MouseEvent, p: { x: number; y: number }, from?: Spot): Spot {
     const snaps = !e.ctrlKey && !e.metaKey;
-    if (!e.shiftKey || !from) return this.hit(p.x, p.y, snaps);
+    if (!e.shiftKey || !from || this.brushes) return this.hit(p.x, p.y, snaps);
     const [x, y] = [this.xAt(from.t), this.yAt(from.p)],
       [dx, dy] = evened(p.x - x, p.y - y),
       at = this.hit(x + dx, y + dy, false);
@@ -2808,6 +2823,9 @@ export class Stage implements Drawn {
       return;
     }
     if (h.what === 'draw') {
+      // A quick hand goes far between two frames. The browser knows where it was in between.
+      if (this.making && this.brushes)
+        for (const one of e.getCoalescedEvents?.() ?? []) this.making = this.grown(this.making, this.aimed(one, this.spot(one)));
       if (this.making) this.making = this.grown(this.making, this.aimed(e, p, this.before));
       return;
     }
@@ -2859,7 +2877,8 @@ export class Stage implements Drawn {
       if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
       else if (k?.first.shape === 'text') this.ears.write(k.first);
     } else if (h.what === 'draw') {
-      // Pulled in one go, or set point by point: both work.
+      // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
+      if (this.brushes && !h.moved) this.making = null;
       if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.aimed(e, p, this.before));
     } else if (h.what === 'pan') {
       if (h.moved) {
@@ -3121,7 +3140,7 @@ export class Stage implements Drawn {
   // ---------------------------------------------------------------- drawing
 
   protected grown(d: Drawing, to: Spot): Drawing {
-    return { ...d, at: [...d.at.slice(0, -1), to] };
+    return { ...d, at: [...(kindOf(d) === 'brush' ? d.at : d.at.slice(0, -1)), to] };
   }
   protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y)): void {
     const shape = this.tool as Shape;
@@ -3160,6 +3179,16 @@ export class Stage implements Drawn {
       return;
     }
     this.making = null;
+    if (kindOf(d) === 'brush') {
+      const its = stroked(
+        d.at,
+        d.at.map(({ t, p }) => [this.xAt(t), this.yAt(p)]),
+      );
+      // It went nowhere: the brush stays in the hand.
+      if (!its) return;
+      this.keep((all) => [...all, { ...d, ...its }], d.id);
+      return this.ears.tool(null);
+    }
     // Between two lines that are the same nothing was traded.
     if (d.shape !== 'profile' || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
     this.ears.tool(null);
@@ -3226,7 +3255,7 @@ export class Stage implements Drawn {
     const again = {
       ...d,
       id: newId(),
-      at: d.at.map((a) => ({ t: a.t, p: Number(this.exact(a.p + (r.hi - r.lo) * 0.05)) })),
+      at: moved(d, 'body', { t: 0, p: 0 }, { t: 0, p: (r.hi - r.lo) * 0.05 }, (p) => Number(this.exact(p))).at,
     };
     this.keep((all) => [...all, again], again.id);
   }

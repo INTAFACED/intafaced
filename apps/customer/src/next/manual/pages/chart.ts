@@ -33,6 +33,8 @@ export default {
           facts: [
             ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
             ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['Pitchfork', 'three presses: where the move began, then the high and the low after it, in either order.'],
+            ['Brush', 'press, draw and let go. It snaps to nothing.'],
             ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
           ],
         },
