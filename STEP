@@ -1,0 +1,52 @@
+// A sale on the phone is the first form after the app opened: the typed amount stays, and Review opens with it.
+const phone = await open('phone');
+const p = phone.page;
+const seen = new Set();
+p.on('request', (r) => { const u = decodeURIComponent(r.url()); if (/onchain|rooms|next-door|\/v1\/desk/.test(u)) seen.add(u.slice(0, 300)); });
+const within = () => p.getByRole('dialog').last();
+const allow = async () => { const a = within().getByRole('button', { name: /^Allow trading/ }); if (await a.isVisible()) { await a.tap(); await within().getByRole('button', { name: 'Review', exact: true }).waitFor({ timeout: 30000 }); } };
+const btn = (name) => within().getByRole('button', { name, exact: true });
+await phone.go('/coin/ETH');
+await btn('Buy').tap();
+await p.getByRole('textbox', { name: /^You pay/ }).fill('100');
+await p.waitForTimeout(1500);
+print('buy form', (await within().innerText()).replace(/\s+/g, ' ').slice(0, 500));
+print(await phone.snap('buy-typed'));
+await allow();
+await btn('Review').tap();
+await p.waitForTimeout(2500);
+const hold = within().getByRole('button', { name: /^Hold to/ }).last();
+const b = await hold.boundingBox();
+await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
+await p.waitForTimeout(5000);
+print('after buy', (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400));
+
+// The service that trades from a wallet isn't on this machine. Its own example stands in for it, and answers only after the amount.
+const desk = {"chainId":11155111,"testnet":true,"fee":{"bps":2,"recipient":"0x116d8f7751E72306d499dD61aE826e46a726c632","label":"Our fee"},"tokens":[{"symbol":"USDC","address":"0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238","decimals":6,"feed":"0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E","maxPriceAge":90000},{"symbol":"WETH","address":"0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14","decimals":18,"feed":"0x694AA1769357215DE4FAC081bf1f309aDC325306","maxPriceAge":7200}],"contracts":{"settlement":"0x9008D19f58AAbD9eD0D60971565AA8510560ab41","vaultRelayer":"0xC92E8bdf79f0507f65a392b0ab4667716BFE0110","composable":"0xfdaFc9d1902f4e0b84f65F49f244b32b31013b74","poller":"0xd8088f0d57dB91AC6404FB3a9723A890100a6bB3","accounts":"0x221c28Ec177CF7da6f837DfD0052Ba8F265Fb4CA","repeatOrder":"0x61FCa4bafE6c7dAb826F161f7069ae246d182cD3","stopOrder":"0xc9Ef086E54E8F5c358F29F0220D8684bA1E20d62"},"limits":{"maxOffMarketBps":500,"maxToleranceBps":500,"maxOpenForSeconds":3600,"maxParts":1000},"head":{"block":"412","time":1798882200},"countedTo":"411","relay":"on","practice":{"gives":[{"symbol":"USDC","amount":"10000"},{"symbol":"WETH","amount":"5"},{"symbol":"ETH","amount":"1"}]}};
+let answer; const late = new Promise((ok) => (answer = ok));
+await p.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  const one = url.pathname;
+  if (one === '/api/rooms') {
+    const got = await route.fetch(); const json = await got.json();
+    print('rooms', JSON.stringify(json).slice(0, 300));
+    const list = Array.isArray(json) ? json : Object.values(json).find(Array.isArray);
+    if (!list.some((x) => x.name === 'onchain')) list.push({ ...list[0], name: 'onchain' });
+    return route.fulfill({ response: got, json });
+  }
+  if (one === '/api/onchain/v1/desk') { await late; return route.fulfill({ json: desk }); }
+  if (one === '/api/onchain/v1/wallets') { await late; return route.fulfill({ json: { wallets: [] } }); }
+  return route.fallback();
+});
+await p.goto((await p.evaluate(() => location.origin)) + '/coin/ETH');
+await btn('Sell').tap({ timeout: 30000 });
+const field = p.getByRole('textbox', { name: /^You sell/ });
+await field.fill('0.01');
+print('right after', await field.inputValue());
+answer();
+await p.waitForTimeout(6000);
+print('6 s after the wallet service answered', await field.inputValue());
+print(await phone.snap('sale-typed'));
+print('the choice stands there', await within().getByRole('button', { name: 'From my wallet' }).isVisible());
+print('asked of the wallet service', [...seen].filter((u) => /api.onchain/.test(u)).join(' | ') || 'nothing');
