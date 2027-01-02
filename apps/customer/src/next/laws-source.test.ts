@@ -5542,8 +5542,10 @@ live/rooms/payday/plan.ts
   .amount → amount
   .cap → cap ×2
 live/rooms/payouts/index.ts
-  .approve → done
   =isSameList → total ×2 | amount ×2
+  asWallet() → done
+live/rooms/payouts/may-sign.ts
+  =listOf → amount
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
   =by → elsewhere
@@ -15550,6 +15552,7 @@ ui/rooms/payouts/parts.tsx
   …No answer right now. This is the last we heard. → total
 ui/rooms/payouts/words.ts
   =exact → of | max·2
+  =sum → add#0:so | add#1:amount
   Payouts of # or more need two people. → from
   couldn’t be paid. # came back. → returned
 ui/rooms/pays-to.tsx

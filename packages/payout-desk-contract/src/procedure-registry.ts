@@ -47,6 +47,7 @@ const part_room: readonly ProcedureRecord[] = [
   m_room.ROOM_PAYOUT_ASK,
   m_room.ROOM_PAYOUT_SIGN,
   m_room.ROOM_PAYOUT_WITHDRAW,
+  m_room.ROOM_PAYOUT_STOP,
   m_room.ROOM_PAYOUT_GO_ON,
   m_room.ROOM_MOVED,
 ];

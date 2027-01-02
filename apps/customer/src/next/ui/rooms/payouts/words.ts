@@ -1,6 +1,7 @@
 /** What a payout is called at each step, the same on a laptop and on the phone. */
-import { places } from '../../../base/dec.ts';
-import type { Dec } from '../../../plug.ts';
+import { add, places } from '../../../base/dec.ts';
+import type { Dec, Time } from '../../../plug.ts';
+import { untilWhen } from '../../../base/from-when.ts';
 import { cash } from '../../columns/figure.ts';
 import type { DeskRoom, RoomPayout, RoomSummary } from '../../../plug/rooms/payouts.ts';
 
@@ -55,6 +56,15 @@ export function nowSays(one: RoomPayout, approver: string | null): string | null
   if (state === 'withdrawn') return one.role === 'owner' ? 'Nobody was paid. You can use the list again.' : 'Nobody was paid.';
   if (state === 'closed') return one.role === 'owner' ? 'Nobody was paid, and this payout is over. Make a new one.' : 'Nobody was paid.';
   return (noteCode && HOLDS[noteCode]) ?? null;
+}
+/** Dollars that a cancelled payout still keeps, one line for those that are on their way back and one for those that wait. */
+export function heldSays({ held }: RoomPayout, now: Time): readonly string[] {
+  const sum = (all: RoomPayout['held']): string => exact(all.reduce((so, one) => add(so, one.amount), '0')),
+    [back, kept] = [held.filter((one) => one.stopping), held.filter((one) => !one.stopping)];
+  return [
+    ...(back.length ? [`${sum(back)}, being released`] : []),
+    ...(kept.length ? [`${sum(kept)} ${untilWhen(Math.max(...kept.map((one) => Date.parse(one.until))), now)}`] : []),
+  ];
 }
 /** What two people mean for this desk. Null: nothing is asked for. */
 export const twoSays = ({ twoApproversFrom: from }: DeskRoom['limits']): string | null =>

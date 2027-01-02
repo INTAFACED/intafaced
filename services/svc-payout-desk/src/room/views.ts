@@ -12,6 +12,7 @@ import { wire } from '../money.js';
 import { iso, type Db } from '../store/db.js';
 import { payoutView, summaries } from '../store/views.js';
 import { deskOf, deskView } from './desks.js';
+import { keptFor } from './stops.js';
 
 /** What somebody sees of payouts that are theirs, or that they sign as the second person. Nothing in here changes anything. */
 
@@ -111,6 +112,7 @@ export async function roomPayout(app: App, account: string, id: string | undefin
     terms: isOpen && inTime ? { payout: row.chain_payout_id, firm: firm.wallet, second: version.second_approver } : null,
     newer: isOpen ? await alsoInNewer(app.sql, row, version) : [],
     stoppedBy: stoppedFor(row),
+    held: row.role === 'owner' ? await keptFor(app.sql, app.chain.dollar, row.id) : [],
     transaction: view.transaction?.hash ?? null,
   };
 }

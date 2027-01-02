@@ -116,4 +116,10 @@ export default {
   'Line {n} has the same reference.': 'La línea {n} tiene la misma referencia.',
   'This address is a contract. Make sure that the person can get USDC out of it.':
     'Esta dirección es un contrato. Asegúrate de que la persona pueda sacar USDC de ahí.',
+  '{cash} until {clock}': '{cash} hasta las {clock}',
+  '{cash} until tomorrow {clock}': '{cash} hasta mañana a las {clock}',
+  '{cash} until {day}, {clock}': '{cash} hasta el {day}, {clock}',
+  '{cash}, being released': '{cash}, liberándose',
+  'Release now': 'Liberar ahora',
+  'Releasing…': 'Liberando…',
 } satisfies Readonly<Record<string, string>>;
