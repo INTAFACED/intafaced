@@ -1,7 +1,5 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-const h = page.getByRole('button',{name:'Hold to buy'});
-const box = await h.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(15000);
-await t.snap('from-wallet-sent');
+await page.getByRole('button',{name:'Cancel order'}).click();
+await page.waitForTimeout(8000);
+await t.snap('from-wallet-cancelled');
 return clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,1500))+'\n---\n'+(await kit.pressable(page)).toString().match(/button "[^"]*"/g).slice(-8).join(', ');
