@@ -1,7 +1,0 @@
-const k = me.page.viewportSize().width/1170;
-const s = Date.now();
-await me.page.mouse.click(260*k, 1280*k);
-await me.page.waitForTimeout(700);
-const h = Date.now() - s;
-await me.snap('16');
-return h + ' ' + JSON.stringify(await Promise.race([globalThis.paid, new Promise(r => setTimeout(() => r('pending'), 1000))]) ?? 'ok').slice(0,100);
