@@ -1,3 +1,14 @@
-await page.getByRole('tab', { name: 'People' }).click(); await page.getByRole('tab', { name: 'Split' }).click().catch(()=>{}); await kit.wait(2500);
-await t.snap('split-state');
-print((await kit.squash(page.locator('body'))).match(/.{0,160}(Everybody paid|TEST dinner).{0,120}/g)?.slice(0,4).join(' || '));
+const o = globalThis.__b; 
+await o.page.getByRole('button', { name: 'Close this page' }).click().catch(()=>{});
+await o.go('/money'); await kit.wait(3000);
+await o.page.getByRole('button', { name: 'Pay', exact: true }).click(); await kit.wait(2000);
+await o.page.getByText('trader_18adb19f4502').last().click(); await kit.wait(800);
+await o.page.getByRole('textbox', { name: 'They get $' }).fill('3.03');
+await o.page.getByRole('textbox', { name: 'For' }).last().fill('TEST rent');
+await o.page.getByRole('button', { name: 'Every week' }).last().click(); await kit.wait(1500);
+await o.snap('weekly-form');
+print(JSON.stringify(await kit.pressable(o.page)).slice(-400));
+await o.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(6000);
+await o.snap('weekly-review');
+print((await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,700));
+print(JSON.stringify(await kit.pressable(o.page)).slice(-200));
