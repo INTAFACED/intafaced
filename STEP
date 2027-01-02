@@ -1,8 +1,2 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.getByText('Open the desk', { exact: true }).click();
-const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
-await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
-await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(700); await t.snap('seams2');
-await page.keyboard.press('Escape'); await page.setViewportSize({ width: 5120, height: 1310 }); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Pro desk', exact: true }).click(); await page.waitForTimeout(3500);
-await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(900); await t.snap('seams2-wide');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/money","mood":"money","phone":true,"from":4}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAzcvnk6paJe8ianPRA3H+\nS3Pruw3oQlDR1iJSKTxnfudQvvIPFbuKjmkH3mu8VVapq0ayts9xxzQgHRQzYAAX\nrYnBoxnI7UVYV2ZYOV/dp0WzX2KNlTRB4hMohDRWzpRx+llZ2GzHMAygQpKkPGkL\nNwX+ZAPNyR3TGOmS0tuQoHLLBPNQkMClwvjDVMERG3bWgJRsRir57OeloTDsYQKy\nfDg2jeV8dPk0Rq8kKT+X7AuA+f4tilQIUvPeut8hiO8QsFJqYHNt3S4zbn64UHli\nIbpSTTml4cJkKoPBbkmSSyVCrLsHZbZlZj3sSKFgCiMgtNiNEvlXT9LU1JSI8Wpx\nQ0gTn85n+zfrkIcdZnTxsbc3HFjdd6KtfdenjfYkfQxOX0BM5XSqP5zGxSwUbR9y\nKmgfZ+t8MDqccyugbvA5ECpZHDiq+2R2YPuIODhbfUKiWJWX9gIBN0vPT6c76/3p\nGmJP2p2OKzK4BKIzpiX+6DfHZFWfc2zKWSWqUO21t6tGPBqwmuNYOIpIA8rYX8zx\nCejsN6oJphP1tN114V38Fujg40yqlLQZAukMIkgQwUp0LpIYqKAXHf1Ekrw2qoj/\nv4/TjjEzkLlJxJj74UgZzHWeGc14N0AJEq5yHsEGbCRusqq4L+MYSn5GqXesP9EI\neJXahkZGAV6dJ1Bdd05pAfMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
