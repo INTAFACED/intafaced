@@ -1,0 +1,20 @@
+:is(.glass, .ph) .first-stop {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--w2);
+  text-wrap: pretty;
+  & button {
+    color: var(--w1);
+    font-weight: 560;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(var(--t3), 0.6);
+  }
+}
+.ph .first-stop {
+  padding: 6px var(--pad) 0;
+  & button {
+    display: block;
+    min-height: 44px;
+  }
+}

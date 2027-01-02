@@ -14,6 +14,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/first/welcome.tsx', phone: 'apps/customer/src/next/ui/first/welcome.tsx' },
   code: [
     'apps/customer/src/next/ui/first/doors.tsx',
+    'apps/customer/src/next/ui/first/with-stop.tsx',
     'apps/customer/src/next/ui/first/welcome.tsx',
     'apps/customer/src/next/ui/first/risk.tsx',
     'apps/customer/src/next/ui/first/own.ts',

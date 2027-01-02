@@ -194,7 +194,7 @@ it('what is filled in never reaches into the sentence or the label beside it', (
 });
 it('what follows a colon may be several sentences, and the permission before the first trade is one of them', () => {
   const asked =
-    'Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
+    'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
   for (const text of [asked, `${asked} Your wallet asks you about each.`]) {
     const it = said(text);
     expect(it).toMatch(/^Dos cosas que permitir/);
@@ -311,7 +311,7 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
     why = ' A signed payment counts until its signature runs out, and 24 hours more.';
   expect(
     [
-      'Your limit is $1,000.00 in 24 hours, so $879.45 has to wait.',
+      'At most $1,000.00 can leave in 24 hours, so $879.45 has to wait.',
       'Your limit for 24 hours holds back $879.45 until 14:05.',
       'Your limit for 24 hours holds back $879.45 until tomorrow 14:05.',
       `Your limit for 24 hours holds back $879.45. $120.55 of it can go from 4 Jan, 00:27.${why}`,

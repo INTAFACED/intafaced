@@ -50,6 +50,6 @@ it('says after the first small payment by when how much can go altogether, and n
 // Catches: "keeps the rest for now" to somebody who has paid nothing and only has more than their limit: nothing ends there, so no hour can be named.
 it('names the limit itself where nothing of it is used', () => {
   expect(say('2999', '1000', null, { unused: '1000' })).toBe(
-    '$2999.00 is there in all. Your limit is $1000.00 in 24 hours, so $1999.00 has to wait.',
+    '$2999.00 is there in all. At most $1000.00 can leave in 24 hours, so $1999.00 has to wait.',
   );
 });
