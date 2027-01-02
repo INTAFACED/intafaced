@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { outside, plain } from './channels/outside.js';
 import { renderNotification, renderQuiet } from './channels/render.js';
+import type { Notification } from './store.js';
 import { toldOnTelegram } from './telegram/told.js';
 
-const notice = (kind: string, key: string, params: Record<string, unknown>) => ({
+const notice = (kind: string, key: string, params: Notification['params']) => ({
   ...{ id: '1', userId: 'u', kind, titleKey: `${key}.title`, bodyKey: `${key}.body`, params, href: '/my', severity: 'action' as const },
   ...{ readAt: null, sourceSubject: 's', sourceIdempotencyKey: '1', createdAt: new Date(0) },
 });
