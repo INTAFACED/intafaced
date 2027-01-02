@@ -122,6 +122,8 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
   /** What the partner is asked to pay, made ready as svc-bank does it: the shop, its price, and how long a number is good for. */
   const order = async (minor, code) => {
     code ??= (await ask({ op: 'shops' })).codes.find((one) => one.minor === null)?.code;
+    // svc-bank asks for this before each payment, and sends nothing without it.
+    must(Array.isArray((await ask({ op: 'directory' })).accounts), 'it doesn’t say which bank accounts it pays, not even “none”');
     const shop = await ask({ op: 'shop', code });
     must(shop.match === 'exact', 'its own shop isn’t found');
     // Two shops can have one name. Without its national number a sticker put over a till can't be told from the till's own.

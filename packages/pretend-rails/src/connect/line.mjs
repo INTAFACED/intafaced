@@ -2,6 +2,8 @@
  *
  * Only two things can come of it: an answer that the partner gave, or `Unknown`. Whoever gets `Unknown` knows nothing about what became of the money. */
 
+import { parseUnits } from 'viem/utils';
+
 /** No answer, or none that says what happened. It never means no. */
 export class Unknown extends Error {}
 
@@ -18,12 +20,11 @@ export function onlyHere(origin) {
 
 /** Numbers stay the digits that were sent. As a `number` an amount could lose its last one. */
 export const read = (text) => JSON.parse(text, (_, value, { source }) => (typeof value === 'number' ? source : value));
-/** An amount in the smallest unit, from digits with at most `places` after the point. What doesn't fit exactly is no amount. */
+/** An amount in the smallest unit, from digits with at most `places` after the point. What doesn't fit exactly is no amount: `parseUnits` would round. */
 export function unitsOf(text, places) {
-  const [, minus, whole, part = ''] = /^(-?)(\d{1,15})(?:\.(\d{1,30}))?$/.exec(String(text)) ?? [];
+  const [, whole, part = ''] = /^(-?\d{1,15})(?:\.(\d{1,30}))?$/.exec(String(text)) ?? [];
   if (whole === undefined || /[1-9]/.test(part.slice(places))) throw new Unknown('an amount that can’t be read');
-  const units = BigInt(whole + part.slice(0, places).padEnd(places, '0'));
-  return minus ? -units : units;
+  return parseUnits(`${whole}.${part.slice(0, places)}`, places);
 }
 export const textOf = (units, places) => {
   const digits = String(units < 0n ? -units : units).padStart(places + 1, '0');

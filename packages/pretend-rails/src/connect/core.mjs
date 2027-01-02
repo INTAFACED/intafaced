@@ -322,6 +322,8 @@ export function connection({ db, format, clock, samples = () => null }) {
   }
   const answers = {
     status: () => ({ bookId: head().bookId, headSeq: '0', halted: book.get().halted }),
+    /** svc-bank asks before each payment whether its partner is there. This one pays shops, and no bank accounts. */
+    directory: () => ({ accounts: [] }),
     shops: () => ({ codes: samples() }),
     async shop({ code }) {
       const read = readCode(code);
