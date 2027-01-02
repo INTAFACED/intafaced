@@ -1,0 +1,14 @@
+const t = await open('laptop');
+await t.long('BTC', 8000);
+await t.ask('Open Pro desk');
+await t.page.keyboard.press('Enter');
+await kit.price('BTC', 61310);
+await t.page.waitForTimeout(3000);
+print(JSON.stringify(await t.page.evaluate(async () => {
+  const head = [...document.querySelectorAll('.ledger .head')].find((h) => h.querySelector('.dangerAction'));
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  head.querySelector(':scope > b').style.paddingInlineStart = '11.25px';
+  for (let i = 0; i < 4; i++) await frame();
+  return { row: head.querySelector('.boxTabs').getBoundingClientRect().width, name: head.querySelector('[data-tab].active > span').getBoundingClientRect().width };
+})));
+await t.snap('shot');
