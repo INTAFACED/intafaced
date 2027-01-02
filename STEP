@@ -1,7 +1,4 @@
-await me.page.mouse.click(700, 368);
-await me.page.keyboard.type('TEST Walk Person', { delay: 20 });
-await me.page.mouse.click(620, 414);
-await me.page.keyboard.type('01051990', { delay: 40 });
-await me.page.mouse.click(810, 414);
+await me.page.keyboard.type('Portu', { delay: 50 });
+await me.page.keyboard.press('Enter');
 await me.page.waitForTimeout(700);
-await me.snap('08');
+await me.snap('09');
