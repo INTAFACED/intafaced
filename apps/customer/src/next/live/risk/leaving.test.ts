@@ -157,7 +157,7 @@ it('judges again at once when the list of markets comes', () => {
 
 // Catches: an order in steps that says nothing of the rent it leaves short, while the one order of the same size beside it names it.
 it('counts an order in steps against the bills like the one order of that size', () => {
-  const then = {
+  const some: Partial<Preview> = {
     problems: [],
     size: '10',
     price: '58',
@@ -165,7 +165,8 @@ it('counts an order in steps against the bills like the one order of that size',
     margin: '580',
     fee: '0.3',
     liquidation: { before: null, after: null },
-  } as unknown as Preview;
+  };
+  const then = some as Preview;
   const counted = createRisk({
     holds: still({ is: 'known', value: [], at: 1 }),
     preview: () => then,
