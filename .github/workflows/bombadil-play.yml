@@ -12,6 +12,10 @@ on:
         description: 'For how long each row is played.'
         required: true
         type: string
+      last:
+        description: 'What the last night reached, as tell.mjs wrote it: the games begin where it came least. Empty: they go round every start.'
+        default: ''
+        type: string
       before:
         description: 'It judges a change against main.'
         default: false
@@ -84,7 +88,7 @@ jobs:
         run: |
           echo .walk >> .git/info/exclude
           mkdir .walk
-          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: "bombadil"}' > .walk/START
+          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, likeReal: true, day: "bombadil"}' > .walk/START
           node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
       - name: Build
         env:
@@ -104,6 +108,7 @@ jobs:
         env:
           BOMBADIL_MINUTES: ${{ inputs.minutes }}
           BOMBADIL_ROW: ${{ inputs.before && matrix.on || '' }}
+          BOMBADIL_LAST: ${{ inputs.last }}
         uses: ./tooling/walk
       - name: Was something wrong
         id: met

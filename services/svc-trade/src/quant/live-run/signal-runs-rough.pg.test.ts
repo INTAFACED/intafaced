@@ -368,6 +368,12 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     const run = await holding(w);
     const order = w.byHand('buy', '0.01', { type: 'limit', timeInForce: 'GTC', price: a('50000') });
     await w.atTheExchange(order, run.subAccount);
+    // A quick list lacks what was placed there by hand.
+    const whole = w.venue.openOrders.bind(w.venue);
+    vi.spyOn(w.venue, 'openOrders').mockImplementation(async (of) => {
+      const read = await whole(of);
+      return requestLane() === 'exit' ? { ...read, value: read.value.filter((one) => one.reduceOnly) } : read;
+    });
     await stop(w, run);
     await looks(w, 3);
     const said = async () => (await w.said(run)).join('\n');

@@ -1,4 +1,4 @@
-import { freezeReader, patiently, stopReader } from '@intafaced/feature-kit';
+import { endsPlainly, freezeReader, logged, messageOf, patiently, stopReader } from '@intafaced/feature-kit';
 import { moneyDoor } from '@intafaced/money-contract';
 import Fastify from 'fastify';
 import type { App, Room } from './app.js';
@@ -21,6 +21,7 @@ import { armStopPoint } from './stop-point.js';
 import { openDatabase } from './store/db.js';
 import { Webhooks } from './webhooks/deliver.js';
 
+endsPlainly();
 const { env, node, practice, relayer: relayerAccount, contract, settings, room: inApp } = readSettings();
 armStopPoint(env.PAYOUT_DESK_STOP_AT, env.APP_ENV);
 
@@ -29,7 +30,7 @@ const server = Fastify({
   logger: {
     level: env.LOG_LEVEL,
     // Codes of approvals and receipts are in the address; a log does not need them.
-    serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) },
+    serializers: logged,
   },
 });
 if (inApp !== null && relayerAccount !== null) await makeReady(node, { dollar: inApp.token, contract, relayer: relayerAccount.address });
@@ -89,10 +90,7 @@ function loop(name: string, everyMs: number, work: () => Promise<void>): Promise
       try {
         await work();
       } catch (err) {
-        app.log.warn(
-          { loop: name, err: (err instanceof Error ? err.message : String(err)).slice(0, 500) },
-          'a round failed; the next one tries again',
-        );
+        app.log.warn({ loop: name, err: messageOf(err).slice(0, 500) }, 'a round failed; the next one tries again');
       }
       await new Promise((resolve) => setTimeout(resolve, everyMs));
     }

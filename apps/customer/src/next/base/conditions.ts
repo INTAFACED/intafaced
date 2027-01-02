@@ -2,7 +2,18 @@
  * "eth rsi goes below 30 on 1h", "btc crosses the 200 ema on 4h", "funding above 0.02%": a condition as somebody types it, and the one reader of it,
  * for an order that waits and for an alert. What it can't read it says, and it never guesses a number.
  */
-import { conditionWords, frameWords, levelWords, sideName, STUDIES, studyOf, wrongWith, wrongWithWatch } from '@intafaced/conditions';
+import {
+  comesTrue,
+  conditionWords,
+  frameWords,
+  levelWords,
+  ownFormula,
+  sideName,
+  STUDIES,
+  studyOf,
+  wrongWith,
+  wrongWithWatch,
+} from '@intafaced/conditions';
 import { watchSchema, type MarketFact, type Watch, type WatchFrame, type WatchSide } from '@intafaced/contracts/alert-watch';
 import { div, isDec, mul, plain, round, toPixel } from './dec.ts';
 
@@ -27,11 +38,18 @@ export function levelOf(what: WatchSide, typed: string): string | null {
 export const shownLevel = (what: WatchSide, value: string): string => (shares(what) ? mul(value, '100', 'half-up') : value);
 
 /** On the chart it lies over the price, so it can be held against one. */
-export const onPrice = (side: WatchSide): boolean =>
-  side.is === 'price' || side.is === 'line' || (side.is === 'study' && studyOf(side.id)?.on === 'price');
+export function onPrice(side: WatchSide): boolean {
+  if (side.is === 'own') {
+    const one = ownFormula(side.text);
+    return 'on' in one && one.on === 'price';
+  }
+  return side.is === 'price' || side.is === 'line' || (side.is === 'study' && studyOf(side.id)?.on === 'price');
+}
 
 /** What happens, as one says it: "RSI 14 goes below 30", "price crosses EMA 200". */
-export function goesWords({ what, way, than }: Watch, past = false): string {
+export function goesWords(watch: Watch, past = false): string {
+  const { what, way, than } = watch;
+  if (comesTrue(watch)) return `${sideName(what)} ${past ? 'came true' : 'comes true'}`;
   const level = than.is === 'level' ? levelWords(what, than.value) : sideName(than),
     verb = past ? (way === 'through' ? 'crossed' : `went ${way}`) : way === 'through' ? 'crosses' : `goes ${way}`;
   return `${sideName(what)} ${verb} ${level}${what.is === 'fact' && what.fact === 'funding' ? ' an hour' : ''}`;

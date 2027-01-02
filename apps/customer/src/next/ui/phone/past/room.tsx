@@ -3,6 +3,7 @@
  * desk's own past (`ui/desk/past`) works out all of it, so both say the same. Nothing here reaches the account.
  */
 import { useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { Feedback } from '../../../base/feedback.tsx';
 import { stopAction } from '../../../base/stop-words.ts';
 import { clockTime, dayHeading } from '../../../base/shared.ts';
 import type { Plug } from '../../../plug.ts';
@@ -95,6 +96,7 @@ function Room({ desk, from, back, trade }: { desk: PastDesk; from: FromHere; bac
             {dayHeading(tape.at, 'device')}, {clockTime(tape.at, 'device')}
           </b>
         </span>
+        <Feedback />
       </div>
       <div className="ps-now">
         <span>

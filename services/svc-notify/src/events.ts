@@ -423,12 +423,15 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.bank.bill_new_payee.title',
           bodyKey: 'notify.bank.bill_new_payee.body',
           params: {
+            billId: payload.billId,
             name: payload.name,
-            amount: payload.amount,
+            amount: inDollars(payload.amount),
             assetId: payload.assetId,
-            leavesAt: payload.leavesAt.slice(0, 16).replace('T', ' '),
+            leavesAt: sinceWhen(payload.leavesAt).holdsFrom,
+            ...sinceWhen(payload.leavesAt),
           },
-          href: '/money',
+          // The page where one press stops it.
+          href: `/my/pay/stop/${payload.billId}`,
           severity: 'action',
           sourceSubject: billToNewPayee.subject,
           sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,

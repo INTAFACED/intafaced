@@ -443,6 +443,7 @@ export default {
   'It is still yours': 'Sigue siendo tuyo',
   '{a} in 24h,': '{a} en 24h,',
   'To your wallet': 'A tu billetera',
+  '{a} added to your wallet': '{a} añadidos a tu billetera',
   'To {o}': 'A {o}',
   'Open your savings': 'Abrir tus ahorros',
   '{side}, by its {stopNoun}': '{side}, por su {stopNoun}',

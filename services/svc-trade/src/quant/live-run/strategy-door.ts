@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { z } from 'zod';
 import type { AssistantReview } from '@intafaced/contracts/identity-assistant-procedures';
 import { matchesReview, type ReviewRead } from './assistant-review.js';
@@ -999,7 +1000,12 @@ export class StrategyDoor {
     const state = r.state === 'signing' ? 'waiting' : r.state === 'running' || r.state === 'unknown' ? 'running' : 'over';
     const unread = (what: string) => (error: unknown) => {
       process.stderr.write(
-        `${JSON.stringify({ level: 'warn', msg: `trade.strategy_door.${what}`, runId: r.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+        logLine({
+          level: 'warn',
+          msg: `trade.strategy_door.${what}`,
+          runId: r.runId,
+          message: error instanceof Error ? error.message : String(error),
+        }),
       );
       return null;
     };

@@ -1,4 +1,4 @@
-import { isPushAlwaysKind } from '../channels/channel.js';
+import { isNeverMuted, isPushAlwaysKind } from '../channels/channel.js';
 import type { ChannelStatus } from '../channels/registry.js';
 import type { CommandLog } from './account.js';
 import type { MuteableChannel } from './mute.js';
@@ -58,7 +58,7 @@ export function categoryFromKind(kind: string): NotifyCategory | null {
   // An order that waits is something they asked us to watch, as an alert is.
   if (kind.startsWith(WAITS)) return 'price_alerts';
   // Somebody who has their phone could loosen what protects their money, and must not be able to switch the word about it off.
-  if (kind.startsWith('money.guard.')) return 'security';
+  if (kind.startsWith('money.guard.') || isNeverMuted(kind)) return 'security';
   const prefix = kind.split('.')[0] ?? '';
   switch (prefix) {
     case 'identity':

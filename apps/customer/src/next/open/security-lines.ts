@@ -131,3 +131,10 @@ export const STEPS: readonly string[] = [
   'If you think a stranger was in, type `somebody got in` instead. It also shows what they could have changed.',
   'Write to us from Help in the app. We never ask for a password, a code or recovery words.',
 ];
+
+/** For somebody who found a way in that shouldn't be there. It names no address: there is none until the founders choose one. */
+export const FOUND: readonly string[] = [
+  'Write to us first, from Help in the app: what you did and what you saw. You need an account for that.',
+  'Show it with your own account only. Never open somebody else’s data and never move their money.',
+  'Please tell nobody else until it is repaired.',
+];

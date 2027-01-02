@@ -6,6 +6,8 @@
 import type { Dec, Draft, Market } from '../../plug.ts';
 import { noBetter } from '../cents.ts';
 import { cmp, div, mul } from '../dec.ts';
+import { reviewStop } from '../exits.ts';
+import { HELD_THERE } from '../waits.ts';
 import { size as coins, price } from '../format.ts';
 import { breakInEnglish, SELL_LATER, waitsToBreak } from './breakout-words.ts';
 import { label, type Shelf } from './markets.ts';
@@ -213,8 +215,6 @@ function future(s: Seen, names: Shelf, coin: string): Market | null {
   const m = coin ? marketBy(s, names, coin) : s.here ? (names.by.get(s.here) ?? null) : null;
   return !m || m.kind === 'perp' ? m : ([...names.by.values()].find((one) => one.kind === 'perp' && one.base === m.base) ?? null);
 }
-const GOES = 'The exchange holds the order, also with the app closed.';
-
 /** The row of one that is complete, out of the sentence with "if". Null: that one isn't an entry through a price. */
 export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | null = null): Row | null {
   const w = s.plug.waits?.look(line, s.here),
@@ -231,7 +231,7 @@ export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | nu
     allow = stops.find((x) => x.next)?.words,
     problem = stops.find((x) => !x.next)?.words ?? null,
     shown = (x: Dec): string => price(x, m.priceStep(x)),
-    cost = preview.ownIfStop ?? preview.ifStop,
+    /** The loss its review leads with. */ cost = reviewStop(draft, preview).makes,
     exits = [
       preview.size ? `${coins(preview.size, m.sizeStep)} ${m.base}` : null,
       draft.kind === 'limit' && draft.price ? `limit ${shown(draft.price)}` : null,
@@ -241,7 +241,7 @@ export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | nu
   return make(
     STOP_ENTRY,
     `Stop entry: ${d.side === 'long' ? 'buy' : 'sell'} ${label(m, names.by)} ${d.side === 'long' ? 'above' : 'below'} ${shown(at)}`,
-    `${exits.join(' · ')}. ${allow ?? GOES}`,
+    `${exits.join(' · ')}. ${allow ?? HELD_THERE}`,
     problem,
     `${d.market}|${d.side}|${at}|${draft.price ?? ''}`,
     { of: [d.market], acts: problem ? [] : [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] },

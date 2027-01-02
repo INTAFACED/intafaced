@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
 import { isOfAnAlgo, takesSpreads } from './spread.js';
 import type { PaidSignatureGate } from './paid-signatures.js';
@@ -203,6 +204,7 @@ import {
 import { assertNotSentAlready, lastAlike, SameOrderSent, SameOrderUnseen } from './same-order.js';
 import { takesStopOff } from './stops-by-key.js';
 import { inExitLane, requestLane } from './venue-lane.js';
+import { listNaming } from './whole-list.js';
 
 const TOUCHES_STOPS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'move_trigger', 'schedule_cancel']);
 
@@ -3342,7 +3344,10 @@ export class UserVenueDoor {
       gone.add(venueClientOrderId(account.venueId, intent.clientOrderKey).toLowerCase());
     }
     if (gone.size === 0) return;
-    const [resting, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const [resting, positions] = await Promise.all([
+      listNaming({ venue, account }, gone, (id) => this.isOurs(userId, id)),
+      venue.positions(account),
+    ]);
     for (const position of positions.value) {
       const exits = resting.value.filter(
         (o) =>
@@ -3393,6 +3398,9 @@ export class UserVenueDoor {
     return at > this.deps.now().getTime() ? new Date(at) : null;
   }
 
+  private isOurs = async (userId: string, id: string): Promise<boolean> =>
+    (await this.deps.store.placedOrder(userId, id.toLowerCase())) !== null;
+
   /** A program's key may put a stop closer and take back what waits, but never leave less stop than there is. Saying that it is meant changes nothing. */
   private async assertKeyKeepsStops(
     principal: Principal,
@@ -3400,7 +3408,16 @@ export class UserVenueDoor {
     { account, intent }: Pick<PreparedVenueAction, 'account' | 'intent'>,
   ): Promise<void> {
     if (!isApiKeyPrincipal(principal) || !TOUCHES_STOPS.has(intent.kind)) return;
-    const [resting, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const named =
+      intent.kind === 'cancel_orders'
+        ? intent.orders.map((one) => one.venueClientOrderId)
+        : intent.kind === 'move_trigger'
+          ? [intent.venueClientOrderId]
+          : [];
+    const [resting, positions] = await Promise.all([
+      listNaming({ venue, account }, named, (id) => this.isOurs(principal.userId, id)),
+      venue.positions(account),
+    ]);
     const looser = await takesStopOff(intent, {
       resting: resting.value,
       positions: positions.value,
@@ -5055,7 +5072,7 @@ export class UserVenueDoor {
   /** An order never waits for it. If it gets lost, they hear one message too many. */
   private backAtTheDesk(userId: string, account: UserVenueAccount): void {
     this.deps.cameBack?.({ ...account, userId }, this.deps.now()).catch((error: unknown) => {
-      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+      process.stderr.write(logLine({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) }));
     });
   }
 

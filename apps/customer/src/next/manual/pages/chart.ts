@@ -1,4 +1,3 @@
-import { MOD_WORDS } from '../../base/keys.ts';
 import type { Page } from '../kinds.ts';
 
 export default {
@@ -15,13 +14,10 @@ export default {
     'formula',
     'big dates',
     'economic calendar',
-    'drawing tools',
-    'fibonacci',
-    'trend line',
     'tradingview',
     'open in tradingview',
   ],
-  about: ['Chart', 'Big dates', 'Drawing on the chart', 'An indicator of your own'],
+  about: ['Chart', 'Big dates', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators and drawings. You can also write an indicator of your own in one line.',
   parts: [
@@ -44,27 +40,6 @@ export default {
       ],
     },
     {
-      title: 'Drawing',
-      has: [
-        'Open **Draw** and pick a tool, or name it in Search: `draw a horizontal ray`. Press once for each point, or pull from the first to the last. The star keeps a tool beside the chart’s other buttons.',
-        {
-          facts: [
-            ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
-            ['Shift', 'keeps a line level, upright or at 45°.'],
-            ['A picked drawing', 'has a bar with its colour, line style, width, copy, hide, lock and remove.'],
-            [
-              'Everything drawn here',
-              'is listed under **Draw**, the newest first. Press one to go to it. Hide all, lock all and remove all stand above the list, and Undo takes back each of them.',
-            ],
-            ['Pitchfork', 'three presses: where the move began, then the high and the low after it, in either order.'],
-            ['Brush', 'press, draw and let go. It snaps to nothing.'],
-            ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
-          ],
-        },
-        'A drawing is never an order. Moving one moves no stop loss.',
-      ],
-    },
-    {
       title: 'An indicator of your own',
       has: [
         'On a chart, open **Indicators**, choose **Write a formula** and give it a name. Search takes a formula too: `ema(close, 20) - ema(close, 50) as EMA gap`.',
@@ -79,10 +54,10 @@ export default {
             ['Where it stands', 'on the price when it is a price itself, else below the chart.'],
           ],
         },
-        'It is one line of numbers, not a whole script. An alert can’t follow it yet.',
+        'It is one line of numbers, not a whole script. An alert can follow it: press its name on the chart, or choose **Formula** in a new alert.',
       ],
     },
   ],
   act: { words: 'Open the Desk', desktop: { room: 'desk' } },
-  next: ['volume', 'find', 'desk', 'stop-loss'],
+  next: ['drawing', 'volume', 'find', 'desk', 'stop-loss'],
 } satisfies Page;

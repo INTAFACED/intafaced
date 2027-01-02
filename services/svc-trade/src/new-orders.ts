@@ -1,9 +1,11 @@
 // Whoever runs the host stops new orders with it, also when the public door and the sign-in are down:
 //   node services/svc-trade/dist/new-orders.js stop "<why>" | allow | show
+import { endsPlainly } from '@intafaced/feature-kit';
 import postgres from 'postgres';
 import { sslFor } from '@intafaced/db';
 import { SqlNewOrdersStop } from './venue/new-orders-stop.js';
 
+endsPlainly();
 const [word, ...rest] = process.argv.slice(2);
 const reason = rest.join(' ').trim();
 const url = process.env.DATABASE_URL;

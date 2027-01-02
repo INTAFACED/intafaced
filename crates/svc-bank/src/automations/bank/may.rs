@@ -20,7 +20,7 @@ impl Role {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum May {
     No,
-    /// Of a cashier only what they sold themselves. A manager lets only cashiers go.
+    /// Of a cashier only what they sold themselves. A manager lets only cashiers go, and gives back only within the owner's limits (`gives.rs`).
     Part,
     All,
 }
@@ -29,7 +29,7 @@ use May::{All, No, Part};
 struct Line(&'static str, [May; 3]);
 /// A cashier, a manager, the owner.
 #[rustfmt::skip]
-const WHO: [Line; 21] = [
+const WHO: [Line; 22] = [
     Line("bankPay.till",       [All,  All,  All]),
     Line("bankPay.tillCash",   [All,  All,  All]),
     Line("bankPay.tillDrawer", [All,  All,  All]),
@@ -39,13 +39,14 @@ const WHO: [Line; 21] = [
     // The owner gives back without asking anybody.
     Line("bankPay.tillAsk",    [Part, All,  No]),
     Line("bankPay.tillAskNo",  [No,   All,  All]),
-    Line("bankPay.tillRefund", [No,   No,   All]),
+    Line("bankPay.tillRefund", [No,   Part, All]),
     Line("bankPay.tillClose",  [No,   All,  All]),
     Line("bankPay.tillDays",   [No,   All,  All]),
     Line("bankPay.tillBook",   [No,   All,  All]),
     Line("bankPay.tillFire",   [No,   Part, All]),
     Line("bankPay.tillHire",   [No,   No,   All]),
     Line("bankPay.tillRole",   [No,   No,   All]),
+    Line("bankPay.tillLimits", [No,   No,   All]),
     Line("bankPay.tillShop",   [No,   No,   All]),
     Line("bankPay.tillGuests", [No,   No,   All]),
     Line("bankPay.tillOffer",  [No,   No,   All]),

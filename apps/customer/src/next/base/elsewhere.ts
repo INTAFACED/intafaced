@@ -50,13 +50,13 @@ export function elsewhereSays(one: Elsewhere, shown: (amount: Dec) => string, de
           : null;
   const has =
     some(wallet) && some(trading)
-      ? `${shown(wallet)} of it is in your ${it} and ${shown(trading)} in its trading account`
+      ? `${shown(wallet)} of the total is in your ${it} and ${shown(trading)} in its trading account`
       : some(wallet)
-        ? `${shown(wallet)} of it is in your ${it}`
+        ? `${shown(wallet)} of the total is in your ${it}`
         : some(trading)
-          ? `${shown(trading)} of it is in the trading account of your ${it}`
+          ? `${shown(trading)} of the total is in the trading account of your ${it}`
           : null;
-  const goes = some(onItsWay) ? `${shown(onItsWay)} of it is on its way between your ${it} and another place of yours` : null;
+  const goes = some(onItsWay) ? `${shown(onItsWay)} of the total is on its way between your ${it} and another place of yours` : null;
   return [has, goes, silent].filter((each) => each !== null).join('. ');
 }
 function inGerman({ address, ours, wallet, trading, onItsWay, copy }: Elsewhere, shown: (amount: Dec) => string): string {

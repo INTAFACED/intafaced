@@ -305,6 +305,8 @@ export default {
   '{join}, never used, made {day}': '{join}, nunca usada, creada el {day}',
   'Your INTAFACED wallet opens only with your sign-in. Once this account is closed, nothing opens it.':
     'Tu billetera de INTAFACED solo se abre con tu inicio de sesión. Cuando esta cuenta se cierre, nada la abre.',
+  '{join}, used {ago}, until {day}': '{join}, usada {ago}, hasta el {day}',
+  '{join}, never used, made {day}, until {day2}': '{join}, nunca usada, creada el {day}, hasta el {day2}',
   'No program has a key.': 'Ningún programa tiene una clave.',
   'End all keys': 'Terminar todas las claves',
   'Signed out': 'Sin sesión',
@@ -443,6 +445,16 @@ export default {
   'End this key': 'Terminar esta clave',
   'Hold to end it': 'Mantén pulsado para terminarla',
   'Take back the permission for stop loss and targets': 'Quitar el permiso para stop loss y objetivos',
+  'Make a key for a program': 'Crear una clave para un programa',
+  'Make the key': 'Crear la clave',
+  'Which program': '¿Qué programa?',
+  'My spreadsheet': 'Mi hoja de cálculo',
+  'See your keys': 'Ver tus claves',
+  'The program can read your trades, orders and balances for 90 days. It can’t trade, move money or change anything.':
+    'El programa puede leer tus operaciones, órdenes y saldos durante 90 días. No puede operar, mover dinero ni cambiar nada.',
+  'Shown only once. Whoever has it can read your account, so give it to that program only.':
+    'Solo se muestra una vez. Quien la tenga puede leer tu cuenta, así que dásela solo a ese programa.',
+  'I kept it': 'La guardé',
   'End every key': 'Terminar todas las claves',
   'Hold to end them all': 'Mantén pulsado para terminarlas todas',
   'The money here': 'El dinero aquí',

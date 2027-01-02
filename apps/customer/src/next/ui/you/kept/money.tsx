@@ -21,6 +21,7 @@ import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone, WaitingDeed } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { many } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { activeWords, atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
@@ -563,6 +564,8 @@ function Change({
     coin = choose.find((one) => one.asset === picked) ?? choose[0],
     asset = coin?.asset ?? picked,
     of = { account: account.address },
+    isDollar = coin?.dollar === true || asset === offer.dollar,
+    much = useAmount(amount, setAmount, { counts: isDollar ? 'dollars' : { most: coin?.holds }, unit: asset }),
     typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount);
   if (what === 'Deposit')
     return (
@@ -647,9 +650,7 @@ function Change({
       ) : null}
       <input
         className="k-field"
-        inputMode="decimal"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value.trim())}
+        {...much.field}
         placeholder={
           over
             ? `Amount in ${asset}`
@@ -659,6 +660,7 @@ function Change({
         }
         aria-label={pays ? 'Amount' : 'New daily limit'}
       />
+      {much.which}
       {asks ? (
         <input
           className="k-field"

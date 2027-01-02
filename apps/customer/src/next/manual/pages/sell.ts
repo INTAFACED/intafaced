@@ -42,7 +42,7 @@ export default {
     {
       title: 'More than one person, or cash',
       has: [
-        'Press **Cashiers, cash and closing the day**. A cashier gets a link and a PIN from you, works on their own phone, and sees only their own sales. Cash is counted beside what came by code.',
+        'Press **Cashiers, cash and closing the day**. A cashier gets a link and a PIN from you, works on their own phone, and sees only their own sales. A manager also sees every sale, closes the day and gives back up to the two amounts you set. Cash is counted beside what came by code.',
       ],
     },
     {

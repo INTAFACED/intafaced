@@ -1,3 +1,4 @@
+import { messageOf } from '@intafaced/feature-kit';
 import type { Deleted, FailureCode } from '@intafaced/trader-record-contract';
 import type { App } from '../app.js';
 import { ticks } from '../clock.js';
@@ -92,7 +93,7 @@ export class Jobs {
     if (this.busy.has(address) || this.held.has(address) || this.deletedMeanwhile.has(address)) return;
     const stop = new AbortController();
     const over = work(stop.signal)
-      .catch((err: unknown) => this.app.log.warn({ err: String(err) }, 'work on an address failed'))
+      .catch((err: unknown) => this.app.log.warn({ err: messageOf(err) }, 'work on an address failed'))
       .finally(() => this.busy.delete(address));
     this.busy.set(address, { caller, askedFrom, stop, over });
   }
@@ -148,7 +149,7 @@ export class Jobs {
         if (!this.busy.has(String(row.address)) && (await this.remove(String(row.id), String(row.address), keepDays)) !== null) count++;
       } catch (err) {
         // People's records go before. In an hour it is tried again.
-        this.app.log.warn({ record: String(row.id), err: String(err) }, 'an old record was not deleted');
+        this.app.log.warn({ record: String(row.id), err: messageOf(err) }, 'an old record was not deleted');
       }
     if (count > 0) this.app.log.info({ count, keepDays }, 'records nobody has asked for are deleted');
     // More of them are there. The next round goes on.
@@ -166,7 +167,7 @@ export class Jobs {
       });
     } catch (err) {
       if (signal.aborted) return;
-      this.app.log.warn({ err: String(err) }, 'a followed address was not read; the next round tries again');
+      this.app.log.warn({ err: messageOf(err) }, 'a followed address was not read; the next round tries again');
       // Not at once again: the venue may be asking for a pause.
       await this.app
         .sql`UPDATE accounts SET last_read_at = now() - make_interval(secs => ${this.app.settings.followSeconds / 2}) WHERE address = ${address}`;
@@ -199,7 +200,7 @@ export class Jobs {
         this.failures.set(reading, { count, retryAt: ticks() + wait, unreadable });
         await this.app.sql`UPDATE records SET step = 'waiting for Hyperliquid'
           WHERE state = 'reading' AND address = ${address} AND COALESCE(asked_from_ms, -1) = ${askedFrom ?? -1}`;
-        this.app.log.warn({ record: job.id, count, err: err.message }, 'the venue did not answer; carrying on later');
+        this.app.log.warn({ record: job.id, count, err: messageOf(err) }, 'the venue did not answer; carrying on later');
         return;
       }
       this.app.pace.done(reading);
@@ -219,7 +220,7 @@ export class Jobs {
                   says: 'Hyperliquid was too busy, or did not answer for a long time. That says nothing about this address. What was read is kept: ask again later.',
                 }
               : { code: 'trader_record.internal', says: 'Something went wrong on our side. Nothing was signed.' };
-      this.app.log.warn({ record: job.id, err: err instanceof Error ? (err.stack ?? err.message) : String(err) }, 'record failed');
+      this.app.log.warn({ record: job.id, err }, 'record failed');
       // What failed wants nothing any more. Others who want this address followed keep it that way.
       await this.app.sql`UPDATE records SET state = 'failed', step = 'failed', finished_at = now(), follows = false,
         failure = ${this.app.sql.json(failure)} WHERE state = 'reading' AND address = ${address} AND COALESCE(asked_from_ms, -1) = ${askedFrom ?? -1}`;

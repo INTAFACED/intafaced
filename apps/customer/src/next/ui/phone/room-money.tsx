@@ -22,6 +22,7 @@ import { HouseIs, Sign, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { cash, tone } from '../columns/figure.ts';
 import { MonthLines } from '../columns/months.tsx';
 import { plainly } from '../columns/number.ts';
+import { useAmount } from '../columns/which-number.tsx';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useBillNoted } from '../columns/bill-noted.ts';
 import { BecauseOf } from '../columns/because.tsx';
@@ -131,6 +132,8 @@ export function PhoneBills(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
+  const due = useAmount(amount, setAmount);
+  const apart = useAmount(safeInput, setSafeInput);
   const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
@@ -261,14 +264,15 @@ export function PhoneBills(): JSX.Element | null {
       <div className="ph-b-pair">
         <label className="ph-b-field">
           <span>Amount ($)</span>
-          <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
+          <input type="text" {...due.field} placeholder="2500" />
         </label>
         <label className="ph-b-field">
           <span>Due in (days)</span>
           <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
         </label>
       </div>
-      {error ? (
+      {due.which}
+      {error && !due.asks ? (
         <p className="words ph-b-err" role="status">
           {error}
         </p>
@@ -388,10 +392,11 @@ export function PhoneBills(): JSX.Element | null {
             <span>Keep out of trading</span>
             <span className="ph-s-input">
               <em aria-hidden="true">$</em>
-              <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
+              <input type="text" {...apart.field} placeholder="" />
             </span>
           </label>
-          {safeErr || saveError ? (
+          {apart.which}
+          {(safeErr && !apart.asks) || saveError ? (
             <p className="words ph-b-err" role="status">
               {safeErr ?? saveError}
             </p>

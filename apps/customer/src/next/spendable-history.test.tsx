@@ -152,6 +152,7 @@ function account(first: Says) {
       secrets: kept({}),
       waits: kept([]),
       made: kept([]),
+      paidAt: kept([]),
       runs: is(true),
     }),
     spend = createSpend({

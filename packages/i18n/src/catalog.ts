@@ -580,11 +580,15 @@ export const en = {
   'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.body':
     '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
+  // A name doesn't stand on a locked screen.
+  'notify.bank.bill_new_payee.phone.title': 'New bill of {amount} {assetId}',
+  'notify.bank.bill_new_payee.phone.body':
+    'You’ve never paid them before. It leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel it and freeze your account.',
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
-  'notify.bank.shop_refund_asked.title': 'A cashier asks for a refund',
-  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.',
+  'notify.bank.shop_refund_asked.title': 'A refund waits for an answer',
+  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Nothing has gone back yet.',
   'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
   'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
   'notify.bank.bill_missed.body': 'Check the payment.',
@@ -685,6 +689,15 @@ export const en = {
     'It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
   'notify.alert.watch.crossed.touched.note.body':
     '{message} It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.body': 'It became true on the {frame} close. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.note.body': '{message} It became true on the {frame} close. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.late.body':
+    'It became true on the {frame} close at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.late.note.body':
+    '{message} It became true on the {frame} close at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_touched.body': 'It is true on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.true_touched.note.body':
+    '{message} It is true on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
   'notify.alert.watch.crossed.price.body': 'The price is {reading}. {other} is at {than}.',
   'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
   'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
