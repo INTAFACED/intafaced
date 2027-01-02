@@ -30,17 +30,22 @@ export async function reviewedAndSent(page, one, figures, { wider = false } = {}
 /** "We are asking the exchange": the same window says by itself what became of the order. It stays unanswered when that takes longer than this. */
 async function foundOut(page, unanswered) {
   const since = Date.now();
-  const look = () =>
-    page.locator('dialog.review').evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })).at(0) ?? null);
-  for (let seen = await look(); seen && Date.now() - since < 90_000; seen = await look()) {
-    const result = lateAnswer(seen.name, seen.words);
-    if (result) {
-      console.log(`the exchange showed this order ${Math.round((Date.now() - since) / 1000)}s late: ${seen.words.replace(/\s+/g, ' ')}`);
-      return { result, words: seen.words };
-    }
-    await page.waitForTimeout(500);
-  }
-  return unanswered;
+  let found = null;
+  const look = async () => {
+    const [seen] = await page
+      .locator('dialog.review')
+      .evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })));
+    const result = seen ? lateAnswer(seen.name, seen.words) : null;
+    found = result ? { result, words: seen.words } : null;
+    return result;
+  };
+  await expect
+    .poll(look, { timeout: 90_000 })
+    .not.toBeNull()
+    .catch(() => null);
+  if (!found) return unanswered;
+  console.log(`the exchange showed this order ${Math.round((Date.now() - since) / 1000)}s late: ${found.words.replace(/\s+/g, ' ')}`);
+  return found;
 }
 
 /**
