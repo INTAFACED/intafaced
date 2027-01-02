@@ -1,3 +1,13 @@
-await page.getByRole('button', { name: 'Connect your assistant' }).click(); await page.waitForTimeout(8000);
-const s = (await page.locator('body').innerText()).slice(-1200).replace(/[A-Za-z0-9_\-+\/=]{24,}/g, '[long string]').replace(/https?:\/\/\S+/g, '[link]');
-return s + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-8).join(' | ');
+const cp = await import('node:child_process'); const fs = await import('node:fs'); const os = await import('node:os');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save it again' }).click()]);
+const file = os.tmpdir() + '/' + dl.suggestedFilename(); await dl.saveAs(file);
+const child = cp.spawn('node', [file], { stdio: ['pipe', 'pipe', 'pipe'] });
+const got = []; let buf = '';
+child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { got.push(JSON.parse(l)); } catch {} } });
+const errs = []; child.stderr.on('data', (d) => errs.push(String(d).slice(0, 200)));
+let id = 0; const ask = async (method, params) => { const me = ++id; child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: me, method, params }) + '\n'); for (let i = 0; i < 120; i++) { const a = got.find((x) => x.id === me); if (a) return a; await new Promise((r) => setTimeout(r, 500)); } return { timeout: method }; };
+globalThis.mcp = { child, ask };
+const init = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'walker', version: '1' } });
+child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+const tools = await ask('tools/list', {});
+return (dl.suggestedFilename()) + '\ninit ' + JSON.stringify(init.result?.serverInfo ?? init).slice(0,200) + '\ntools ' + (tools.result?.tools ?? []).map(x => x.name).join(', ') + '\nERR ' + errs.join('').slice(0,300);
