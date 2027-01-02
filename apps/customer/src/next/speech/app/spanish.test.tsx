@@ -915,6 +915,9 @@ it.each([
   ],
   // The second of two sums in one line keeps its comma in front.
   [', $6,301.59 went out', ', salieron $6,301.59'],
+  // And a fee behind a sum has one of its own.
+  ['$5.00 should arrive, after the $1.00 fee', 'Deberían llegar $5.00, después de la comisión de $1.00'],
+  ['$5.00 left Spending, no fee', '$5.00 salió de Spending, sin comisión'],
   [
     'Among the most extreme here. 2.60% behind bitcoin since 16:00. It moved −2.31% itself.',
     'Entre los más extremos de aquí. 2.60% por detrás de bitcoin desde las 16:00. Se movió −2.31%.',
