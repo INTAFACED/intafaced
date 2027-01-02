@@ -1,15 +1,7 @@
 const ph = globalThis.cl;
 const p = ph.page;
 const ctl = async () => p.locator('button:visible, [role=switch]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-await p.getByRole('button', { name: /^Solana 5/ }).first().click();
-await p.waitForTimeout(3000);
-const buy = p.getByRole('button', { name: /^Buy/ }); await buy.last().click();
-await p.waitForTimeout(2500);
-await p.getByRole('button', { name: '$100, worth' }).click();
-await p.waitForTimeout(1500);
+for (let i=0;i<3;i++){ const c = p.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.last().click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(700);} }
+await ph.ask('long SOL 100'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
 await ph.snap('first-ticket');
-const ticket = (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(-16);
-await p.getByRole('button', { name: 'Review', exact: true }).click();
-await p.waitForTimeout(4000);
-await ph.snap('first-review');
-return { ticket, review: (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(-22), c: (await ctl()).slice(-4) };
+return { c: (await ctl()).slice(-8), t: (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(-22) };
