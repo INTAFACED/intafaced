@@ -1,5 +1,12 @@
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(2000);
-await press2(page, page.getByRole('button',{name:/Hold to|Confirm/}).last()); await kit.wait(4000);
-await t.snap('a6-sent');
-print((await page.locator('body').innerText()).slice(100,500));
-print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Back|Done|Pay)[^\\]*/g));
+await page.getByRole('button',{name:'Back to the payment'}).click(); await kit.wait(1500);
+const log = []; const start = Date.now();
+for (let i=0;i<60;i++) {
+  const x = await page.locator('body').innerText();
+  const s = [x.match(/\$[\d.,]+ is on its way[^\n]*/)?.[0], x.match(/Your wallet has \$[\d.,]+|Your wallet is \$[\d.,]+ short/)?.[0], x.match(/Bring \$[\d.,]+ from[^\n]*/)?.[0], x.match(/See it on its way/)?.[0], x.match(/Hold to pay[^\n]*/)?.[0]].filter(Boolean).join(' | ');
+  if (log.at(-1)?.s !== s) { log.push({t:((Date.now()-start)/1000).toFixed(0), s}); if (log.length===1) await t.snap('a7-onway'); }
+  if (/\$151\.00/.test(s) && !/on its way/.test(s)) break;
+  await kit.wait(2000);
+}
+print(JSON.stringify(log));
+await t.snap('a8-there');
+print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Bring|Hold|Pay \$|Review|See)[^\\]*/g));
