@@ -1,6 +1,4 @@
-const m = page.locator('main.fo')
-console.log((await m.innerText()).slice(0,2500))
-await page.getByRole('button',{name:'Profitable trader, profitable copy'}).click()
-await page.waitForTimeout(3500)
-console.log('---ANSWER\n'+(await m.innerText()).slice(0,6000))
-await t.snap('l-answer1')
+const txt = await page.locator('main.fo').innerText()
+console.log(txt.slice(0,7000))
+await t.snap('l-answer1b')
+return txt.length
