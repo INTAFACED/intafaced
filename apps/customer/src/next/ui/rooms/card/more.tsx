@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react';
 import { clockTime, dayHeading } from '../../../../shared/time.ts';
 import { moment } from '../../../base/moment.ts';
-import type { CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
+import type { CardAsk, CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
 import { useAmount } from '../../columns/which-number.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { limitNo } from '../pay/pay-from.tsx';
 import { Asks } from './asks.tsx';
 import { Small } from './metal.tsx';
 import { goodMost } from './parts.tsx';
@@ -116,7 +118,11 @@ function Yours({
   Pane: ComponentType<{ className: string; label: string; children: ReactNode }>;
   shares: boolean;
 }): JSX.Element {
-  const { view, bad, busy, run } = useMore(cards),
+  const { view, bad: lost, busy, run } = useMore(cards),
+    now = useKnown(usePlug().pay?.now),
+    limitOf = (ask: CardAsk): string | null => (cards.signed(ask) ? null : limitNo(now, ask.amount)),
+    // The ask says it already, where that is why a yes of theirs didn't go.
+    bad = view?.asks.some((ask) => limitOf(ask) === lost) ? '' : lost,
     [makes, make] = useState<'once' | 'share' | null>(shares ? 'share' : null),
     [at, look] = useState<string | null>(null),
     all: readonly Any[] = view ? [...view.cards, ...view.lent] : [],
@@ -149,7 +155,7 @@ function Yours({
     ) : null;
   return (
     <Pane className="cd-more" label="More cards">
-      <Asks all={view?.asks ?? []} busy={busy} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
+      <Asks all={view?.asks ?? []} busy={busy} over={limitOf} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
       <h2>More cards</h2>
       {makes === 'once' ? (
         <Once
