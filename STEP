@@ -1,10 +1,3 @@
 globalThis.say = print; const p = mm.t.page;
-await p.locator('.pay-mac input[data-main]').last().fill('8'); await kit.wait(1500);
-await p.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(3500);
-await hold(p, /Hold to pay/); await kit.wait(1500); await end(520); await mm.t.snap('9-older');
-await yesAll('older then new'); await kit.wait(5000); await end(330);
-print('--- shop');
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000);
-await p.getByText('Scan a shop’s code').first().click(); await kit.wait(4000);
-await p.getByText(/Kopi Satu · Rp 45,000/).first().click(); await kit.wait(5000); await end(600); await mm.t.snap('10-shop');
-await cut(); await kit.wait(4000); await end(600); await mm.t.snap('11-shop-cut');
+await p.getByRole('button', { name: 'Pay from your INTAFACED wallet' }).last().click(); await kit.wait(6000); await end(600); await mm.t.snap('12-shop-ours');
+await hold(p, /Hold to pay/); await kit.wait(9000); await end(300); await yesAll('unexpected');
