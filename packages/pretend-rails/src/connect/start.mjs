@@ -7,7 +7,7 @@
  * Beside a stand-in lies a file `<TEST_BANK_FILE>.hands` with an address on this computer: what goes wrong at the partner is brought about there
  * (`hands.mjs`), and for `from-guest` also what the guest's wallet does.
  *
- * No stack starts this. It runs only as a test, and in a walk that asks for it (`tooling/walk/straight.mjs`), and `onlyHere` lets it talk to nobody but a stand-in on this computer. The address and the
+ * No stack starts this (the partner beside the pretend bank there is `../straight.mjs`). It runs only as a test, and in a walk that asks for it (`tooling/walk/straight.mjs`), and `onlyHere` lets it talk to nobody but a stand-in on this computer. The address and the
  * keys of a real partner have no place here yet: they come with the owner's yes, as secrets that the host keeps. */
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
