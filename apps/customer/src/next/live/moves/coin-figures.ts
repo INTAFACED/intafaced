@@ -80,6 +80,12 @@ export function sidesOf(
 export const sellsAll = ({ coin, kept = ZERO }: Pick<Have, 'coin' | 'kept'>, size: Scaled, lot: string): boolean =>
   size > ZERO && size >= downTo(add(coin, kept), lot);
 
+/** What a sale does to all somebody has of the coin, for its title: selling all that is free is only a part while a loan or an order holds the rest. */
+export const saleDoes = (have: Pick<Have, 'coin' | 'kept'>, size: Scaled, lot: string): Pick<Preview, 'effect' | 'partHeld'> => ({
+  effect: sellsAll(have, size, lot) ? 'closes' : 'shrinks',
+  ...((have.kept ?? ZERO) > ZERO ? { partHeld: true } : {}),
+});
+
 /** Only the free balance can be sold. A whole step left over is a choice, not a rounding remainder. */
 export function unsoldStep(free: Scaled, size: Scaled, base: string, lot: string): Found[] {
   const left = sub(free, size);

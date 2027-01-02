@@ -210,7 +210,9 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
     case 'not there':
       // One that went out from here has its signature, and may be tried again. Of any other nobody here knows whether it was confirmed.
       return x.may.includes('again')
-        ? `${say('The connection broke.')} ${mayStill ?? say('It never got through.')} ${say('Retrying sends the same payment, so it can’t go out twice.')}`
+        ? `${say('The connection broke.')} ${mayStill ?? say('It never got through.')} ${say('Retrying sends the same payment, so it can’t go out twice.')}${
+            x.may.includes('drop') ? ` ${say('Or leave it, and it never goes out.')}` : ''
+          }`
         : `${say('It was opened in another tab, on another device, or here before you signed out.')} ${ifConfirmed} ${
             x.may.includes('finish')
               ? `${say('Finish this one instead of starting a new one: it can’t go out twice.')} ${say('Or leave it, and it never goes out.')}`

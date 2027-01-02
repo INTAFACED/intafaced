@@ -520,6 +520,13 @@
   display: none;
 }
 
+/* The names at the end of the line need the room there, so the beta's button goes to the other side of it. */
+@media (max-width: 1500px) and (min-width: 821px) {
+  .glass .bar .feedback {
+    order: -1;
+    margin: 0 12px 0 -98px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .glass *,
   .sheet,
@@ -565,6 +572,18 @@
   }
   .glass .bar .linkline {
     display: none;
+  }
+  /* At the end of the line, as on the app's phone. A finger gets more than it sees. */
+  .glass .bar .feedback {
+    order: 1;
+    flex: none;
+    width: auto;
+    margin: 0 0 0 12px;
+    --bh: 28px;
+    --bp: 10px;
+    & .reach {
+      inset: -9px -5px;
+    }
   }
   .glass .who {
     position: static;

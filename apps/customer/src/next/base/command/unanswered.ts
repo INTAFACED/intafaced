@@ -25,7 +25,7 @@ export function withoutPrivate(typed: string, names: readonly string[] = []): st
     for (const part of [name, ...name.split(/\s+/)])
       if (part.length > 1)
         text = text.replace(
-          new RegExp(`(?<![\\p{L}\\p{N}])${part.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'),
+          new RegExp(`(?<![\\p{L}\\p{N}])${part.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'),
           '(name)',
         );
   text = text

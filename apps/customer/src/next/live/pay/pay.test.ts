@@ -556,7 +556,7 @@ describe('paying somebody', () => {
     expect(it()).toMatchObject({ state: 'unsure', may: [] });
     s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 })));
     // Nothing left so far, and until its end the first one can still come in.
-    expect(it()).toMatchObject({ state: 'not there', may: ['again'], final: false, ends: r.ends });
+    expect(it()).toMatchObject({ state: 'not there', may: ['again', 'drop'], final: false, ends: r.ends });
     after.one.set({ ok: false, reason: 'unreachable', message: '' });
     expect(it()).toMatchObject({ state: 'unsure', may: [] });
     after.one.set({ ok: true, data: outcomes.on_its_way });
@@ -586,7 +586,7 @@ describe('paying somebody', () => {
     expect(asked()).toBeGreaterThan(1);
     expect(it()).toMatchObject({ state: 'unsure', may: [] });
     await vi.advanceTimersByTimeAsync(16_000);
-    expect(it()).toMatchObject({ state: 'not there', may: ['again'], final: false });
+    expect(it()).toMatchObject({ state: 'not there', may: ['again', 'drop'], final: false });
     stop();
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
     expect(await after.pay.again(r.id)).toMatchObject({ result: 'accepted' });
@@ -1007,6 +1007,102 @@ describe('paying somebody', () => {
     expect(left(s)).toEqual([never.id]);
     each[0]!.payment.payBefore = new Date(at - 1000).toISOString();
     expect(known(stand(undefined, { ...emptyOverview, repeats: [never] }).pay.elsewhere.read())).toEqual([]);
+  });
+
+  describe('one that was made here and has no answer', () => {
+    const DAY = 86_400_000,
+      one = repeats[0]!,
+      starts = one.payments.map((_, i) => NOW + i * 7 * DAY),
+      weekly: typeof one = {
+        ...one,
+        state: 'to_sign',
+        payments: one.payments.map((p, i) => ({
+          ...p,
+          startsAt: new Date(starts[i]!).toISOString(),
+          payment: { ...p.payment, state: 'to_sign', payBefore: new Date(starts[i]! + 3 * DAY).toISOString() },
+        })),
+      },
+      words = starts.map((at, i) =>
+        word('10', {
+          validAfter: String(Math.floor(at / 1000) - 1),
+          validBefore: String(Math.floor((at + 3 * DAY) / 1000)),
+          nonce: `0x${String(i + 1).repeat(64)}`,
+        }),
+      ),
+      form = { do: 'repeat', to: draftTo, amount: '10', every: 'week', times: 3, opened: 7 } as const,
+      late = (s: ReturnType<typeof stand>) => s.waits.set(known(s.waits.read()).map((w) => ({ ...w, sentAt: w.sentAt - 60_000 }))),
+      there = (id: string): Overview => ({ ...emptyOverview, repeats: [{ ...weekly, id }] });
+
+    // Catches: a weekly payment that says three weeks too long that it can still go out, where the other device says it right.
+    it('ends with the first time of a repeat, here as on every other device, and can be left', async () => {
+      const s = stand((c) =>
+          c.path === '/v1/repeats'
+            ? { ok: true, data: { repeat: { ...weekly, id: c.body['id'] as string }, paidTo, toSign: words } }
+            : c.path.endsWith('/leave')
+              ? { ok: true, data: { ...outcomes.never_came, id: c.path.split('/')[3]! } }
+              : c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/')
+                ? LOST
+                : null,
+        ),
+        r = await reviewed(s, form);
+      expect(await s.pay.send(r, [])).toMatchObject({ result: 'unanswered' });
+      s.list.set(there(r.id));
+      s.one.set({ ok: true, data: outcomes.unsigned });
+      late(s);
+      const here = known(s.pay.items.read()).find((x) => x.id === r.id),
+        other = known(stand(undefined, there(r.id)).pay.elsewhere.read()).find((x) => x.id === r.id);
+      expect(here).toMatchObject({ state: 'not there', may: ['again', 'drop'], ends: starts[0]! + 3 * DAY });
+      expect(other).toMatchObject({ state: 'not there', may: ['drop'], ends: here!.ends });
+      expect(await s.pay.act(r.id, 'drop')).toEqual({ ok: true });
+      expect(left(s)).toEqual([r.id]);
+      expect(known(s.waits.read())).toEqual([]);
+      expect(known(s.pay.items.read()).some((x) => x.id === r.id)).toBe(false);
+      expect(known(s.pay.elsewhere.read())).toEqual([]);
+      expect(await s.pay.again(r.id)).toMatchObject({ result: 'refused', code: 'next.gone' });
+      expect(signs(s)).toHaveLength(1);
+    });
+
+    // Catches: one that was left and goes out all the same, because its first request was still on its way, found nothing there, and made it once more.
+    it('never goes out once it was left, also when its first request is only answered afterwards', async () => {
+      let answers: (said: ApiResult<unknown>) => void = () => undefined;
+      const s = stand((c) =>
+          c.path.endsWith('/sign')
+            ? new Promise<ApiResult<unknown>>((go) => (answers = go))
+            : c.path.endsWith('/leave')
+              ? { ok: true, data: { ...outcomes.never_came, id: c.path.split('/')[3]! } }
+              : null,
+        ),
+        r = await reviewed(s),
+        sent = s.pay.send(r, []);
+      await vi.waitFor(() => expect(signs(s)).toHaveLength(1));
+      s.one.set({ ok: true, data: outcomes.unsigned });
+      late(s);
+      expect(await s.pay.act(r.id, 'drop')).toEqual({ ok: true });
+      answers({ ok: false, reason: 'error', status: 404, message: '', code: 'personal_pay.not_found' });
+      expect(await sent).toMatchObject({ result: 'refused', code: 'next.gone' });
+      expect(signs(s)).toHaveLength(1);
+      expect(s.calls.filter((c) => c.path === '/v1/sends')).toHaveLength(1);
+    });
+
+    // Catches: "left" over a payment whose signature got there a moment before, and its only trace in this browser thrown away.
+    it('says so when it was sent a moment before they left it, and keeps it', async () => {
+      const s = stand((c) =>
+          c.path.endsWith('/leave')
+            ? { ok: true, data: { ...outcomes.on_its_way, id: c.path.split('/')[3]! } }
+            : c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/')
+              ? LOST
+              : null,
+        ),
+        r = await reviewed(s);
+      await s.pay.send(r, []);
+      // Nobody can say yet whether it is there, so there is nothing to leave.
+      expect(await s.pay.act(r.id, 'drop')).toMatchObject({ refused: 'next.no_answer' });
+      expect(left(s)).toEqual([]);
+      s.one.set({ ok: true, data: outcomes.unsigned });
+      late(s);
+      expect(await s.pay.act(r.id, 'drop')).toMatchObject({ refused: 'next.left_late' });
+      expect(known(s.waits.read())).toMatchObject([{ id: r.id }]);
+    });
   });
 
   it('offers no second answer to an ask whose payment has no answer yet', async () => {

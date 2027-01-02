@@ -2,10 +2,13 @@
 /** Search for somebody who chose Spanish: what is understood, what it answers, and what it must never read as an order. TEST figures. */
 import { afterEach, expect, it } from 'vitest';
 import { alsoCalled, asOffered, heard, hearIn, inTheirWords } from '../../base/command/heard.ts';
+import { TRY } from '../../ui/rooms/pay/parts.tsx';
+import { meantBy } from '../../ui/rooms/pay/state.ts';
 import { plug } from '../../ui/desk/hundred-person.testkit.ts';
 import { createRoomCommand } from '../../ui/room-command.ts';
 import { propsSaid } from './says.ts';
 import { orderInSpanish } from './spanish/order.ts';
+import { payInEnglish } from './spanish/pays.ts';
 import { said } from './spanish/said.ts';
 import { inEnglish } from './spanish/typed.ts';
 
@@ -215,4 +218,61 @@ it('says an answer that is put together from parts', () => {
 // Catches: "Now 47,159" among Spanish words on the phone, where the style sheet writes the name of the column.
 it('says the name of a column that stands in front of its figure', () => {
   expect(propsSaid('span', { 'data-name': 'Now', children: '47,159' }, said, Symbol('fragment'))).toMatchObject({ 'data-name': 'Ahora' });
+});
+
+const identify = ((value: string) => (/^@?\w+$/.test(value) ? { kind: 'person', value } : { kind: 'unknown' })) as never;
+const paid = (line: string) => {
+  const it = meantBy(line, { identify });
+  return it.is === 'people'
+    ? [it.way, it.asked.names?.join('+'), it.asked.amount ?? null, it.asked.note ?? null, it.asked.every ?? null]
+    : it.is;
+};
+// Catches: "paga 40 a maya" read as $40 for somebody called @paga, with "a maya" as its note.
+it('reads a payment in Spanish as the same payment', () => {
+  hearIn(SPANISH);
+  for (const [line, ...is] of [
+    ['paga 40 a maya', 'pay', 'maya', '40', null, null],
+    ['Págale 40 dólares a @maya por la cena', 'pay', 'maya', '40', 'la cena', null],
+    ['envía a maya $12,50', 'pay', 'maya', '12.5', null, null],
+    ['envía 12,50 a maya', 'pay', 'maya', '12.5', null, null],
+    ['mandale 1.250,50 a maya', 'pay', 'maya', '1250.5', null, null],
+    ['pide 24 a tomas', 'ask', 'tomas', '24', null, null],
+    ['pídele a tomas 24 por el taxi', 'ask', 'tomas', '24', 'el taxi', null],
+    ['divide 120 con ana y leo', 'split', 'ana+leo', '120', null, null],
+    ['dividir la cena de 90 entre ana, ben y leo', 'split', 'ana+ben+leo', '90', null, null],
+    ['maya 40 cena', 'pay', 'maya', '40', 'cena', null],
+  ] as const)
+    expect(paid(line), line).toEqual(is);
+});
+// Catches: a thousand read as one, and a word that says what to do taken for somebody's name, whichever language the app is in.
+it('never takes what it can’t read whole for a payment to somebody else', () => {
+  for (const tongue of [SPANISH, null]) {
+    hearIn(tongue);
+    for (const line of [
+      'paga 1.000 a maya',
+      'paga 40',
+      'pide 24',
+      'pay 40',
+      'envía 0,1 eth a maya',
+      'bayar 40 maya',
+      'paga 40 pesos a maya',
+      'paga 40 a maya cada mes',
+    ])
+      expect(paid(line), line).not.toEqual(expect.any(Array));
+  }
+  // With its @ it is a name all the same.
+  expect(paid('@paga 40')).toEqual(['pay', 'paga', '40', null, null]);
+  expect(payInEnglish('compra 100 eth')).toBe(null);
+  expect(payInEnglish('envía todo a maya')).toBe(null);
+});
+// Catches: an example in the Pay room that isn't read as what stands beside it.
+it('reads each line to try as the one it stands for', () => {
+  for (const [line] of TRY) {
+    hearIn(null);
+    const english = paid(line);
+    hearIn(SPANISH);
+    const shown = alsoCalled(line)!;
+    expect(shown, line).not.toBe(line);
+    expect(paid(shown)?.slice(0, 3), shown).toEqual(english.slice(0, 3));
+  }
 });

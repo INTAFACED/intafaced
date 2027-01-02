@@ -1,7 +1,7 @@
 import { see, showApproval, viewed } from './approve.js';
 import { SignIn, signOut } from './door.js';
 import { asTheyStand, lastTimes, paidLists, showPayouts, Side } from './firm.js';
-import { h, LOGO, Mark, put } from './kit.js';
+import { Feedback, h, LOGO, Mark, put } from './kit.js';
 import { Making } from './new.js';
 import { showReceipt } from './receipt.js';
 import { api } from './service.js';
@@ -307,7 +307,7 @@ function route() {
   first.then(() => t === turn && again());
   return first;
 }
-root.append(h('div.bar', null, h('span.brand', null, LOGO()), topLine, h('div.who', null, off, other)), rail, body, dock);
+root.append(h('div.bar', null, h('span.brand', null, LOGO()), topLine, Feedback(), h('div.who', null, off, other)), rail, body, dock);
 addEventListener('popstate', route);
 document.addEventListener(
   'visibilitychange',
