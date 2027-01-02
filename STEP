@@ -1,4 +1,10 @@
-await o.page.keyboard.press('Escape');
-await o.ask('pay an invoice'); await o.page.waitForTimeout(2000); await o.page.keyboard.press('Enter'); await o.page.waitForTimeout(5000);
-await o.snap('invoice-laptop');
-return [(await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), (await kit.pressable(o.page)).slice(-500), await o.page.locator('input,textarea').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))];
+await o.page.getByRole('button',{name:/^Pay by name|^Pay$/}).first().click({force:true,timeout:5000}).catch(()=>{});
+await o.go('/money'); await o.page.waitForTimeout(3000);
+await o.page.getByRole('button',{name:'Pay',exact:true}).first().click({force:true,timeout:6000}).catch(()=>{});
+await o.page.getByRole('button',{name:'Pay somebody'}).click({force:true,timeout:6000}).catch(()=>{});
+await o.page.waitForTimeout(5000);
+const inv = o.page.getByRole('button',{name:/Pay an invoice|An invoice|bill/i});
+const n = await inv.count();
+const names = (await kit.pressable(o.page));
+await o.snap('pay-page-laptop');
+return [o.page.url().replace(/0x[0-9a-fA-F]+/g,''), n, names.slice(-900)];
