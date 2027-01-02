@@ -6,10 +6,13 @@ const until = async (p, what, s = 75) => { let now = ''; for (const end = Date.n
 const ready = async (p) => { const b = p.getByRole('button', { name: /^Hold to pay/ }); await b.waitFor(); for (const end = Date.now() + 20000; (await b.isDisabled()) || (await b.getAttribute('aria-disabled')) === 'true'; await kit.wait(200)) if (Date.now() > end) kit.fail('the hold stays off: ' + (await till(p))); return b; };
 const pays = async (p, name) => { await p.goto(`${kit.PUBLIC}/my/pay/shop`); await p.locator('.py-tries .py-hit').first().waitFor(); await p.locator('.py-tries .py-hit', { hasText: name }).first().click(); return ready(p); };
 const fs = await import('node:fs'); const path = await import('node:path'); const s = kit.here.state;
-print(fs.readdirSync(s).join(' ').slice(0, 600));
-const all = (d, deep = 3) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (deep && e.name !== 'node_modules' ? all(path.join(d, e.name), deep - 1) : []) : [path.join(d, e.name)]);
-for (const f of all(s).filter((f) => /\.(log|out|err)$/.test(f) && /bank|edge|personal/.test(path.basename(f)))) {
-  const l = fs.readFileSync(f, 'utf8').trim().split('\n'); print('##', path.basename(f), l.length, 'lines');
-  for (const x of l.filter((x) => /schedule|error|panic|refus|"5\d\d"|status":5|WARN|shop_payments/i.test(x)).slice(-5)) print(x.slice(0, 420));
-}
-print('hold now:', (await till(page)).slice(-120));
+const find = (d, n) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? find(path.join(d, e.name), n) : e.name === n ? [path.join(d, e.name)] : []);
+print(fs.readFileSync(find(path.join(s, 'logs'), 'migrate-bank.log')[0], 'utf8').trim().split('\n').slice(-5).join('\n'));
+const { createRequire } = await import('node:module');
+const pg = createRequire(path.resolve('packages/db/package.json'))('postgres'); const postgres = pg.default ?? pg;
+const { pgAdmin } = JSON.parse(fs.readFileSync(path.join(s, 'secrets.json'), 'utf8'));
+const sql = postgres({ host: '127.0.0.1', port: facts.STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 });
+print(JSON.stringify(await sql`SELECT column_name,data_type FROM information_schema.columns WHERE table_schema='bank' AND table_name='shop_payments'`));
+await sql.end();
+const all = find(path.join(s, 'logs'), 'bank.log'); const l = fs.readFileSync(all[0], 'utf8').trim().split('\n').filter((x) => !/"msg":"(incoming request|request completed)"/.test(x) || /"statusCode":5/.test(x)).slice(-6);
+for (const x of l) print(x.slice(0, 500));
