@@ -1,0 +1,4 @@
+const cp = await import('node:child_process');
+await new Promise((go) => cp.exec('npx playwright install --with-deps firefox', { maxBuffer: 1e8 }, (e) => { print('firefox: ' + (e ? e.message.slice(0, 300) : 'here')); go(); }));
+print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
+print('waits: ' + (await t.short('BTC', 500, { limit: 200000, stop: false })).slice(-110));
