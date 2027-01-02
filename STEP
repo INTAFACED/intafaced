@@ -1,9 +1,11 @@
 page.setDefaultTimeout(6000);
-await page.setViewportSize({ width: 5120, height: 1440 }); await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(() => {}); await kit.settlePage(page);
-print(await t.snap('wide-desk'));
-const box = await page.getByRole('application', { name: /^BTC chart/ }).first().boundingBox(); print(JSON.stringify(box));
-const x = box.x + box.width * 0.5, y = box.y + box.height * 0.45;
-await page.mouse.click(x, y, { button: 'right' }); await page.getByText('VWAP from this candle').filter({ visible: true }).first().click(); await page.waitForTimeout(1200);
-await page.mouse.click(x, y + 30, { button: 'right' }); await page.getByText('Replay from this candle').filter({ visible: true }).first().click(); await page.waitForTimeout(3500);
-const bar = page.getByRole('group', { name: 'Replay', exact: true }); for (let i = 0; i < 3; i++) await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(1200);
-print('bar', await kit.squash(bar)); print(await t.snap('wide-replay')); await bar.getByRole('button', { name: 'Back to now' }).click();
+const bar = page.getByRole('group', { name: 'Replay', exact: true });
+const app = () => page.getByRole('application', { name: /^BTC chart/ }).filter({ visible: true }).first();
+const late = () => page.evaluate(() => [...document.querySelectorAll('.pastDesk *')].filter(e => !e.children.length && /Loading candles|candles are late/.test(e.textContent) && e.checkVisibility()).length);
+let b = await app().boundingBox(); await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5, { button: 'right' }); await page.getByText('Replay from this candle').filter({ visible: true }).first().click();
+for (let i = 0; i < 12; i++) { await page.waitForTimeout(2000); const n = await late(); print((i + 1) * 2 + ' s, charts without candles:', n); if (!n && i) break; }
+print(await t.snap('wide-replay-later')); await bar.getByRole('button', { name: 'Back to now' }).click(); await page.waitForTimeout(600);
+await page.getByRole('button', { name: '1D', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500);
+b = await app().boundingBox(); await page.mouse.click(b.x + 200, b.y + b.height * 0.5, { button: 'right' }); await page.getByText('Replay from this candle').filter({ visible: true }).first().click(); await page.waitForTimeout(4000);
+print('long ago', await kit.squash(bar)); for (let i = 0; i < 2; i++) { await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(1200); print(await kit.squash(bar.getByRole('timer')), (await kit.squash(page.locator('.pastDesk').first())).match(/O [\d,.]+ H [\d,.]+ L [\d,.]+ C [\d,.]+/)?.[0]); }
+await bar.getByRole('button', { name: 'Back to now' }).click();
