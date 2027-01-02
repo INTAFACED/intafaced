@@ -2,4 +2,6 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-await tap(b(/^BTC Long/)); await say('12-trade', 2500);
+await tap(b('Close half')); await say('13-half', 2000);
+const h = b(/^Hold to/); print('HOLD', await h.innerText());
+await h.click({delay:1300}); await kit.wait(2500); await say('14-half-done', 2500);
