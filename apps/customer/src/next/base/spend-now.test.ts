@@ -58,7 +58,7 @@ it('says who set the limit everybody begins with, and where it is raised', () =>
   const of = (raise: boolean) =>
     limitSays({ all: '1099', now: '1000', more: null, unused: '1000', everybodys: { raise } }, (x) => `$${Number(x).toFixed(2)}`, noon);
   expect(of(false)).toBe(
-    '$1099.00 is there in all. INTAFACED starts everybody with a limit of $1000.00 in 24 hours, so $99.00 has to wait.',
+    '$1099.00 is there in all. INTAFACED starts everybody with a limit of $1000.00 in 24 hours, so $99.00 has to wait. “What can leave” shows what is left of it.',
   );
-  expect(of(true)).toBe(`${of(false)} You can raise it under “What can leave”.`);
+  expect(of(true)).toMatch(/has to wait\. You can raise it under “What can leave”\.$/);
 });

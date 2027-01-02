@@ -40,7 +40,7 @@ export function limitSays(
     held = shown(sub(noBetter(home), noBetter(now)));
   // Somebody new read "At most $1,000 can leave" as a limit of theirs that they had never set, and looked for it for five minutes.
   if (more === null && unused && everybodys)
-    return `${there} INTAFACED starts everybody with a limit of ${shown(unused)} in 24 hours, so ${held} has to wait.${everybodys.raise ? ' You can raise it under “What can leave”.' : ''}`;
+    return `${there} INTAFACED starts everybody with a limit of ${shown(unused)} in 24 hours, so ${held} has to wait. ${everybodys.raise ? 'You can raise it under “What can leave”.' : '“What can leave” shows what is left of it.'}`;
   if (more === null)
     return unused
       ? `${there} At most ${shown(unused)} can leave in 24 hours, so ${held} has to wait.`
