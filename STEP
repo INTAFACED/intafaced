@@ -1,5 +1,4 @@
-const b = buyer; await b.page.goto(href); await b.page.waitForTimeout(6000);
-await b.page.getByRole('button',{name:'English'}).click().catch(()=>{}); await b.page.waitForTimeout(1500);
-await b.page.getByRole('button',{name:/Use a new wallet/}).click(); await b.page.waitForTimeout(8000); await b.snap('53-newwallet');
+const b = buyer; await b.page.getByRole('button',{name:'Pay $120'}).click(); await b.page.waitForTimeout(9000); await b.snap('54-newwallet-paid');
 print((await b.page.locator('body').innerText()).slice(0,700));
-print((await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-8));
+await page.getByRole('button',{name:'← Get paid'}).click().catch(()=>{}); await page.waitForTimeout(1500);
+print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/120|Get paid|till/i.test(x)));
