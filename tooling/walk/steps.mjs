@@ -144,7 +144,8 @@ export function everyday(t, user) {
   };
   async function onPhone(side, coin, worth, { limit, stop, target, leverage, send }) {
     await atCoin(coin, side === 'long' ? 'Long' : 'Short');
-    const sheet = page.getByRole('dialog', { name: /^(Long|Short) / }).last();
+    // Somebody's first long is called "Buy Ethereum".
+    const sheet = page.getByRole('dialog', { name: /^(Long|Short|Buy) / }).last();
     const box = (name) => sheet.getByRole('textbox', { name });
     // A new person's sheet begins with what they buy, and the rest stands behind Details. Against an open trade there is no such choice, and the app closes instead.
     await there(button(sheet, 'Worth').or(box('Worth')).first(), `"Worth" in the ${side} sheet of ${coin}`);
@@ -165,7 +166,7 @@ export function everyday(t, user) {
     if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
     if (target) await box('Take profit, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
-    return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
+    return held(/^Hold to (long|short|buy)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
   const order =
     (side) =>

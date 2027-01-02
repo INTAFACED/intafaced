@@ -1,4 +1,0 @@
-const ph = await kit.another('phone');
-await ph.long('ETH', 300).catch(() => {});
-print(JSON.stringify(await ph.page.evaluate(() => [...document.querySelectorAll('[role=dialog]')].map((d) => ({ name: d.getAttribute('aria-label') ?? d.getAttribute('aria-labelledby'), cls: d.className, shown: d.checkVisibility(), head: d.innerText.replace(/\s+/g, ' ').slice(0, 260), worth: [...d.querySelectorAll('button,input')].filter((e) => /Worth/.test(e.ariaLabel ?? e.innerText)).map((e) => e.outerHTML.slice(0, 200)) }))), null, 1));
-await ph.photo?.('worth');
