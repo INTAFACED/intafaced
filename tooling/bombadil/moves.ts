@@ -249,6 +249,9 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     if (here() && tick?.checked) tick.click();
     await frame();
   }
+  // Several orders across a price range have no one limit price.
+  button('− Ladder')?.click();
+  await frame();
   // The ticket says the mark only while no whole order stands in it, so what was written before goes first.
   await write('Size', '');
   const told = () => {
