@@ -36,6 +36,8 @@ export default {
   'One person a line: address, amount, name': 'Una persona por línea: dirección, importe, nombre',
   '0x…, amount, name 0x…, amount, name': '0x…, importe, nombre\n0x…, importe, nombre',
   'Take it from a file': 'Tomarla de un archivo',
+  'Your answer counts for every amount on this list that is written like {written}.':
+    'Tu respuesta vale para todos los importes de esta lista escritos como {written}.',
   'The people you pay see your firm and what it is for.': 'Las personas a las que pagas ven tu empresa y para qué es.',
   'Check the list': 'Comprobar la lista',
   'People on this list': 'Personas de esta lista',
@@ -122,4 +124,10 @@ export default {
   '{cash}, being released': '{cash}, liberándose',
   'Release now': 'Liberar ahora',
   'Releasing…': 'Liberando…',
+  'From {usdc} on a second person has to approve. Name one in your settings.':
+    'A partir de {usdc} tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  'From {usdc} on a second person has to approve. Set your Safe to ask for two signatures.':
+    'A partir de {usdc} tiene que aprobar una segunda persona. Configura tu Safe para que pida dos firmas.',
+  'This address gets {usdc}. The limit for one person is {usdc2}.': 'Esta dirección recibe {usdc}. El límite por persona es de {usdc2}.',
+  'The list adds up to {usdc}. The limit for one payout is {usdc2}.': 'La lista suma {usdc}. El límite por pago es de {usdc2}.',
 } satisfies Readonly<Record<string, string>>;

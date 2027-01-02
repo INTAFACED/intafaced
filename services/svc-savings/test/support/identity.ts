@@ -25,6 +25,7 @@ export class PretendIdentity {
   readonly frozen = new Accounts((userId) => this.changed.set(userId, new Date()));
   /** When each was last frozen, or opened again. */
   private readonly changed = new Map<string, Date>();
+  readonly changedAt = (userId: string): Date | null => this.changed.get(userId) ?? null;
   silent = false;
   /** Called as each question comes in, before it is answered. The answer waits for it. */
   asked: (userId: string) => void | Promise<void> = () => undefined;

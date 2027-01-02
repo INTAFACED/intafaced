@@ -162,7 +162,10 @@ impl Bank {
 /// `kind`, its number, our rupiah and theirs, and for a number that stood in a statement before, the line that says it again. Ours are read by
 /// number from whatever day they are on, and one of ours explains one line of theirs. Filling up explains itself only where it brings rupiah.
 const GAPS: &str = "
-WITH ours AS (
+WITH gave AS (
+  -- What came back of a payment before all of it did. The partner brings only the rest then.
+  SELECT paid,sum(minor)::int8 AS minor FROM bank.shop_refunds WHERE gave_ms IS NOT NULL GROUP BY paid
+), ours AS (
   SELECT 'paid' AS kind,o.id::text AS ref,-p.minor AS minor,o.arrived_ms AS at_ms
   FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id WHERE o.stage='arrived'
   UNION ALL
@@ -171,7 +174,7 @@ WITH ours AS (
   -- Under way, and the partner says so: its rupiah have left it. Or it arrived, and the partner took it back later: two lines there.
   -- Its own line has to say that. A guest's dollars can go back to their wallet while the shop keeps the rupiah, and that isn't explained.
   SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
-    CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
+    LEFT JOIN gave g ON g.paid=o.id CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor-COALESCE(g.minor,0))) x(kind,minor)
     WHERE o.stage IN ('accepted','on_way') AND x.kind='paid'
       OR o.stage='returned' AND NOT s.straight AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
   UNION ALL
@@ -181,8 +184,8 @@ WITH ours AS (
     FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
     WHERE s.straight AND o.stage IN ('returning','returned','kept')
   UNION ALL
-  SELECT 'returned',o.id::text,p.minor,s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
-    WHERE s.straight AND o.stage='returned'
+  SELECT 'returned',o.id::text,p.minor-COALESCE(g.minor,0),s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    LEFT JOIN gave g ON g.paid=o.id WHERE s.straight AND o.stage='returned'
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again

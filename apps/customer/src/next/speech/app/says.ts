@@ -12,6 +12,9 @@ const TYPED = 0xf000,
   TYPED_MANY = 0x800,
   IS_TYPED = /[\uf000-\uf7ff]/g;
 const LETTERS = /\p{L}{2}/u;
+/** "≈" as a word, before a figure (`plain`, `ui/columns/kit.tsx`). */
+const ABOUT = /\babout (?=−?\u2060?[$\d])/,
+  ABOUT_ALL = new RegExp(ABOUT, 'g');
 /** A sentence that has ended, and the elements behind it. */
 const ENDED = /^([^]*[.?!])(\s*[\ue000-\uefff]+)$/;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
@@ -364,6 +367,11 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     if (/^[,;] /.test(text)) {
       const part = whole(text.slice(2));
       if (part) return text.slice(0, 2) + part[0]!.toLowerCase() + part.slice(1);
+    }
+    // "about −$27" is "≈−$27" that a screen wrote out, and the list has the sign.
+    if (ABOUT.test(text)) {
+      const sign = whole(text.replace(ABOUT_ALL, '≈'));
+      if (sign) return sign.replace(/≈/g, 'aprox. ');
     }
     // "Puts your BTC long in danger. [Cut to $400]": a button behind a sentence that has ended is none of its words.
     const [, sentence, button] = ENDED.exec(text) ?? [],

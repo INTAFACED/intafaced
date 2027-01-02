@@ -957,6 +957,24 @@ it.each([
     'Money in Trading can’t pay a shop or a friend directly.',
     'El dinero en Trading no puede pagar directamente a una tienda ni a un amigo.',
   ],
+  ['Entry −$0.05', 'Entrada −$0.05'],
+  ['↑ Entry +$12.00', '↑ Entrada +$12.00'],
+  ['Trigger 0.05 ETH', 'Activación 0.05 ETH'],
+  ['Stop trails 2%', 'Stop sigue a 2%'],
+  [
+    'From 1,000 USDC on a second person has to approve. Name one in your settings.',
+    'A partir de 1,000 USDC tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  ],
+  // A screen writes "≈" out, and the list has the sign.
+  [
+    'ETH is 8.1% from its liquidation. Without its stop loss that is about −$16.10 by its price, at worst about −$19.75, 0.3% of equity.',
+    'ETH está a 8.1% de su liquidación. Sin su stop loss eso es aprox. −$16.10 según su precio, en el peor caso aprox. −$19.75, 0.3% de patrimonio.',
+  ],
+  ['ETH has no stop loss. 10% lower: ≈−$16.10, 0.3% of equity.', 'ETH no tiene stop loss. 10% más abajo: ≈−$16.10, 0.3% de patrimonio.'],
+  [
+    'ETH 1.2% lower: about −$4.17 from now if it fills at the stop loss.',
+    'ETH 1.2% más abajo: aprox. −$4.17 desde ahora si se ejecuta en el stop loss.',
+  ],
 ])('on the way from opening to paying a friend, %s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
 // Catches: a box that is offered with its one line in English on a Spanish desk (#23499).
 it.each(Object.values(WHY))('the list of boxes says "%s" in Spanish', (words) => {

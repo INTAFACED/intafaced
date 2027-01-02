@@ -139,11 +139,25 @@ export interface Label {
   y: number;
   at: number;
 }
-/** Moves labels apart until none touches another, each as near to its own place as it can be. Order them from top to bottom first. */
-export function stack(labels: Label[], gap: number, top: number, bottom: number): void {
+/**
+ * Moves labels apart until none touches another, each as near to its own place as it can be. Order them from top to bottom first.
+ * `still`: the one somebody holds or has just put down. It stands at `at`, and the others make room for it.
+ */
+export function stack(labels: Label[], gap: number, top: number, bottom: number, still?: { label: Label; at: number }): void {
   const n = labels.length;
   if (!n) return;
   const room = Math.min(gap, (bottom - top) / Math.max(1, n - 1));
+  const held = still ? labels.indexOf(still.label) : -1;
+  if (still && held >= 0) {
+    // At an edge one of the others may stand just outside of it, or the one in the hand would have to go out of its way.
+    const above = Math.max(0, held - 1) * room,
+      below = Math.max(0, n - 2 - held) * room,
+      at = Math.max(top + above, Math.min(bottom - below, still.at));
+    still.label.at = at;
+    stack(labels.slice(0, held), room, Math.min(top, at - room - above), at - room);
+    stack(labels.slice(held + 1), room, at + room, Math.max(bottom, at + room + below));
+    return;
+  }
   // Groups that touch move as one, to the middle of where their labels want to be.
   const groups: { from: number; count: number; want: number }[] = [];
   labels.forEach((l, i) => {

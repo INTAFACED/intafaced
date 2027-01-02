@@ -36,6 +36,7 @@ export async function step({ kit, print, job, pub }) {
           minutes,
           mood: 'fair',
           plant: row.plant,
+          ...(PLANTS[row.plant].start && { start: PLANTS[row.plant].start }),
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
           ...(PLANTS[row.plant].two && TWO),

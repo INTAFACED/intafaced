@@ -7,21 +7,39 @@
  * - `shop({ owner, name, city })`: `{ number, merchant }`, or null while the partner hasn't signed that shop up.
  * - `bill({ bill, merchant, minor })`: `{ code, theirs, refunds }`. `close(row)`. `paid(row)`: `{ at, receipt }` or null.
  *   `refunds`: false where it gives no guest anything back for this bill. The shop hears that with the code, before anybody pays it.
- * - `refund(one)`: `done` or `refused`. `refunded(one)`: `done` or `missing`. They throw `Unknown`.
+ * - `refund(one)`: `done` or `refused`. `refunded(one)`: `done` or `missing`. They throw `Unknown`, with `hasIt` where the partner said that it has
+ *   this refund: then it is never called refused here, however long it stays out of the partner's list.
  *
  * A partner that took the guest's own dollars sends them back itself, `one.units` of them, and answers `{ state: 'done', came }` with the transaction.
  */
 import { Unknown } from './line.mjs';
 
 const MOST = 50;
+/** Of a refund: nobody can say yet what became of it. `taken`: the partner has it. */
+const OPEN = ['sending', 'unknown', 'taken'];
 const isOwner = (owner) => typeof owner === 'string' && /^[a-z0-9-]{1,64}$/.test(owner);
 const isBill = (bill) => typeof bill === 'string' && /^[A-Za-z0-9]{1,25}$/.test(bill);
 const isRef = (ref) => typeof ref === 'string' && /^[a-z0-9-]{1,64}$/.test(ref);
 const isMinor = (minor) => typeof minor === 'string' && /^[1-9]\d{0,11}$/.test(minor);
 
 /** `changed`: our balance with the partner is about to change. `refresh(ref)` asks it about a payment of ours. `unsaid(code)`: the number of
- * one that it was paid with and that svc-bank hasn't told us of yet. */
-export function tillBook({ db, till, clock, atomic, writeLine, today, changed, refresh, unsaid, isGuests = false, places = 0 }) {
+ * one that it was paid with and that svc-bank hasn't told us of yet. `learned(paid)`: in the same step as a word about one of its refunds. `lateMs`: so
+ * long what was sent can still get there, which the partner has said in writing. */
+export function tillBook({
+  db,
+  till,
+  clock,
+  atomic,
+  writeLine,
+  today,
+  changed,
+  refresh,
+  unsaid,
+  learned,
+  lateMs,
+  isGuests = false,
+  places = 0,
+}) {
   db.exec(`CREATE TABLE IF NOT EXISTS till_shops(owner TEXT PRIMARY KEY,number TEXT NOT NULL,merchant TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS till_bills(bill TEXT PRIMARY KEY,owner TEXT NOT NULL,merchant TEXT NOT NULL,minor TEXT NOT NULL,code TEXT NOT NULL,theirs TEXT NOT NULL,at INTEGER NOT NULL,refunds INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS refunds(n INTEGER PRIMARY KEY,ref TEXT NOT NULL UNIQUE,paid TEXT NOT NULL,owner TEXT NOT NULL,minor TEXT NOT NULL,bill TEXT,day TEXT NOT NULL,
@@ -33,28 +51,43 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed, r
   const underWay = db.prepare("SELECT ref FROM orders WHERE code=? AND state NOT IN ('paid','back','failed','refused','kept','returning')");
   const ofCode = db.prepare("SELECT ref FROM orders WHERE code=? AND state IN ('paid')");
   const told = (one) => {
-    if (one.state === 'unknown' || one.state === 'sending') throw new Unknown('nobody can say what became of a refund');
+    if (OPEN.includes(one.state)) throw new Unknown('nobody can say what became of a refund');
     const { ref, paid: of, minor, state, done, debit, came } = one;
     return { ref, of, minor, state, ...(debit && { debit }), ...(state === 'done' && { atMs: String(done), ...(came && { came }) }) };
   };
   const unitsIn = (debit) => BigInt(debit) * 10n ** BigInt(places - 2);
   const learn = (ref, word) =>
     atomic(() => {
+      // Two can ask at once. The first answer stands, whichever of them was asked first.
+      if (!OPEN.includes(refund.get(ref).state)) return;
       const { state, came = null } = typeof word === 'string' ? { state: word } : word;
       if (isGuests && state === 'done' && !came) throw new Unknown('it doesn’t say where the dollars went back');
       db.prepare('UPDATE refunds SET state=?,done=?,came=? WHERE ref=?').run(state, state === 'done' ? clock() : null, came, ref);
       const { minor, debit } = refund.get(ref);
       if (state === 'done') writeLine.run(ref, 'refund', minor, debit ? String(unitsIn(debit)) : minor, clock());
+      learned(refund.get(ref).paid);
     });
   const about = (one) => ({ ...one, of: row.get(one.bill), ...(one.debit && { units: unitsIn(one.debit) }) });
-  /** Looks for it once more. Not in its list yet: nobody can say. */
+  /** Looks for it once more. Not in its list yet: nobody can say, until nothing that was sent can still get there. */
   async function found(ref) {
     const one = refund.get(ref);
-    if (one.state === 'unknown') {
+    if (one.state === 'unknown' || one.state === 'taken') {
+      const asked = clock();
       const word = await till.refunded(about(one));
+      const never = one.state === 'unknown' && lateMs !== undefined && asked - one.at > lateMs;
       if ((word.state ?? word) === 'done') learn(ref, word);
+      else if (never) learn(ref, 'refused');
     }
     return told(refund.get(ref));
+  }
+  const open = db.prepare(`SELECT ref,paid,at FROM refunds WHERE state IN (${OPEN.map((one) => `'${one}'`).join()})`);
+  const openOf = (paid) => open.all().filter((one) => paid === undefined || one.paid === paid);
+  /** Looks for every refund without an answer, or for those of one payment. One that still has none changes nothing. */
+  async function settle(paid) {
+    for (const { ref } of openOf(paid))
+      await found(ref).catch((err) => {
+        if (!(err instanceof Unknown)) throw err;
+      });
   }
   async function paid(one) {
     const said = await till.paid(one);
@@ -65,7 +98,7 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed, r
     const ref = ofCode.get(one.code)?.ref ?? (await unsaid(one.code));
     return ref || underWay.all(one.code).length === 0 ? { at: said.at, ref: ref ?? said.receipt } : null;
   }
-  return {
+  const answers = {
     async claim({ owner, name, city }) {
       if (!isOwner(owner) || typeof name !== 'string' || typeof city !== 'string') return null;
       const signed = await till.shop({ owner, name, city });
@@ -127,7 +160,7 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed, r
       try {
         learn(ref, await till.refund(about(one)));
       } catch (err) {
-        learn(ref, 'unknown');
+        learn(ref, err.hasIt ? 'taken' : 'unknown');
         throw err;
       }
       return told(refund.get(ref));
@@ -135,4 +168,5 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed, r
     refund_lookup: async ({ ref }) =>
       !isRef(ref) ? null : refund.get(ref) ? found(ref) : { ref, state: 'missing', numbers: 'ever', day: today() },
   };
+  return { answers, settle, isOpen: (paid, since = -Infinity) => openOf(paid).some((one) => one.at > since) };
 }

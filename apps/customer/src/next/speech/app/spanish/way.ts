@@ -189,4 +189,18 @@ export default {
   'Newest candle': 'Vela más reciente',
   Redo: 'Rehacer',
   'Alert at the pointer': 'Alerta en el puntero',
+  // ---------------------------------------------------------------- on a line of the chart
+  'Entry {pnl}': 'Entrada {pnl}',
+  'Trigger {size}': 'Activación {size}',
+  '{guard} trails {trail}': '{guard} sigue a {trail}',
+  'Stop our server': 'Stop en nuestro servidor',
+  'Stop loss our server': 'Stop loss en nuestro servidor',
+  'Take profit our server': 'Take profit en nuestro servidor',
+  // ---------------------------------------------------------------- what a trade can lose
+  '{pct} lower: {loss}': '{pct} más abajo: {loss}',
+  '{pct} higher: {loss}': '{pct} más arriba: {loss}',
+  '{name} {pct} lower: {loss} from now if it fills at the {guard}.':
+    '{name} {pct} más abajo: {loss} desde ahora si se ejecuta en el {guard}.',
+  '{name} {pct} higher: {loss} from now if it fills at the {guard}.':
+    '{name} {pct} más arriba: {loss} desde ahora si se ejecuta en el {guard}.',
 } as const satisfies Readonly<Record<string, string>>;
