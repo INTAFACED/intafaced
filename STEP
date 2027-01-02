@@ -1,2 +1,19 @@
-const btns = await page.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility()).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)));
-return new URL(page.url()).pathname + ' :: ' + btns.join(' | ');
+const out = {};
+const notif = page.getByRole('button',{name:'Close',exact:true}).last();
+await notif.click().catch(()=>{});
+const focus = () => page.evaluate(() => { const a = document.activeElement; return (a?.closest('dialog,[role=dialog]') ? 'in-window:' : 'outside:') + (a?.getAttribute('aria-label') || a?.textContent || a?.tagName || '').trim().slice(0,30); });
+// Search
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+await t.snap('l-search');
+const tabs = []; for (let i=0;i<12;i++){ await page.keyboard.press('Tab'); tabs.push((await focus()).split(':')[0]); }
+out.searchTab = tabs.join(',');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+out.searchOpenAfterEsc = await page.locator('.summit dialog[open]').count();
+out.shutAfterEsc = await page.locator('[data-shut]').count();
+// Half review
+await page.getByRole('button',{name:'Close half of BTC'}).click(); await page.waitForTimeout(800);
+await t.snap('l-half-review');
+out.dialog = (await page.locator('.summit dialog[open]').allInnerTexts()).join(' // ').slice(0,700);
+out.dialogButtons = await page.locator('.summit dialog[open] button').allInnerTexts();
+out.shut = await page.locator('[data-shut]').count();
+return JSON.stringify(out, null, 1);
