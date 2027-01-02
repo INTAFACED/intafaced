@@ -1,13 +1,2 @@
-const pg=page; await pg.setViewportSize({width:1710,height:980});
-await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
-const F=()=>pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+(a.getAttribute('aria-label')||a.className||'').slice(0,60)});
-const bar=()=>pg.locator('.chart').getByRole('button',{name:'Remove',exact:true}).count();
-await pg.getByRole('button',{name:'Trend line tool'}).first().click().catch(async()=>{await pg.getByRole('button',{name:/Trend/}).first().click()});
-await pg.mouse.click(400,300); await pg.mouse.move(600,420); await pg.mouse.click(600,420); await pg.waitForTimeout(600); print('drawn',await F(),await bar());
-await pg.keyboard.press('Escape'); await pg.mouse.click(480,500); await pg.waitForTimeout(300); print('let go',await F(),await bar());
-await pg.mouse.click(500,360); await pg.waitForTimeout(600); print('picked',await F(),await bar());
-await pg.keyboard.press('Delete'); await pg.waitForTimeout(900); print('deleted',await F(),await bar()); await t.snap('d1');
-await pg.getByRole('button',{name:'Draw',exact:true}).first().click(); await pg.waitForTimeout(400); await pg.locator('[popover]:popover-open').getByText('Callout',{exact:true}).first().click(); await pg.waitForTimeout(300);
-await pg.mouse.click(600,300); await pg.mouse.move(450,250); await pg.mouse.click(450,250); await pg.waitForTimeout(500); await pg.keyboard.type('abc'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500); print('words',await F(),await bar());
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.mouse.click(540,280); await pg.waitForTimeout(600); print('picked',await F(),await bar());
-await pg.keyboard.press('Delete'); await pg.waitForTimeout(900); print('deleted',await F(),await bar()); await t.snap('d2');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/money","mood":"money","phone":false,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtySNOLAZKEQCWk9pt1t4\nsLOwRbLZnDePUZoUlVVgYXbGNLiLDMgcslb0DTyT986mDoD/L7OcG3Z4attPi3v/\n7SjWtkAntla1vmZA45LuUm8ikGptCuRDeJGdRHiE9viDWJGVil2bbSqEnizakoKV\nLf9zUoPSqUJyc80nza6QZ1ZQm1vtTPYaaYSKHU3kTZ9uK/THf2PSovrhoNSXpyA5\n0FF/FxyooFyhwMU+qjMGrdKeX3Pk3R4kbBKVtRum3viXmGyiOx3OXKQJFeqIJpMe\neOgMb0p+OMSdpQ91q/91haqXeLKHxnSbMwJrsfqBdbPDyAc47ySqseuVj0fmsDCf\nw3EQfrlC2YOQDWFbRd4YpXzeTC4l54YNzPVWvJQrx5rksbkHWW5S94NeeUsEczAS\n5xVqtT9wRMxCw7XES/lanTQposlKSHYQrTy9vCi/FYxDly0xM5E41d+SfICd2Vun\nGKmegyt0Aa/J+9JHiZpndD+sYCkxAOJsgFeOB4GFiNpGcwKMJbiK5g1BKospJc/D\nuYehNjsP04G1+XEEaAftvW+1Z0vONGQCJP2ZcQobyJv9p88aYwdCkb7K/baVTSBN\nAT+Rey9epSTeFj8RTwzt0VkzK9jVR9nQj1DnigWF+/huHbKkgHyd9OrbXKD4Goan\nNE6OE0s/tVfIT25HsPU1KdcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
