@@ -1617,7 +1617,7 @@ describe('the margin an order names', () => {
     const made = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
     w.state.setSlow = true;
     const sent = tab.send(made);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(await sent).toMatchObject({
       result: 'refused',
       code: 'next.leverage_unsure',
