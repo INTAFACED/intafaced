@@ -1,3 +1,0 @@
-const ph = await kit.another('phone');
-print(await ph.long('ETH', 300).catch((e) => String(e.message).slice(0, 1500)));
-print(JSON.stringify(await ph.page.evaluate(() => [...document.querySelectorAll('button.hold')].map((b) => ({ html: b.outerHTML.slice(0, 400), shown: b.checkVisibility() })))));

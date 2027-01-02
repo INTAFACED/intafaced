@@ -166,7 +166,7 @@ export function everyday(t, user) {
     if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
     if (target) await box('Take profit, a price').fill(String(target));
     await reviewed(sheet, button(sheet, 'Review'), `${side} ${worth} of ${coin}`);
-    return held(/^Hold to (long|short)/i, `${side} ${worth} of ${coin}`, otherBook, send);
+    return held(/^Hold to (long|short|buy)/i, `${side} ${worth} of ${coin}`, otherBook, send);
   }
   const order =
     (side) =>
