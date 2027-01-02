@@ -1,14 +1,4 @@
-print(new Date().toISOString());
-print((await globalThis.form()).slice(0, 260));
-await page.getByRole('button', { name: 'Review' }).last().click(); await kit.wait(1500);
-print((await page.getByRole('dialog').last().innerText()).slice(0, 600));
+const all = await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\s+/g,' ')).filter((x) => /Hold|Back|Edit|Review/.test(x)));
+print(new Date().toISOString(), all);
+const s = await page.evaluate(() => document.body.innerText); const i = s.lastIndexOf('1,500'); print(s.slice(Math.max(0, i - 300), i + 500));
 await t.snap('08-review-1500');
-await page.getByRole('button', { name: /^Hold to / }).last().click({ delay: 1300 });
-await kit.wait(9000);
-print((await page.evaluate(() => document.body.innerText)).match(/.*(1,500|999\.00).*/g));
-await t.snap('09-paid-1500');
-const f = globalThis.friend; await f.page.goto('https://app.local-test.invalid/money'); await kit.wait(4000);
-print('friend', (await f.page.evaluate(() => document.body.innerText)).match(/.*(2,500|1,500).*/g));
-await page.goto('https://app.local-test.invalid/my/limits'); await kit.wait(3000);
-print((await page.evaluate(() => document.body.innerText)).split('What can leave')[1].slice(0, 330));
-await t.snap('10-limit-after');
