@@ -1,11 +1,8 @@
-const { fname, A, friend, D, ph } = globalThis;
+const { fname } = globalThis;
 const lt = await home('laptop');
-const key = (await ph.page.evaluate(() => Object.keys(localStorage).find((k) => k.endsWith('paid-at'))));
-const row = (to) => JSON.stringify([{ id: 'x', who: fname, to, at: Date.now(), came: true }]);
-await lt.page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, row('0x52908400098527886e0f7030069857d2e4169f3a')]);
-await lt.page.reload(); await kit.wait(4000);
-await lt.go('/money'); await kit.wait(2500);
-await lt.page.getByRole('button', { name: new RegExp('T @' + fname) }).first().click();
-await kit.wait(2000);
-await lt.snap('laptop-form');
-print(await kit.pressable(lt.page));
+await lt.page.getByRole('textbox', { name: /^They get/ }).fill('6');
+await kit.wait(1500);
+await lt.page.getByRole('button', { name: /^(Review|Pay) / }).last().click().catch(async () => lt.page.getByRole('button', { name: 'Review', exact: true }).last().click());
+await kit.wait(5000);
+await lt.snap('laptop-other');
+print((await lt.page.evaluate(() => document.body.innerText)).match(/.{0,80}Different wallet.{0,200}/s)?.[0] ?? 'no line');
