@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { judge } from './judge.mjs';
-import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
+import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
@@ -134,6 +134,16 @@ export async function world({
     builderFee: null,
   });
 
+  /** What somebody owns at the exchange besides dollars, each with what one costs there now. */
+  async function coinsOf(balances) {
+    const own = balances.filter((b) => b.asset !== 'USDC' && Number(b.total) > 0);
+    return Promise.all(
+      own.map(async ({ asset, total, free }) => {
+        const { bid, ask } = (await exchange('/best-prices', { symbol: `${asset}-USDC` })).value;
+        return { asset, total, free, at: (Number(bid) + Number(ask)) / 2 };
+      }),
+    );
+  }
   async function clean(one) {
     for (let go = 0; go <= 3; go++) {
       const orders = await ofAccount('/open-orders', one);
@@ -154,6 +164,12 @@ export async function world({
           one,
         );
       }
+    }
+    // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
+    for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
+      const size = (Math.floor(Number(free) * 1000 + 1e-6) / 1000).toFixed(3);
+      if (Number(size) * at < 12) continue;
+      await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
     }
   }
 
@@ -205,6 +221,8 @@ export async function world({
       );
     // The second one at this browser has a trade of their own and nothing else.
     if (one === persons[1]) return trade('ETH', 'sell', '0.5', '0.5', 1.06);
+    // Coins they own, which belong to what the account is worth and stand behind no trade.
+    await direct(market('ETH-USDC', 'buy', '0.2', PRICES.ETH, false, key('coins')), one);
     await trade('BTC', 'buy', '0.02', '0.02', 0.96);
     await trade('SOL', 'sell', '8', '4', 1.05);
     await waits('ETH', 'buy', '0.3', 0.97);
@@ -235,7 +253,8 @@ export async function world({
     return { dollars: String(Number(dollars) / 1e6), eth: String(Number(BigInt(eth)) / 1e18) };
   };
   /** Real test dollars on the test chain, from or to whoever gave the person their first ones. */
-  async function dollars(way, amount) {
+  const dollars = (way, amount) => (book.giving = give(way, amount));
+  async function give(way, amount) {
     const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
     if (!payer) throw new Error('nobody ever sent this person a dollar');
     worlds.add(await pays(...(way === 'arrive' ? [payer, owner] : [owner, payer]), BigInt(Math.round(amount * 1e6))));
@@ -254,6 +273,8 @@ export async function world({
   /** Every dollar that left one of the person's places by itself, as the exchange and the chain tell it, oldest first, and what of it has come. */
   async function departed() {
     const [chain, departures, deposits] = await Promise.all([transfers(owner), ofAccount('/departures'), ofAccount('/deposits')]);
+    // One of our own can be in a block before its hash is noted, and would look like a dollar that nobody sent.
+    await book.giving?.catch(() => {});
     const me = owner.toLowerCase();
     const first = chain.find((x) => x.to === me)?.tx;
     const theirs = chain.filter((x) => x.tx !== first && !worlds.has(x.tx) && x.from !== x.to);
@@ -287,7 +308,7 @@ export async function world({
     }
   }
   /** Nothing is on its way any more, the wallet can pay the network again, and some $1,000 lie in it and the rest in trading, whatever earlier runs moved. */
-  async function lands() {
+  async function lands(were = []) {
     await node('evm_setIntervalMining', [BLOCKS]);
     await mined('dollars of the last run', async () => {
       const { out, in: into } = underway(await since());
@@ -311,6 +332,7 @@ export async function world({
       const same = before && ['left', 'out'].every((way) => before[way].length === now[way].length) && before.arrived === now.arrived;
       return (same && !out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
     });
+    moved.splice(0, moved.length, ...late(were, [...now.left.slice(book.base.left), ...now.out.slice(book.base.out)]));
     book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
     book.put = 0n;
   }
@@ -414,6 +436,7 @@ export async function world({
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
+      coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
       wallet: own && { ...own, ...way },
       prices: now.prices,
     };
@@ -543,12 +566,12 @@ export async function world({
   };
 
   const begin = async (room) => {
-    moved.push(...now.sent.filter((one) => one.way));
+    const were = [...moved, ...now.sent.filter((one) => one.way)];
     now = fresh();
     refused.clear();
     for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
     // Whoever left takes their sign-in with them, so the first one signs in anew.
-    await Promise.all([...persons.map(clean), money && lands(), people && signs('login', people[0].sign)]);
+    await Promise.all([...persons.map(clean), money && lands(were), people && signs('login', people[0].sign)]);
     for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
     if (start === 'day') for (const one of persons) await day(one);
     now = { ...fresh(), runs: now.runs, ready: true };
@@ -595,6 +618,7 @@ export async function world({
       const at = new URL(req.url, kit.PUBLIC);
       if (at.pathname.startsWith('/__world/')) return await answers(req, res, at);
       const mine = now;
+      const protects = req.method === 'POST' && at.pathname.startsWith('/api/v1/venue/protections');
       // Whoever pressed it did so before it came here, however long it then lies in bad weather.
       const who = now.in;
       const api = at.pathname.startsWith('/api/');
@@ -653,6 +677,13 @@ export async function world({
           entry.went += ', answer lost';
           return gone(res);
         }
+        return void res.writeHead(from.statusCode, back).end(whole);
+      }
+      if (protects && from.statusCode < 400) {
+        // A stop that is set or moved by itself is prepared here, and goes out under the names in this answer.
+        const whole = await body(from);
+        for (const [, name] of whole.toString().matchAll(/"actionKey":"([^"]+)"/g))
+          intents.set(name, { intent: { kind: 'protect', ...said }, reviewedAt: null });
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
