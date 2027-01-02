@@ -1,14 +1,8 @@
-// what a row of Positions offers at rest, under the pointer and by right click
-const row = page.locator('[data-kind="positions"], [aria-label="Positions box"]').first();
-print('box', await row.count());
-const eth = page.getByText('ETH', { exact: true }).filter({ visible: true });
-print('eth texts', await eth.count());
-const boxes = await eth.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), e.tagName, e.closest('[class]')?.className?.toString().slice(0, 60)]; }));
-print(JSON.stringify(boxes));
-const low = boxes.filter((b) => b[1] > 880)[0];
-if (low) {
-  await page.mouse.move(low[0] + 8, low[1] + 6); await page.waitForTimeout(600); await t.snap('05-row-hover');
-  await page.mouse.click(low[0] + 8, low[1] + 6, { button: 'right' }); await page.waitForTimeout(600); await t.snap('06-row-right-click');
-  print(JSON.stringify(await page.locator('[role=menuitem]:visible, [role=menu] button:visible').allInnerTexts()));
-  await page.keyboard.press('Escape');
+for (const q of ['all stops to breakeven', 'move all stops to breakeven', 'everything to breakeven', 'stop for every open trade', 'add $500 to btc', 'scale out of btc', 'close 25% of btc']) {
+  await t.ask(q).catch((e) => print('ask failed', String(e).slice(0, 120)));
+  await page.waitForTimeout(600);
+  const box = page.locator('[role=dialog]:visible, [role=listbox]:visible').first();
+  print(q, '=>', (await box.innerText().catch(() => 'nothing')).replace(/\s+/g, ' ').slice(0, 420));
+  if (q.startsWith('all stops') || q.startsWith('stop for')) await t.snap('07-' + q.slice(0, 9).replace(/ /g, '-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
