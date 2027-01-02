@@ -1,3 +1,10 @@
-print(await t.long('SOL', 500, { stop: 140 }).catch(e => 'ERR ' + e.message));
+print(await t.long('SOL', 500, { stop: 52 }).catch(e => 'ERR ' + e.message));
 await t.snap('l1-open');
-print(await kit.pressable(page));
+print(await page.getByRole('button', { name: /Edit SOL exits/ }).count());
+await page.getByRole('button', { name: /Edit SOL exits/ }).first().click();
+await page.waitForTimeout(1200);
+await t.snap('l2-exits');
+const d = page.locator('[role=dialog]').last();
+print(await d.innerText().catch(e=>e.message));
+print(await d.locator('input').evaluateAll(x => x.map(i => [i.getAttribute('aria-label'), i.value])));
+print(await kit.pressable(page).then(s=>String(s).slice(0,0)));
