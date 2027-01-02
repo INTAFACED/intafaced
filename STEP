@@ -1,5 +1,9 @@
 const form = t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await t.page.waitForTimeout(8000);
-print((await form.innerText()).replace(/\n+/g,' | ').slice(0,900));
-print('review disabled', await form.getByRole('button', { name: /^Review/ }).isDisabled());
-await t.snap('l-spread-ticket2');
+await form.getByRole('button', { name: 'Allow stops', exact: true }).click();
+const review = form.getByRole('button', { name: /^Review/ });
+await review.waitFor({ timeout: 30000 });
+await t.page.waitForTimeout(2000);
+await review.click();
+await t.page.waitForTimeout(3000);
+await t.snap('l-spread-review');
+print((await t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}Confirm.{0,300}/)?.[0]);
