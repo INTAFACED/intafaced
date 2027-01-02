@@ -1,8 +1,5 @@
-t = await home('phone');
-await t.snap('19-home');
-print(page.url().replace(/^https:\/\/[^/]+/,''));
-print(String(await kit.pressable(page)).slice(0,700));
-await page.goto(page.url().replace(/\/home.*$/,'/trade/futures?symbol=BTC-PERP')); await page.waitForTimeout(4000);
-print('after desk address', page.url().replace(/^https:\/\/[^/]+/,''), await page.getByRole('button',{name:'Add a box'}).count());
-await t.snap('20-trade');
-print(String(await kit.pressable(page)).slice(0,900));
+t = await open('phone');
+const p = t.page;
+print(p.viewportSize(), p.url().replace(/^https:\/\/[^/]+/,''));
+await t.snap('21-phone');
+print(String(await kit.pressable(p)).slice(0,1200));
