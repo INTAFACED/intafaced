@@ -1,7 +1,8 @@
-const p=u.page; const got=[];
-const h=async(r)=>{ if(/trpc\/.*(home|bankPay|pay)/i.test(r.url())){ try{ const j=await r.json(); const s=JSON.stringify(j); if(/directory/.test(s)) got.push(r.url().split('?')[0]+' '+s.slice(s.indexOf('directory'), s.indexOf('directory')+600)); }catch{} } };
-p.on('response',h);
-await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:/^Pay yourself/}).click(); await p.waitForTimeout(8000);
-p.off('response',h);
-return got.slice(0,2).join('\n')||'none';
+const p=u.page;
+const d=p.locator('details',{has:p.locator('summary',{hasText:'Set aside a bill'})});
+await d.locator('summary').first().click(); await p.waitForTimeout(3000);
+const i=d.locator('input');
+await i.nth(0).fill('Rent'); await i.nth(1).fill('Test Apartment'); await i.nth(2).fill('0000000001'); await i.nth(3).fill('000000000'); await i.nth(4).fill('USD 20.00'); await i.nth(5).fill('2027-01-12'); await i.nth(6).fill('12:00');
+await p.waitForTimeout(1500);
+await d.getByRole('button',{name:'Review bill'}).click(); await p.waitForTimeout(6000); await u.snap('bill-review');
+return (await d.innerText()).slice(-700)+'\nPRESS '+JSON.stringify(await d.locator('button').allInnerTexts());
