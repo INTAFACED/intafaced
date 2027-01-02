@@ -158,6 +158,30 @@ const SHOPS = {
     cause: () => 'The ledger has another sum than the payments give.',
     step: 'ops.shopAlarms says both sums. Compare them before anything is paid out of it.',
   },
+  rate_unknown: {
+    ...WAKES,
+    title: () => "Shops can't be paid: nobody can confirm the rupiah rate",
+    cause: () => 'The source of the market rate gives no fresh one. Nothing left the customers.',
+    step: 'Open the source named in BANK_SHOP_RATE_SOURCE. It opens again by itself once that answers.',
+  },
+  rate_apart: {
+    ...WAKES,
+    title: () => "Shops can't be paid: the partner's rate is too far from the market's",
+    cause: () => 'The partner may hide a margin in it, or one of the two rates is old. Nothing left the customers.',
+    step: 'Compare the two in ops.shopRail, then ask the partner.',
+  },
+  rate_dear: {
+    ...WAKES,
+    title: () => "Shop payments are refused: the partner's price is over our limit",
+    cause: () => "Its rate agrees with the market's, and its fees take the whole price over what a customer may pay.",
+    step: 'Ask the partner about its fee. ops.shopAlarms names the price.',
+  },
+  rate_jumped: {
+    ...MORNING,
+    title: () => 'The rupiah rate jumped, and shops were closed for a while',
+    cause: () => 'They open by themselves once the rate has stood still for ten minutes.',
+    step: 'Look at the rate before you change anything.',
+  },
   other: {
     ...WAKES,
     title: () => 'Something is wrong with paying shops',

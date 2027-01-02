@@ -273,7 +273,9 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
         id: `paid ${x.id}`,
         face: 'alarm',
         name: `${short(x.amount)} to ${withOf(x)}${x.note ? ` · ${x.note}` : ''}`,
-        more: `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens automatically.`,
+        more: x.heldFor
+          ? 'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.'
+          : `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens automatically.`,
         at: PAY,
       });
       continue;
@@ -418,6 +420,8 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       name: `Your ${stopNoun('coin')} on ${coinOf(s.coin)} at ${exactly(s.price)}`,
       more: `Still active${frozen ? ', because you set it more than a day before the freeze' : ''}. At that price it sells up to ${exactly(s.size)} ${coinOf(s.coin)} into dollars in your own trading account, and nothing else. You can cancel it at any time.`,
       at: HOME,
+      // The review that ends it, as "cancel my stop loss" in the search opens it. Without it the line led to Home, and no press there ends it.
+      page: { k: 'sure', draft: { do: 'protect', market: s.market, stop: 'none', target: 'keep' } },
     });
   // One whose stop ended with the freeze stands above already.
   const ended = new Set(at?.stops.filter((x) => x.holds !== 'coin').map((x) => coinOf(x.coin))),

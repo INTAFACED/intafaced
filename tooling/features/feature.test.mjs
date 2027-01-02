@@ -375,3 +375,186 @@ test('an exact phrase in a screen still allows independent service, crate, packa
   for (const path of Object.keys(source).slice(1, -1)) assert.ok(result.includes(path), path);
   assert.doesNotMatch(result, /decision:|feature.test.mjs/);
 });
+
+/** The records a question reaches, with what each of them names. A direct hit prints the whole record, and a guess its decisions. */
+const reached = (asked) => {
+  const hits = find(world, asked);
+  return hits.length ? hits : [nearest(world, asked)[0]?.f].filter(Boolean);
+};
+const decided = (name) => {
+  const said = answer(
+      world,
+      world.features.find((f) => f.name === name),
+      'x',
+    ),
+    part = (title) => new RegExp(`^${title}.*\\n((?: {2}.*\\n)*)`, 'm').exec(said)?.[1] ?? '';
+  return { decisions: part('DECISIONS IN THIS RECORD'), proof: part('PROOF THAT EXISTS'), know: part('KNOW') };
+};
+
+test('an assistant’s proposal, the owner’s yes and its end are told apart from trading permission and from a run', () => {
+  for (const asked of [
+    'Your AI',
+    'withdraw an approval from my AI',
+    'who approves what the assistant proposes',
+    'is a proposal the same as permission',
+    'can my assistant trade without my yes',
+  ])
+    assert.deepEqual(
+      reached(asked).map((f) => f.name),
+      ['Your AI'],
+      asked,
+    );
+  const { decisions, proof, know } = decided('Your AI');
+  for (const name of ['propose', 'decide', 'reviewNow'])
+    assert.match(decisions, new RegExp(`/assistant-jobs\\.ts#${name} \\(line \\d+\\)`));
+  assert.match(decisions, /end-access\.ts#endAccess/);
+  assert.doesNotMatch(decisions, /runState|matchesReview|access\.ts#createAccess/);
+  assert.match(know, /Neither trades/);
+  for (const path of ['services/svc-identity/src/agents/assistant-jobs.pg.test.ts', `${NEXT}/base/assistant-run.test.ts`])
+    assert.ok(proof.includes(path), path);
+  // The bare words fit both permissions, so both are shown.
+  for (const asked of ['approve', 'approval'])
+    assert.deepEqual(
+      reached(asked)
+        .map((f) => f.name)
+        .sort(),
+      ['Trading permission', 'Your AI'],
+      asked,
+    );
+  assert.deepEqual(
+    reached('allow trading').map((f) => f.name),
+    ['Trading permission'],
+  );
+});
+
+test('what can still trade leads to the sum that knows the open size, and not only to what is left of an order', () => {
+  const both = ['Spread orders', 'TWAP orders from another app'];
+  for (const asked of ['what can still trade', 'how much can still trade', 'remaining orders'])
+    assert.deepEqual(
+      reached(asked)
+        .map((f) => f.name)
+        .sort(),
+      both,
+      asked,
+    );
+  for (const asked of ['how much can still trade in a reduce-only spread', 'largest amount that can still trade reduce only'])
+    assert.ok(both.includes(reached(asked)[0].name), asked);
+  for (const name of both) {
+    assert.match(decided(name).decisions, /still-trades\.ts#effects \(line \d+\)/, name);
+    assert.match(decided(name).proof, /still-trades\.test\.ts/, name);
+  }
+  assert.match(decided('TWAP orders from another app').know, /`twapLeft`: unfilled size\. `effects`: what can still trade/);
+  for (const asked of ['what can I spend', 'how much can I spend', 'how much money can I spend today'])
+    assert.deepEqual(
+      reached(asked).map((f) => f.name),
+      ['You can spend'],
+      asked,
+    );
+});
+
+test('a wallet’s lost answer leads to what keeps a payment from going twice, apart from a payment by name', () => {
+  for (const asked of ['wallet answer lost', 'lost wallet answer'])
+    assert.deepEqual(
+      reached(asked)
+        .map((f) => f.name)
+        .sort(),
+      ['Orders from the own wallet', 'Send to an address'],
+      asked,
+    );
+  for (const asked of ['my wallet never answered after I sent money', 'the wallet closed before it answered, was my transfer sent twice'])
+    assert.equal(reached(asked)[0].name, 'Send to an address', asked);
+  const { decisions, proof } = decided('Send to an address');
+  assert.match(decisions, /sending\/send\.ts#heldBy \(line \d+\)/);
+  assert.match(proof, /real-app\/next-next-day-venue\.pw\.mjs/);
+  assert.doesNotMatch(decided('Pay a person').proof, /next-next-day-venue/);
+  assert.deepEqual(
+    reached('send to a friend').map((f) => f.name),
+    ['Pay a person'],
+  );
+});
+
+test('a refund in dollars and one in rupiah have their own decisions, and the bare word shows every kind', () => {
+  assert.deepEqual(
+    reached('refund')
+      .map((f) => f.name)
+      .sort(),
+    ['Get paid', 'Take a payment', 'Your shop'],
+  );
+  for (const asked of ['partial purchase refund', 'buyer wants part of the purchase back'])
+    assert.deepEqual(
+      reached(asked).map((f) => f.name),
+      ['Get paid'],
+      asked,
+    );
+  assert.deepEqual(
+    reached('QRIS refund').map((f) => f.name),
+    ['Your shop'],
+  );
+  const { decisions, proof } = decided('Get paid');
+  assert.match(decisions, /packages\/money-contract\/src\/rules\.ts#goesBack \(line \d+\)/);
+  assert.match(decisions, /services\/svc-money\/src\/watch\.ts#refunds \(line \d+\)/);
+  assert.match(proof, /services\/svc-money\/test\/one-number\.test\.ts/);
+  const rupiah = answer(
+    world,
+    world.features.find((f) => f.name === 'Your shop'),
+    'x',
+  );
+  assert.match(rupiah, /bank\/refund\.rs#refund/);
+  assert.match(rupiah, /shop_refunds_db\.rs/);
+  assert.doesNotMatch(rupiah, /goesBack|one-number/);
+  // The same record holds more than refunds, so another question about it doesn't start at one.
+  assert.match(none(world, 'make a monthly membership link'), /\n {2}Get paid .*\n {4}start: .*offers\.ts#createOffer\n/);
+});
+
+test('moving a stop beside a partly filled scheduled order leads to the change and its warning, and an entry or a plain order keeps its own record', () => {
+  for (const asked of [
+    'move my stop while a scheduled order is partly filled',
+    'move stop loss scheduled order partly filled',
+    'move my protection while a scheduled order is partly filled',
+    'what happens to the unfilled rest of a scheduled order when I move my stop',
+  ]) {
+    assert.equal(reached(asked)[0].name, 'Stop and target', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    assert.match(first, /decision: .*\/orders\/rules\.ts#judgeProtect \(line \d+\)/, asked);
+    assert.match(first, /decision: .*\/orders\/still-trades\.ts#besideStop \(line \d+\)/, asked);
+  }
+  assert.match(decided('Stop and target').proof, /orders\/still-trades\.test\.ts/);
+  for (const [asked, name] of Object.entries({
+    'move a stop': 'Stop and target',
+    'move an order': 'Open orders',
+    'move an order that is partly filled': 'Open orders',
+    'cancel the rest of a partly filled entry': 'Open orders',
+    'stop entry': 'Stop entry',
+    'stop entry partly filled': 'Stop entry',
+    'scheduled orders': 'TWAP orders from another app',
+    'scheduled order partly filled': 'TWAP orders from another app',
+    'what happens to a spread if its stop is removed': 'Spread orders',
+    'what does this order do to the rest': 'What an order does to the rest',
+  }))
+    assert.equal(reached(asked)[0].name, name, asked);
+});
+
+test('a payment by name without an answer leads to what asks before it sends again, apart from a transfer to an address', () => {
+  for (const asked of [
+    'wallet went quiet paying a friend',
+    'my wallet stopped responding while sending to a friend',
+    'friend payment no answer',
+    'payment to a friend by name, no answer from the wallet',
+  ]) {
+    assert.equal(reached(asked)[0].name, 'Pay a person', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    for (const name of ['deliver', 'resend', 'itemOfWaiting'])
+      assert.match(first, new RegExp(`decision: .*/live/pay/index\\.ts#${name} \\(line \\d+\\)`), asked);
+    assert.match(first, /live\/pay\/pay\.test\.ts/, asked);
+  }
+  assert.doesNotMatch(decided('Pay a person').decisions, /sending\/send\.ts/);
+  assert.doesNotMatch(decided('Send to an address').decisions, /live\/pay\//);
+  for (const [asked, name] of Object.entries({
+    'pay a friend': 'Pay a person',
+    'split a bill': 'Pay a person',
+    'send to an address': 'Send to an address',
+    'my wallet went quiet after I sent usdc to an address': 'Send to an address',
+    'paying a shop': 'Pay a shop by QRIS',
+  }))
+    assert.equal(reached(asked)[0].name, name, asked);
+});

@@ -21,7 +21,7 @@ import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { Top } from './shop-top.tsx';
@@ -466,7 +466,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             <FromBoth of={both} />
           ) : (
             <div>
-              <dt>{isOwn ? 'From your wallet' : 'From Spending'}</dt>
+              <dt>{isOwn ? fromSays(own) : 'From Spending'}</dt>
               <dd>
                 {isOwn
                   ? costs && !ownNo
@@ -499,6 +499,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           }}
           off={!!busy}
           has={[own.has, has]}
+          brought={own.brought}
         />
       ) : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}

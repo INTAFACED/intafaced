@@ -40,6 +40,7 @@ import {
 } from '../domain/payouts.js';
 import { Refusal } from '../errors.js';
 import { newId } from '../ids.js';
+import { purseFor } from '../practice.js';
 import { one, transact } from '../store/db.js';
 import {
   approvalView,
@@ -101,6 +102,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
     rpcUrl: settings.place.rpcUrl,
     explorerUrl: settings.place.explorerUrl,
     practice: settings.place.practice,
+    practicePurse: settings.place.practice ? formatAmount(purseFor(settings.limits.perPayout)) : null,
     token: getAddress(TOKEN),
     contract: getAddress(app.chain.contract),
     maxPeople: settings.limits.people,

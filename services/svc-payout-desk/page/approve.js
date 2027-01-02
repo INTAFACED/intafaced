@@ -87,7 +87,12 @@ function practiceButtons(code, seen, err, words) {
       `Whoever still has to approve does it in their own browser. Your practice wallets are ${accounts.map((a) => short(a.address)).join(' and ')}.`,
     );
   return mine.map((a, i) =>
-    Act([...words, ' ', AS[a.role]], () => approve(code, seen, a.address), err, i ? '.press.quiet.wide' : '.main-do'),
+    Act(
+      [h('span', null, ...words, ' '), h('small', null, AS[a.role])],
+      () => approve(code, seen, a.address),
+      err,
+      i ? '.press.quiet.wide.two-lines' : '.main-do.two-lines',
+    ),
   );
 }
 /** What the people of this list got in the last days, said before anybody approves. Each amount stands beside its line. */
