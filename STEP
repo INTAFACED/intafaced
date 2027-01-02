@@ -1,5 +1,11 @@
-await t.snap('m-ticket2');
+const size = page.getByRole('textbox',{name:'Size',exact:true});
 const unit = page.getByRole('combobox',{name:'Size in'});
-await unit.click(); await page.waitForTimeout(500);
-print((await page.getByRole('option').allInnerTexts()).join(' | '));
-await page.keyboard.press('Escape');
+const ro = page.getByRole('checkbox',{name:'Reduce only'});
+const pick = async (u) => { await unit.click(); await page.getByRole('option',{name:u,exact:true}).click(); };
+const panel = async () => (await page.evaluate(()=>{const e=[...document.querySelectorAll('input[type=checkbox]')].find(i=>i.labels?.[0]?.innerText.trim()==='Reduce only');let p=e; while(p && p.getBoundingClientRect().height<500) p=p.parentElement; return p.innerText;})).replace(/\s+/g,' ').split('Position at price')[0];
+const say = async (l) => print(l, '| size="'+await size.inputValue()+'" unit='+await unit.innerText()+' |', await panel());
+// dollars first
+await size.fill('500'); await ro.check(); await page.waitForTimeout(800); await say('$500 + reduce');
+await ro.uncheck(); await size.fill(''); await pick('BTC'); await size.fill('0.005'); await ro.check(); await page.waitForTimeout(800); await say('0.005 + reduce'); await t.snap('m-ro-coin');
+await size.fill('0.05'); await page.waitForTimeout(800); await say('0.05 over'); await t.snap('m-ro-over');
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('dialogs', await page.locator('[role=dialog]:visible, dialog[open]').count(), 'book', kit.bookLine(await kit.venueBook(user)));
