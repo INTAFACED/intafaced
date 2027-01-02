@@ -1,8 +1,10 @@
 const out={};
-await page.getByRole('button',{name:/^Pay \$7 now/}).click(); await t.draws(10);
-let s=await page.locator('body').innerText(); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/hold/i.test(x)); if(out.b.length) await globalThis.hold(page,/Hold/); await new Promise(r=>setTimeout(r,25000)); await t.draws(10);
-await t.snap('l-paid-now');
-await page.goto(new URL('/uc/account', page.url()).href); await t.draws(15); s=await page.locator('body').innerText(); out.decision=s.includes('Your decision');
-await t.go('/money'); await t.draws(10); s=await page.locator('body').innerText(); out.went=(s.match(/Went out\n[^\n]*/)||[])[0]; out.sent=(s.match(/Sent to @[^\n]*\n[^\n]*/g)||[]);
-const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); const fs=await f.page.locator('body').innerText(); out.friend=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]);
+await page.setViewportSize({width:390,height:844});
+await page.goto(new URL('/uc/account', page.url()).href); await t.draws(15); await new Promise(r=>setTimeout(r,3000));
+await page.getByRole('button',{name:/^Freeze everything/}).click({timeout:10000}); await t.draws(10);
+await globalThis.hold(page,/Hold to freeze/); await new Promise(r=>setTimeout(r,6000)); await t.draws(10);
+out.url=new URL(page.url()).pathname;
+await page.getByRole('button',{name:'Sign in',exact:true}).last().click({timeout:10000}).catch(e=>out.e=e.message.slice(0,200)); await t.draws(12);
+await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_521f10f02fbb'); await page.getByRole('button',{name:'Passkey'}).click(); await t.draws(15); await new Promise(r=>setTimeout(r,5000)); await t.draws(8);
+let s=await page.locator('body').innerText(); out.s=s.slice(0,200);
 return out;
