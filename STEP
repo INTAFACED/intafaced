@@ -1,3 +1,2 @@
-const g=globalThis.g, p=g.page;
-await g.snap('guest-now');
-return [p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('body').innerText()).slice(0,900)];
+const p=globalThis.g.page;
+return await p.locator('button, a[href], [role=button], [role=tab]').evaluateAll(es=>es.filter(e=>e.offsetParent!==null).map(e=>(e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||'')).replace(/\n/g,' ').slice(0,60)));
