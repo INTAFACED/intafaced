@@ -1,3 +1,5 @@
-t = await open('phone'); const p = t.page ?? page; const s = new Set();
-for (let i=0;i<20;i++) { const x = await p.getByRole('dialog').last().innerText(); const a = x.match(/Minimum margin\s*\$([\d,.]+)/)?.[1], b = x.match(/wants \$([\d,.]+) kept/)?.[1]; s.add(a+' vs '+b); await p.waitForTimeout(900); }
-print([...s]);
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
+print(await t.close('ETH').catch(e=>String(e).slice(0,300)));
+print(await t.long('BTC', 30000, { leverage: 5, stop: 10 }).catch(e=>String(e).slice(0,300)));
+await t.go('/money'); await page.waitForTimeout(2000);
+print((await kit.pressable(page)).slice(0,2500));
