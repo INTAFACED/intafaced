@@ -1,1 +1,1 @@
-print(page.url()); print((await page.locator('body').innerText()).slice(0,700)); await t.go('/pay').catch((e)=>print(String(e).slice(0,300))); print(page.url()); await t.snap('at');
+await page.getByRole('button', { name: 'Pay', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(3000); print(page.url()); print((await page.locator('body').innerText()).slice(0,900)); await t.snap('at2');
