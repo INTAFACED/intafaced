@@ -1,3 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: /^Write to us/ }).first().click(); await page.waitForTimeout(3000); await t.snap('a15-support');
-return [(await page.locator('textarea:visible, input:visible, select:visible').evaluateAll(e=>e.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.getAttribute('placeholder')||x.name||x.type)))), (await page.locator('button:visible').allInnerTexts()).slice(-12), (await page.locator('body').innerText()).slice(-900)];
+await page.getByRole('button', { name: 'Something else', exact: true }).last().click();
+await page.locator('textarea:visible').first().fill('A short question about my last receipt. Nothing is broken.');
+await page.getByRole('button', { name: 'Send it', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('a16-sent');
+const b = await page.locator('body').innerText();
+const i = b.lastIndexOf('Write to us');
+return [(await page.locator('button:visible').allInnerTexts()).slice(-12), b.slice(-1200)];
