@@ -40,10 +40,10 @@ describe('a partner connection sits the exam', { concurrency: 4 }, () => {
     lost: [['token', 'plain', 'snap'], 1, /it says “stopped” about a payment whose answer got lost/],
     resends: [['token', 'plain', 'snap'], 1, /have left it for a payment of .*: not once/],
     tomorrow: [['snap'], 2, /Rp 128,406 have left it for a payment of Rp 64,203/],
-    nothing: [['from-guest'], 14, /the dollars are on their way back, and it says “stopped”/],
-    silent: [['from-guest'], 15, /the shop wasn’t paid, and it says “arrived”/],
+    nothing: [['from-guest'], 15, /the dollars are on their way back, and it says “stopped”/],
+    silent: [['from-guest'], 16, /the shop wasn’t paid, and it says “arrived”/],
     swapped: [['from-guest'], 1, /isn’t signed by the partner for this payment/],
-    keeps: [['from-guest'], 16, /the dollars are on their way back, and it says “accepted”/],
+    keeps: [['from-guest'], 17, /the dollars are on their way back, and it says “accepted”/],
     fee: [['token'], 1, /its price for Rp 97,501 was 5\.28 USDT, and it took 5\.58/],
   };
   assert.deepEqual(Object.keys(fails).sort(), Object.keys(WAYS).sort());

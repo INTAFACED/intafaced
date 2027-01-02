@@ -368,7 +368,8 @@ export async function overviewOf(app: App, me: string, open_: Open): Promise<Ove
     );
   const [paid, theirs, bills, repeats, linked, { elsewhere, ...left }, frozen, halted] = await Promise.all([
     payments(),
-    paymentsWhere(sql, sql`p.to_user = ${me}`),
+    // What a repeat will pay some day is nothing that whoever is paid can count on, and what nobody signed is nothing at all. Neither takes a place here.
+    paymentsWhere(sql, sql`p.to_user = ${me} AND (p.kind IN ('ask', 'share') OR p.seen = 'paid' OR p.outcome = 'paid')`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
     sql<RepeatRow[]>`
       SELECT * FROM repeats r WHERE owner = ${me} AND (r.pressed_at IS NOT NULL
@@ -389,8 +390,6 @@ export async function overviewOf(app: App, me: string, open_: Open): Promise<Ove
   const asks = (p: PaymentView) => p.kind === 'ask' || p.kind === 'share';
   /** Asked for, and neither signed nor paid. */
   const open = (p: PaymentView) => asks(p) && !p.is_signed && p.seen === null;
-  // What a repeat will pay some day is nothing that whoever is paid can count on, so it isn't shown before it is there.
-  const came = theirs.filter((p) => !asks(p) && (p.seen === 'paid' || p.outcome === 'paid'));
   return {
     standing: {
       coin: app.settings.PERSONAL_PAY_COIN,
@@ -408,7 +407,7 @@ export async function overviewOf(app: App, me: string, open_: Open): Promise<Ove
     },
     toAnswer: view(mine.filter((p) => open(p) && p.outcome === null)),
     sent: view(mine.filter((p) => !open(p))),
-    received: view(came),
+    received: view(theirs.filter((p) => !asks(p))),
     asked: view(theirs.filter(asks)),
     bills: bills.map((b) =>
       billOf(
