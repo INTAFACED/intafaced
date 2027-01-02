@@ -1,2 +1,2 @@
-await t.tap('Make the chart large'); await kit.wait(2500); await t.snap('03-large'); print(await t.names().then(s=>s.slice(0,1500)));
-await t.tap(/^Draw/); await kit.wait(1000); await t.snap('04-draw'); print(await t.names().then(s=>s.slice(0,1500)));
+await t.tap('VWAP from a candle'); await kit.wait(800); await t.snap('05-ready');
+await t.swipe([0.35,0.4],[0.35,0.4],70); await kit.wait(1500); await t.snap('06-placed'); print(await t.names().then(s=>s.slice(0,1500)));
