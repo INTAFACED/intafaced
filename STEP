@@ -1,6 +1,8 @@
 const s = Date.now();
-await me.page.mouse.click(1218, 220);
+await me.page.getByLabel('Email').fill(me.who.email);
+await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
+await me.page.getByText('Send code', { exact: true }).waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
 const e = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('05');
+await me.snap('06');
 return e;
