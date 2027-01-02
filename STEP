@@ -1,8 +1,4 @@
 const ph = await home('phone'); const q = ph.page;
-const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-const x = q.getByRole('button', { name: 'Close this page' }); if (await x.count()) await x.first().click();
-print(await ph.long('SOL', 35000, { leverage: 10, stop: false }));
-await ph.go('/'); await q.waitForTimeout(12000);
-print('late, above 10%:', await needs());
-await ph.snap('20-late-first');
-print((await q.locator('body').innerText()).match(/Open positions[\s\S]{0,300}/)[0].replace(/\n/g,' | '));
+await ph.ask('am I safe'); await q.waitForTimeout(3000);
+print((await q.locator('body').innerText()).slice(-900));
+await ph.snap('21-late-safe');
