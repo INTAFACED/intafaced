@@ -1,14 +1,11 @@
-const hold = async (pg, name) => { const y = pg.getByRole('button',{name}).first(); await y.scrollIntoViewIfNeeded(); const bx = await y.boundingBox(); await pg.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
-globalThis.hold = hold;
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-for (let i=0;i<3;i++){ const b = page.getByRole('button',{name:/^(Language|Bahasa|Idioma)/}).first(); if (!(await b.count())) break; const w = await b.innerText(); if (/^Language/.test(w)) break; await b.click(); await page.waitForTimeout(2500); }
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('textbox',{name:'Product and price'}).fill('Late Opening 40'); await page.waitForTimeout(1200);
-await page.getByRole('button',{name:'Create link'}).click(); await page.waitForTimeout(6000);
-globalThis.href = await page.locator('a[href*="/pay/"]').first().getAttribute('href'); print('link', !!href);
-const b = await kit.another('laptop','buyer'); globalThis.buyer = b;
-await b.page.goto(href); await b.page.waitForTimeout(6000);
-await b.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await b.page.waitForTimeout(7000);
-await hold(b.page, /^Hold to pay/); await b.page.waitForTimeout(8000); await b.snap('09-buyer-paid');
-print((await b.page.locator('body').innerText()).slice(-300));
+await page.getByRole('button',{name:'← Get paid'}).click(); await page.waitForTimeout(2500);
+await page.getByRole('button',{name:/\+\$40/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:'Refund amount'}).fill('12.50'); await page.waitForTimeout(1200);
+await hold(page, /^Hold to refund/); await page.waitForTimeout(12000); await t.snap('10-seller-refunded');
+print('SELLER', (await page.locator('body').innerText()).slice(-500));
+const b = buyer; await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(5000);
+await b.go('/money'); await b.page.waitForTimeout(3000);
+await b.page.getByRole('button',{name:/^Pay somebody/}).first().click(); await b.page.waitForTimeout(6000); await b.snap('11-buyer-pay');
+const s = await b.page.locator('body').innerText(); const i = s.search(/Recent payments|Payments/i); print('BUYER', s.slice(i, i+500));
+print((await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Late Opening|refunded|Refunded/.test(x)).slice(0,5));
