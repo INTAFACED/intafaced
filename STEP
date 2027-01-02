@@ -1,11 +1,5 @@
-globalThis.names={};
-for (const [x,n] of [[b,'b'],[t,'t']]) {
-  const p=x.page;
-  await p.goto(kit.PUBLIC ? kit.PUBLIC+'/my/pay' : 'https://app.local-test.invalid/my/pay'); await x.settle(); await p.waitForTimeout(1500);
-  const f=p.getByRole('button',{name:'Let others find me'}).first();
-  if (await f.isVisible().catch(()=>false)) { await f.click(); await p.waitForTimeout(3000); }
-  const txt=await p.locator('body').innerText();
-  names[n]=(txt.match(/You are @(\S+)/)||[])[1];
-  print(n+' '+p.url()+' '+names[n]+' '+(txt.match(/Others can’t find @\S+/)||[''])[0]);
-  await x.snap('room-'+n);
-}
+const h=(await page.locator('body').innerText()).match(/you are\s+@(trader_\w+)/i)[1];
+const p=b.page;
+await p.getByLabel('Pay to').fill('ask '+h+' for 24 dinner'); await p.waitForTimeout(2500); await b.snap('ask2');
+await p.keyboard.press('Enter'); await p.waitForTimeout(2500); await b.snap('ask3');
+print((await p.locator('body').innerText()).slice(0,1800));
