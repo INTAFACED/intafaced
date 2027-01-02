@@ -1,3 +1,3 @@
-const r = await watch(() => me.page.getByRole('button', { name: 'Review', exact: true }).click({ timeout: 8000 }), 8000);
-await me.snap('09');
+const r = await watch(() => me.page.getByRole('button', { name: /Allow trading/ }).click({ timeout: 8000 }), 15000);
+await me.snap('10');
 return r;
