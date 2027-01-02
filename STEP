@@ -1,17 +1,5 @@
-const got = [];
-const f = async r => { const u = r.url(); if (/\/api\/.*(strategyRuns|account-summary|sub-accounts|balances|together)/.test(u)) { try { const s = await r.text(); const m = s.match(/499\.\d+/g); if (m) got.push(new URL(u).pathname.split('/').pop() + ' ' + [...new Set(m)].join(',')); } catch {} } };
-page.on('response', f);
-await page.reload(); await page.waitForTimeout(12000);
-await t.go('/money'); await page.waitForTimeout(6000);
-await t.snap('after-money');
+await t.go('/'); await page.waitForTimeout(6000);
+await t.snap('after-home');
 const m = await page.locator('body').innerText();
-const ideasRow = m.slice(m.indexOf('Ideas and copies'), m.indexOf('Ideas and copies')+80);
-await t.go('/'); await page.waitForTimeout(2000);
-await page.getByText('Backtest an idea').first().click(); await page.waitForTimeout(6000);
-await t.snap('after-lab');
-const lab = await page.locator('body').innerText();
-const row = page.getByRole('button', { name: /Withdraw|Stopped|Automated|stopped/ }).first();
-let pageText = '';
-if (await row.count()) { await row.click(); await page.waitForTimeout(6000); await t.snap('after-page'); pageText = (await page.locator('body').innerText()).slice(100,500); }
-page.off('response', f);
-return { got: [...new Set(got)], ideasRow, lab: lab.slice(lab.indexOf('8 May'), lab.indexOf('8 May')+500), pageText, btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,12) };
+const hits = m.split('\n').filter(l => /idea|499\.|still in|Withdraw/i.test(l));
+return hits;
