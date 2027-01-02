@@ -1,3 +1,0 @@
-t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'ETH', exact: true }).click(); await page.getByRole('textbox', { name: 'Amount' }).fill('0.0003'); await page.waitForTimeout(8000); await t.snap('g6-amount');
-await page.getByRole('button', { name: 'Review', exact: true }).last().click(); await page.waitForTimeout(8000); await t.snap('g7-review');
