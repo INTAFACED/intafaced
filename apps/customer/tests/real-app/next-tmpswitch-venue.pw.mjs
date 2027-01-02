@@ -27,14 +27,12 @@ test('a receipt on Home stays with the account that sent the order', async ({ pa
   await expect(receipt).toBeVisible(wait);
   await page.screenshot({ path: test.info().outputPath('1-own.png') });
   await page.evaluate((to) => window.__testWallet.setAccount(to), second.owner);
-  await page.waitForTimeout(4_000);
-  await page.screenshot({ path: test.info().outputPath('2-other.png') });
   await expect(says).toBeVisible(wait);
+  await page.screenshot({ path: test.info().outputPath('2-other.png') });
   await expect(receipt).toHaveCount(0);
   await page.evaluate(() => window.__testWallet.setAccount(null));
-  await page.waitForTimeout(4_000);
-  await page.screenshot({ path: test.info().outputPath('3-back.png') });
   await expect(receipt).toBeVisible(wait);
+  await page.screenshot({ path: test.info().outputPath('3-back.png') });
   await expect(says).toHaveCount(0);
   expect((await venueRecord(owner, '/order-history')).value).toHaveLength(1);
 });
