@@ -1,15 +1,23 @@
-const t0 = Date.now();
+await page.setViewportSize({ width: 1710, height: 980 });
+const close = page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true });
 const f = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
-await f.getByRole('button', { name: 'market', exact: true }).click();
-await f.getByRole('textbox', { name: 'Size' }).fill('500');
-await f.getByRole('button', { name: /^Review/ }).click();
-await page.waitForFunction(() => { const b = [...document.querySelectorAll('dialog.review .confirmFoot button')].find((x) => /^Confirm/.test(x.textContent)); return b && !b.disabled; }, null, { timeout: 15000 });
-const t1 = Date.now();
-await page.keyboard.press('Enter');
-await page.locator('.sentOne').first().waitFor({ timeout: 15000 });
-print('line after', Date.now() - t1, 'dialogs', await page.locator('dialog[open]').count());
+const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll('dialog.review .confirmFoot button')].find((x) => /^Confirm/.test(x.textContent)); return b && !b.disabled; }, null, { timeout: 15000, polling: 20 });
+const t0 = Date.now(); const times = [];
+for (let i = 0; i < 10; i++) {
+  const a = Date.now();
+  await f.getByRole('textbox', { name: 'Size' }).fill(String(100 + i));
+  await page.keyboard.press('Enter');
+  await ready();
+  const b = Date.now();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 15000, polling: 20 });
+  times.push([b - a, Date.now() - b]);
+}
+print('ten in', Date.now() - t0, JSON.stringify(times));
 print(await page.locator('.sent').innerText());
-await t.snap('02-line-early');
-await page.waitForTimeout(1500);
-print(await page.locator('.sent').innerText(), 'focus', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
-await t.snap('03-line');
+print(await t.book());
+await page.waitForTimeout(600);
+await t.snap('04-after-ten');
+await page.waitForTimeout(8000);
+print('later:', await page.locator('.sent').innerText());
+await t.snap('05-offer');
