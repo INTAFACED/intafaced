@@ -1,9 +1,7 @@
-await page.getByRole('textbox', { name: 'In the link $' }).fill('2.22');
-await page.getByRole('textbox', { name: 'For' }).last().fill('TEST back'); await kit.wait(1500);
-print(JSON.stringify((await kit.pressable(page)).match(/button "(Review|Hold|Make)[^"]*"/g)));
-await page.getByRole('button', { name: /^(Review|Make)/ }).last().click(); await kit.wait(6000);
-await t.snap('link-review');
-const b = page.getByRole('button', { name: /^Hold to/ }).last(); const r = await b.boundingBox();
-await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(15000);
-await t.snap('link-made');
-print(JSON.stringify(await kit.pressable(page)).slice(-400));
+await t.snap('link-open');
+await page.getByRole('button', { name: 'Take back' }).last().click(); await kit.wait(2500);
+print(JSON.stringify(await kit.pressable(page)).slice(-300));
+const b = page.getByRole('button', { name: /^Hold to/ }).last(); if (await b.count()) { const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); }
+await kit.wait(15000);
+await t.snap('link-taken-back');
+print((await kit.squash(page.locator('body'))).match(/.{0,120}(your link|taken back|Taken back|back to you).{0,120}/gi)?.slice(0,4).join(' || '));
