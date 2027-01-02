@@ -1,10 +1,5 @@
-await mm.close().catch(()=>{});
-await page.bringToFront();
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await page.waitForTimeout(9000);
-const r = await t.close('ETH');
-await page.waitForTimeout(3000);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Close my account', exact: true }).first().click(); await page.waitForTimeout(8000); await t.snap('a24-close');
+await t.snap('a24-home');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.ask('close my account'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(9000); await t.snap('a25-close');
 const d = await page.locator('body').innerText();
-return [String(r).slice(0,300), d.slice(d.lastIndexOf('Close my account')).slice(0,1800)];
+return [d.slice(-1500)];
