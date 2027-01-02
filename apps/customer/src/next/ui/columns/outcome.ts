@@ -177,11 +177,8 @@ export function outcomeOf(m: Move): Outcome {
             lead: `Arrived ${there}`,
             figure: got,
             under: gone,
-            line: m.forFees
-              ? `${listGot} for network fees, from ${from}`
-              : whose
-                ? `${listGot} from ${from}`
-                : `${listGot} arrived ${there}`,
+            ...(m.forFees ? { from: `From ${from}` } : {}),
+            line: m.forFees ? `${listGot} for network fees` : whose ? `${listGot} from ${from}` : `${listGot} arrived ${there}`,
           };
     case 'moving':
       if (got === null)
