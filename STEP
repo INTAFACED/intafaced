@@ -1,0 +1,34 @@
+// The beta's front writes this one word into each page beside the app. Here nothing stands in front of them, so the step does.
+const fs = await import('node:fs');
+const script = fs.readFileSync('tooling/beta/beta-tell-page.js', 'utf8');
+for (const size of ['laptop', 'phone']) {
+  t = await home(size);
+  const p = t.page;
+  for (const [name, at] of [['desks', '/'], ['record', '/'], ['payouts', '/desk']]) {
+    const where = `https://${name}.local-test.invalid`;
+    let sent = null;
+    await p.route(`${where}/**`, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/__beta/tell.js') return route.fulfill({ contentType: 'text/javascript', body: script });
+      if (url.pathname === '/__beta/tell') return route.fulfill({ json: { me: 'ann', letters: [] } });
+      if (url.pathname === '/__beta/tell/send') return ((sent = route.request().postDataJSON()), route.fulfill({ json: { arrived: true } }));
+      if (url.pathname.startsWith('/__beta/tell/')) return route.fulfill({ status: 204 });
+      if (route.request().resourceType() !== 'document') return route.fallback();
+      const got = await route.fetch();
+      const body = (await got.text()).replace('<html', '<html data-feedback=""').replace('<head>', '<head><script src="/__beta/tell.js" defer></script>');
+      return route.fulfill({ response: got, body });
+    });
+    await p.goto(where + at);
+    const button = p.locator('.bar .feedback');
+    await button.waitFor({ timeout: 90000 });
+    await p.waitForTimeout(2500);
+    await t.snap(`${name}-${size}`);
+    await (size === 'phone' ? button.tap() : button.click());
+    await p.locator('#beta-tell textarea').fill(`The button on ${name}`);
+    await p.waitForTimeout(800);
+    await p.keyboard.press('Enter');
+    await p.locator('#beta-tell .ok').waitFor({ timeout: 15000 });
+    await t.snap(`${name}-${size}-sent`);
+    print(name, size, sent?.typed, sent?.page?.where);
+  }
+}
