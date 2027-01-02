@@ -1,6 +1,13 @@
-const go = page.getByRole('button', { name: 'Let it trade', exact: true });
-await go.click(); await page.waitForTimeout(15000);
-for (let k=0;k<6;k++) { const more = page.getByRole('button', { name: 'Go on' }); if (await more.count()) { await more.click(); } await page.waitForTimeout(6000); }
-await t.snap('run-1');
-const tx = await page.locator('body').innerText();
-return { tx: tx.slice(0,1800), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,30) };
+const out = {};
+await t.snap('run-2');
+await page.getByRole('button', { name: 'Back' }).first().click(); await page.waitForTimeout(4000);
+await t.snap('ideas-list');
+let tx = await page.locator('body').innerText();
+out.list = tx.slice(tx.indexOf('Your ideas')-200, tx.indexOf('Your ideas')+900);
+await t.go('/money'); await page.waitForTimeout(6000); await t.snap('money-idea');
+tx = await page.locator('body').innerText();
+out.money = tx.slice(0,900); out.month = tx.slice(tx.indexOf('Month by month'), tx.indexOf('Month by month')+400);
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(6000); await t.snap('activity-idea');
+tx = await page.locator('body').innerText();
+out.activity = tx.slice(0,1500);
+return out;
