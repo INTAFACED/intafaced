@@ -1,9 +1,6 @@
-P.log = () => t.js(() => { window.__ev = []; const put = (x) => window.__ev.push(Math.round(performance.now()) + ' ' + x); const nm = (e) => (e?.ariaLabel || e?.innerText || e?.tagName || '').slice(0, 16).replace(/\s+/g, ' ');
- for (const k of ['touchstart','touchmove','touchend','touchcancel','click','popstate','focusin','focusout','input','keydown','beforeinput','gesturestart']) addEventListener(k, (e) => put(k + ' ' + nm(e.target) + (e.touches ? ' ' + [...e.changedTouches].map((x) => Math.round(x.clientX) + ',' + Math.round(x.clientY)) : '') + (k === 'input' ? '=' + e.target.value : '')), true);
- const b = history.back.bind(history); history.back = () => { put('BACK ' + new Error().stack.split('\n').slice(1, 5).join(' < ').replace(/https?:\/\/[^/]+/g, '')); b(); };
- visualViewport.addEventListener('resize', () => put('vv ' + Math.round(visualViewport.height) + '@' + Math.round(visualViewport.offsetTop))); return 1; });
-for (let i = 1; i <= 3; i++) {
-  await t.go('/home'); await t.there(/^(Buy Bitcoin|BTC)/, { most: 30000 }); await P.log(); await t.tap(/^Buy Bitcoin/); await kit.wait(1200);
-  const a = await t.there('Worth', { box: true }); await t.tap('Worth', { box: true }); await kit.wait(900); await t.keys('100'); await kit.wait(1200);
-  const b = await t.see('Worth', { box: true }); print(i, 'there', b.there, 'value', JSON.stringify(b.value), t.snap('k' + i), '\n', (await t.js(() => window.__ev)).join(' / ').slice(0, 1800));
-}
+await t.go('/home?x=' + Date.now()); await kit.wait(2500); print((await t.names()).slice(0, 200));
+await t.tap('Markets'); await kit.wait(1500); await t.tap(/^(Bitcoin|BTC)/); await kit.wait(1500); await t.tap('Long'); await kit.wait(1500); await P.log(); print(t.snap('hold-0'));
+const f = 'Worth'; await t.tap(f, { box: true }); await kit.wait(1500); await t.keys('100'); await kit.wait(800); print(t.snap('hold-1'), await t.state());
+const a = await t.js(() => { const h = [...document.querySelectorAll('.sh')].at(-1); const r = h.querySelector('.sh-head').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 60, top: visualViewport.offsetTop }; }); print(a);
+await t.js(() => { window.__ev.length = 0; setTimeout(() => document.activeElement.blur(), 2500); return 1; });
+await t.device.touch(60, 62 + (a.y - a.top), 4000); await kit.wait(1500); print(t.snap('hold-2')); print('sheets', await t.js(() => document.querySelectorAll('.sh.on').length)); print((await t.js(() => window.__ev)).join(' / ').slice(0, 2500));
