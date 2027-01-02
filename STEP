@@ -1,7 +1,10 @@
 const out={};
 const o=globalThis.old;
-await o.page.getByRole('button',{name:/Spending Partner bank/}).click(); await o.draws(6);
-out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>x.length<40&&x).slice(0,15);
-let s=await o.page.locator('body').innerText(); out.panel=s.slice(-500);
-await o.snap('p-older-spending');
+await o.page.getByRole('button',{name:'Move to your wallet'}).click(); await o.draws(8);
+await o.page.getByRole('button',{name:'The other way round'}).click().catch(e=>out.e=e.message.slice(0,100)); await o.draws(3);
+let s=await o.page.locator('body').innerText(); out.a=s.slice(s.indexOf('From\n'),s.indexOf('From\n')+300);
+await o.page.getByRole('textbox',{name:/Amount/}).fill('10').catch(async()=>{await o.page.getByRole('textbox').last().fill('10');}); await o.draws(3);
+await o.page.getByRole('button',{name:/^Review/}).first().click(); await o.draws(8); await o.snap('p-older-tospending-review');
+s=await o.page.locator('body').innerText(); out.r=s.slice(-400);
+out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>/hold|confirm|move|back/i.test(x)).slice(-5);
 return out;
