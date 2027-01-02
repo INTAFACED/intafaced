@@ -1,5 +1,4 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, ph = globalThis.ph ?? (await home('phone')), q = ph.page; globalThis.ph = ph;
-await s.snap('m3-code'); await o.evaluate(() => { window.__c = ''; navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await o.getByRole('button', { name: 'Copy link' }).click(); await sleep(400);
-const link = await o.evaluate(() => window.__c); print('link', link.replace(/0x[0-9a-f]+/i, '0x…'));
-await q.goto(`${kit.PUBLIC}/my/pay`); await sleep(2500); await q.getByRole('textbox', { name: 'Pay to' }).fill(link); await sleep(900); await q.getByText('Open checkout').click(); await sleep(3500);
-print('reads', (await kit.squash(q.locator('.till'))).slice(0, 400)); await ph.snap('m3-reads');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, ph = globalThis.ph, q = ph.page;
+const h = q.getByRole('button', { name: /^Hold to pay/ }).last(), b = await h.boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await sleep(2000); await q.mouse.up();
+for (let i = 0; i < 20 && !/Paid/.test(await kit.squash(o.locator('.till'))); i++) await sleep(1000);
+print('customer', (await kit.squash(q.locator('.till'))).slice(0, 250)); print('shop', (await kit.squash(o.locator('.till'))).slice(0, 250)); await s.snap('m4-shop'); await ph.snap('m4-customer');
