@@ -320,6 +320,8 @@ export interface MoveStep {
   words: string; // "Left your trading account"
   state: 'done' | 'now' | 'next' | 'failed';
   at: Time | null;
+  /** "5 Jan": the day a step waits for. Only a `next` one has it, as `now.words` writes it. */
+  due?: string;
 }
 /**
  * One move of money, from the first second to the last. It survives a reload and shows in every tab. It leaves the list of
