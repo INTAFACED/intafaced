@@ -96,9 +96,15 @@ export const SHARED = {
   'Asking…': 'Mengirim permintaan…',
   'The owner was asked to give {amount} back. Nothing has gone back yet.':
     'Permintaan refund {amount} sudah dikirim ke pemilik. Belum ada uang yang kembali.',
+  'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
+    'Kalau pemilik setuju, refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
+  'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.':
+    'Pemilik setuju. Refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
+  'The owner said yes. The refund hasn’t left yet.': 'Pemilik setuju. Refund belum dikirim.',
   'The owner said no to giving {amount} back.': 'Pemilik menolak refund {amount}.',
   'The owner wasn’t asked. Nothing has moved.': 'Permintaan belum terkirim ke pemilik. Tidak ada uang yang keluar.',
   'Not asked yet. Press again: the owner is asked once.': 'Belum terkirim. Tekan lagi: pemilik hanya menerima satu permintaan.',
+  'The owner is giving money of this sale back already.': 'Pemilik sudah memproses refund untuk transaksi ini.',
   'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
   '{who} asks to give {amount} back.': '{who} minta refund {amount}.',
   'Don’t give it back': 'Tolak',

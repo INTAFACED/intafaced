@@ -24,8 +24,26 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
       hush();
       type(to);
     };
+  // Dollars are there before the sale is final. A refund can be signed by then, and leaves only after it.
+  const waits = !sale.arrivedMs && !sale.cash;
+  if (ask?.agreed)
+    return (
+      <p role="status">
+        {say(
+          waits
+            ? 'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.'
+            : 'The owner said yes. The refund hasn’t left yet.',
+        )}
+      </p>
+    );
+  const after = waits ? <p>{say('If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.')}</p> : null;
   if (ask && !ask.no)
-    return <p role="status">{say('The owner was asked to give {amount} back. Nothing has gone back yet.', { amount: show(ask.minor) })}</p>;
+    return (
+      <>
+        <p role="status">{say('The owner was asked to give {amount} back. Nothing has gone back yet.', { amount: show(ask.minor) })}</p>
+        {after}
+      </>
+    );
   const no = ask ? <p role="status">{say('The owner said no to giving {amount} back.', { amount: show(ask.minor) })}</p> : null;
   if (left === '0') return no;
   if (!open)
@@ -59,6 +77,7 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
       </label>
       <Typed value={typed} set={write} busy={!!busy} />
       {over ? <p role="alert">{say('Only {amount} of this sale can still go back.', { amount: show(left) })}</p> : null}
+      {after}
       {bad ? <p role="alert">{heard(bad, 'The owner wasn’t asked. Nothing has moved.')}</p> : null}
       <button className="press" disabled={!minor || over || !!busy}>
         {busy ? say('Asking…') : minor && !over ? say('Ask for {amount} back', { amount: show(minor) }) : say('Ask the owner for a refund')}
