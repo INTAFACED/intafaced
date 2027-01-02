@@ -1,68 +1,9 @@
-const errs = []; const step = async (name, fn) => { try { await fn(); } catch (e) { print('STEP FAIL', name, e.message.slice(0, 500)); } };
-const home0 = new URL('/my/get-paid', page.url()).href;
-const words = async (b, n = 1000) => (await b.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g, '0x…').replace(/\n+/g, ' | ').slice(0, n);
-const shot = (b, name) => b.screenshot({ path: `${kit.out ?? '.'}/${name}.png`, fullPage: true, timeout: 60000 }).catch((e) => print('shot', name, e.message.slice(0, 80)));
-const make = async (text, amount) => {
-  await page.goto(home0); await page.waitForTimeout(4000);
-  await page.getByLabel('Product and price').fill(text); await page.waitForTimeout(800);
-  const chip = page.getByRole('button', { name: new RegExp('one-time ' + text.replace(/ \d+$/, '')) });
-  if (await chip.count()) { await chip.first().click(); await page.waitForTimeout(500); }
-  await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(5000);
-  return page.locator('a[href*="/pay/"]').first().evaluate((x) => x.href);
-};
-const browser = (await kit.webShop()).browser;
-const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, ignoreHTTPSErrors: true };
-const buyer = async (url, opts = phone) => {
-  const c = await browser.newContext(opts); const s = { c, sends: 0, mode: 'ok' };
-  await c.route('**/*', async (r) => { const d = r.request().postData() ?? '';
-    if (d.includes('"eth_sendRawTransaction"')) { s.sends++;
-      if (s.mode === 'no') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(d).id ?? 1, error: { code: 4001, message: 'User rejected the request.' } }) });
-      if (s.mode === 'hold') return; }
-    return r.fallback(); });
-  s.b = await c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(6000); return s;
-};
-const press = async (b, re) => { const h = b.getByRole('button', { name: re }).first(); await h.waitFor({ timeout: 30000 }); await h.click(); };
-
-await step('wallet says no, then refund whole', async () => {
-  const url = await make('Desk lamp 12');
-  const s = await buyer(url); await shot(s.b, 'n1-page');
-  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(6000); s.mode = 'no'; await press(s.b, /^Pay \$/); await s.b.waitForTimeout(9000);
-  print('AFTER NO', await words(s.b), 'sends', s.sends); await shot(s.b, 'n2-no');
-  s.mode = 'ok'; await press(s.b, /^Send \$/); await s.b.waitForTimeout(20000); print('AFTER SEND', await words(s.b, 600), 'sends', s.sends); await shot(s.b, 'n3-sent');
-  await s.b.waitForTimeout(45000);
-  await page.goto(home0); await page.waitForTimeout(6000); await t.snap('n4-seller');
-  print('SELLER', await words(page, 1500));
-  const row = page.locator('.gr-row', { hasText: /\$12\.00|Desk lamp/ }).first(); await row.click(); await page.waitForTimeout(3000); await t.snap('n5-payment');
-  print('PAYMENT', await words(page, 1200), JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-8)));
-  await press(page, /^Refund/); await page.waitForTimeout(2000); await t.snap('n6-refund');
-  const hold = page.getByRole('button', { name: /^Hold to refund/ }); await hold.waitFor();
-  print('REFUND', await words(page, 900));
-  const bx = await hold.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up();
-  await page.waitForTimeout(40000); await s.b.reload(); await s.b.waitForTimeout(9000);
-  print('BUYER AFTER REFUND', await words(s.b, 700)); await shot(s.b, 'n7-refunded');
-  await page.waitForTimeout(100); await t.snap('n8-seller-after'); print('SELLER AFTER', await words(page, 800));
-});
-
-await step('signed and closed the page', async () => {
-  const url = await make('Tea tin 9');
-  const s = await buyer(url);
-  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(6000); s.mode = 'hold'; await press(s.b, /^Pay \$/); await s.b.waitForTimeout(6000);
-  print('WHILE HELD', await words(s.b, 700), 'sends', s.sends); await s.b.close();
-  const other = await buyer(url); print('OTHER BROWSER', await words(other.b, 700)); await shot(other.b, 'c1-other');
-  s.mode = 'ok'; s.b = await s.c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(8000);
-  print('BACK', await words(s.b, 900)); await shot(s.b, 'c2-back');
-  await press(s.b, /^Send \$/); await s.b.waitForTimeout(25000); print('SENT', await words(s.b, 600), 'sends', s.sends); await shot(s.b, 'c3-sent');
-  await other.b.reload(); await other.b.waitForTimeout(8000); print('OTHER AFTER', await words(other.b, 500));
-  await page.goto(home0); await page.waitForTimeout(8000); await t.snap('c4-seller'); print('SELLER', await words(page, 1500));
-});
-
-await step('above $1000 on a phone, and a changed address', async () => {
-  const url = await make('Camera 1200');
-  const s = await buyer(url); print('BIG', await words(s.b, 1100)); await shot(s.b, 'k1-big');
-  const over = await s.b.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); print('wider than the phone by', over);
-  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(7000); print('BIG STEP', await words(s.b, 1200)); await shot(s.b, 'k1b-six');
-  print('wider after', await s.b.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
-  const u = new URL(url); const hash = u.hash.replace(/(#to=0x)([0-9a-fA-F])/, (_, a, ch) => a + (ch === '1' ? '2' : '1'));
-  print('address changed', hash !== u.hash); u.hash = hash;
-  const bad = await buyer(u.href); print('CHANGED', await words(bad.b, 900)); await shot(bad.b, 'k2-changed');
-});
+// What the browser says when the app was changing pages itself, once; then the step goes on.
+const ph = await kit.another('phone');
+await ph.page.goto(kit.PUBLIC + '/home'); await ph.settle();
+const real = ph.page.goto.bind(ph.page);
+let tries = 0;
+ph.page.goto = (...to) => (tries++ === 0 ? Promise.reject(new Error('page.goto: net::ERR_ABORTED at ' + to[0])) : real(...to));
+print('close: ' + (await ph.close('SOL').catch((e) => String(e.message).slice(0, 120))) + ' | tries ' + tries);
+ph.page.goto = real;
+for (const coin of ['ETH', 'SOL']) print('long ' + coin + ': ' + (await ph.long(coin, 300).catch((e) => 'FAILED ' + String(e.message).slice(0, 120))));
