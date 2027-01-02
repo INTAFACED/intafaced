@@ -1,0 +1,15 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.getByText('Open the desk', { exact: true }).click();
+const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
+await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
+const out = [];
+for (const w of [1710, 5120]) {
+  await page.setViewportSize({ width: w, height: w === 1710 ? 980 : 1310 }); await page.waitForTimeout(1500);
+  await add.click(); await page.waitForTimeout(400);
+  for (const b of await d.getByRole('button').all()) { await b.focus(); await page.waitForTimeout(50);
+    const bad = await page.evaluate(() => { const m = [...document.querySelectorAll('.addPlaces > i')].map((e) => e.getBoundingClientRect()), p = document.querySelector('.deskAdd').getBoundingClientRect(); let n = 0, hid = 0, off = 0; m.forEach((a, i) => { if (a.bottom > p.top && a.top < p.bottom && a.right > p.left && a.left < p.right) hid++; if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) off++; m.slice(i + 1).forEach((c) => { if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) n++; }); }); return [n, hid, off].join('/'); });
+    if (bad !== '0/0/0') out.push(w + ' ' + (await b.locator('b').innerText()) + ' ' + bad); }
+  if (w === 1710) { await d.getByRole('button', { name: /^Depth/ }).focus(); await page.waitForTimeout(300); await t.snap('seams3'); }
+  await page.keyboard.press('Escape');
+}
+print('overlap/hidden/off', out);
