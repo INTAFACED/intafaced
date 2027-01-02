@@ -1,4 +1,11 @@
-print(JSON.stringify(await page.evaluate(async () => { let past = null; for (const root of document.querySelectorAll('.summit')) { let f = root[Object.keys(root).find((k) => k.startsWith('__reactFiber'))]; for (let i = 0; f && i < 60; i++, f = f.return) { const v = f.memoizedProps?.value; if (v && v.desk && v.real) past = v; } }
-  const p = past.real.longAgo, H = 3600000, now = Date.now(), out = [], keep = window.fetch; const bodies = []; window.fetch = async (...a) => { const r = await keep(...a); const u = String(a[0]?.url ?? a[0]); if (/candles/.test(u) && /before/.test(u)) { const x = await r.clone().text(); bodies.push([u.slice(-70), r.status, x.length, x.slice(0, 200), x.slice(-420)]); } return r; };
-  for (const [n, b] of [['now', now], ['now-1h', now - H], ['top', Math.floor(now / H) * H], ['now+1m', now + 60000]]) { const r = await p.page('ETH-PERP', '1h', b); out.push([n, r?.length ?? null, r?.at(-1)?.t]); }
-  window.fetch = keep; return { out, bodies, strips: [...past.desk.tape.strips].map(([k, s]) => [k, s.rows.length, s.why, !!s.busy]) }; })));
+t = await home('laptop'); page = t.page; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3500);
+const seen = []; const t0 = Date.now(), st = new Map();
+page.on('request', (r) => { if (/before=/.test(r.url())) st.set(r, Date.now()); });
+page.on('requestfailed', (r) => { if (st.has(r)) seen.push(['FAILED', r.url().slice(-90), st.get(r) - t0, Date.now() - t0, r.failure()?.errorText]); });
+page.on('response', async (r) => { if (!st.has(r.request())) return; const b = await r.text().catch(() => '?'); seen.push([r.status(), r.url().replace(/.*symbol=/, ''), st.get(r.request()) - t0, Date.now() - t0, b.length, r.status() === 200 ? '' : b.slice(0, 200)]); });
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
+await page.mouse.click(c.x + c.width * 0.4, c.y + c.height * 0.3, { button: 'right' }); await page.waitForTimeout(500);
+await page.getByRole('menuitem', { name: 'Replay from this candle' }).click(); print('clicked', Date.now() - t0);
+for (const w of [700, 1500, 3000, 4000]) { await page.waitForTimeout(w); print(Date.now() - t0, (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').slice(0, 60), (await page.locator('body').innerText()).match(/Loading…/g)?.length ?? 0); }
+print(seen.map((x) => x.join(' | ')).join('\n')); print(await t.snap('entry'));
