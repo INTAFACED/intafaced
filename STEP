@@ -1,9 +1,7 @@
-const mm = await kit.metamask();
-S.mm = mm; S.who = kit.freshTester();
-await kit.signUp(mm.t, S.who);
-await mm.t.go('/my/get-paid');
-const p = mm.t.page;
-await p.getByRole('textbox').first().fill('Logo design 20 once');
-await kit.wait(800);
-await mm.t.snap('10-typed');
-print((await p.getByRole('button').allInnerTexts()).join(' | ').slice(0, 900));
+const { mm } = S; const p = mm.t.page;
+await p.getByRole('button', { name: /one-time/ }).first().click();
+await kit.wait(2500);
+await mm.t.snap('11-made');
+print(p.url()); print((await p.locator('body').innerText()).slice(0, 1200));
+S.link = (await p.locator('body').innerText()).match(/\/p(?:ay)?\/[A-Za-z0-9_-]{8,}/)?.[0]; print('link', S.link);
+print(await p.evaluate(() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).join(' ').slice(0,600)));
