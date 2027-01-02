@@ -1,10 +1,12 @@
 const W = globalThis.W, m = W.mac, ph = W.ph;
 await Promise.all([ (async () => { try {
-  await m.getByRole('button', { name: 'Bitcoin', exact: true }).last().click(); await kit.wait(1500); await m.snap('13-rest'); print('MAC', await kit.pressable(m));
-  await m.locator('button').filter({ hasText: /^Close( position| the rest| all)?$/ }).last().click(); await kit.wait(1000); print('MAC', await kit.pressable(m)); await W.hold(m); await kit.wait(5000); await m.snap('13-closed'); print('MAC', await W.top(m, 900)); print(m.log.splice(0).join('\n'));
- } catch (e) { await m.snap('13-error'); print('MAC ERROR', kit.why(e), await kit.pressable(m)); } })(),
+  await m.goto('/trade/futures'); await kit.wait(6000); await m.snap('20-desk'); print('MAC desk', (await kit.pressable(m)).slice(0, 1800));
+  print('MAC desk select', await m.evaluate(() => { const o = {}; for (const e of document.querySelectorAll('*')) { const s = getComputedStyle(e); if (s.userSelect === 'none' && s.webkitUserSelect !== 'none') { const k = e.tagName + '.' + String(e.className?.baseVal ?? e.className).slice(0, 30); o[k] = (o[k] ?? 0) + 1; } } return o; }));
+  const c = await m.locator('.plot canvas').last().boundingBox(); print('chart', c);
+  await m.mouse.move(c.x + 200, c.y + 150); await m.mouse.down(); await m.mouse.move(c.x - 150, c.y + 260, { steps: 8 }); await m.mouse.up(); print('chart drag selects', JSON.stringify(await m.evaluate(() => String(getSelection()).slice(0, 200))));
+  await m.keyboard.press('Meta+k'); await kit.wait(800); print('Cmd K', await m.evaluate(() => document.activeElement?.ariaLabel)); await m.keyboard.type('long btc 200 stop 2%', { delay: 20 }); await kit.wait(2000); await m.snap('21-cmdk'); print('MAC', (await kit.pressable(m)).slice(0, 900)); print(m.log.splice(0).join('\n'));
+ } catch (e) { await m.snap('20-error'); print('MAC ERROR', kit.why(e), (await kit.pressable(m)).slice(0, 900)); } })(),
  (async () => { try {
-  await ph.getByRole('button', { name: 'Yes, tell me' }).tap(); await kit.wait(2000); await ph.snap('14-tell'); print('PHONE', await kit.pressable(ph)); print('PHONE', (await ph.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(-500));
-  print('push', await ph.evaluate(() => [typeof PushManager, typeof Notification, 'serviceWorker' in navigator, navigator.standalone]));
-  await ph.goto('/money'); await kit.wait(4000); await ph.snap('15-money'); print('PHONE', await kit.pressable(ph)); print(ph.log.splice(0).join('\n'));
- } catch (e) { await ph.snap('14-error'); print('PHONE ERROR', kit.why(e), await kit.pressable(ph)); } })() ]);
+  await ph.getByRole('button', { name: 'Transfer from Trading' }).tap(); await kit.wait(1500); await ph.snap('16-out'); print('PHONE', await kit.pressable(ph)); print('PHONE', await W.top(ph, 600));
+  print('fields', await ph.evaluate(() => [...document.querySelectorAll('input,textarea,select')].filter((e) => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => [e.ariaLabel || e.labels?.[0]?.innerText || e.name, getComputedStyle(e).fontSize])));
+ } catch (e) { await ph.snap('16-error'); print('PHONE ERROR', kit.why(e), await kit.pressable(ph)); } })() ]);
