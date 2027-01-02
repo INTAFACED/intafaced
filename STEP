@@ -1,4 +1,5 @@
 const o = globalThis.__b;
-await o.page.getByRole('button', { name: /^INTAFACED/ }).first().scrollIntoViewIfNeeded(); await kit.wait(1500);
+const b = o.page.getByRole('button', { name: /INTAFACED.*Frozen|Pay by card/ }).first();
+print(await b.count(), (await b.innerText().catch(e=>e.message)).slice(0,200), await b.getAttribute('aria-label').catch(()=>null));
+await b.evaluate((e) => e.scrollIntoView({ block: 'center' })); await kit.wait(2000);
 await o.snap('p-pay-card');
-print(await o.page.getByRole('button', { name: /^INTAFACED/ }).first().innerText());
