@@ -1,3 +1,4 @@
 t = await open('phone'); const p = t.page;
-await p.getByRole('textbox', {name:'Call it'}).fill('test key'); await p.getByRole('button', {name:'Make my passkey'}).click(); await p.waitForTimeout(8000);
-print((await p.getByRole('dialog').last().innerText()).slice(0,600)); print((await kit.pressable(p)).slice(0,600));
+await p.getByRole('button', {name:'Not now'}).click(); await p.waitForTimeout(1500);
+const f = p.getByRole('button', {name:/Freeze everything/}); if (!(await f.count())) { await p.getByRole('button', {name:'Your account'}).click(); await p.waitForTimeout(2000); }
+await f.click(); await p.waitForTimeout(3000); print((await p.getByRole('dialog').last().innerText()).slice(0,1200)); print((await kit.pressable(p)).slice(0,600));
