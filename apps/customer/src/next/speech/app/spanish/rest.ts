@@ -139,6 +139,11 @@ export default {
   'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagas a {name} {amount} {often}, el próximo el {day}.',
   'You pay {name} {amount} {often} already.': 'Ya le pagas a {name} {amount} {often}.',
   'This one goes on top of that.': 'Este va aparte.',
+  'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Otra billetera: …{is}. La última vez le pagaste a {name} en …{was}. Primero confírmalo por teléfono o en persona.',
+  'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Otra billetera: …{is}. La última vez que le pagaste a {name} desde este dispositivo fue en …{was}. Primero confírmalo por teléfono o en persona.',
+  'You already sent them {amount} on {day}, {time}.': 'Ya le enviaste {amount} el {day}, {time}.',
   'Usually settled within a minute.': 'Suele liquidarse en un minuto.',
   'Usually settled within {n} minutes.': 'Suele liquidarse en {n} minutos.',
   '{gone} of {all} went out, {paid} in all.': 'Salieron {gone} de {all}, {paid} en total.',
