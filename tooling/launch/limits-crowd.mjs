@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
 import { parentPort, workerData } from 'node:worker_threads';
+import { figures, worst } from './exits.mjs';
 import { MARKET, Person } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { pause } from './stack.mjs';
@@ -20,12 +21,14 @@ const FIGURES = { balances: 'balance', 'account-summary': 'account', positions: 
 /** Somebody looks at Home this often, which reads back what their account did before. */
 const HOME_EVERY_MS = 300_000;
 const BUSY_TRADES = 9_000;
+/** Somebody who can't connect presses again for so long. */
+const PATIENCE_MS = 300_000;
 /** A whole round of a trader: in with a stop, a nearer one and the old one gone, an order that waits, taken back, and out again. */
 const ROUND_MS = 45_000;
 
 /** The exchange's own name of an order (`venueClientOrderId` in packages/venue-contracts). */
 export const orderName = (key) => `0x${createHash('sha256').update(`${venueId}\0${key}`).digest('hex').slice(0, 32)}`;
-const figures = (price) => String(Number(price.toPrecision(5)));
+const TICK = '0.1';
 
 let refusals = new Map();
 const count = (words) => refusals.set(words, (refusals.get(words) ?? 0) + 1);
@@ -150,22 +153,23 @@ class Somebody extends Person {
     const market = { kind: 'place_order', symbol: MARKET, amount, type: 'market', timeInForce: 'IOC', builderFee: null };
     const limit = { ...market, side: 'buy', type: 'limit', timeInForce: 'GTC', price: figures(near * 0.8), reduceOnly: false };
     const entry = { ...market, side: 'buy', price: figures(near * 1.03), reduceOnly: false, clientOrderKey: `${key}:entry` };
+    const [far, close] = [figures(near * 0.95), figures(near * 0.96)];
     const stop = {
       ...market,
       side: 'sell',
-      price: figures(near * 0.85),
+      price: worst('sell', far, TICK),
       reduceOnly: true,
       clientOrderKey: `${key}:stop_loss`,
       parentClientOrderKey: `${key}:entry`,
-      trigger: { price: figures(near * 0.95), source: 'mark', role: 'stop_loss' },
+      trigger: { price: far, source: 'mark', role: 'stop_loss' },
     };
     // As the app moves one at this exchange: the new one stands first, then the old one goes.
     const nearer = {
       ...stop,
-      price: figures(near * 0.86),
+      price: worst('sell', close, TICK),
       clientOrderKey: `${key}:nearer`,
       parentClientOrderKey: null,
-      trigger: { ...stop.trigger, price: figures(near * 0.96) },
+      trigger: { ...stop.trigger, price: close },
     };
     return [
       ['order', { kind: 'place_orders', actionKey: key, orders: [entry, stop] }, key],
@@ -181,9 +185,9 @@ class Somebody extends Person {
     for (const [what, intent, of] of steps) {
       const from = Date.now();
       const ok = await this.press(what, intent, of);
+      await pause(Math.max(500, ROUND_MS / steps.length - (Date.now() - from)));
       // Who isn't in has nothing to move or to close.
       if (!ok && intent.kind === 'place_orders') return;
-      await pause(Math.max(500, ROUND_MS / steps.length - (Date.now() - from)));
     }
   }
   /** In with a stop, and from then on they only look: what they have moves with every price. */
@@ -210,8 +214,10 @@ const pay = (many) => async (owner, amount) => {
 async function come(i) {
   const person = new Somebody(`limits${tag}x${i}`, i);
   await person.signUp();
+  const from = Date.now();
   // One of them comes with the past of somebody who trades for a living.
-  await person.openWallet('10000', { pay: pay(i === people - 1 ? BUSY_TRADES : 200) });
+  await person.openWallet('10000', { pay: pay(i === people - 1 ? BUSY_TRADES : 200), patience: PATIENCE_MS });
+  tell({ gotIn: Date.now() - from });
   person.cameAt = Date.now();
   here.push(person);
   void person.keepDeskOpen();

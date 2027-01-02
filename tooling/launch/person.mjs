@@ -158,19 +158,30 @@ export class Person {
     if (sent.outcome?.accepted !== true) throw new Error(`${intent.kind} was not taken: ${JSON.stringify(sent).slice(0, 400)}`);
   }
   /** Connects the wallet, puts money at the exchange and gives the desk's key and our fee their permission. */
-  async openWallet(amount = '10000', { pay = deposit } = {}) {
+  async openWallet(amount = '10000', { pay = deposit, patience = 0 } = {}) {
+    const until = Date.now() + patience;
+    /** Nothing was sent where the exchange can't be asked, so whoever waits presses again. */
+    const again = async (step) => {
+      for (;;)
+        try {
+          return await step();
+        } catch (err) {
+          if (Date.now() > until || !/answered 503/.test(err.message)) throw err;
+          await pause(2_000);
+        }
+    };
     const protocol = (what, input) => this.must('POST', `/api/protocol/trpc/venueWallet.${what}`, input);
     const { message, challenge } = await protocol('challenge', { address: this.wallet.address, origin: SITE });
     await protocol('open', { challenge, signature: await this.wallet.signMessage({ message }) });
     await pay(this.owner, amount);
     await opensWithLeverage(this);
     await this.sign(
-      await this.must('POST', '/api/v1/venue/session/start', { owner: this.owner, agentAddress: this.desk.address }),
+      await again(() => this.must('POST', '/api/v1/venue/session/start', { owner: this.owner, agentAddress: this.desk.address })),
       this.wallet,
     );
-    const { builder } = await this.must('GET', '/api/v1/venue/status');
-    if (builder)
-      await this.act({ kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps }, `launch:fee:${this.owner}`);
+    const { builder } = await again(() => this.must('GET', '/api/v1/venue/status'));
+    const fee = builder && { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps };
+    if (fee) await again(() => this.act(fee, `launch:fee:${this.owner}`));
     return this;
   }
   async byDesk(intent, actionKey) {

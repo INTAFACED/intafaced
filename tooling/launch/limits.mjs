@@ -70,6 +70,7 @@ export async function limits({ note, fail, ca, report }) {
   const presses = [];
   const reports = [];
   const out = [];
+  const waits = [];
   const come = (people, traders) =>
     new Promise((yes, no) => {
       const workerData = { ca, desk: plan, people, traders, tag: randomBytes(3).toString('hex'), venueId: venue.id, door: DOOR };
@@ -81,6 +82,7 @@ export async function limits({ note, fail, ca, report }) {
         else if (one.pressed) presses.push(one);
         else if (one.report) reports.push(one.report);
         else if (one.stayedOut) out.push(one.stayedOut);
+        else if (one.gotIn) waits.push(one.gotIn);
       });
     });
   const everybody = (what) => crowds.forEach((crowd) => crowd.postMessage(what));
@@ -176,6 +178,10 @@ export async function limits({ note, fail, ca, report }) {
       await come(group, traders);
       before += group;
     }
+    const wait = waits.splice(0).sort((a, b) => a - b);
+    note(
+      `${people} people are in; the newest connected a wallet and opened their desk in ${seconds(at(wait, 0.5))}, the slowest in ${seconds(wait.at(-1) ?? 0)}`,
+    );
     await pause(SETTLE_MS);
     const row = await look(`${people} people`, LOOK_MS);
     if (people !== HELD) continue;
