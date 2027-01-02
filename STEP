@@ -1,6 +1,4 @@
 const r=[];
-await page.locator('button:visible',{hasText:/^Irme$/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
-await t.snap('32-es-walk-away');
-const d = page.locator('[role=dialog]:visible');
-r.push(((await d.count()) ? (await d.allInnerTexts()).join(' // ') : await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
+await page.keyboard.press('Escape');
+globalThis.ph2 = await home('phone'); const p = globalThis.ph2.page || null; r.push('keys '+Object.keys(globalThis.ph2).join(','));
 return r.join('\n');
