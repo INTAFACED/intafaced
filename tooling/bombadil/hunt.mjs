@@ -5,7 +5,8 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import path from 'node:path';
 import { play } from './play.mjs';
 import { beganAt, core, likely, pressed, shorten } from './shorten.mjs';
-import { belongs, RULES, shortStory, story } from './tested.mjs';
+import { belongs, reached, RULES, shortStory, story } from './tested.mjs';
+import { STARTS } from './world.mjs';
 
 const statesOf = (run) =>
   readFileSync(`${run.out}.jsonl`, 'utf8')
@@ -75,17 +76,41 @@ const sum = (all) => {
 };
 
 /**
- * Many short games, each from the same start, as a long one takes too long to make short again. `minutes` of them, and `within` minutes everything is over,
+ * Where the games of a night begin: first where the last night came least, by the situations each start is there for, then round all the others, and the
+ * three it came least to once more. `last`: how many games met each situation then. Null: nobody knows, so they go round as they stand in the table.
+ */
+export function startsAfter(last) {
+  const all = Object.keys(STARTS);
+  if (!last) return all;
+  const came = (start) =>
+    STARTS[start].reaches.reduce((sum, what) => sum + Math.min(last[what] ?? 0, 20), 0) / STARTS[start].reaches.length;
+  const least = all.toSorted((a, b) => came(a) - came(b));
+  return [...least, ...least.slice(0, 3)];
+}
+
+/**
+ * Many short games, as a long one takes too long to make short again. Each begins at the next of `starts`, the first at number `from`, or all at `start`. `minutes` of them, and `within` minutes everything is over,
  * the making short too. `into` gets report.md, the faults as JSON and a picture of each. Who may read it is left to the caller.
  */
-export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print = () => {}, ...how }) {
+export async function hunt({
+  kit,
+  into,
+  minutes = 4,
+  within = 8,
+  game = 1,
+  print = () => {},
+  start = null,
+  starts = start ? [start] : startsAfter(null),
+  from = 0,
+  ...how
+}) {
   mkdirSync(into, { recursive: true });
   const ends = Date.now() + within * 60_000;
   const left = () => (ends - Date.now()) / 60_000;
   const games = [];
   const met = new Map();
   for (let played = 0; played < minutes && left() > game + 0.3; played += game) {
-    const run = await play({ kit, minutes: game, ...how });
+    const run = await play({ kit, minutes: game, ...how, start: starts[(from + games.length) % starts.length] });
     games.push(run);
     for (const [rule, { at, times }] of Object.entries(run.broken)) {
       const had = met.get(rule);
@@ -108,7 +133,9 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
     print(RULES[rule]?.private === false ? `shrinking ${rule}` : 'shrinking what is near money');
-    const short = await shortest({ kit, rule, met: all, minutes: time, how });
+    // The same presses say nothing at another beginning, so only the games that began where this one did are played again, and from there.
+    const same = all.filter((one) => one.run.start === run.start);
+    const short = await shortest({ kit, rule, met: same, minutes: time, how: { ...how, start: run.start } });
     const small = short.run ? statesOf(short.run) : null;
     const end = small ? short.run.broken[rule].at : at;
     // The last look before it too: after a crash the page stands empty.
@@ -156,6 +183,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       error,
       times,
       games: all.length,
+      start: run.start,
       again: !!small,
       steps: small ? steps : steps.slice(-25),
       tries: short.tries,
@@ -169,6 +197,9 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   const facts = {
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
+    phone: how.size?.[0] < 700,
+    starts: games.map((one) => one.start),
+    situations: sum(games.map((one) => one.situations)),
     tested,
     untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where, how.mood === 'two people')),
     orders: sum(games.map((one) => one.orders)),
@@ -192,13 +223,14 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
+    `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
     ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>
       [
         `\n## ${RULES[f.rule]?.is ?? f.rule}`,
-        `In ${f.games} of ${facts.games} games. ${f.says}`,
+        `In ${f.games} of ${facts.games} games, this one began at "${f.start}". ${f.says}`,
         f.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps:',
         ...f.steps,
         ...(f.error ? ['', f.error.slice(0, 1200)] : []),
