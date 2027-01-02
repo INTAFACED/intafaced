@@ -1,10 +1,10 @@
-// The same hold as the person's, first after the pause between two steps, and again right away.
-const s0 = await me.page.evaluate(() => { seen.length = 0; const b = document.querySelector('button.hold'); return [Math.round(performance.now()), document.hidden, document.hasFocus(), b.getAttribute('aria-disabled')]; });
-const r = await me.page.locator('button.hold').boundingBox();
-await me.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-await me.page.mouse.down();
-await me.page.waitForTimeout(1600);
-await me.page.mouse.up();
-await me.page.waitForTimeout(900);
-await me.snap('06');
-return JSON.stringify([s0, await me.page.evaluate(() => seen)]).replaceAll('],[', '],\n[');
+await me.page.goto('/desk');
+await me.page.waitForTimeout(4000);
+const b = me.page.getByRole('textbox', { name: /size/i }).first();
+await b.click(); await b.fill('100');
+await me.page.waitForTimeout(1500);
+await me.snap('07');
+const names = (await me.page.getByRole('button').allInnerTexts()).filter((x) => /review/i.test(x));
+globalThis.pos = await me.page.getByRole('button', { name: /^Review/ }).last().boundingBox();
+await me.page.evaluate(() => { globalThis.log = []; for (const k of ['pointerdown','pointerup','click']) addEventListener(k, (e) => log.push([Math.round(performance.now()), k, (e.target?.innerText||e.target?.tagName||'').slice(0,30), e.target?.closest?.('button')?.getAttribute('aria-disabled')]), true); });
+return JSON.stringify([names, pos]);
