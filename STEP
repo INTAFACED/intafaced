@@ -1,0 +1,19 @@
+const laptop = await open('laptop');
+for (const [words, name] of [['long ETH $500', 'eth'], ['long SOL $100', 'sol']]) {
+  await laptop.go('/home');
+  print(name, 'search:', await laptop.ask(words));
+  await laptop.snap(`${name}-search`);
+  const rows = await laptop.page.getByRole('option').filter({ visible: true }).allInnerTexts();
+  print(name, 'options:', JSON.stringify(rows));
+  const line = laptop.page.getByRole('option', { disabled: false }).filter({ visible: true }).filter({ hasText: /stop [\d.,]+/ }).first();
+  await line.click();
+  await laptop.page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).first().click();
+  await laptop.page.waitForTimeout(4000);
+  print(name, 'review:', (await laptop.page.locator('.form.review').last().innerText()).replace(/\s+/g, ' '));
+  print(name, 'page:', (await laptop.page.locator('body').innerText()).match(/Stop loss [−-]\$[\d.,]+[^\n]*/g));
+  await laptop.snap(`${name}-review`);
+}
+const phone = await open('phone');
+await phone.go('/home');
+print('phone search:', await phone.ask('long ETH $500'));
+await phone.snap('phone-search');
