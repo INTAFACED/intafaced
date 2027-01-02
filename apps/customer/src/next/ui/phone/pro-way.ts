@@ -42,7 +42,9 @@ const offered = (plug: Plug | undefined): boolean => !!plug && plug.mode !== 'wa
 export function usePro(plug: Plug | undefined): ProChoice & { set(next: Partial<ProChoice>): void } {
   const of = store(plug),
     now = choiceOf(known(useLive(of)));
-  return { on: now.on && offered(plug), left: now.left, set: (next) => of.set({ ...choiceOf(known(of.read())), ...next }) };
+  // A past moment has only this one: the calm page tells of the account of now.
+  const past = plug?.mode === 'practice' && plug.replayAt !== undefined;
+  return { on: past || (now.on && offered(plug)), left: now.left, set: (next) => of.set({ ...choiceOf(known(of.read())), ...next }) };
 }
 export interface ProProps {
   page: Extract<Page, { k: 'trade' }>;
