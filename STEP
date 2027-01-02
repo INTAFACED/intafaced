@@ -1,4 +1,4 @@
 globalThis.say = print;
-await rep(); await yesAll('yes',20); await kit.wait(5000); await owed('repay, yes');
-// the same room, another way out: the phone-like "back" of the browser
-await borrow(); await p.goBack(); await kit.wait(2000); say('now at', p.url()); await yesAll('LATE',20); await kit.wait(6000); await owed('borrow, browser back, late yes');
+await p.goto(kit.PUBLIC+'/home'); await kit.wait(3000); await p.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(1500);
+await p.getByRole('button',{name:/Add an authenticator/}).first().click(); await kit.wait(2500); await btns();
+say('fields', await p.getByRole('textbox').count(), (await p.locator('input').evaluateAll(l=>l.filter(i=>i.offsetParent).map(i=>i.type+':'+(i.getAttribute('aria-label')||i.placeholder||i.name)))).join(' | '));
