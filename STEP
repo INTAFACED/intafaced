@@ -1,6 +1,10 @@
 const f = globalThis.f;
-await f.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await kit.wait(7000);
-print(f.page.url().replace(/#.*/,''));
-await f.snap('s15-friend-pick');
-print((await f.page.locator('body').innerText()).slice(-700));
-print(JSON.stringify(await kit.pressable(f.page)).slice(0,900));
+globalThis.hold = async (p, loc) => { const b = await loc.boundingBox(); await p.mouse.move(b.x+b.width/2, b.y+b.height/2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); };
+await f.page.getByRole('radio',{name:/Kitchen/}).click(); await kit.wait(1000);
+await f.snap('s16-friend-card');
+await hold(f.page, f.page.getByRole('button',{name:/Hold to pay/})); await kit.wait(12000);
+await f.snap('s17-friend-paid');
+print((await f.page.locator('body').innerText()).slice(-500));
+await s.snap('s18-shop-paid');
+print('SHOP', (await s.page.locator('body').innerText()).slice(-500));
+await t.go('/home'); await kit.wait(1000); await t.ask('share a card'); await page.keyboard.press('Escape');
