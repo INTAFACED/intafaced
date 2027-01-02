@@ -1,5 +1,6 @@
 /** Does what a person typed fit a name, and how well? No list of markets lives here, only the comparing. */
 import { alsoCalled } from './heard.ts';
+import { plain } from './plain.ts';
 
 export const EXACT = 0,
   BEGUN = 1,
@@ -8,15 +9,6 @@ export const EXACT = 0,
   NEAR = 4,
   GAPPED = 5;
 export type Tier = 0 | 1 | 2 | 3 | 4 | 5;
-
-/** "S&P 500" and "s p 500" are the same; accents, case and signs don't count. */
-export const plain = (s: string): string =>
-  s
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
 /**
  * Who is meant in what somebody typed: the longest name that stands there in whole words, so "anna k" is never Anna. More than one: two
  * people are called that, and nobody may be chosen for them.

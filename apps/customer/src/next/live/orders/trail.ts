@@ -5,7 +5,8 @@
 import { trailedPrice, trailsStops, type VenueTrail } from '@intafaced/venue-contracts';
 import { canonical, type ExitLeg, type VenueMarket, type VenueOrder } from '../../../features/trade/plain';
 import type { Dec, Side, Trail } from '../../plug';
-import { sameTrail, trailShown, trailTo } from '../../base/trail';
+import { trailTo } from '../../base/trail';
+import { sameTrail, trailShown } from '../../base/trail-same';
 import { dec, str, ZERO } from './amounts';
 import { hundredths } from '../../base/cents.ts';
 import type { Facts } from './facts';

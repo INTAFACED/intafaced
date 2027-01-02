@@ -1,7 +1,7 @@
 /** The picture of how each bad day ends: what can leave until somebody acts, how long nothing leaves then, and when it is theirs again. */
 import type { CSSProperties, JSX } from 'react';
 import type { Offer } from '../../../plug/protected.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { Mark } from '../bits.tsx';
 import { DAY, endsOf, long, type Choice } from './ends.ts';
 

@@ -75,7 +75,7 @@ const PLACE = {
   },
 } as const;
 
-const font = (weight: number, px: number) => `${weight} ${px}px Inter, system-ui, sans-serif`;
+const font = (weight: number, px: number) => `${weight} ${px}px 'Inter Large', Inter, system-ui, sans-serif`;
 const alpha = (hex: string, a: number) => {
   const n = parseInt(hex.length === 4 ? hex.slice(1).replace(/./g, (x) => x + x) : hex.slice(1, 7), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;

@@ -1,7 +1,7 @@
 /** What whoever scans the code will read, while the shop still types it. */
 import type { JSX } from 'react';
 import { useSpeech } from '../../../speech/speech.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import type { Typed } from './counter.tsx';
 import { Ticket } from './ticket.tsx';
 

@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { ownMoney } from './own-money.mjs';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
-import { ROOT, compose, exchange, files, healthy, host, onHost, pause, run, said, services, weight } from './stack.mjs';
+import { ROOT, compose, exchange, files, healthy, host, onHost, pause, read, run, said, services, weight } from './stack.mjs';
 
 const OUTSIDE = ['outside', 'mail'];
 const units = (text) => {
@@ -162,7 +162,13 @@ export async function badDay({ note, fail, ca }) {
     return run('node', ['tooling/host/new-version.mjs', ...files()], { allow: true }).ok;
   };
   await scene('a new version goes in, one service at a time', () => (put('next') ? null : fail('the new version did not go in')));
-  await scene('a version that cannot start is turned back', () => (put('broken') ? fail('a version that cannot start went in') : null));
+  await scene('a version that cannot start is turned back', () => {
+    if (put('broken')) return fail('a version that cannot start went in');
+    const now = (name) => run('docker', ['inspect', '-f', '{{.Image}}', read('ps', '-aq', name).trim()], { quiet: true }).stdout.trim();
+    const wanted = run('docker', ['image', 'inspect', '-f', '{{.Id}}', 'intafaced/app:next'], { quiet: true }).stdout.trim();
+    const other = ['svc-edge', 'svc-identity', 'svc-notify', 'svc-trade', 'svc-ws'].filter((name) => now(name) !== wanted);
+    return other.length ? fail(`after it two versions run side by side: ${other.join(', ')}`) : null;
+  });
   // As somebody on the host does it, with the commit this rehearsal was checked out at: the images are built anew from it.
   await scene('the host is told to go to a commit, and the old version comes back, one service at a time', () =>
     onHost('version', host().commit).ok ? null : fail('the old version did not come back'),

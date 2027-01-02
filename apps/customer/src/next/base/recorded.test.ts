@@ -1,20 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { ReplayPart, ReplayPosition, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../plug/replay.ts';
-import {
-  askAgain,
-  backToNow,
-  handedOver,
-  handOver,
-  outcomeHere,
-  outcomeWaits,
-  recordedAt,
-  recordedOn,
-  recordedSession,
-  runRecorded,
-  standOn,
-  takeOver,
-} from './recorded.ts';
+import { askAgain, backToNow, outcomeHere, recordedAt, recordedOn, recordedSession, runRecorded, standOn, takeOver } from './recorded.ts';
+import { handedOver, handOver } from './handed.ts';
+import { outcomeWaits } from './handed.ts';
 
 /** The part of it that is read here, each field checked. */
 const partial = <T>(some: Partial<T>): T => some as T;

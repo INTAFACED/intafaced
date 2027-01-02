@@ -6,7 +6,8 @@ import { holdShare } from '@intafaced/spendable/night/worst';
 import { behindEnd, clearOfEnd, comesLate, coverAll, coverOf, coversRest, DAY_OF_FEES, endSays, isPart, shareCovered } from './cover.ts';
 import { mul, toAtoms } from './dec.ts';
 import { isWithout } from './fired.ts';
-import { aged, exitChange, heldIn, type Held } from './held.ts';
+import { exitChange, heldIn, type Held } from './held.ts';
+import { aged } from './held-now.ts';
 
 const exit = (more: Partial<Exit> = {}): Exit => ({ orderId: '1', trigger: '158.8', result: null, open: null, ...more });
 const short = (more: Partial<Position> = {}): Position =>

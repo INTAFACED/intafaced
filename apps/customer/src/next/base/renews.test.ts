@@ -11,6 +11,11 @@ const load = vi.fn(),
     hidden = is;
     document.dispatchEvent(new Event('visibilitychange'));
   };
+/** From when the part that looks is here: it is fetched after the first picture. */
+const begin = async (quiet: () => boolean): Promise<void> => {
+  end = renewsItself(quiet, load);
+  await vi.dynamicImportSettled();
+};
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(performance.timeOrigin + 31 * MINUTE);
@@ -32,19 +37,19 @@ afterEach(() => {
 
 // Catches: a page that loads itself again under somebody's hand, or for nothing.
 it('renews an old page out of sight or untouched, and only for a newer version', async () => {
-  end = renewsItself(() => true, load);
+  await begin(() => true);
   await vi.advanceTimersByTimeAsync(10 * MINUTE);
   dispatchEvent(new Event('pointermove'));
   await vi.advanceTimersByTimeAsync(14 * MINUTE);
   expect(load).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(2 * MINUTE);
   expect(load).toHaveBeenCalledOnce();
-  end();
+  end?.();
   load.mockClear();
   sessionStorage.clear();
 
   there = '/assets/index-old.js';
-  end = renewsItself(() => true, load);
+  await begin(() => true);
   hide(true);
   await vi.advanceTimersByTimeAsync(5 * MINUTE);
   expect(load).not.toHaveBeenCalled();
@@ -57,7 +62,7 @@ it('renews an old page out of sight or untouched, and only for a newer version',
 it('stays as it is while something is half done (money)', async () => {
   let quiet = false;
   const field = document.body.appendChild(document.createElement('input'));
-  end = renewsItself(() => quiet, load);
+  await begin(() => quiet);
   const later = async (): Promise<void> => {
     await vi.advanceTimersByTimeAsync(25 * MINUTE);
   };
@@ -85,7 +90,7 @@ it('looks once more after the answer (money)', async () => {
     quiet = false;
     return new Response(`<script src="${there}"></script>`);
   });
-  end = renewsItself(() => quiet, load);
+  await begin(() => quiet);
   hide(true);
   await vi.advanceTimersByTimeAsync(5 * MINUTE);
   expect(load).not.toHaveBeenCalled();

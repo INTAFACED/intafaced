@@ -89,6 +89,26 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>, s
   return Object.assign(It, { prefetch, near: () => void prefetch().catch(() => undefined), useWay });
 }
 
+const ASKED_AGAIN_MS = 20_000;
+/** What is only an extra, such as a card beside the mouse: nothing stands there until it is here, and it is asked for again by itself. `wanted`: it is needed now. */
+export function extra<P extends object>(
+  load: () => Promise<ComponentType<P>>,
+  wanted: (props: P) => boolean = () => true,
+): ((props: P) => JSX.Element | null) & Pick<Later<P>, 'prefetch'> {
+  const part = later(load);
+  const It = (props: P): JSX.Element | null => {
+    const now = wanted(props),
+      { is, failed } = part.useWay(now);
+    useEffect(() => {
+      if (!failed) return;
+      const asks = setInterval(part.near, ASKED_AGAIN_MS);
+      return () => clearInterval(asks);
+    }, [failed]);
+    return now && is ? createElement(is, props) : null;
+  };
+  return Object.assign(It, { prefetch: part.prefetch });
+}
+
 interface WaitsProps {
   way: Pick<Way<never>, 'failed' | 'again'>;
   /** It lies over a page, which rests under a veil. This puts it away. */ shut?: (() => void) | undefined;

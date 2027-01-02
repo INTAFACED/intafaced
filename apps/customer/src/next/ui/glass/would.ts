@@ -2,12 +2,10 @@
  * What the rooms show while a sentence stands in the line at the top and nothing was sent yet: the same rows, as they would be afterwards.
  * It is worked out from the engine's own preview, and it is gone the moment the sentence is.
  */
-import { createContext, useContext, useSyncExternalStore } from 'react';
 import { add, cmp, mul, neg, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import type { Dec, Draft, MarketId, Plug, Position, Preview, Side } from '../../plug.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
-import { useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
 
 export interface TradeThen {
@@ -29,37 +27,6 @@ export interface Then {
   money: MoneyDraft | null;
   /** How much more or less a move of every price would make, against today's line. */
   bend(move: number): number;
-}
-export class Would {
-  private at: Then | null = null;
-  private ears = new Set<() => void>();
-  read = (): Then | null => this.at;
-  watch = (f: () => void): (() => void) => {
-    this.ears.add(f);
-    return () => this.ears.delete(f);
-  };
-  say(next: Then | null): void {
-    if (next === this.at) return;
-    this.at = next;
-    for (const f of this.ears) f();
-  }
-}
-export const WouldIs = createContext(new Would());
-/** `of` gives a thing out of the maps, or a plain value, so that a row draws only when its own answer changes. */
-export function useWould<T>(of: (t: Then) => T): T | null {
-  const w = useContext(WouldIs),
-    read = (): T | null => {
-      const t = w.read();
-      return t ? (of(t) ?? null) : null;
-    };
-  return useSyncExternalStore(w.watch, read, read);
-}
-
-/** The leverage a trade that isn't there yet would open with: its own, or the one its market is set to, as the review counts. Null: not read. */
-export function useFreshLeverage(fresh: NonNullable<TradeThen['fresh']>): Dec | null {
-  const plug = usePlug(),
-    set = useKnown(fresh.leverage === null ? plug.setting?.(fresh.market) : undefined);
-  return fresh.leverage ?? set?.leverage ?? null;
 }
 
 const less = (a: Dec, b: Dec): Dec => {

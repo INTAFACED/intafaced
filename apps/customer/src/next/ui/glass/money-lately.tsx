@@ -7,30 +7,15 @@ import { ManualMark } from '../../base/manual-mark.tsx';
 import { useContext, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
-import {
-  Face,
-  HouseIs,
-  Sign,
-  cash,
-  day,
-  hour,
-  inCoin,
-  many,
-  pct,
-  plain,
-  tone,
-  useKnown,
-  useOpen,
-  usePlug,
-  useSize,
-  when,
-} from '../columns/kit.tsx';
-import { booked, listedLine } from '../columns/cents.ts';
+import { Face, HouseIs, Sign, day, hour, plain, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
+import { cash, inCoin, many, pct, tone } from '../columns/figure.ts';
+import { booked, listedLine } from '../columns/cents-of.ts';
 import { everywhere } from '../columns/locale.ts';
 import { MONTH_FILE, NO_MONTH, stepsOf } from '../columns/months.tsx';
 import { keep } from '../columns/paper.tsx';
 import { stillComes } from '../columns/rest.tsx';
-import { Why, useNoMoves } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useNoMoves } from '../columns/state-move.tsx';
 import { NO_YEAR, YEAR_FILE, yearLacks, yearLines } from '../columns/taxes.tsx';
 import { END, bareName, movesOf, whoseRates } from './cost-rows.ts';
 import { Fits, Lens, Title } from './parts.tsx';
