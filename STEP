@@ -1,2 +1,1 @@
-for (const [n, who] of [['heir', H], ['friend', F]]) { const p = who.page; await p.goto(new URL('/uc/account?kept=helped&of=' + acct, p.url()).href); await p.waitForTimeout(9000);
-  await p.screenshot({path:'/tmp/beta-look/g/'+n+'-page.webp', timeout:20000}).catch(()=>print('no shot')); print('== '+n); const x = await p.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4, x.indexOf('Desk')+1300)); }
+for (const [n, who] of [['heir', H], ['friend', F]]) { const p = who.page; const x = await p.locator('body').innerText(); const i = x.search(/heir|friend of|You are|back in|claim/i); print('== '+n); print(x.split('\n').filter(l=>/heir|claim|back in|role|lost their|their key|You can|you /i.test(l)).slice(0,14).join('\n')); }
