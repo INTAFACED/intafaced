@@ -5,9 +5,11 @@
  *
  * `till` of a format gives:
  * - `shop({ owner, name, city })`: `{ number, merchant }`, or null while the partner hasn't signed that shop up.
- * - `bill({ bill, merchant, minor })`: `{ code, theirs }`. `close(row)`. `paid(row)`: `{ at, receipt }` or null.
- * - `refunds`: false where it never gives a guest anything back. The shop hears that with the code, before anybody pays it.
+ * - `bill({ bill, merchant, minor })`: `{ code, theirs, refunds }`. `close(row)`. `paid(row)`: `{ at, receipt }` or null.
+ *   `refunds`: false where it gives no guest anything back for this bill. The shop hears that with the code, before anybody pays it.
  * - `refund(one)`: `done` or `refused`. `refunded(one)`: `done` or `missing`. They throw `Unknown`.
+ *
+ * A partner that took the guest's own dollars sends them back itself, `one.units` of them, and answers `{ state: 'done', came }` with the transaction.
  */
 import { Unknown } from './line.mjs';
 
@@ -17,38 +19,51 @@ const isBill = (bill) => typeof bill === 'string' && /^[A-Za-z0-9]{1,25}$/.test(
 const isRef = (ref) => typeof ref === 'string' && /^[a-z0-9-]{1,64}$/.test(ref);
 const isMinor = (minor) => typeof minor === 'string' && /^[1-9]\d{0,11}$/.test(minor);
 
-/** `changed`: our balance with the partner is about to change. */
-export function tillBook({ db, till, clock, atomic, writeLine, today, changed }) {
+/** `changed`: our balance with the partner is about to change. `refresh(ref)` asks it about a payment of ours. `unsaid(code)`: the number of
+ * one that it was paid with and that svc-bank hasn't told us of yet. */
+export function tillBook({ db, till, clock, atomic, writeLine, today, changed, refresh, unsaid, isGuests = false, places = 0 }) {
   db.exec(`CREATE TABLE IF NOT EXISTS till_shops(owner TEXT PRIMARY KEY,number TEXT NOT NULL,merchant TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS till_bills(bill TEXT PRIMARY KEY,owner TEXT NOT NULL,merchant TEXT NOT NULL,minor TEXT NOT NULL,code TEXT NOT NULL,theirs TEXT NOT NULL,at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS till_bills(bill TEXT PRIMARY KEY,owner TEXT NOT NULL,merchant TEXT NOT NULL,minor TEXT NOT NULL,code TEXT NOT NULL,theirs TEXT NOT NULL,at INTEGER NOT NULL,refunds INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS refunds(n INTEGER PRIMARY KEY,ref TEXT NOT NULL UNIQUE,paid TEXT NOT NULL,owner TEXT NOT NULL,minor TEXT NOT NULL,bill TEXT,day TEXT NOT NULL,
-  at INTEGER NOT NULL,state TEXT NOT NULL,done INTEGER);`);
+  at INTEGER NOT NULL,state TEXT NOT NULL,done INTEGER,debit TEXT,came TEXT);`);
   db.exec("UPDATE refunds SET state='unknown' WHERE state='sending'");
   const shop = db.prepare('SELECT number,merchant FROM till_shops WHERE owner=?');
   const row = db.prepare('SELECT * FROM till_bills WHERE bill=?');
   const refund = db.prepare('SELECT * FROM refunds WHERE ref=?');
+  const underWay = db.prepare("SELECT ref FROM orders WHERE code=? AND state NOT IN ('paid','back','failed','refused','kept','returning')");
   const ofCode = db.prepare("SELECT ref FROM orders WHERE code=? AND state IN ('paid')");
   const told = (one) => {
     if (one.state === 'unknown' || one.state === 'sending') throw new Unknown('nobody can say what became of a refund');
-    const { ref, paid: of, minor, state, done } = one;
-    return { ref, of, minor, state, ...(state === 'done' ? { atMs: String(done) } : {}) };
+    const { ref, paid: of, minor, state, done, debit, came } = one;
+    return { ref, of, minor, state, ...(debit && { debit }), ...(state === 'done' && { atMs: String(done), ...(came && { came }) }) };
   };
-  const learn = (ref, state) =>
+  const unitsIn = (debit) => BigInt(debit) * 10n ** BigInt(places - 2);
+  const learn = (ref, word) =>
     atomic(() => {
-      db.prepare('UPDATE refunds SET state=?,done=? WHERE ref=?').run(state, state === 'done' ? clock() : null, ref);
-      const { minor } = refund.get(ref);
-      if (state === 'done') writeLine.run(ref, 'refund', minor, minor, clock());
+      const { state, came = null } = typeof word === 'string' ? { state: word } : word;
+      if (isGuests && state === 'done' && !came) throw new Unknown('it doesn’t say where the dollars went back');
+      db.prepare('UPDATE refunds SET state=?,done=?,came=? WHERE ref=?').run(state, state === 'done' ? clock() : null, came, ref);
+      const { minor, debit } = refund.get(ref);
+      if (state === 'done') writeLine.run(ref, 'refund', minor, debit ? String(unitsIn(debit)) : minor, clock());
     });
-  const about = (one) => ({ ...one, of: row.get(one.bill) });
+  const about = (one) => ({ ...one, of: row.get(one.bill), ...(one.debit && { units: unitsIn(one.debit) }) });
   /** Looks for it once more. Not in its list yet: nobody can say. */
   async function found(ref) {
     const one = refund.get(ref);
-    if (one.state === 'unknown' && (await till.refunded(about(one))) === 'done') learn(ref, 'done');
+    if (one.state === 'unknown') {
+      const word = await till.refunded(about(one));
+      if ((word.state ?? word) === 'done') learn(ref, word);
+    }
     return told(refund.get(ref));
   }
   async function paid(one) {
     const said = await till.paid(one);
-    return said && { at: said.at, ref: ofCode.get(one.code)?.ref ?? said.receipt };
+    if (!said) return null;
+    // One of ours that our book doesn't know to be paid yet: it is asked about first. Otherwise the sale would name the partner's receipt for good, and
+    // nothing of it could ever go back to whoever paid.
+    for (const { ref } of ofCode.get(one.code) ? [] : underWay.all(one.code)) await refresh(ref);
+    const ref = ofCode.get(one.code)?.ref ?? (await unsaid(one.code));
+    return ref || underWay.all(one.code).length === 0 ? { at: said.at, ref: ref ?? said.receipt } : null;
   }
   return {
     async claim({ owner, name, city }) {
@@ -61,13 +76,14 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed })
     /** Asked again for the same bill, it gives the same code. With another price or for another shop: nothing. */
     async bill({ owner, bill, minor }) {
       if (!isOwner(owner) || !isBill(bill) || !isMinor(minor)) return null;
-      const same = (was) => (was.owner === owner && was.minor === minor ? { code: was.code, refunds: till.refunds !== false } : null);
+      const same = (was) => (was.owner === owner && was.minor === minor ? { code: was.code, refunds: was.refunds === 1 } : null);
       const [was, at] = [row.get(bill), shop.get(owner)];
       if (was) return same(was);
       if (!at) return null;
-      const { code, theirs } = await till.bill({ bill, merchant: at.merchant, minor });
+      const { code, theirs, refunds = true } = await till.bill({ bill, merchant: at.merchant, minor });
       // Two at once: whichever was written first is the bill.
-      db.prepare('INSERT OR IGNORE INTO till_bills VALUES(?,?,?,?,?,?,?)').run(bill, owner, at.merchant, minor, code, theirs, clock());
+      const its = [bill, owner, at.merchant, minor, code, theirs, clock(), refunds ? 1 : 0];
+      db.prepare('INSERT OR IGNORE INTO till_bills VALUES(?,?,?,?,?,?,?,?)').run(...its);
       return same(row.get(bill));
     },
     async close({ owner, bill }) {
@@ -86,18 +102,23 @@ export function tillBook({ db, till, clock, atomic, writeLine, today, changed })
         bills: came.flatMap(({ one, is }) => (is ? [{ bill: one.bill, minor: one.minor, receipt: is.ref, atMs: String(is.at) }] : [])),
       };
     },
-    async refund({ ref, of, owner, minor }) {
-      if (!isRef(ref) || !isRef(of) || !isOwner(owner) || !isMinor(minor)) return null;
+    /** `debit`: the cents that go back to the guest's wallet, where the partner sends them. */
+    async refund({ ref, of, owner, minor, debit }) {
+      if (!isRef(ref) || !isRef(of) || !isOwner(owner) || !isMinor(minor) || isGuests !== isMinor(debit)) return null;
       const was = refund.get(ref);
-      if (was) return was.paid === of && was.owner === owner && was.minor === minor ? found(ref) : { ref, state: 'conflict' };
-      const code = db.prepare("SELECT code FROM orders WHERE ref=? AND state='paid'").get(of)?.code;
-      const bill = code && db.prepare('SELECT bill,minor FROM till_bills WHERE code=? AND owner=?').get(code, owner);
+      if (was)
+        return was.paid === of && was.owner === owner && was.minor === minor && was.debit === (debit ?? null)
+          ? found(ref)
+          : { ref, state: 'conflict' };
+      const sold = db.prepare("SELECT code,units FROM orders WHERE ref=? AND state='paid'").get(of);
+      const bill = sold && db.prepare('SELECT bill,minor,refunds FROM till_bills WHERE code=? AND owner=?').get(sold.code, owner);
       atomic(() => {
-        const given = db.prepare("SELECT minor FROM refunds WHERE paid=? AND state<>'refused'").all(of);
-        const sum = given.reduce((all, one) => all + BigInt(one.minor), BigInt(minor));
-        const fits = bill && sum <= BigInt(bill.minor);
-        db.prepare('INSERT INTO refunds(ref,paid,owner,minor,bill,day,at,state) VALUES(?,?,?,?,?,?,?,?)').run(
-          ...[ref, of, owner, minor, bill?.bill ?? null, today(), clock(), fits ? 'sending' : 'refused'],
+        const given = db.prepare("SELECT minor,debit FROM refunds WHERE paid=? AND state<>'refused'").all(of);
+        const sum = (name, first) => given.reduce((all, one) => all + BigInt(one[name]), BigInt(first));
+        const isLeft = !isGuests || (sold && unitsIn(sum('debit', debit)) <= BigInt(sold.units));
+        const fits = bill && bill.refunds === 1 && isLeft && sum('minor', minor) <= BigInt(bill.minor);
+        db.prepare('INSERT INTO refunds(ref,paid,owner,minor,bill,day,at,state,debit) VALUES(?,?,?,?,?,?,?,?,?)').run(
+          ...[ref, of, owner, minor, bill?.bill ?? null, today(), clock(), fits ? 'sending' : 'refused', debit ?? null],
         );
         changed();
       });

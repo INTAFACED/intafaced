@@ -192,6 +192,42 @@ it('paid and then sent back: it says so, and the receipt too', async () => {
   await until('the receipt to say it', receipts, { good: ([first]) => first?.refunded === '5' });
 });
 
+// Catches: a refund that reads "on its way" for good because nobody of us can send it, one that counts twice, and one that counts before it is there.
+it('what the shop gives back comes from the partner, in parts, each once, and counts once the network shows it', async () => {
+  const jo = await w.person('jo', { dollars: 30 });
+  await w.ok(jo, MONEY_DAY, { by: money.url, body: { day: '10' } });
+  const one = await there(jo, { amount: '6' });
+  const [first, second] = [randomUUID(), randomUUID()];
+  const part = (refund: string, amount: string, transaction: string) => ({ id: one.id, refund, reason: refund, amount, transaction });
+  const two = await sends(jo.wallet.address, usd(2));
+  await expect(bank.refund(part(first, '2', two))).rejects.toThrow('not_refundable');
+  await bank.told({ id: one.id, told: 'paid' });
+  await is(one.id, 'paid');
+  // It names one that isn't there, and one that brought less. It is on its way until it names the right one.
+  for (const wrong of [`0x${'cd'.repeat(32)}`, await sends(jo.wallet.address, usd(1.99))]) {
+    expect((await bank.refund(part(first, '2', wrong))).refund.state).toBe('sending');
+    await w.rounds(2);
+    expect((await bank.seen({ id: one.id })).spend).toMatchObject({ refunded: '0', refunds: [{ state: 'sending' }] });
+  }
+  expect((await bank.refund(part(first, '2', two))).toSign).toBeNull();
+  const arrived = () => bank.refund(part(first, '2', two));
+  await until('the first part to be there', arrived, { good: ({ refund }) => refund.state === 'arrived' });
+  // The same transaction is no second refund, nor the return of another payment, and no more comes back than was paid.
+  await expect(bank.refund(part(second, '2', two))).rejects.toThrow('id_used');
+  await expect(bank.refund({ ...part(second, '2', two), reason: first })).rejects.toThrow('not_refundable');
+  const other = await there(jo, { amount: '2' });
+  await expect(bank.told({ id: other.id, told: 'returned', transaction: two })).rejects.toThrow('id_used');
+  await expect(bank.refund(part(second, '4.01', await sends(jo.wallet.address, usd(4.01))))).rejects.toThrow('amount_wrong');
+  const rest = part(second, '4', await sends(jo.wallet.address, usd(4)));
+  await bank.refund(rest);
+  const end = await is(one.id, 'paid', (s) => s.refunded === '6');
+  expect(end.spend.moved?.map(({ way }) => way)).toEqual(['out', 'back', 'back']);
+  await w.chain.finish();
+  await until('the day to have room again', () => purse(jo), { good: (p) => p.day.left === '8' });
+  const receipts = async () => (await w.ok(jo, MONEY_RECEIPTS, { by: money.url })).receipts;
+  await until('the receipt to say it', receipts, { good: (all) => all.some((r) => r.refunded === '6') });
+});
+
 it('kept there in the payer’s name is no payment and nothing that came back, and it is the last word', async () => {
   const hal = await w.person('hal', { dollars: 20 });
   const one = await there(hal, { amount: '5' });
