@@ -1,3 +1,9 @@
-await page.getByRole('button', {name:/^Bitcoin \$2/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('btc-page');
-print((await page.locator('button:visible, [role=tab]:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(0,1500));
+await page.getByRole('button', {name:'Sell', exact:true}).last().click(); await page.waitForTimeout(5000);
+await t.snap('sell-1');
+const d = page.getByRole('dialog').last();
+print((await d.innerText()).slice(-900));
+await d.getByRole('button', {name:'All of it'}).click(); await page.waitForTimeout(3000);
+await t.snap('sell-2');
+print('AFTER', (await d.innerText()).slice(-900));
+print(JSON.stringify(await d.locator('input:visible').evaluateAll(x=>x.map(e=>e.value))));
+print((await d.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ')+(e.disabled||e.getAttribute('aria-disabled')==='true'?' (off)':'')))).join(' | '));
