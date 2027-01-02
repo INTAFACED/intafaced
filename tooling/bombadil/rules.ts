@@ -196,6 +196,11 @@ const look = extract((state) => {
   };
   const strangers = heard?.strangers ? shows(heard.strangers, heard.since + 1000) : null;
   const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
+  /** What the exchange lets them use now, from and to. */
+  const lets = truth?.free
+    ? { at: truth.at, least: Number(truth.free) * 0.998 - 1, most: Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10 }
+    : null;
+  const fits = (one) => Number(free) >= one.least - held && Number(free) <= one.most + held;
   const agrees = {
     positions: small
       ? truth && !hidden && lines
@@ -228,11 +233,7 @@ const look = extract((state) => {
           })
         : null,
     // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
-    free:
-      !hidden && free !== null && truth?.free
-        ? Number(free) >= Number(truth.free) * 0.998 - 1 - held &&
-          Number(free) <= Number(truth.free) * 1.002 + 1 + held + worthOf(truth.positions) / 10
-        : null,
+    free: !hidden && free !== null && truth?.free ? fits(lets) : null,
     // What the account is worth, with what the open trades would make now and the coins that lie there.
     worth:
       !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + (noCoins ? 0 : truth.coins) + profit, 0.002) : null,
@@ -265,10 +266,21 @@ const look = extract((state) => {
     wrongFor[name] = holds === false ? kept[name].ms : 0;
   }
   window.sessionStorage.setItem('bombadil', JSON.stringify(kept));
+  // The phone says what is free for a second or two at a time, so it is never in sight for long enough. But a figure that is only old was right at some
+  // moment: one that fits nothing the exchange said in the last 15 seconds of calm weather is wrong. A page that just opens gets a second.
+  const said = lets
+    ? [...JSON.parse(window.sessionStorage.getItem('bombadil lets') ?? '[]'), lets].filter(
+        (one) => one.at > truth.at - 16_000 && one.at <= truth.at,
+      )
+    : [];
+  window.sessionStorage.setItem('bombadil lets', JSON.stringify(said));
+  // Nor does it say anything where nobody looked for some of those seconds.
+  const isWhole =
+    truth?.calmFor > 16_000 && truth.at - said[0]?.at > 14_000 && said.every((one, i) => !i || one.at - said[i - 1].at < 3000);
+  if (small && isWhole && wrongFor.free > 1000 && !said.some(fits)) wrongFor.free = Math.max(wrongFor.free, 15_001);
   return {
     at: Date.now(),
     path: window.location.pathname,
-    small,
     truth: heard,
     strangers,
     ownThings,
@@ -313,8 +325,7 @@ export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
 /** "Available", and "You can use" on the phone, is what the exchange lets them use. */
-// The phone says it only until somebody types an amount, a second or two at a time, so there half of that in sight is enough.
-export const availableIsReal = always(() => look.current.wrongFor.free <= (look.current.small ? 8_000 : 15_000));
+export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
 
