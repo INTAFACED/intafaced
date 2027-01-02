@@ -1,20 +1,2 @@
-globalThis.say = print;
-globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
-globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
-globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
-globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-const p = mm.t.page;
-say('no', !!(await mm.no()));
-await wal(/MetaMask/); await yesAll('back', 90);
-// 3: the page goes while it asks
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await fill('4.04 eggs');
-await hold(p, /Hold to pay/); await kit.wait(3000); say('ASKS', !!(await mm.asks()));
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(6000); await text(p, 500); await mm.t.snap('8-cut-listed');
-say('LATE YES', !!(await mm.yes())); await kit.wait(3000);
-await wal(/INTAFACED wallet/); await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await text(p, 400);
-await fill('4.04 eggs'); await hold(p, /Hold to pay/); await kit.wait(20000); await text(p, 600); await mm.t.snap('9-cut-gone');
-// 2: cut while it asks
-await wal(/MetaMask/); await yesAll('back', 90);
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await fill('3.03 tea');
-await hold(p, /Hold to pay/); await kit.wait(3000); say('ASKS', !!(await mm.asks()));
-await cut(); await kit.wait(4000); await text(p, 800); await mm.t.snap('10-cut-while-asking'); say('still asks', !!(await mm.asks()));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"mood":"two people","phone":true,"from":24}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA0OUrTVWUTU2aIzAHvlAo\ngXedWqrOMrSNUFO0CBMApO/wGsqvJbXH2yp/sVxD49m/Kg2KFTcuvoe3s/zNkHsN\nRnG1M2+2/aBYkAcftWDPYK5o0tjdO144FeDNYcwDt/cOOg38+arrv3W92DL6UBp3\nUc4ilRuJ0Mo1TLsFiOX3Ie2V474pQdI7/KF8NieIHlHnfYfKLQ5E2zs34jPSNwO+\nVqdNuloNRXP4ctUZYvc2yrVrJbRUKtnK2Lu7HTur2AC7FCEezPyzpw7LCEaSZl8h\nIilidgnC9AzCK5WHdQE0iIGGlL1SjEMBH8v/9QDfDBCcZQ55uxflZg+zVBd06uX+\ngVVuQIQ8XokQKNdnDa9XG8aoJGh+XFcYbGdhCOloHIVQ4dfW3fMJLTrDin17L4a/\nKdDdGkU6TQjC3vI57LKrqAf8fOb10jxBpYqOyMBW0JKXd5HpOUOrUj7cCwCUaP7v\nL6zqpTrIao4q0AMZ5lsKhOxK+gFccGxyFPlE9URHGTCZROltH4eAn/Hdhy6b8Xhl\n9hQuqCBVHimsV5yrRFPZuRdC8ieE2f50bVrise3/LtKDvdjbEU5b9fWcEWe2A/g/\nfUC+ENp7ojgVg3Id2AkDvQ7KYlTw6RcCyilnnisn+IX2yFy82pcOBPF/1oLT7TNO\nJAsq3qNMgjCmgOuBJwCreU0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
