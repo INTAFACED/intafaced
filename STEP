@@ -1,13 +1,10 @@
-await page.getByRole('button', { name: 'Close' }).first().click();
-await page.waitForTimeout(800);
-const amount = page.getByRole('textbox', { name: /They get/ });
-await amount.fill('12.34');
-await page.waitForTimeout(2500);
-const b = await page.locator('body').innerText();
-const form = b.slice(b.indexOf('They get'), b.indexOf('They get') + 500);
-await t.snap('name-form3');
-await page.getByRole('button', { name: /^Review/ }).last().click();
-await page.waitForTimeout(3000);
-const c = await page.locator('body').innerText();
-await t.snap('name-review');
-return { form, review: c.slice(c.indexOf('Export as a file'), c.indexOf('Export as a file') + 1200), press: (await kit.pressable(page)).slice(-500) };
+const out = [];
+const btn = page.getByRole('button', { name: 'Hold to pay' });
+await btn.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+for (let i = 0; i < 8; i++) { await page.waitForTimeout(i < 3 ? 1500 : 5000); const b = await page.locator('body').innerText(); const s = b.indexOf('Export as a file'); out.push(b.slice(s+16, s+230).replace(/\n/g,' | ')); if (i === 1) await t.snap('name-received'); }
+await t.snap('name-done');
+const o = await kit.another('laptop', 'rina');
+await o.go('/money'); await o.page.waitForTimeout(4000);
+const b = await o.page.locator('body').innerText();
+await o.snap('other-received');
+return { out: [...new Set(out)], other: (b.match(/[^\n]*\n?[^\n]*12\.34[^\n]*/g)||[]).slice(0,6), spend: b.slice(b.indexOf('You can spend'), b.indexOf('You can spend')+60) };
