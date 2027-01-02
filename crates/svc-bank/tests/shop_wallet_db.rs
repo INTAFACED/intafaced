@@ -6,6 +6,8 @@ use crate::card_ops_kit::{
     Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, text, uuid, with_settings,
 };
 use crate::new_guests_db::{ALL_DAY, ask, days_later, offer};
+use crate::shop_alarms_db::{books, kinds, rings, settles};
+use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{code_of, identity, scan, tick};
 use crate::shop_price_db::Trades;
 use crate::support::partner_of;
@@ -662,6 +664,47 @@ fn whoever_paid_another_way_gets_this_one_back_once() {
     assert_eq!(wallet.gone(&id), 0);
     let waits = wallet.0.lock().unwrap();
     assert!(waits.all.get(&id).unwrap().back.len() <= 1);
+}
+
+/// Catches: a partner without its dollars that rings for ever, or one that is called settled and no longer stands in the day's differences.
+#[test]
+fn a_partner_that_lacks_its_dollars_rings_until_somebody_settled_it_with_them() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let one = bill(&k, "45000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "held");
+    // The partner has paid, and by the time we hear it the dollars have gone back.
+    bank.rehearse(&["lose", "submit", "1"]);
+    presses(&k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "returned");
+    tick(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!(kinds(&k), ["partner_unpaid"]);
+    bank.rehearse(&["clock", "86400000"]);
+    let days = looked(&k);
+    let (named, before) = (differences(&k), books(&k));
+    assert!(!days.is_empty());
+
+    let number = rings(&k)
+        .into_iter()
+        .find(|one| one.1 == "partner_unpaid")
+        .unwrap()
+        .0;
+    settles(&k, &number);
+    for _ in 0..2 {
+        looked(&k);
+        assert!(!kinds(&k).contains(&"partner_unpaid".to_owned()));
+        assert_eq!(
+            (differences(&k), books(&k)),
+            (named.clone(), before.clone())
+        );
+    }
+    assert_eq!(wallet.gone(&id), 0);
 }
 
 /// A bill to an account abroad, with the number of its invoice. `n` is the amount, in the smallest unit there.

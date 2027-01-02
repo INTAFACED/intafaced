@@ -47,7 +47,7 @@ export interface ReadSpec {
   readonly collapsed?: true;
 }
 
-export type RowAction = 'identity.kyc_document.open' | 'identity.kyc_selfie.decide' | 'identity.kyc.approve';
+export type RowAction = 'identity.kyc_document.open' | 'identity.kyc_selfie.decide' | 'identity.kyc.approve' | 'bank.shop_alarm.settle';
 
 export type SectionAction = 'bank.card.status' | 'bank.customer.balances';
 
