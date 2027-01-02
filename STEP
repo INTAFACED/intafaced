@@ -1,6 +1,18 @@
-const page = o.page
-await page.getByRole('button',{name:'Create main key'}).click()
-await page.waitForTimeout(9000)
-await o.snap('p-protect2')
-const x = await page.locator('body').innerText()
-return x.slice(x.lastIndexOf('Money\n')) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' ; ').slice(-400) + '\nINPUTS: ' + (await page.getByRole('textbox').count())
+const page2 = page
+await page.goto(new URL('/follow', page.url()).href)
+await page.waitForTimeout(3000)
+await page.evaluate(() => { window.__c = []; Object.defineProperty(navigator.clipboard, 'writeText', { value: async (x) => { window.__c.push(x) }, configurable: true }) })
+const out=[]
+for (const re of [/^0xb480/, /^0x7ce2/, /^0xf28a/, /^0x932f/, /^0xcbed/]) {
+  await page.getByRole('button',{name:re}).first().click({timeout:6000}).catch(()=>{})
+  await page.waitForTimeout(2000)
+  const txt = await page.locator('main.fo').innerText()
+  const b = page.getByRole('button',{name:'Copy the answer'})
+  if (!(await b.isVisible().catch(()=>false))) { out.push('## '+re+' not ready'); continue }
+  const sent = txt.split('\n').filter(l=>/Missed or paid|Avoided|themselves|The trader (made|lost)/.test(l) && l.length<400).join(' / ')
+  const bars = txt.match(/Their (trades, one to one|result)\n[\s\S]*?Bitcoin return/)?.[0].replace(/\n/g,' ')
+  await b.click(); await page.waitForTimeout(700)
+  const copy = (await page.evaluate(() => window.__c.at(-1))||'').split('\n').filter(l=>/Largest|themselves/.test(l)).join(' / ')
+  out.push(`## ${re}\nSENT ${sent}\nBARS ${bars}\nCOPY ${copy}`)
+}
+return out.join('\n')
