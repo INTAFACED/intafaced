@@ -1,3 +1,4 @@
+import { endsPlainly, messageOf } from '@intafaced/feature-kit';
 import { readFile } from 'node:fs/promises';
 import { assertProductionPosture } from '@intafaced/config/production-posture';
 import { databaseRetrySeconds } from '@intafaced/db';
@@ -6,12 +7,13 @@ import { readRelayEnvironment } from './env.js';
 import { buildMailboxRelay } from './relay.js';
 import { createRelayShutdown } from './shutdown.js';
 
+endsPlainly();
 let sql: ReturnType<typeof postgres> | undefined;
 let app: ReturnType<typeof buildMailboxRelay> | undefined;
 try {
   assertProductionPosture(process.env);
 } catch (error) {
-  console.error(error instanceof Error ? error.message : 'notify.relay.production_posture_refused');
+  console.error(error instanceof Error ? messageOf(error) : 'notify.relay.production_posture_refused');
   process.exit(1);
 }
 try {
