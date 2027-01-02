@@ -3,7 +3,7 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { cmp, isDec, sign, toPixel } from '../../../base/dec.ts';
 import { theRest } from '../../../base/from-when.ts';
 import { useFreeze } from '../../../base/frozen.ts';
-import { FROZEN } from '../../../base/stopped.ts';
+import { FROZEN, NO_RAISE } from '../../../base/stopped.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused, Time } from '../../../plug.ts';
 import type { LimitsPart, Paid, Ward } from '../../../plug/rooms/limits.ts';
@@ -46,7 +46,10 @@ const Reading = ({ why }: { why: string | null }): JSX.Element => (
 );
 
 /** One of a few, or another one that they type. Null: none of their own. */
-const FEW: readonly Dec[] = ['100', '250', '500'];
+const FEW: readonly Dec[] = ['100', '250', '500'],
+  MORE: readonly Dec[] = ['2500'];
+/** Null is none at all. */
+const same = (a: Dec | null, b: Dec | null): boolean => (a === null || b === null ? a === b : cmp(a, b) === 0);
 export function Daily({ engine, head }: LimitsNow): JSX.Element {
   const now = useLive(engine.ward),
     keeps = useKeepsSpending(),
@@ -58,7 +61,7 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         <>
           {frozen === null ? <Reading why={null} /> : <Used ward={now.value} frozen={frozen} />}
           {now.is === 'old' ? <p className="rk-warn">This can’t be read right now. It is what we last knew.</p> : null}
-          <Another key={`${now.value.day} ${now.value.next?.day}`} ward={now.value} engine={engine} />
+          <Another key={`${now.value.day} ${now.value.next?.day}`} ward={now.value} engine={engine} frozen={frozen} />
         </>
       ) : (
         <Reading why={now.is === 'unknown' ? now.why : null} />
@@ -110,24 +113,29 @@ function Used({ ward, frozen }: { ward: Ward; frozen: boolean }): JSX.Element {
     </div>
   );
 }
-function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Element {
-  const { day: holds, most, next } = ward,
-    own = most !== null && holds !== null && cmp(holds, most) >= 0 ? null : holds,
-    few = FEW.filter((one) => most === null || cmp(one, most) < 0),
-    [pick, set] = useState<string>(own === null ? 'none' : few.includes(own) ? own : 'other'),
-    [typed, type] = useState(own !== null && !few.includes(own) ? own : ''),
+function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; frozen: boolean | null }): JSX.Element {
+  const { day: holds, start, most, next } = ward,
+    /** Above what everybody has, up to the most: each counts only a day after they ask. */
+    above =
+      start === null || most === null || cmp(start, most) >= 0 ? [] : [...MORE.filter((x) => cmp(x, start) > 0 && cmp(x, most) < 0), most],
+    few = FEW.filter((one) => start === null || cmp(one, start) < 0),
+    own = same(holds, start) ? null : holds,
+    [pick, set] = useState<string>(own === null ? 'none' : ([...few, ...above].find((x) => same(x, own)) ?? 'other')),
+    [typed, type] = useState(pick === 'other' ? own! : ''),
     one = useOne(),
     now = Date.now(),
     asked = pick === 'none' ? null : pick === 'other' ? typed.trim() : pick,
     good = asked === null || (/^\d{1,9}(\.\d{1,2})?$/.test(asked) && isDec(asked) && sign(asked) > 0),
     tooMuch = good && asked !== null && most !== null && cmp(asked, most) > 0,
-    higher = good && (asked === null ? own !== null : own !== null && cmp(asked, own) > 0),
-    same = good && (asked === null ? own === null : own !== null && cmp(asked, own) === 0),
-    top = most === null ? 'No limit' : `${brief(most)}, the most`,
-    waits = !!next && good && asked === next.day,
+    /** What it comes to: nothing of their own is what everybody has. */
+    will = asked ?? start,
+    higher = good && holds !== null && (will === null || cmp(will, holds) > 0),
+    stays = good && same(will, holds),
+    waits = !!next && good && same(will, next.day),
     /** The one that was asked for says so on itself, so that nobody presses it twice. */
     soon = (day: Dec | null, words: string): string =>
-      next?.day === day ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : 'tomorrow'}` : words;
+      next && same(next.day, day) ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : 'tomorrow'}` : words,
+    name = (x: Dec): string => (most !== null && same(x, most) ? `${brief(x)}, the most` : brief(x));
   return (
     <div className="lm-set">
       {next ? (
@@ -147,7 +155,12 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
       ) : null}
       <Chips
         label="The most in 24 hours"
-        of={[...few.map((x) => [x, soon(x, brief(x))] as const), ['none', soon(null, top)], ['other', 'Another']]}
+        of={[
+          ...few.map((x) => [x, soon(x, brief(x))] as const),
+          ['none', soon(start, start === null ? 'No limit' : name(start))],
+          ...above.map((x) => [x, soon(x, name(x))] as const),
+          ['other', 'Another'],
+        ]}
         on={pick}
         set={(x) => {
           one.hush();
@@ -167,20 +180,30 @@ function Another({ ward, engine }: { ward: Ward; engine: LimitsPart }): JSX.Elem
         </label>
       ) : null}
       {tooMuch ? <p className="rk-note">{`${brief(most!)} a day is the most for everybody.`}</p> : null}
-      {same || waits || !good || tooMuch ? null : (
+      {stays || waits || !good || tooMuch ? null : higher && frozen ? (
+        <p className="rk-note">{NO_RAISE}</p>
+      ) : (
         <>
-          <button type="button" className="press" disabled={!!one.busy} onClick={() => void one.run('set', () => orSay(engine.day(asked)))}>
+          <button
+            type="button"
+            className="press"
+            // A raise waits until somebody has said whether the account is frozen.
+            disabled={!!one.busy || (higher && frozen === null)}
+            onClick={() => void one.run('set', () => orSay(engine.day(asked)))}
+          >
             {one.busy === 'set'
               ? 'One moment'
-              : asked === null
-                ? most === null
-                  ? 'No limit any more'
-                  : `Back to ${brief(most)} a day`
-                : `${brief(asked)} a day`}
+              : will === null
+                ? 'No limit any more'
+                : asked === null
+                  ? `Back to ${brief(will)} a day`
+                  : higher
+                    ? `Raise to ${brief(will)} a day`
+                    : `${brief(will)} a day`}
           </button>
           <p className="rk-note">
             {higher
-              ? 'More holds 24 hours after you ask for it, so nobody who has your phone for an hour can use it.'
+              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it.`
               : 'Less holds at once.'}
           </p>
         </>

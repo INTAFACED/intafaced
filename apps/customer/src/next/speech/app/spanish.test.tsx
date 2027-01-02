@@ -305,6 +305,12 @@ it('says in Spanish what of the total lies in a wallet that isn’t open', () =>
     expect(said(words), words).toMatch(/^No se pudo leer/);
 });
 
+// Catches: the most that a network fee can be, said as "Sube a", which is a fee that rises to it.
+it('says the most an amount can be as that', () => {
+  expect(said('Up to 0.000069 ETH')).toBe('Hasta 0.000069 ETH');
+  // As the review writes it, in four pieces.
+  expect(childrenSaid(['Up to ', '0.000069', ' ', 'ETH'], said).join('')).toBe('Hasta 0.000069 ETH');
+});
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
     'Cerrar la mitad de todo',
@@ -399,6 +405,20 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
   );
   expect(said(`Your limit lets $300.00 go now, and $700.00 more from 4 Jan, 00:27.${why}`)).toBe(
     'Tu límite deja salir $300.00 ahora, y $700.00 más desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.',
+  );
+});
+it('offers the higher limit, and says from when it counts', () => {
+  expect(said('Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.')).toBe(
+    'Tu límite deja salir $1,000.00 ahora. Puedes subirlo a $5,000. Vale 24 horas después de que lo pidas.',
+  );
+  expect(said('Your $5,000 a day counts from tomorrow 14:05.')).toBe('Tu límite de $5,000 al día vale desde mañana a las 14:05.');
+  expect(said('Raise to $5,000 a day')).toBe('Subir a $5,000 al día');
+  expect(
+    said(
+      'If you ask now, it counts from tomorrow at 14:05. We tell you at once on every device and address you switched on, and one press stops it.',
+    ),
+  ).toBe(
+    'Si lo pides ahora, vale desde mañana a las 14:05. Te avisamos al instante en cada dispositivo y dirección que activaste, y lo detienes con un toque.',
   );
 });
 it('leaves what it has said already, so that nothing is said twice', () => {

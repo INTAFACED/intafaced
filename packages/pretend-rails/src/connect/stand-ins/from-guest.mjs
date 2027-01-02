@@ -37,6 +37,7 @@ export async function standIn({
   const signer = practicePartner();
   const orders = new Map();
   const purse = chain.wallet?.(2_000_000_000n);
+  let rate = RATE;
   let next = null;
   let silent = false;
   const lost = new Map();
@@ -46,7 +47,7 @@ export async function standIn({
   const shopOf = (code) => [...bills.values()].find((one) => one.code === code)?.shop ?? readShopCode(code);
   const cost = (minor) => {
     const part = (BigInt(minor) * share + 9_999n) / 10_000n;
-    return ((BigInt(minor) + (part > least ? part : least)) * 1_000_000n + RATE - 1n) / RATE;
+    return ((BigInt(minor) + (part > least ? part : least)) * 1_000_000n + rate - 1n) / rate;
   };
   /** Back to where it came from, and only once: its transaction is written down with it. */
   const sendsBack = async (one, coming) => {
@@ -144,7 +145,7 @@ export async function standIn({
     if (headers.authorization !== `Bearer ${keys.pass}`) return { status: 401, body: {} };
     const q = raw ? read(raw) : {};
     const [, room, ref, what] = url.pathname.split('/');
-    if (room === 'price') return { body: { dollars: textOf(cost(q.rupiah), PLACES), perDollar: number(RATE) } };
+    if (room === 'price') return { body: { dollars: textOf(cost(q.rupiah), PLACES), perDollar: number(rate) } };
     if (room === 'read') {
       const shop = shopOf(q.code);
       return shop ? { body: { name: shop.name, rupiah: shop.minor === null ? null : number(shop.minor) } } : no('code');
@@ -201,6 +202,19 @@ export async function standIn({
       const one = await now(orders.get(ref));
       one.back = await sendsBack(one, one.main);
       one.state = 'RETURNED';
+    },
+    /** So many whole rupiah for a dollar from now on. */
+    gives: (perDollar) => void (rate = BigInt(perDollar)),
+    /** Every payment that it has an address for, as it stands now. */
+    orders: async () => {
+      for (const one of orders.values()) await now(one);
+      const all = [...orders.values()].map(async (one) => ({
+        ...{ ref: one.ref, state: one.state, from: one.from, to: one.to, units: String(one.units), rupiah: one.rupiah, code: one.code },
+        came: await Promise.all(
+          [...one.came.values()].map(async ({ tx, units, back }) => ({ tx, units: String(units), back: await back })),
+        ),
+      }));
+      return Promise.all(all);
     },
     guest: (who) => (who === 'known' ? 'guest-known' : 'guest-nobody-knows'),
   };

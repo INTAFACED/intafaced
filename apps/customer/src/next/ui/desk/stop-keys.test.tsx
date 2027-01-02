@@ -163,8 +163,9 @@ const pass = async (ms: number) => {
 const line = () => document.querySelector('.stopResult b')?.textContent ?? null;
 const stop = (to: string, market = 'ETH-PERP'): Draft => ({ do: 'protect', market, stop: to, target: 'keep' });
 
-// Catches: a resting pointer on another chart choosing a different position for a keyboard reduction.
-test('a desk key follows keyboard focus or the desk market, never a chart under the pointer', async () => {
+// Catches: "15" typed on a chart becoming the size of an order, and "sol" a short; and a resting pointer choosing another market for a key.
+test('a selected chart gives no letter and no digit to the order, and a key never means the chart under the pointer', async () => {
+  localStorage.setItem('desk:test:TEST:keys', JSON.stringify({ 'Sell at limit': 'F8' }));
   await show([long, btc]);
   const frame = document.createElement('div');
   frame.className = 'summit';
@@ -178,8 +179,15 @@ test('a desk key follows keyboard focus or the desk market, never a chart under 
     .mockImplementation((selector: string) => (selector === '.summit .chart:hover' ? chart : find(selector)));
   try {
     frame.querySelector('canvas')!.focus();
-    await press('s');
-    expect(prepare).toHaveBeenLastCalledWith({ action: 'Sell at market', market: 'BTC-PERP' });
+    // What is typed on a selected chart is an interval or a market. A key somebody gave another name than a letter or a digit still means its market.
+    for (const key of ['s', 'o', 'l', '1', '5', 'f']) await press(key);
+    await press('b', { shiftKey: true });
+    await pass(700);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(popup).not.toHaveBeenCalled();
+    expect(reviewed).toEqual([]);
+    await press('F8');
+    expect(prepare.mock.calls).toEqual([[{ action: 'Sell at limit', market: 'BTC-PERP' }]]);
     document.querySelector<HTMLButtonElement>('[data-somewhere]')!.focus();
     await press('h', { shiftKey: true });
     expect(reviewed).toEqual([{ do: 'close', share: '0.5', kind: 'market', market: 'ETH-PERP' }]);
@@ -256,9 +264,11 @@ test('the footer names the market its key and a press on it would close', async 
   const chart = frame.querySelector<HTMLElement>('.chart')!,
     canvas = frame.querySelector('canvas')!,
     somewhere = () => document.querySelector<HTMLButtonElement>('[data-somewhere]')!,
-    foot = () => [...document.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Hold F')),
+    foot = () => [...document.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Hold ')),
     says = () => foot()?.textContent ?? null,
     closing = (coin: string) => 'Hold F to review closing ' + coin,
+    // A selected chart has the keyboard, so no key is promised there.
+    byHand = (coin: string) => 'Hold to review closing ' + coin,
     focus = (on: HTMLElement) => act(async () => on.focus()),
     named = (market: string): Draft => ({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' }),
     fresh = async (rows: readonly Position[], market = 'ETH-PERP') => {
@@ -274,9 +284,9 @@ test('the footer names the market its key and a press on it would close', async 
     await fresh([long, btc]);
     expect(says()).toBe(closing('ETH'));
     await focus(canvas);
-    expect(says()).toBe(closing('BTC'));
+    expect(says()).toBe(byHand('BTC'));
     await hold();
-    expect(reviewed).toEqual([named('BTC-PERP')]);
+    expect(reviewed).toEqual([]);
 
     // A press by hand leaves the keyboard where it is, and one by a screen reader takes it along: both mean what stands there.
     await fresh([long, btc]);
@@ -293,7 +303,7 @@ test('the footer names the market its key and a press on it would close', async 
     await focus(canvas);
     await focus(foot()!);
     await act(async () => void chart.append(document.createElement('i')));
-    expect(says()).toBe(closing('BTC'));
+    expect(says()).toBe(byHand('BTC'));
     await act(async () => foot()!.click());
     expect(reviewed).toEqual([named('BTC-PERP')]);
     await fresh([long, btc]);
@@ -316,7 +326,7 @@ test('the footer names the market its key and a press on it would close', async 
     const desk = frame.querySelector('.workArea')!;
     await act(async () => desk.toggleAttribute('data-shut', true));
     await focus(somewhere());
-    expect(says()).toBe(closing('BTC'));
+    expect(says()).toBe(byHand('BTC'));
     await act(async () => desk.toggleAttribute('data-shut', false));
     expect(says()).toBe(closing('ETH'));
 
@@ -325,7 +335,7 @@ test('the footer names the market its key and a press on it would close', async 
     await act(async () => void (chart.dataset.market = 'SOL-PERP'));
     expect(says()).toBeNull();
     await act(async () => void (chart.dataset.market = 'BTC-PERP'));
-    expect(says()).toBe(closing('BTC'));
+    expect(says()).toBe(byHand('BTC'));
     await act(async () => frame.remove());
     expect(says()).toBe(closing('ETH'));
     document.body.append(frame);
@@ -334,7 +344,7 @@ test('the footer names the market its key and a press on it would close', async 
     await fresh([btc]);
     expect(says()).toBeNull();
     await focus(canvas);
-    expect(says()).toBe(closing('BTC'));
+    expect(says()).toBe(byHand('BTC'));
     expect(sent).toEqual([]);
   } finally {
     frame.remove();

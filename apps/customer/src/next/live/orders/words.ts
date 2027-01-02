@@ -126,7 +126,7 @@ export const feeWords = (up: Pick<VenueUp, 'builder'> | null, /** The order they
   const [own, most] = of ? [feeShare(up, of), dec(mostOfOurs(up))] : [null, null];
   // Two shares side by side left everybody asking which of them is theirs.
   if (own !== null && most !== null && most > (dec(oursOn(up, of!)) ?? most))
-    return `INTAFACED takes ${own} of this order and at most ${shown(str(most / 100n))}% of any other, unless you agree to more. The exchange takes its own fee.`;
+    return `INTAFACED takes ${own} of this order, and at most ${shown(str(most / 100n))}% of any.`;
   const [share, waits, sale] = [feeShare(up), feeShare(up, 'waits'), feeShare(up, 'sale')];
   if (share === null) return 'What INTAFACED takes of an order can’t be read right now.';
   // Somebody new reads this before their first order: the most it can be is what they agree to, and a smaller share of some orders is no news to them.
@@ -150,7 +150,7 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
 export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean, of?: OurWay): Refusal => ({
   refused: TRADING_FIRST.refused,
   words: of
-    ? `Only this once: this browser may send your orders. It can never withdraw. ${feeWords(up, of)}${asks ? ' Your wallet asks you about each.' : ''} Nothing is sent yet.`
+    ? `Asked once: this browser may send your orders. It can never withdraw. ${feeWords(up, of)}${asks ? ' Your wallet asks you about each.' : ''} Nothing is sent yet.`
     : `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });

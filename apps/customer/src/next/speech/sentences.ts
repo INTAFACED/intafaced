@@ -536,6 +536,10 @@ export const SENTENCES = {
     'Your limit lets {amount} go now.': 'Tu límite deja salir {amount} por ahora.',
     'Your limit lets nothing more go now.': 'Tu límite no deja salir nada más por ahora.',
     'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
+    'You can raise it to {amount}. That counts 24 hours after you ask.':
+      'Podés subirlo a {amount}. Cuenta 24 horas después de que lo pidas.',
+    'Your {amount} a day counts from {when}.': 'Tu límite de {amount} por día cuenta desde {when}.',
+    'Raise your daily limit': 'Subir tu límite diario',
     'Your available balance can’t be read right now.': 'No pudimos leer con cuánto podés pagar.',
     '{amount} in your wallet': '{amount} en tu billetera',
     '{amount} in {wallet}': '{amount} en {wallet}',
@@ -868,6 +872,7 @@ export const SENTENCES = {
     'This was paid by phone just now. If you have taken cash for it, hand it back.':
       'Recién pagaron esto con el teléfono. Si ya cobraste en efectivo, devolvelo.',
     '{amount} received': '{amount} recibidos',
+    '{amount} reversed': '{amount} revertidos',
     'The whole bill is paid: {amount}': 'La cuenta está pagada completa: {amount}',
     'The whole bill was paid: {amount}. {back} of it went back.': 'La cuenta se pagó completa: {amount}. De eso se devolvieron {back}.',
     'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
@@ -886,6 +891,7 @@ export const SENTENCES = {
     '{amount} given back in cash': '{amount} devueltos en efectivo',
     cash: 'efectivo',
     received: 'recibido',
+    reversed: 'revertido',
     'closed, not paid': 'cerrado, sin pagar',
     'not paid yet': 'sin pagar todavía',
     'Newest today, by you': 'Lo último de hoy, tuyo',

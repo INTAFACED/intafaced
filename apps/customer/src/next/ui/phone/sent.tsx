@@ -41,7 +41,7 @@ function Line({ at }: { at: number }): JSX.Element | null {
   const whole = (one: Shown): void => {
     const { of, line } = one;
     if (!isSent(of)) return;
-    open({ k: 'done', draft: of.sealed.draft, out: of.out, words: of.sealed.words, since: of.since, heard: of.heard }, at);
+    open({ k: 'done', draft: of.sealed.draft, out: of.out, words: of.sealed.words, since: of.since, heard: of.heard, scope: of.scope }, at);
     // What is still missing or still unknown stays, also once it was read.
     if (line.is !== 'bad' || line.rank >= PART) seen(p, one);
   };
