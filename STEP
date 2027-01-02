@@ -1,3 +1,2 @@
-const c = o.page.getByRole('button',{name:'Check again'}); if (await c.count()) { await c.click(); await o.page.waitForTimeout(9000); }
-print(await state(o.page)); await o.snap('f-offline-after');
-await openBill(o.page, '20.00', 'WATER-11'); await o.page.getByRole('button',{name:/^Spending/}).or(o.page.getByRole('radio',{name:/Spending/})).first().click().catch(()=>{}); await o.page.waitForTimeout(3000); print('REOPENED:', await state(o.page));
+await t.go('/money'); await t.ask('borrow'); await page.waitForTimeout(1500); print((await page.getByRole('option').allInnerTexts()).filter(Boolean));
+await page.getByRole('option').filter({hasText:/Borrow/}).first().click(); await page.waitForTimeout(4000); print(page.url()); await t.snap('g-borrow'); const all = await page.locator('body').innerText(); print(all.slice(0,1500)); print(JSON.stringify(await kit.pressable(page)).slice(0,1500));
