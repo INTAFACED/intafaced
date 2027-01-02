@@ -403,9 +403,17 @@ export interface DoorCaller {
 const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
   caller?.sentBy === undefined || caller.sentBy === 'hand' ? null : caller.sentBy;
 
-/** Somebody sits there and pressed: no stop of ours, no idea that trades by itself, no agent and no program's key. */
-const isOwnPress = (principal: Principal, caller: DoorCaller | undefined): boolean =>
-  isInteractive(principal) && !caller?.protectionEngine && !caller?.liveRun && !caller?.agentAccount && decisionOf(caller) === null;
+/**
+ * Somebody sits there and pressed: no stop of ours, no idea that trades by itself, no agent and no program's key. Only a press comes with the session they
+ * signed in with. What our engines send for them has none (`engineActor`).
+ */
+export const isOwnPress = (principal: Principal, caller?: DoorCaller): boolean =>
+  Boolean(principal.sid) &&
+  isInteractive(principal) &&
+  !caller?.protectionEngine &&
+  !caller?.liveRun &&
+  !caller?.agentAccount &&
+  decisionOf(caller) === null;
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
 

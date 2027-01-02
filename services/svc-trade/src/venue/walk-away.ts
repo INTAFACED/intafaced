@@ -120,7 +120,7 @@ export function brokenSince(
     });
   }
   const [first] = bare;
-  if (first) return bare.length > 1 ? { ...first, what: 'several', symbols: bare.map((one) => one.symbol) } : first;
+  if (first) return bare.length > 1 ? { ...first, what: 'several', coveredShare: null, symbols: bare.map((one) => one.symbol) } : first;
 
   const more = grown.reduce((sum, { by }) => add(sum, by), ZERO);
   if (compare(more, LEAST) < 0 || compare(more, mul(away.worst, MUCH, 'ceil')) < 0) return null;

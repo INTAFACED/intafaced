@@ -5,7 +5,8 @@ import { partial } from '@intafaced/service-kit/testing';
 import type { UserVenue, UserVenueOrder, UserVenuePosition } from '@intafaced/venue-contracts';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
 import { UrgentNoticeWatch, type AwayBrokenEvent, type UrgentNoticeEvent } from './urgent-notice-watch.js';
-import type { UserVenueDoor } from './user-venue-door.js';
+import { engineActor } from './protections.js';
+import { isOwnPress, type UserVenueDoor } from './user-venue-door.js';
 import { InMemoryWalkAwayStore } from './walk-away-store.js';
 import { WalkAways } from './walk-away.js';
 
@@ -156,7 +157,12 @@ describe('walking away', () => {
     ['a fill that made one larger', [trade('0.2')], [stop('0.1')], { what: 'opened', coveredShare: '50%' }],
     ['a stop that is further away', [trade('0.1')], [stop('0.1', '47000')], { what: 'larger', more: '100.00' }],
     ['a trade that grew under its stop', [trade('0.2')], [stop('0.2')], { what: 'larger', more: '200.00' }],
-    ['two at once', [trade('0.1'), trade('1', eth)], [], { what: 'several', symbols: ['BTC-PERP', 'ETH-PERP'] }],
+    [
+      'two at once',
+      [trade('0.1'), trade('1', eth)],
+      [stop('0.04')],
+      { what: 'several', coveredShare: null, symbols: ['BTC-PERP', 'ETH-PERP'] },
+    ],
   ] as const)('tells them once of %s, and nobody else', async (_what, positions, orders, says) => {
     const d = desk([trade('0.1')], [stop('0.1')]);
     await d.leave();
@@ -220,6 +226,16 @@ describe('walking away', () => {
     expect(d.broken.length).toBeGreaterThan(1);
     expect(new Set(d.broken.map((one) => one.noticeKey)).size).toBe(1);
     expect(await d.store.away(VENUE)).toEqual([]);
+  });
+
+  // Catches: a coin stop of ours that sells at night, or an idea that trades by itself, taken for the person who came back: then nobody watches any more.
+  it('takes only their own press for their return', () => {
+    const person = { ...engineActor(ALICE, 'none'), sid: '33333333-3333-4333-8333-333333333333' };
+    expect(isOwnPress(person)).toBe(true);
+    expect(isOwnPress(engineActor(ALICE, 'none'))).toBe(false);
+    expect(isOwnPress(engineActor(ALICE, 'none'), { inFreeze: async () => true })).toBe(false);
+    for (const caller of [{ protectionEngine: true }, { liveRun: true }, { agentAccount: true }])
+      expect(isOwnPress(person, caller)).toBe(false);
   });
 
   // Catches: a message about a trade they just changed themselves, and a word of their return that arrives late and ends the next walk away.
