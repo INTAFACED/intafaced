@@ -365,6 +365,69 @@ describe('money on its way is counted once', () => {
       expect(look(4, ['1436.05', 11], { ...mine, ...upTo(10) })).toBe('waits');
       expect(look(6, ['1436.05', 11], { ...mine, ...upTo(11), debit: { id: 'wallet-1', block: 11 } })).toBe(1);
     });
+    // Catches: $120.005151 twice, sent 8.4 s after $250 of their own (Bombadil, 2 Jan 2027): one fall of the wallet, and it was the first one's.
+    it.each([
+      ['250', '120.005151', 'the larger first'],
+      ['120.005151', '250', 'the smaller first'],
+      ['250', '250', 'both alike'],
+    ])('where the one before it was their own way to trading as well: %s, then %s (%s)', (one, two) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const once = createOnce();
+      const way = (id: string, amount: string, sentAt: number, whole: number, block?: number): Way => ({
+        ...{ id, from: 'wallet', to: 'trading', asset: 'USDC', amount, takes: amount, unsaid: true, leftAt: T + sentAt * 1000 },
+        ...{ departs: { whole: { 'wallet-1': whole } }, ...(block === undefined ? {} : { debit: { id: 'wallet-1', block } }) },
+      });
+      const look = (t: number, [wallet, block]: [number, number], ...ways: Way[]) => {
+        vi.setSystemTime(T + t * 1000);
+        const places: Lying[] = [
+          { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9607.6' }], worth: '9607.6', at: T + t * 1000 },
+          { id: 'wallet-1', where: 'wallet', block, coins: [{ asset: 'USDC', amount: wallet.toFixed(6) }], at: T + t * 1000 },
+        ];
+        const now = once('ann', places, { value: ways, at: Date.now() });
+        return now.apart ? 'waits' : 'value' in now ? now.value.map(({ id }) => id) : null;
+      };
+      const [all, after, last] = [1045.17, 1045.17 - Number(one), 1045.17 - Number(one) - Number(two)];
+      expect(look(-5, [all, 10])).toEqual([]);
+      expect(look(1, [all, 10], way('a', one, 0, 10))).toEqual([]);
+      expect(look(9, [all, 10], way('a', one, 0, 10), way('b', two, 8.4, 10))).toEqual([]);
+      // one fall, and the wallet's list hasn't come that far
+      expect(look(10, [after, 11], way('a', one, 0, 10), way('b', two, 8.4, 10))).toBe('waits');
+      for (const t of [12, 16, 20, 30])
+        expect(look(t, [after, 11], way('a', one, 0, 11, 11), way('b', two, 8.4, 11)), `${t} s`).toEqual(['a']);
+      // the exchange lists them, and the list still says where the second one lies
+      const listed = (one: Way): Way => {
+        const said: { -readonly [K in keyof Way]: Way[K] } = { ...one };
+        delete said.unsaid;
+        return said;
+      };
+      expect(look(31, [after, 11], listed(way('a', one, 0, 11, 11)), listed(way('b', two, 8.4, 11)))).toEqual(['a']);
+      expect(look(32, [last, 12], listed(way('a', one, 0, 12, 11)), listed(way('b', two, 8.4, 12, 12)))).toEqual(['a', 'b']);
+    });
+    // Catches: $120.005151 too much, as in that game: nobody took the first one's fall, because the page was opened after it had left.
+    it('where the page was opened between two of their own, and saw the wallet fall by the first', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const once = createOnce();
+      const way = (id: string, amount: string, whole: number, more: Partial<Way>): Way => ({
+        ...{ id, from: 'wallet', to: 'trading', asset: 'USDC', amount, takes: amount, departs: { whole: { 'wallet-1': whole } } },
+        ...more,
+      });
+      const look = (t: number, [wallet, block]: [string, number], ...ways: Way[]) => {
+        vi.setSystemTime(T + t * 1000);
+        const places: Lying[] = [
+          { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9607.6' }], worth: '9607.6', at: T + t * 1000 },
+          { id: 'wallet-1', where: 'wallet', block, coins: [{ asset: 'USDC', amount: wallet }], at: T + t * 1000 },
+        ];
+        const now = once('ann', places, { value: ways, at: Date.now() });
+        return now.apart ? 'waits' : 'value' in now ? now.value.map(({ id }) => id) : null;
+      };
+      const first = { leftAt: T, debit: { id: 'wallet-1', block: 11 } };
+      const second = { unsaid: true, leftAt: T + 8_400 } as const;
+      look(2, ['1045.17', 10], way('a', '250', 11, first));
+      look(9, ['1045.17', 10], way('a', '250', 11, first), way('b', '120.005151', 11, second));
+      expect(look(10, ['795.17', 12], way('a', '250', 11, first), way('b', '120.005151', 11, second))).not.toEqual(['a', 'b']);
+      for (const t of [12, 16, 24])
+        expect(look(t, ['795.17', 12], way('a', '250', 12, first), way('b', '120.005151', 12, second)), `${t} s`).toEqual(['a']);
+    });
     it('and where nobody can read that list, a fall after it was sent still has to do', () => {
       const look = play();
       look(-5, ['961.05', 10], null);
@@ -372,6 +435,45 @@ describe('money on its way is counted once', () => {
     });
   });
 
+  // Catches: both transfers in trading and on their way as well, until the exchange's list said so: they had come between two reads, as one rise of $370.
+  it.each([
+    ['into trading', 'wallet', 'trading'],
+    ['out of it', 'trading', 'wallet'],
+  ] as const)('knows two that went %s between two reads of it, by what they are together', (_, from, to) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const once = createOnce();
+    const way = (id: string, amount: string): Way => ({ id, from, to, asset: 'USDC', amount, takes: amount });
+    const ways = [way('a', '250'), way('b', '120.005151'), way('c', '33')];
+    const look = (t: number, trading: string, wallet: string) => {
+      vi.setSystemTime(1_800_000_000_000 + t * 1000);
+      const places: Lying[] = [
+        { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: trading }], worth: trading, at: Date.now() },
+        { id: 'wallet-1', where: 'wallet', coins: [{ asset: 'USDC', amount: wallet }], at: Date.now() },
+      ];
+      const now = once('ann', places, { value: t < 0 ? [] : ways, at: Date.now() });
+      return now.apart ? 'waits' : 'value' in now ? now.value.map(({ id }) => id) : null;
+    };
+    look(-1, '9000', '1000');
+    if (from === 'wallet') {
+      // each left by itself
+      for (const [t, left] of [
+        [0, '750'],
+        [1, '629.994849'],
+        [2, '596.994849'],
+      ] as const)
+        look(t, '9000', left);
+      expect(look(3, '9000', '596.994849')).toEqual(['a', 'b', 'c']);
+      // with a cent of funding in the same change
+      look(5, '9370.015151', '596.994849');
+      // for four seconds the worth can have the third one too
+      expect(look(10, '9370.015151', '596.994849')).toEqual(['c']);
+      look(12, '9403.015151', '596.994849');
+      expect(look(13, '9403.015151', '596.994849')).toEqual([]);
+    } else {
+      expect(look(1, '8629.994849', '1000')).toEqual(['a', 'b']);
+      expect(look(3, '8596.994849', '1000')).toEqual(['a', 'b', 'c']);
+    }
+  });
   it('counts what was on its way before the page was opened, and forgets it with the person', () => {
     const lies: Lying[] = [{ id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9900' }] }];
     const once = createOnce();

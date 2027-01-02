@@ -4,7 +4,7 @@
  * beside it is filled in.
  */
 import { useFrozen } from '../../base/frozen.ts';
-import { Suspense, memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Suspense, memo, useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
@@ -16,6 +16,7 @@ import { EARNS_HERE, heldAt, isWayIn, notSaid, useByName, useLeaves } from '../c
 import {
   Face,
   HouseIs,
+  NEVER,
   Sign,
   day,
   marketsBy,
@@ -240,57 +241,63 @@ function Vessel({
   );
 }
 
-const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
   all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
 const lying = (h: readonly Holding[], where: Where, asset?: string): readonly Holding[] =>
   h.filter((x) => x.where === where && !x.onItsWay && (asset ? x.asset === asset : true));
-/** What lies in a place, the most first, each with its size against the largest there, in thousandths. A price that changes neither draws nothing. */
-function useLying(plug: Plug, where: Where): readonly { asset: string; size: number }[] {
-  const k = usePart(seenOf(plug).holdings, (h) => {
-    const by = new Map<string, number>();
-    for (const x of lying(h, where)) by.set(x.asset, (by.get(x.asset) ?? 0) + toPixel(x.value ?? '0'));
-    const all = [...by].sort((a, b) => b[1] - a[1]),
-      most = all[0]?.[1] || 1;
-    return all.map(([asset, v]) => `${asset}:${Math.round((v / most) * 1000)}`).join();
+/** One coin in one place, as its line says it: everything from one answer, and only its price is still written by its market. */
+interface Lies {
+  readonly asset: string;
+  readonly size: number;
+  readonly name: string;
+  readonly has: Dec | null;
+  readonly price: Dec | null;
+  readonly made: Dec | null;
+  readonly worth: Dec | null;
+  readonly moved: Dec | null;
+}
+/**
+ * What lies in a place, the most first, each with its size against the largest there, in thousandths. As soon as the places say what is there now, the lines
+ * under a heading are of now too: the last visit's list stands longer, as long as trading is silent, and with it a wallet said $735.07 over "Dollars $1,000".
+ * The card draws them together with its heading, so that no line can stay behind. What changes none of its words draws nothing.
+ */
+function useLying(plug: Plug, where: Where): readonly Lies[] {
+  const read = 'value' in usePart(plug.money?.places ?? NEVER, () => true);
+  const k = usePart(read ? plug.holdings : seenOf(plug).holdings, (h) => {
+    const by = new Map<string, Holding[]>();
+    for (const x of lying(h, where)) by.set(x.asset, [...(by.get(x.asset) ?? []), x]);
+    const all = [...by]
+        .map(([asset, of]) => ({ asset, of, size: of.reduce((n, x) => n + toPixel(x.value ?? '0'), 0) }))
+        .sort((a, b) => b.size - a.size),
+      most = all[0]?.size || 1;
+    return JSON.stringify(
+      all.map(({ asset, of, size }): Lies => {
+        const x = of[0]!;
+        return {
+          asset,
+          size: Math.round((size / most) * 1000) / 1000,
+          name: x.name ?? asset,
+          has: summed(of.map((y) => y.amount)),
+          price: x.price,
+          made: summed(of.map((y) => y.day)),
+          worth: summed(of.map(inCents)),
+          moved: x.change24h,
+        };
+      }),
+    );
   });
-  return said(k)
-    .join('')
-    .split(',')
-    .filter(Boolean)
-    .map((x) => {
-      const cut = x.lastIndexOf(':');
-      return { asset: x.slice(0, cut), size: Number(x.slice(cut + 1)) / 1000 };
-    });
+  const text = 'value' in k ? k.value : '[]';
+  return useMemo(() => JSON.parse(text) as Lies[], [text]);
 }
 /** One coin in one place: how much of it, its price and its day, what it is worth, and under it a line as long as it is large. */
-const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: Where; size: number }): JSX.Element {
+const Coin = memo(function Coin({ where, asset, size, name, has, price, made, worth, moved }: Lies & { where: Where }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     usd = asset === 'USDC',
     a = usd ? null : known(plug.daily?.asset(asset).read()),
     m = useMarket(a?.own ?? a?.main),
-    path = useKnown(usd ? undefined : plug.daily?.paths?.('1D'))?.[a?.id ?? asset];
-  const [name, has, price, made, madeIs, worth, moved, movedIs] = said(
-    usePart(seenOf(plug).holdings, (h) => {
-      const all = lying(h, where, asset),
-        x = all[0],
-        did = summed(all.map((y) => y.day)),
-        v = summed(all.map(inCents));
-      return x
-        ? [
-            x.name ?? asset,
-            many(summed(all.map((y) => y.amount)) ?? '0', 5),
-            x.price ? priced(m, x.price) : '',
-            did ? cash(did, true) : '',
-            did ? tone(did) : '',
-            v ? cash(v) : '–',
-            x.change24h ? pct(x.change24h) : '',
-            x.change24h ? tone(x.change24h, 4) : '',
-          ].join('|')
-        : '';
-    }),
-  );
+    path = useKnown(usd ? undefined : plug.daily?.paths?.('1D'))?.[a?.id ?? asset],
+    movedIs = moved ? tone(moved, 4) : '';
   return (
     <button
       type="button"
@@ -301,13 +308,13 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
       <Face of={asset} />
       <span className="name">{usd ? 'Dollars' : name}</span>
       <span className="n many" data-own>
-        {usd ? '' : has}
+        {usd ? '' : has ? many(has, 5) : '–'}
       </span>
-      <span className="n each">{usd ? '' : price}</span>
-      {usd ? <i className="way" /> : <Small path={path} m={m} tone={(movedIs ?? '') as 'up'} />}
-      <span className={`n made ${madeIs ?? ''}`}>{usd ? '' : made}</span>
-      <span className="n">{worth}</span>
-      <span className={`n far ${movedIs ?? ''}`}>{usd ? '' : moved}</span>
+      <span className="n each">{usd || !price ? '' : priced(m, price)}</span>
+      {usd ? <i className="way" /> : <Small path={path} m={m} tone={movedIs as 'up'} />}
+      <span className={`n made ${made ? tone(made) : ''}`}>{usd || !made ? '' : cash(made, true)}</span>
+      <span className="n">{worth ? cash(worth) : '–'}</span>
+      <span className={`n far ${movedIs}`}>{usd || !moved ? '' : pct(moved)}</span>
     </button>
   );
 });
@@ -326,7 +333,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     made = p && today && Number(today) ? today : null,
     may = useLeaves(p),
     frozen = useFrozen(plug),
-    coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
+    all = useLying(plug, 'trading'),
+    coins = all.filter((x) => x.asset !== 'USDC'),
+    dollars = all.find((x) => x.asset === 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     because = p?.because?.length ? p.because : undefined,
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
@@ -373,7 +382,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
               <span className="n">{lies ? cash(lies.amount) : ''}</span>
             </p>
             {coins.map((x) => (
-              <Coin key={x.asset} asset={x.asset} where="trading" size={x.size} />
+              <Coin key={x.asset} {...x} where="trading" />
             ))}
           </div>
         ) : null}
@@ -394,7 +403,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         ) : null}
         {p && p.read !== 'unknown' && !p.stuck.length && !because ? (
           <div className="v-new">
-            {Number(p.value) ? <Coin asset="USDC" where="trading" size={1} /> : null}
+            {Number(p.value) && dollars ? <Coin {...dollars} where="trading" size={1} /> : null}
             <p className="v-none">
               {frozen
                 ? 'Your account is frozen.'
@@ -496,7 +505,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     >
       <div className="v-coins list">
         {coins.map((x) => (
-          <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />
+          <Coin key={x.asset} {...x} where="wallet" />
         ))}
         {coins
           .filter((x) => isFeeCoin(plug, x.asset))

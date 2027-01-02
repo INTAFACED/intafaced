@@ -117,6 +117,8 @@ export const asksNext = (askedAt: Time, from?: Time): Time =>
   askedAt + (from !== undefined && from > askedAt ? Math.min(Math.max(from - askedAt, ASKS_SOONEST_MS), ASKS_EVERY_MS) : ASKS_EVERY_MS);
 /** What moved longer ago than this is in every balance that is read now. */
 const LATELY_MS = 3 * 60_000;
+/** So many moves at once are held against one change of trading. */
+const MOST_TOGETHER = 6;
 /** After this long both of trading's reads came again. What only one of them says then, the other won't. */
 const APART_MS = 4_000;
 
@@ -129,6 +131,8 @@ interface Step {
   readonly at: number;
   /** As much of it as no move has explained yet. */
   rest: Scaled;
+  /** The moves it was last held against, to be one or several of them together. */
+  tried?: string;
 }
 interface Known {
   way: Way;
@@ -376,6 +380,37 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (!(each.id in departs.whole) || whole === null || each.block === undefined || each.asset !== asset) return false;
       return each.at >= (sentAt ?? first - LIST_MS) && (whole ?? -1) < each.block;
     });
+  /**
+   * Trading is read every two seconds, so two moves can lie in one change of it. That is as much as neither of them, and there only the amount proves a move.
+   * So a change that several moves fit better together than any one by itself becomes one change for each of them.
+   */
+  function parts(all: readonly Known[]): void {
+    for (const up of [true, false]) {
+      const open = all
+        .filter(({ way, landed, left }) => (up ? way.to === 'trading' && !landed : way.from === 'trading' && !left))
+        .slice(-MOST_TOGETHER)
+        .map((one) => ({ one, amount: dec(up ? one.way.amount : one.way.takes) ?? ZERO }));
+      if (open.length < 2) continue;
+      for (const step of [...steps]) {
+        if (step.where !== 'trading' || step.up !== up || step.rest <= ZERO) continue;
+        const can = open.filter(({ one, amount }) => one.way.asset === step.asset && amount > ZERO && step.at >= one.first - LIST_MS);
+        const key = can.map(({ one }) => one.way.id).join(' ');
+        if (can.length < 2 || step.tried === key) continue;
+        step.tried = key;
+        let best: { readonly off: Scaled; readonly of: readonly Scaled[] } | null = null;
+        for (let set = 1; set < 1 << can.length; set += 1) {
+          const of = can.filter((_, i) => set & (1 << i)).map(({ amount }) => amount);
+          const sum = of.reduce((a, b) => add(a, b), ZERO);
+          const off = compare(step.rest, sum) < 0 ? sub(sum, step.rest) : sub(step.rest, sum);
+          if (!isBy('trading', step.rest, sum)) continue;
+          if (!best || compare(off, best.off) < 0 || (off === best.off && of.length < best.of.length)) best = { off, of };
+        }
+        if (!best || best.of.length < 2) continue;
+        steps.push(...best.of.map((rest) => ({ ...step, rest })));
+        step.rest = ZERO;
+      }
+    }
+  }
   /** Whether a place changed by this move. What explains one move explains no other. */
   function moved(one: Known, where: Where, up: boolean, amount: Scaled): boolean {
     const step = changes(one, where, up, amount)[0];
@@ -528,6 +563,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (!one.landed && !one.way.there) flying.push(one.way.id);
       return false;
     };
+    parts([...known.values()]);
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const told = byBlock(one, places, now);
