@@ -5934,7 +5934,7 @@ ui/account-scope.ts
   =as → value
   =made → value.made | value
   =viewChanged → value
-  =walletChanged → value
+  =walletChanged → value.used | value
 ui/alerts/Condition.tsx
   .note → target.value | target
   .price → price
@@ -6846,7 +6846,6 @@ ui/columns/sure.tsx
   =filled → size
   =gone → max·0
   =held → stop
-  =other → out.result | out
   =parts → result ×2
   =red → stop
   =safeEnabled → safeMoney
