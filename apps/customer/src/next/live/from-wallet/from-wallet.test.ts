@@ -578,9 +578,10 @@ describe('somebody goes back while the wallet they brought still asks', () => {
   const theirs = () => stand({ brought: 'MetaMask' }),
     card = (s: ReturnType<typeof stand>) => known(s.it.items.read()),
     /** They go back, and then say yes in the wallet after all. */
-    late = (s: ReturnType<typeof stand>, what: 'sign' | 'pay') => {
-      const real = s[what].getMockImplementation() as (...args: unknown[]) => Promise<never>;
-      (s[what] as unknown as typeof s.sign).mockImplementationOnce(async (...args: unknown[]) => (leaveAsked(), real(...args)));
+    late = ({ sign, pay }: ReturnType<typeof stand>, what: 'sign' | 'pay') => {
+      const [signs, pays] = [sign.getMockImplementation()!, pay.getMockImplementation()!];
+      if (what === 'sign') sign.mockImplementationOnce(async (...args) => (leaveAsked(), signs(...args)));
+      else pay.mockImplementationOnce(async (...args) => (leaveAsked(), pays(...args)));
     };
   it.each([
     ['a swap', swap()],
