@@ -1,2 +1,5 @@
-print(page.url(), new Date().toISOString(), (await kit.squash(page.locator('body'))).slice(0, 500));
-await t.snap('4-now');
+await page.goto(`${kit.PUBLIC}/uc/account`);
+const l = page.getByRole('button', { name: /Your stop loss on/ });
+await l.first().waitFor({timeout:12000}).catch(()=>{});
+print(page.url(), JSON.stringify(await l.allInnerTexts()));
+await t.snap('4-frozen');
