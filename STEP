@@ -1,3 +1,8 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('dialog',{name:'Long ETH',exact:true}).getByRole('button',{name:'Close this page'}).click(); await page.waitForTimeout(1500);
-await t.snap('m-sheet'); print((await kit.pressable(page)).slice(0,1500));
+const s = page.getByRole('dialog',{name:'Long Ethereum'});
+await s.getByRole('button',{name:'Loss',exact:true}).click(); await page.waitForTimeout(700);
+await s.getByRole('textbox',{name:'Loss',exact:true}).fill('100');
+await s.getByRole('textbox',{name:'Stop loss, a price'}).fill('1494.5'); await page.waitForTimeout(1500);
+await t.snap('m-sheet-risk'); print(await kit.squash(s));
+await s.getByRole('button',{name:'Review'}).click(); await page.waitForTimeout(2500);
+const d = page.locator('[role=dialog]:visible, dialog[open]').last(); print('REVIEW', await kit.squash(d)); await t.snap('m-risk-review');
