@@ -1,6 +1,4 @@
-const p = await home('phone');
-globalThis.p = p;
-const o=[Object.keys(p).join(' ')];
-try { o.push(JSON.stringify(await p.long('BTC', 1000, { stop: 45000, target: 52000 }))); } catch(e) { o.push(e.message.slice(0,400)); }
-await p.snap('ph-long-sent');
+const p = globalThis.p, pg = p.page;
+const o=[(await kit.pressable(pg)).toString().match(/(button|tab) "[^"]*"/g).slice(0,50).join(', ')];
+await p.snap('ph-after');
 return o.join('\n---\n');
