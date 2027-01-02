@@ -1,12 +1,6 @@
-const o = owner; await o.page.getByRole('button',{name:/asks for \$20\.00/}).first().click(); await o.page.waitForTimeout(5000); await o.snap('47-owner-answer');
-print((await o.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-6));
-const n = o.page.getByRole('button',{name:/^(No|Refuse|Say no|Don’t|Decline)/}).first(); print('no button', await n.innerText()); await n.click(); await o.page.waitForTimeout(8000); await o.snap('48-owner-said-no');
-print('HOLDER', (await holder.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-300));
-await page.waitForTimeout(3000); await t.snap('49-till-refused'); print('TILL', (await page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|ask|pay|code|cancel/i.test(l)).slice(0,8));
-print((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-4));
-const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.goto('https://app.local-test.invalid/'); await p.page.waitForTimeout(6000);
-await p.page.getByRole('button',{name:'Money', exact:true}).or(p.page.getByRole('tab',{name:'Money'})).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:/^Get paid/}).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:/^Take a payment/}).click(); await p.page.waitForTimeout(5000);
-await p.page.getByRole('button',{name:'Not now'}).click().catch(()=>{}); await p.page.waitForTimeout(2000); await p.snap('50-phone-till');
-print('PHONE', (await p.page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|ask|code|cancel|\$20/i.test(l)).slice(0,8));
+const vpl = page.viewportSize();
+await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(6000); await t.snap('51-till-refused-narrow');
+print('NARROW', (await page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|code|cancel|\$20/i.test(l)).slice(0,8));
+await page.getByRole('button',{name:'Cancel this code'}).click().catch(()=>print('no cancel button')); await page.waitForTimeout(7000); await t.snap('52-till-cancelled');
+print('AFTER', (await page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|code|cancel|\$20|Show/i.test(l)).slice(0,8));
+await page.setViewportSize(vpl);
