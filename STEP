@@ -1,9 +1,3 @@
-const f = (n) => page.getByRole('textbox',{name:n});
-await f('Para quién es').fill('Example Customer'); await f('Concepto de la línea 1').fill('Website design'); await f('Precio de la línea 1').fill('1.500'); await page.waitForTimeout(1500);
-let all = await page.locator('body').innerText(); print(all.slice(all.indexOf('Concepto'), all.indexOf('Lo que ve'))); await t.snap('d-inv-1500');
-await f('Precio de la línea 1').fill('1.50');
-await page.getByRole('button',{name:'Añadir una línea'}).click(); await page.waitForTimeout(500);
-await f('Concepto de la línea 2').fill('Support hours'); await page.waitForTimeout(800);
-print('unfinished line, create enabled:', await page.getByRole('button',{name:'Crear factura'}).isEnabled());
-await f('Cantidad de la línea 2').fill('3'); await f('Precio de la línea 2').fill('10.05'); await page.waitForTimeout(1500);
-await t.snap('d-inv-full'); all = await page.locator('body').innerText(); print(all.slice(all.indexOf('Concepto'), all.indexOf('Un solo pago')+80));
+const btn = page.getByRole('button',{name:'Crear factura de $31.65'});
+await btn.dblclick(); await page.waitForTimeout(8000);
+print(page.url().split('#')[0]); await t.snap('d-inv-made'); let all = await page.locator('body').innerText(); print(all.slice(0,1100)); print(JSON.stringify(await kit.pressable(page)).slice(-600));
