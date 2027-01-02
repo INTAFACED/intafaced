@@ -1,7 +1,9 @@
-const code = await me.mailedCode(me.who.email, 'signup-code');
-await me.page.mouse.click(567, 369);
-await me.page.keyboard.type(String(code));
+await me.page.mouse.click(720, 369);
+await me.page.keyboard.type('TEST Walk Person');
+await me.page.mouse.click(628, 413);
+await me.page.keyboard.type('01051990');
 const s = Date.now();
+await me.page.mouse.click(811, 413);
 await me.page.waitForTimeout(700);
-await me.snap('05');
+await me.snap('06');
 return Date.now() - s;
