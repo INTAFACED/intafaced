@@ -1,5 +1,7 @@
 const out={};
 const q=globalThis.pr;
-for(let k=0;k<5;k++){await q.draws(5); await new Promise(r=>setTimeout(r,800));}
-let s=await q.page.locator('body').innerText(); const i=s.search(/Only what you deposit|Protected money\n\nThis browser/); out.s=s.slice(-1600,-500); await q.snap('p-prot-deposited');
+await q.page.getByText('I am not located in').first().click(); await q.draws(5); await new Promise(r=>setTimeout(r,800));
+const h=q.page.getByRole('button',{name:'Hold to deposit'}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,500));} await q.page.mouse.up();
+for(let k=0;k<30;k++){await q.draws(5); await new Promise(r=>setTimeout(r,1800));}
+let s=await q.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Try again'), s.indexOf('Try again')+500); await q.snap('p-prot-deposited');
 return out;
