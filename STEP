@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(2000);
-await t.ask('buy $20 sol every week'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,500).replace(/\n/g,' · '));
-print((await kit.pressable(page)).slice(0,600));
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-print(page.url(), (await page.locator('body').innerText()).slice(0,300).replace(/\n/g,' · ')); print((await kit.pressable(page)).slice(0,1200));
-await t.snap('repeat');
+await page.keyboard.press('Escape');
+await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Order from your own wallet/}).click(); await page.waitForTimeout(5000);
+print(page.url()); print((await kit.pressable(page)).slice(0,900));
+const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
+print((x.match(/.{0,300}(every|repeat|Every|Repeat).{0,300}/g)||[]).slice(0,3).join(' || '));
+await t.snap('ownwallet');
