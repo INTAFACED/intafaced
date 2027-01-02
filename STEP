@@ -1,4 +1,6 @@
 const l = await open('laptop');
-await l.page.getByRole('button', {name:'Profitable trader, profitable copy'}).click(); await l.page.waitForTimeout(10000);
-print('OFFER', (await l.page.locator('.fo-offer').allInnerTexts()).join(' | '));
-await l.snap('follow-3');
+await l.page.goto(new URL('/my/lab', l.page.url()).href); await l.page.waitForTimeout(6000);
+await l.page.getByRole('button', {name:/^Backtest an idea/}).first().click().catch(()=>{}); await l.page.waitForTimeout(8000);
+await l.snap('lab-1');
+print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1500));
+print((await l.page.locator('button:visible, input:visible, textarea:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).join(' | ').slice(0,900));
