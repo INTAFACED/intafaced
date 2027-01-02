@@ -1,8 +1,8 @@
 globalThis.say = print;
-// once more, with the code: confirmed in time, it goes once
-await p.evaluate(() => { window.__asks = true; });
-await p.mouse.click(1384,172); await kit.wait(1500); await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
-await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await hold(p, /Hold to/); await kit.wait(6000); await btns();
-await p.mouse.click(1090,141); await p.keyboard.type(otp(),{delay:60}); await kit.wait(600); await p.getByRole('button',{name:'Confirm',exact:true}).filter({visible:true}).first().click({timeout:4000}).catch(()=>{}); await kit.wait(6000);
-say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('code-asked'); out.length=0;
-await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click(); await kit.wait(2000); await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent()); await btns();
+const seen=[]; const rs=async(r)=>{const u=r.url(); if(/venue\/|stepUp|step-up|totp|identity/i.test(u)) seen.push(r.status()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,70)+' '+(r.ok()?'':(await r.text().catch(()=>'' )).slice(0,160)));}; p.on('response',rs); const rq=(r)=>{const u=r.url(); if(/prepare/.test(u)) seen.push('-> '+(r.postData()||'').slice(0,60)+' approval:'+/stepUpApprovalId":"/.test(r.postData()||''));}; p.on('request',rq); p.on('requestfailed',(r)=>{ if(/venue|step/i.test(r.url())) seen.push('FAILED '+r.url().slice(-40)+r.failure()?.errorText);});
+await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await btns(); await mm.t.snap('now');
+const row = p.getByRole('button',{name:'Sign it'}); say('sign it', await row.count());
+if (await row.count()) { await row.last().click(); } else { await p.evaluate(() => { window.__asks = true; }); await p.mouse.click(1384,172); await kit.wait(1500); await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
+await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await hold(p, /Hold to/); await kit.wait(6000); await p.mouse.click(1090,141); await p.keyboard.type(otp(),{delay:60}); await kit.wait(600); await p.getByRole('button',{name:'Confirm',exact:true}).filter({visible:true}).first().click({timeout:4000}).catch(()=>{}); }
+for (let i=0;i<6;i++){ await kit.wait(4000); const a=await mm.asks(); say(i, a?a.slice(130,200):'none'); if(a)break; }
+say(seen.join('\n'));
