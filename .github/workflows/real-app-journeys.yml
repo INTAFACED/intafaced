@@ -587,7 +587,7 @@ jobs:
     needs: [touch]
     if: ${{ !cancelled() && ((github.event_name == 'push' && needs.touch.outputs.recovery != 'no') || (github.event_name == 'workflow_dispatch' && inputs.journeys == 'interrupted')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25 # healthy run: about 11 minutes, 8 of them the walk
+    timeout-minutes: 25 # healthy run: about 9 minutes, 8 of them the walk
     permissions: *day-permissions
     strategy:
       matrix:

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Whether what came to main can change the interrupted day (tooling/walk/interrupted.mjs): a payment whose answer got lost, an assistant that
 // drafts one and is sent away, and the stop that has to be the same one afterwards. Only then does real-app-journeys.yml walk it again, because
-// it takes a machine ten minutes. What can't be told counts as touched.
+// it takes a machine nine minutes. What can't be told counts as touched.
 //
 //   GITHUB_REPOSITORY=… gh api "repos/…/compare/<before>...<after>" | recovery-pick.mjs     prints the path that says so, or "no"
 import { readFileSync } from 'node:fs';
