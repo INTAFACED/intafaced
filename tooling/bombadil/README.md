@@ -4,7 +4,8 @@ It uses the whole app by itself on GitHub's free machines, with TEST money, hund
 
 ```sh
 node tooling/bombadil/bombadil.mjs --branch <pushed branch>   # your change, about 9 minutes
-node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. Without it the hunt plays the desk three times and the phone once
+node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. Without it the hunt plays the desk three times, the phone and the money rooms once
+node tooling/bombadil/bombadil.mjs --branch <b> --room /money --mood money   # only the money rooms: dollars come and go while it walks from room to room
 node tooling/bombadil/bombadil.mjs plants                     # is every rule awake? Each planted fault has to be caught
 ```
 
@@ -26,6 +27,7 @@ node tooling/bombadil/bombadil.mjs plants                     # is every rule aw
 ## What catches you out
 
 - `rules.ts` may export only rules and the one list of `actions`. Its `extract` runs in the page and can't wait for an answer, so what the exchange holds is fetched beside it by [ears.js](ears.js).
+- In the money rooms it only looks. To move money takes the person's own wallet, which its browser doesn't have, so the dollars that come and go are the world's (`dollars arrive`, `dollars leave`).
 - On the phone a thumb holds to send, so `holds` in [moves.ts](moves.ts) stays on the button, and now and then lets go too early: then nothing may be sent.
 - Steps of our own are told apart by their name alone, so each kind of weather has its own.
 - Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.
