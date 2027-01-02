@@ -1,11 +1,2 @@
-t = await home('laptop'); const q = t.page; await q.setViewportSize({ width: 5120, height: 1310 });
-await q.goto(new URL('/trade/futures?symbol=BTC-PERP', q.url()).href); await q.waitForTimeout(3500);
-const c = await q.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print(JSON.stringify(c));
-const at = (x, y) => [c.x + c.width * x, c.y + c.height * y], press = async (...a) => { await q.mouse.move(...at(...a)); await q.mouse.click(...at(...a)); await q.waitForTimeout(250); };
-const draw = async (name) => { await q.getByRole('button', { name: 'Draw', exact: true }).first().click(); await q.waitForTimeout(250); await q.getByRole('button', { name: new RegExp('^' + name) }).last().click(); await q.waitForTimeout(200); };
-await draw('Date range'); await press(.3, .6); await press(.5, .45); await q.keyboard.press('Escape'); await q.waitForTimeout(200);
-await draw('Price range'); await press(.58, .6); await press(.66, .35); await q.keyboard.press('Escape'); await q.waitForTimeout(200);
-await draw('Extended line'); await press(.15, .7); await press(.35, .3); await t.snap('w2-wide');
-await q.getByRole('button', { name: 'Draw', exact: true }).first().click(); await q.waitForTimeout(400); await t.snap('w3-wide-menu');
-const stored = await q.evaluate(() => JSON.stringify(JSON.parse(Object.entries(localStorage).find(([k]) => k.includes('drawings:BTC'))[1]).filter((d) => !d.told).map((d) => [d.as ?? d.shape, d.at.length])));
-print(stored);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a stop at another price","an order that goes out twice, on the phone","a page wider than the window"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAlzanmL2NuDYddzP4QceL\nHtjQKPsCqV66+yjYH1pIUASDdprynSPnSIUy807+d0P7L6XijV0LavGqE383thVV\nXf8LQenzXcUjEQ7S+6pGN1flNqOZrPG3w4q6dKvEQqIv3ipSZf/brj+qutHFYJQg\noFuX0dCj/G7IbOQke+ujn4UgRhGMucxxH95H7Jfu0BaoSkf1dw3iHcJIBDFTsaFo\nzeuCzDd97bQuhK0wREh95tYnOD7nQCl7oXBmCzYleI/I8CySxTPzlEziaPjKeai7\n6nsRSC2PJZBLd6fMe0HtP9y+uSDNZFUBo9/l1ioEeGr0qxRnZ41LLhfXi5Sclqw0\nRtOBRfuYPcmIEL1VGmj+OMm3IVyGt0IJ534NeP2OmBhuXL4O1bLBYBNKuPJTvVlE\nCttuD5FqNuOLDYogvjIKLLlugF8OXSB769DHSL5QiRrtJZ7lHrejfQ4kGkxUMoX4\nbK0d3fhlyIpgNgIROzwezS5thKcPu9tPU+WImKU3PWYFEpqotHRJ2qeWl0wQYgQv\nrhCXT4LYe9XaBTpDWThj0/sJdVgHQ7xrs62R4ivvup97jPnptVEB2dOxMyMjaax6\nawx5ggejQ7WsYgsLNxigPfaTuJXrXOIkcWl+eVfkYMFpIc499dnQIwB3E6+PtJvb\nuijfBDbssqq3xZnoWrnMfhsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
