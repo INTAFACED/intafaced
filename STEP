@@ -1,4 +1,12 @@
-mm.ready(META); await q.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await q.waitForTimeout(6000);
-print(String(await mm.t.long('BTC', 1200).catch((e) => 'ERR ' + String(e.message).slice(0, 200))));
-print('BTN ' + (await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /agree|sign|confirm|allow/i.test(x)).join(' / ')); await mm.t.snap('fee');
-const ag = q.getByRole('button', { name: /agree/i }).last(); if (await ag.count()) { await ag.click(); await q.waitForTimeout(2500); await yesAll(3); await q.waitForTimeout(2500); print('THEN ' + String(await mm.t.long('BTC', 1200).catch((e) => 'ERR ' + String(e.message).slice(0, 300)))); }
+await t.go('/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(4000);
+const ask = async (s) => JSON.stringify(await t.ask(s));
+const price = async () => Number((await ask('buy $300 btc if it breaks 20000 stop 2%')).match(/is at ([\d,.]+\d)/)[1].replace(/,/g, ''));
+const px = await price(); const trig = Math.round(px * 1.0005); const say = `buy $300 btc if it breaks ${trig} stop 2%`; print(px, say);
+print('ASK', (await ask(say)).slice(0, 400)); await page.waitForTimeout(800);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print(await t.snap('1-review'));
+print('REVIEW', (await page.locator('dialog, [role=dialog]').last().innerText().catch(() => 'none')).replace(/\n/g, ' | ').slice(0, 900));
+const yes = page.getByRole('button', { name: /^(Confirm|Place|Buy|Long)/i }).last(); print('BUTTON', await yes.innerText().catch(() => 'none'));
+await yes.click({ timeout: 5000 }).catch((e) => print('press', String(e).slice(0, 300))); await page.waitForTimeout(5000); print(await t.snap('2-after'));
+const until = Date.now() + 240000; let was = '';
+while (Date.now() < until) { const b = kit.bookLine(await kit.venueBook(user)); if (b !== was) { print(new Date().toISOString().slice(11, 19), b); was = b; } if (/position/.test(b) && !/no position/.test(b)) break; await page.waitForTimeout(3000); }
+await page.waitForTimeout(6000); print('END', kit.bookLine(await kit.venueBook(user))); print(await t.snap('3-end'));
