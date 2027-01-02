@@ -157,6 +157,9 @@ pub(super) fn gave_back(d: &Deps<'_>, paid: &str) -> Result<(), Refusal> {
     done.map_or(Ok(()), |plan| alarm(d, "paid_twice", &plan, None))
 }
 
+/// A doubt that comes sooner makes people pay twice, and nobody waits longer than that at a till.
+const DOUBTS: std::ops::RangeInclusive<i64> = 20_000..=300_000;
+
 impl Bank {
     /// How many payments the partner has and which day it is there, before this one goes there for the first time.
     pub(super) fn note_head(&self, d: &Deps<'_>, plan: &str, answer: &Json) -> Result<(), Refusal> {
@@ -197,14 +200,15 @@ impl Bank {
         alarm(d, "rupiah_low", "", says.as_deref())
     }
 
-    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah.
+    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah. Gives how long
+    /// this partner may take before whoever stands at the till is told to pay another way: its exam measured that.
     pub(super) fn set_aside(
         &self,
         d: &Deps<'_>,
         id: &str,
         code: &str,
         minor: &str,
-    ) -> Result<(), Refusal> {
+    ) -> Result<i64, Refusal> {
         if stopped(d)? {
             return Err(not_now());
         }
@@ -219,7 +223,14 @@ impl Bank {
             .map_err(|_| not_now())?;
         Self::note_rupiah(d, &said)?;
         if field(&said, "state")? == "held" {
-            return Ok(());
+            // One that doesn't say how long it takes isn't paid through: nobody would know when to doubt.
+            return whole(&said, "doubtMs")
+                .ok()
+                .filter(|ms| DOUBTS.contains(ms))
+                .ok_or_else(|| {
+                    self.give_back(&id);
+                    not_now()
+                });
         }
         let says = format!(
             "A payment of {} was refused: the partner has too few rupiah. Nothing left the customer.",
@@ -239,6 +250,7 @@ impl Bank {
 
     /// Twice no answer: phones say that shops can't be paid before anybody scans. It is over once the partner answers and every open payment has its end.
     pub(super) fn watch(&self, d: &Deps<'_>) -> Result<(), Refusal> {
+        self.watch_rate(d)?;
         let ask = || self.ask(Json::obj([("op", Json::str("rupiah"))]));
         let Ok(said) = ask().or_else(|_| ask()) else {
             return alarm(d, "silence", "", Some(SILENCE));

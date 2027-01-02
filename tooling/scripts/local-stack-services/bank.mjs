@@ -20,6 +20,15 @@ function testValue(name) {
   return entry.value;
 }
 
+/** A dollar in rupiah from a source that the partner has no part in. No stack asks a market: the beta's check for outside addresses (`fundsCheck` in
+ * `beta-host.mjs`) lets no price host through, and that is the owner's to change. So the rate is one practice value, the pretend partner's own. */
+const shopRate = () => ({
+  BANK_SHOP_RATE_SOURCE: testValue('BANK_SHOP_RATE_SOURCE'),
+  BANK_SHOP_RATE_OLD_SECONDS: testValue('BANK_SHOP_RATE_OLD_SECONDS'),
+  BANK_SHOP_RATE_APART_BP: testValue('BANK_SHOP_RATE_APART_BP'),
+  BANK_SHOP_RATE_JUMP_BP: testValue('BANK_SHOP_RATE_JUMP_BP'),
+});
+
 function offrampCooling() {
   const asked = process.env.LOCAL_STACK_BANK_OFFRAMP_COOLING;
   if (asked === undefined || asked === '') return { BANK_OFFRAMP_COOLING_HOURS: '24' };
@@ -107,6 +116,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_WALLET_PROOF_VALID_DAYS: '180',
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_TEST_PARTNER: 'test',
+    ...shopRate(),
     ...(process.env.LOCAL_STACK_WEEKLY_PAYDAY === 'on' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
     ...(process.env.LOCAL_STACK_PAYDAY_TO_WALLET === 'on' ? { BANK_PAYDAY_TO: 'wallet' } : {}),
     ...(process.env.LOCAL_STACK_DOLLARS_AT_HOME === 'on' ? { BANK_DOLLARS_IN: 'wallet' } : {}),

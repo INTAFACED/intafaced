@@ -92,6 +92,19 @@ export interface GoneBack {
  state:'checking'|'done'|'refused';
  atMs:string|null;
 }
+/** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. */
+export interface RefundAsk {
+ id:string;
+ sale:string;
+ minor:string;
+ by:string;
+ atMs:string;
+ no:boolean;
+}
+/** The same on Home, over both shops of one person. */
+export interface RefundAsked extends RefundAsk {
+ till?:'usd'|undefined;
+}
 export interface Split {
  id:string;
  minor:string;
@@ -169,6 +182,7 @@ export interface ShopDay {
  /** All the rupiah that lie with the partner for this shop. Null: a cashier doesn't read it. */ held?:string|null|undefined;
  /** The newest hundred with a code, and the newest hundred in cash. */
  sales:ShopSale[];
+ /** What waits for the owner, the newest first. A cashier reads their own, and a no to them. */ asks?:RefundAsk[]|null|undefined;
  /** Null: none is open. Undefined: this shop's service takes no cash yet. */ drawer?:Drawer|null|undefined;
 }
 /** A shop: one that is paid in rupiah, or one that is paid in dollars. Every `minor` is whole rupiah in the first and cents in the second. */
@@ -192,6 +206,10 @@ export interface ShopPart {
  count(count:Counted&{sure:boolean}):Promise<boolean>;
  /** Only the owner. The same refund asked for again gives nothing back twice. */
  giveBack(refund:Pick<GoneBack,'id'|'sale'|'minor'>):Promise<GoneBack['state']>;
+ /** Only a cashier, and nothing moves. The same ask made again stays one. */
+ askBack(ask:Pick<RefundAsk,'id'|'sale'|'minor'>):Promise<void>;
+ /** The owner's no to it. */
+ sayNo(id:string):Promise<void>;
  /** The same cashier asked for again stays one. */
  hire(cashier:Cashier&{pin:string}):Promise<void>;
  /** They are out at once. */

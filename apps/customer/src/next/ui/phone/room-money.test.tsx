@@ -381,6 +381,15 @@ test('"You can spend" is the first figure on both, and only the laptop has all t
       return there;
     };
   expect(both(spends({}))).toEqual(['You can spend', '$1,236.56', 'Everything you have', '$10,001.64']);
+  // Catches: a new person whose $10,000 lies in Trading reading "You can spend $0.00" first. While a place isn't read nobody knows what all of it is.
+  const nothing = { now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet' as const, amount: '0' }] };
+  const none = (more: Partial<Has>): Plug => ({ ...spends(more), spend: { now: live(nothing), trading: loading, mayLeave: () => false } });
+  show(none({}), <LaptopMoney {...partial<RoomProps>({ trail: [] })} />);
+  expect(texts('.m-total h2, .m-total strong')).toEqual(['Everything you have', '$10,001.64', 'You can spend', 'Nothing now']);
+  show(none({}), <PhoneMoney />);
+  expect(texts('.lead-in h1, .lead-in strong')).toEqual(['Everything you have', '$10,001.64']);
+  expect(box.querySelector('.lead-in')?.textContent).toContain('You can spend: nothing now');
+  expect(box.querySelector('.lead-in')?.textContent).not.toContain('$0.00');
   const gap = partial<Gap>({ id: 'trading', where: 'trading', words: 'TEST not read', asset: null, amount: null });
   expect(both(spends({ places: [WALLET], everything: '1236.56', mayLeave: '1236.56', gaps: [gap] }))[2]).toBe('What could be read');
 });

@@ -683,6 +683,19 @@ it('tests with the money somebody named, every time', async () => {
   expect(await large.lab.read({ ...SAID, by: 'pine' })).toMatchObject({ value: { cannot: expect.stringContaining('initial_capital') } });
 });
 
+// Catches: 89 days instead of 90 just after midnight UTC, which are neither found again nor taken for the test that was asked for (#23045).
+it('asks for all 90 days just after midnight UTC, up to the last day that the lab takes as it is', async () => {
+  vi.useFakeTimers();
+  const { lab } = labOf(({ path }) => (path === '/v1/ideas' ? { ok: true, data: { ideas: [] } } : undefined));
+  for (const [now, until] of [
+    ['2027-01-02T00:10:00Z', '2027-01-01T00:00:00Z'],
+    ['2027-01-02T00:15:00Z', '2027-01-02T00:00:00Z'],
+  ] as const) {
+    vi.setSystemTime(new Date(now));
+    expect(await lab.read({ ...SAID, current: true })).toMatchObject({ value: { until: Date.parse(until) } });
+  }
+});
+
 it('uses the latest complete UTC days for a current request and asks before giving up a protected period', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-31T09:00:00Z'));

@@ -1,4 +1,5 @@
 import type { Bill, Link, Overview, Payment, PaymentState, Person, Repeat } from '@intafaced/personal-pay-contract';
+import { fieldOf } from '@intafaced/feature-kit';
 import type { Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
@@ -78,10 +79,13 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   /** It lies on the network, and nothing else is the matter with it. */
   const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
-  if (state === 'to_sign' && pays && alone) can.push('sign');
+  if (state === 'to_sign' && pays && alone && p.kept_back_why === null) can.push('sign');
   // Kept back in a freeze. Somebody may still have its first signature, so leaving it makes that worthless, and only then is its money free again.
   const isLeft = pays && isHeld(p) && (state === 'to_sign' || state === 'asked');
-  if (state === 'asked') can.push(...(!pays ? (['withdraw'] as const) : isLeft ? (['pay'] as const) : (['pay', 'decline'] as const)));
+  if (state === 'asked')
+    can.push(
+      ...(!pays ? (['withdraw'] as const) : isLeft ? (p.kept_back_why === null ? (['pay'] as const) : []) : (['pay', 'decline'] as const)),
+    );
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
   if (isLeft || (['sending', 'planned'].includes(state) && pays && alone)) can.push('stop');
   return {
@@ -107,7 +111,11 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
           ? keptFrom(frozen, p, p.asked_signature !== null ? 'service' : null)
           : null,
     ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
-      ? { heldBack: true as const, ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }) }
+      ? {
+          heldBack: true as const,
+          ...(p.kept_back_why === null ? {} : { heldFor: p.kept_back_why }),
+          ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }),
+        }
       : {}),
     ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
     ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
@@ -298,27 +306,51 @@ type Left = Pick<Overview, 'free' | 'freeAt' | 'held' | 'day'>;
  * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, asked of
  * that very block, so a payment is in one of the two and never in both or in neither. `free` null: nobody can say right now.
  */
-async function leftOf(app: App, me: string, wallet: Address | null): Promise<Left> {
+async function leftOf(app: App, me: string, { made, pays: wallet, asked }: Open): Promise<Left & { readonly elsewhere?: true }> {
   const { sql, head, promises } = app;
+  // Nobody has shown that it is theirs, so they hear only what the network tells everybody, and nothing of what anybody did with it here.
+  const isShown = asked?.cant !== 'not_connected';
   const held = toAmount(await goingFrom(sql, me, head?.time ?? null));
   if (!sees(app) || head === null || wallet === null) return { free: null, held, day: null };
   const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
-  if (promises !== null) {
+  const purseOf = (one: Address) =>
+    promises === null
+      ? null
+      : Promise.race([
+          promises
+            .purse({ id: me, wallet: one })
+            .catch((err: unknown) => (fieldOf(err, 'code') === 'personal_pay.other_account' ? ('elsewhere' as const) : null)),
+          tooLong,
+        ]);
+  if (promises !== null && isShown) {
     // Another part of the app may have promised something of it as well, and only svc-money knows that.
-    const purse = await Promise.race([promises.purse({ id: me, wallet }).catch(() => null), tooLong]);
+    const purse = await purseOf(wallet);
+    if (purse === 'elsewhere') return { free: null, held, day: null, elsewhere: true };
     if (purse === null) return { free: null, held, day: null };
     return { free: purse.free, freeAt: purse.asOf, held: purse.promised ?? held, day: purse.day };
   }
-  const at = await Promise.race([lies(app, { id: me, wallet }, head).catch(() => null), tooLong]);
-  if (at === null) return { free: null, held, day: null };
+  // The limit for the day is the person's, whichever wallet it is asked with.
+  const [at, mine] = await Promise.all([
+    Promise.race([lies(app, { id: me, wallet }, head).catch(() => null), tooLong]),
+    isShown || made === null ? null : purseOf(made),
+  ]);
+  const day = mine === 'elsewhere' ? null : (mine?.day ?? null);
+  if (at === null) return { free: null, held, day };
   const going = await heldBy(sql, { id: me, wallet }, { ...at, before: head.time });
-  return { free: toAmount(at.has < going ? 0n : at.has - going), freeAt: iso(head.time), held, day: null };
+  return { free: toAmount(at.has < going ? 0n : at.has - going), freeAt: iso(head.time), held, day };
 }
 
 /** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */
 const isMeant = (sql: Db, of: 'p' | 'l') =>
   sql`(${sql(of)}.pressed_at IS NOT NULL OR ${sql(of)}.is_signed OR ${sql(of)}.asked_signature IS NOT NULL OR ${sql(of)}.seen IS NOT NULL OR ${sql(of)}.held_at IS NOT NULL)`;
-export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
+/** `made`: the wallet the app made for them. `pays`: the one that `free` is about. `asked`: one they brought and named, and why it can't pay. */
+export interface Open {
+  readonly made: Address | null;
+  readonly pays: Address | null;
+  readonly asked?: NonNullable<Overview['wallet']>;
+}
+export async function overviewOf(app: App, me: string, open_: Open): Promise<Overview> {
+  const { made: wallet, asked } = open_;
   const { sql, network, head } = app;
   const payments = () =>
     paymentsWhere(
@@ -334,7 +366,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
         ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
         : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR (${collectedHere(sql)} AND l.collect_to = ${wallet})`,
     );
-  const [paid, theirs, bills, repeats, linked, left, frozen, halted] = await Promise.all([
+  const [paid, theirs, bills, repeats, linked, { elsewhere, ...left }, frozen, halted] = await Promise.all([
     payments(),
     paymentsWhere(sql, sql`p.to_user = ${me}`),
     sql<BillRow[]>`SELECT * FROM bills WHERE owner = ${me} ORDER BY created_at DESC LIMIT 50`,
@@ -343,7 +375,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
         OR EXISTS (SELECT 1 FROM payments p WHERE p.repeat_id = r.id AND ${isMeant(sql, 'p')}))
       ORDER BY created_at DESC LIMIT 50`,
     theirLinks(),
-    leftOf(app, me, wallet),
+    leftOf(app, me, open_),
     pausedNow(app, me).then((paused) => paused === FROZEN),
     app.stop.stopped(),
   ]);
@@ -388,5 +420,6 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
     repeats: repeats.map((r) => repeatOf(app, r, { rows: times.filter((p) => p.repeat_id === r.id), frozen })),
     links: links.map((l) => linkOf(app, l, { me, frozen })).filter((l) => l.from.me || l.collectedBy !== null),
     ...left,
+    ...(asked === undefined ? {} : { wallet: elsewhere ? { ...asked, cant: 'other_account' as const } : asked }),
   };
 }

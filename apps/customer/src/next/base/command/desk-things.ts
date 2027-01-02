@@ -12,7 +12,7 @@ const THINGS: readonly RegExp[] = [
   /^rsi (?:\d+ )?(?:below|above|under|over) \d+$|^(?:scanner|screener|scans?|large trades|trade flow|chart focus)$/,
   // The chart
   /^(?:(?:add|show|hide|remove|put|clear|plot|turn (?:on|off))(?: (?:an?|the|my|all))? )?(?:(?:rsi|ema|sma|ma|wma|macd|vwap|atr|adx|cci|obv|ichimoku|bollinger(?: bands?)?|supertrend|stoch(?:astics?|rsi)?|moving averages?|(?:volume|market) profile|volume by price|indicators?|studies)(?: \d+)*|\d+ (?:ema|sma|ma))(?: (?:on|to) .+)?$/,
-  /^(?:draw .+|trend ?lines?|fib(?:onacci)?(?: (?:retracement|extension|targets?|levels?))?|(?:horizontal|vertical|extended) (?:line|ray)s?|parallel channel|drawing tools?|(?:log|linear|logarithmic) scale|heikin ?ashi|candles)$/,
+  /^(?:draw .+|trend ?lines?|fib(?:onacci)?(?: (?:retracement|extension|targets?|levels?))?|(?:horizontal|vertical|extended) (?:line|ray)s?|parallel channel|(?:andrew'?s'? )?pitch ?forks?|brush|free ?hand(?: line)?|drawing tools?|(?:hide|show|lock|unlock|remove|delete|clear)(?: all)?(?: (?:the|my))? drawings?|(?:log|linear|logarithmic) scale|heikin ?ashi|candles)$/,
   /^(?!(?:done|break|pause|mute|pay|send|alert|long|short|buy|sell|close|stop|off|in|every|for|last|wait) )(?:[a-z]{2,8} )?(?:(?:1|3|5|15|30)m|(?:1|2|4|6|8|12)h|1d|1w)(?: chart)?$/,
   /^split ?(?:screen|charts?)\b.*$|^\d charts?$|^multi ?charts?$/,
   // Its boxes and how it is arranged

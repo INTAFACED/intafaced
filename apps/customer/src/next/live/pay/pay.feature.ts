@@ -5,6 +5,8 @@ export default {
   called: [
     'pay',
     'send to a friend',
+    'paying a friend',
+    'sending to a friend',
     'split a bill',
     'request money',
     'payment link',
@@ -27,8 +29,13 @@ export default {
   rooms: ['my/pay'],
   does: ['pay:pay', 'pay:repeat', 'pay:link', 'pay:answer'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/pay/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/phone.tsx' },
+  decides: ['deliver', 'resend', 'itemOfWaiting', 'ask'],
   code: [
     'apps/customer/src/next/live/pay/index.ts',
+    'apps/customer/src/next/live/pay/index.ts#deliver',
+    'apps/customer/src/next/live/pay/index.ts#resend',
+    'apps/customer/src/next/live/pay/index.ts#itemOfWaiting',
+    'apps/customer/src/next/live/pay/index.ts#ask',
     'apps/customer/src/next/live/pay/may-sign.ts',
     'apps/customer/src/next/live/rooms/pay/index.ts',
     'apps/customer/src/next/ui/rooms/pay/open.tsx',
