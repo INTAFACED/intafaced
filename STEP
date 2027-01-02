@@ -1,10 +1,10 @@
-const g = globalThis, m = g.made.page;
-
-await m.locator('.till form input').first().fill('45000');
-await m.getByRole('button', { name: /^Show code/ }).first().click(); await m.waitForTimeout(3000);
-print((await g.text(m)).split('---')[0]);
-g.code = await m.evaluate(() => { const all = []; for (const e of document.querySelectorAll('.till *')) for (const a of e.attributes) if (/000201/.test(a.value)) all.push(e.tagName + ' ' + a.name + ' ' + a.value); return all.join('\n'); });
-print('CODE', g.code);
-g.old = await kit.another('laptop', 'older', { older: true });
-await g.old.page.goto(`${kit.PUBLIC}/my/scan`); await g.old.page.waitForTimeout(4000);
-print(g.old.page.url(), (await g.old.page.locator('body').innerText()).slice(0, 1500));
+const g = globalThis, m = g.made.page, b = g.old.page, a = g.ayu.page;
+await m.evaluate(() => { window.copied = null; navigator.clipboard.writeText = async (x) => void (window.copied = x); });
+await g.press(m, 'Copy code'); const code = await m.evaluate(() => window.copied);
+const money = async () => { await b.goto(`${kit.PUBLIC}/money`); await b.waitForTimeout(5000); return (await b.locator('body').innerText()).match(/Spending[\s\S]{0,60}/)?.[0]; };
+print('before', await money());
+await b.goto(`${kit.PUBLIC}/my/pay/shop`); await b.getByPlaceholder('000201…').fill(code);
+const pay = b.getByRole('button', { name: /^Hold to pay/ }); await pay.waitFor(); await b.waitForTimeout(1500);
+await pay.click({ delay: 1800 }); await b.waitForTimeout(8000);
+print('paid', await money());
+await m.waitForTimeout(3000); print('MADE', (await g.text(m)).split('---')[0]);
