@@ -1,7 +1,4 @@
-await page.goto(kit.PUBLIC + '/trade/futures'); await page.waitForTimeout(3000);
-await t.ask('walk away'); const r = page.getByText('I’m leaving').first(); print('has leaving row', await r.count());
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('13-walk-away-after-sweep'); print('LEAVE', (await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,900));
-await page.keyboard.press('Escape');
-let t0=Date.now(); print('BACK', await t.back('all').catch(e=>'ERR '+e.message.slice(0,400))); print('sec', (Date.now()-t0)/1000);
-print('BOOK', await t.book());
+const p = await home('phone'); await p.page.waitForTimeout(2500); await p.snap('p1-home');
+print('PHONE', (await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+const b = p.page.getByRole('button', { name: /walk away|leaving/i }).filter({visible:true}); print('walk buttons', await b.count());
+if (await b.count()) { await b.first().tap(); await p.page.waitForTimeout(3000); await p.snap('p2-walk-away'); print('SHEET', (await p.page.getByRole('dialog').last().innerText().catch(()=>'none')).replace(/\s+/g,' ').slice(0,700)); }
