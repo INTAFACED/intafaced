@@ -413,9 +413,12 @@ const lates = offers(() =>
   mood('two people') ? [late('BTC', 1), ...(rough() ? [slow, half, cut].map((storm) => storm('BTC', 1)) : [])] : [],
 );
 const answers = offers(() => (steps.current.wants ? [agree()] : []));
+/** Of two people each also stays for half a minute and trades: whoever only comes and goes never sends an order, and then nobody knows in whose name it left. */
+const trades = () => mood('two people') && steps.current.who !== null && steps.current.second >= 30;
+const unlessTrading = (way) => way.filter(() => !trades());
 /** Somebody in the middle of a transfer mostly ends it, or a minute passes without a dollar on its way. */
 const rooms = offers(() =>
-  !mood('money', 'two people') || (steps.current.found.some((one) => one.is === 'transfer') && steps.current.second % 4 > 1)
+  !mood('money', 'two people') || trades() || (steps.current.found.some((one) => one.is === 'transfer') && steps.current.second % 4 > 1)
     ? []
     : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
@@ -444,8 +447,8 @@ export const actions = weighted([
   [3, inReview],
   [30, press('tick')],
   [70, people],
-  [60, press('leaves')],
-  [10, press('account')],
+  [60, unlessTrading(press('leaves'))],
+  [10, unlessTrading(press('account'))],
   [2, endings],
   [8, lates],
   [80, answers],

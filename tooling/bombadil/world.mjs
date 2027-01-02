@@ -545,6 +545,7 @@ export async function world({
   const begin = async (room) => {
     moved.push(...now.sent.filter((one) => one.way));
     now = fresh();
+    refused.clear();
     for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
     // Whoever left takes their sign-in with them, so the first one signs in anew.
     await Promise.all([...persons.map(clean), money && lands(), people && signs('login', people[0].sign)]);
