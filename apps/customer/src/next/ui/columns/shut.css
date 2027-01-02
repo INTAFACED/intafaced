@@ -24,6 +24,8 @@
   width: max-content;
   max-width: 300px;
   white-space: normal;
+  /* With more lines than the buttons are high it keeps off the sum over it. One line stays where it was. */
+  padding-block: 5px;
   @media (max-width: 1100px) {
     max-width: 240px;
   }
