@@ -16,5 +16,5 @@ export default {
     'packages/venue-practice/src/tape/candles.ts#tapeCandles',
   ],
   decides: ['tapeCandles'],
-  proof: ['packages/venue-practice/src/tape/tape.test.ts', 'packages/market-reader/src/silent-stall.test.ts'],
+  proof: ['packages/venue-practice/src/tape/tape.test.ts'],
 };
