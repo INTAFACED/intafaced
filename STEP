@@ -1,3 +1,2 @@
 const o = globalThis.s.page, q = globalThis.ph.page;
-print('shop', o.url(), (await kit.squash(o.locator('.till'))).slice(0, 350)); print('link', (await o.evaluate(() => window.__c ?? '(none)')).replace(/0x[0-9a-f]+/i, '0x…')); print('customer', q.url().replace(/0x[0-9a-f]+/i, '0x…'), (await kit.squash(q.locator('body'))).slice(0, 450));
-print('buttons', JSON.stringify(await o.locator('.till button').evaluateAll((b) => b.map((x) => x.textContent))));
+await globalThis.s.snap('k1-shop'); await globalThis.ph.snap('k1-customer'); print((await kit.squash(o.locator('body'))).slice(0, 300)); print((await kit.squash(q.locator('body'))).slice(0, 300));
