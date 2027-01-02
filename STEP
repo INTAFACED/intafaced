@@ -1,5 +1,5 @@
-globalThis.me = await kit.openTester({ size: 'laptop', shotName: (x) => `a-${x}.webp` });
-me.who = kit.freshTester();
+await kit.signUp(me, me.who);
+await kit.getFunded(me);
 await me.page.goto('/');
 await me.page.waitForTimeout(2500);
 await me.page.evaluate(() => {
@@ -9,7 +9,7 @@ await me.page.evaluate(() => {
 });
 await me.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click();
 await me.page.waitForTimeout(900);
-await me.page.getByRole('button', { name: 'Create an account' }).click();
-await me.page.waitForTimeout(900);
-await me.snap('01');
-return (await me.page.locator('body').innerText()).slice(-900);
+await me.page.getByRole('button', { name: '$100', exact: true }).click();
+await me.page.waitForTimeout(1500);
+await me.snap('02');
+return await me.page.getByRole('button').allInnerTexts();
