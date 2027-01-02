@@ -15486,11 +15486,13 @@ ui/rooms/payday/win-row.tsx
 ui/rooms/payday/win.tsx
   spend=<Receipt → spend
 ui/rooms/payouts/list.ts
+  .amount → amount
   =rows → amount
 ui/rooms/payouts/parts.tsx
   .room → value
   =can → noBetter#0:left
   =day → limit
+  =isOpen → amount | level
   =limit → total
   =more → add#0:day
   =off → total
