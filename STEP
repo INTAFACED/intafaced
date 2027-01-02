@@ -1,4 +1,10 @@
 const p = mm.t.page;
-const body = await p.locator('body').innerText(); print(body.slice(0,700));
-const b = p.getByRole('button', { name: /MetaMask/i }); print(await b.count(), await b.allInnerTexts());
-await mm.t.snap('pick');
+await p.getByRole('button', { name: /MetaMask/i }).click(); await kit.wait(4000);
+print('ASKS', await mm.yes()); await kit.wait(4000); print('ASKS2', await mm.asks());
+await p.goto('/my/payouts'); await kit.wait(7000);
+print(await p.locator('.po').innerText()); await mm.t.snap('mm-desk');
+await p.getByRole('button', { name: 'New payout' }).click(); await kit.wait(800);
+await p.getByLabel('For').fill('January');
+await p.locator('textarea').fill('0x1111111111111111111111111111111111111111, 12.34, Ada\n0x2222222222222222222222222222222222222222, 0.66, Ben');
+await p.getByRole('button', { name: 'Check the list' }).click(); await kit.wait(5000);
+print('LIST', p.url(), await p.locator('.po-main').innerText()); await mm.t.snap('mm-list');
