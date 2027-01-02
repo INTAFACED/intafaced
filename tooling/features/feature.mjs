@@ -745,7 +745,7 @@ function guess(world, { f, words, acted }, about, first) {
   const named = decisions(world, f);
   const refs = named.map(({ ref }) => ref);
   const start = placeFor(world, refs.length ? refs : f.code, about);
-  const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/').slice(0, 2).join('/')))
+  const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/')[0]))
     .map((refs) => placeFor(world, refs, about))
     .filter(Boolean);
   // Where the question acts on this thing, the test beside a decision says more than one whose titles share a word.

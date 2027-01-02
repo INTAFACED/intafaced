@@ -56,6 +56,5 @@ export default {
     'services/svc-personal-pay/test/beside.test.ts',
     'services/svc-personal-pay/test/two-nodes.test.ts',
     'services/svc-personal-pay/test/freeze.test.ts',
-    'services/svc-money/test/day.test.ts',
   ],
 } satisfies Feature;

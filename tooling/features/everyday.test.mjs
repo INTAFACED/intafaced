@@ -132,7 +132,7 @@ test('whether a friend was paid leads to what waits, asks and sends again, and g
     /live\/pay\/index\.ts#deliver \(line \d+\)/,
     /live\/pay\/index\.ts#resend \(line \d+\)/,
     /live\/pay\/index\.ts#itemOfWaiting \(line \d+\)/,
-    /live\/pay\/pay\.test\.ts/,
+    /proof: .*live\/pay\/pay\.test\.ts\n/,
   );
   leads(['pay a friend', 'payment status'], 'Pay a person');
   leads(
@@ -144,7 +144,7 @@ test('whether a friend was paid leads to what waits, asks and sends again, and g
 });
 
 test('the account used for practice isn’t a question about who can get in, nor about the exchange', () => {
-  leads(PRACTICE, 'Practice account', /account-stands\.ts#accountHeard \(line \d+\)/, /account-turns\.test\.ts/);
+  leads(PRACTICE, 'Practice account', /account-stands\.ts#accountHeard \(line \d+\)/, /proof: .*account-turns\.test\.ts\n/);
   leads(['which devices are signed in to my account', 'which passkeys can open my account'], 'Account and security');
   leads(['which exchange is used for practice', 'is this the practice exchange or the real one'], 'Live prices and practice exchange');
 });
@@ -155,11 +155,17 @@ test('the most somebody can pay today leads to the sum of their limit and its te
     'Pay a person',
     /live\/pay\/index\.ts#keepsOf \(line \d+\)/,
     /money-contract\/src\/rules\.ts#leftIn \(line \d+\)/,
-    /svc-money\/test\/day\.test\.ts/,
+    /proof: .*live\/pay\/pay\.test\.ts\n/,
   );
   // The limit has a page of its own, so it stays in sight beside the payment.
   assert.ok(names('what is my daily limit for paying a friend').includes('What can leave'));
-  leads(['raise my daily spending limit'], 'What can leave', /rules\.ts#leftIn \(line \d+\)/, /rules\.ts#withDay \(line \d+\)/);
+  leads(
+    ['raise my daily spending limit'],
+    'What can leave',
+    /rules\.ts#leftIn \(line \d+\)/,
+    /rules\.ts#withDay \(line \d+\)/,
+    /limits\.test\.ts|svc-money\/test\/day\.test\.ts/,
+  );
   leads(['how much can I spend today'], 'You can spend');
 });
 
