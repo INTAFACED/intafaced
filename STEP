@@ -1,0 +1,21 @@
+const at = (f) => import(`${process.cwd()}/tooling/life/${f}.mjs`);
+const fs = await import('node:fs');
+const { tool, transferBank, STATE } = await at('world');
+// Until #23759 is in, the life signs to the card firm with a key of its own. The stack's firm knows only this one.
+fs.copyFileSync(`${STATE}/data/test-card-issuer.signing`, `${STATE}/data/life-issuer.key`);
+const { live } = await at('life');
+const { LIFE } = await at('parts');
+const only = ['the landlord gets a bank transfer', 'another bank sends their transfer back', 'a client pays by bank'];
+const t0 = Date.now();
+const s = () => Math.round((Date.now() - t0) / 1000);
+const money = { name: '300 come into Spending', async run({ me }) { await tool('/fund', { owner: me.id, fundId: 'life:bank', assetId: 'USDC', amount: '300' }); }, after: (x) => x.spending >= 300_000_000n };
+const watched = (step) => ({ ...step, async run(w) {
+  let last = '', on = true;
+  const eye = (async () => { while (on) { const now = (await w.me.read('bankPay.orders').catch((e) => [{ stage: e.message.slice(0, 80) }])).map((o) => `${o.minor} ${o.stage} ${o.wait?.reason ?? ''}`).join(' | '); if (now !== last) print(`  ${s()} s: ${(last = now)}`); await new Promise((r) => setTimeout(r, 1500)); } })();
+  try { await step.run(w); } finally { on = false; await eye; }
+} });
+const { faults, missing } = await live({ t, kit, print, steps: [money, ...LIFE.filter((x) => only.includes(x.name)).map(watched)], looks: false });
+for (const x of (await transferBank()).transfers) print('THE BANK SAYS ' + JSON.stringify({ state: x.state, minor: x.minor, currency: x.currency, debit: x.debit, fee: x.fee, events: x.events.map((e) => e.state) }));
+const log = fs.readFileSync(`${STATE}/logs/life-svc-bank.log`, 'utf8').split('\n').filter((l) => l && !/"level":30/.test(l));
+print('log ' + log.slice(-12).join('\n').slice(0, 2500));
+print('faults ' + faults.length + ', not seen ' + missing.length);
