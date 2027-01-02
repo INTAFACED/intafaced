@@ -5,12 +5,9 @@ me.page.setDefaultTimeout(8000); B.page.setDefaultTimeout(8000);
 const ph = me.size==='phone';
 const bb = (name, exact=false) => B.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 const tb = async (l)=> ph? l.tap(): l.click();
-const nm = 'kiran'+Math.random().toString(36).slice(2,6).replace(/\d/g,'x'); globalThis.NAME = nm;
-const to = me.page.getByRole('textbox',{name:/^(Pay )?to$/i}).filter({visible:true}).last();
-await to.fill(nm); await kit.wait(2000); await me.settle(); await me.snap('31-notfound'); print('A UNKNOWN', (await kit.squash(ph? me.page.locator('body'): me.page.locator('body'))).match(/(They get|← Back Pay).{0,500}/)?.[0]);
-// B
-await B.go('/money'); if (ph) await tb(bb('Pay', true)); else await tb(B.page.getByRole('tab',{name:'People'}).or(bb('People',true)).first());
-await kit.wait(1500); await tb(bb('Let others find me')); await kit.wait(2000); await B.settle(); await B.snap('02-findable');
-const txt = await kit.squash(B.page.locator('body')); print('B FIND', txt.match(/.{0,80}(You are @|can’t find @).{0,160}/)?.[0], B.page.url());
-print('B PRESS', (await kit.pressable(B.page)).slice(-500));
-const ch = bb('Choose a name'); if (await ch.count()) { await tb(ch); await kit.wait(1500); await B.settle(); await B.snap('03-choose'); const d=B.page.getByRole('dialog').filter({visible:true}).last(); print('B CHOOSE', B.page.url(), (await kit.squash((await d.count())?d:B.page.locator('body'))).slice(0,900)); print('B BOXES', await B.page.getByRole('textbox').filter({visible:true}).evaluateAll(a=>a.map(e=>e.ariaLabel||e.labels?.[0]?.innerText||e.placeholder))); print('PRESS',(await kit.pressable(B.page)).slice(0,500)); }
+if (ph) { const to = me.page.getByRole('textbox',{name:'Pay to'}); await to.fill(NAME); await kit.wait(800); await tap(b(/^Find @/)); await kit.wait(2000); await say('32-notfound', 500); }
+await B.page.getByRole('textbox',{name:'Others see'}).fill(NAME); await kit.wait(800); await tb(bb('Take it')); await kit.wait(2500); await B.settle(); await B.snap('04-named');
+print('B NAMED', (await kit.squash(B.page.locator('body'))).match(new RegExp('.{0,80}'+NAME+'.{0,80}'))?.[0]);
+if (ph) { await me.go('/my/pay'); const to = me.page.getByRole('textbox',{name:'Pay to'}); await to.fill(NAME); await kit.wait(2000); await say('33-found', 700); }
+else { const pane = me.page.getByRole('region',{name:'Move, send, add',exact:true}); await pane.getByRole('textbox',{name:'They get $'}).fill('5'); const to=pane.getByRole('textbox',{name:'To',exact:true}); await to.fill(''); await to.fill(NAME); await kit.wait(2500); await me.snap('33-found'); print('FOUND', await kit.squash(pane)); }
+print('PRESS', (await kit.pressable(me.page)).slice(-700));
