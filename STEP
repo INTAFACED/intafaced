@@ -1,5 +1,6 @@
-await mm.t.page.goto('/');
-globalThis.who = kit.freshTester();
-await kit.signUp(mm.t, who);
-print(mm.t.page.url(), await mm.t.snap('d'));
-print((await mm.t.page.locator('[role=dialog]:visible, main:visible').last().innerText()).slice(0,1200));
+const p = mm.t.page;
+await p.goto('/home'); await kit.wait(3000);
+print((await p.locator('button:visible, a:visible').evaluateAll(a=>a.map(e=>(e.ariaLabel||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).slice(0,30).join(' | '));
+await p.goto('/you/wallets'); await kit.wait(3000);
+print(p.url(), await mm.t.snap('e'));
+print((await p.locator('body').innerText()).slice(0,1500));
