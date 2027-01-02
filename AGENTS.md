@@ -29,7 +29,7 @@ Only the owner changes these eight. Everything else in these pages is a good def
 
 1. Work in your own checkout, on a branch from `main`. One pull request may carry a whole journey across app and services if it can be undone.
 2. `pnpm check` once before you push: it judges what you changed. Nothing wider runs on our machines, GitHub runs the rest.
-3. Before it goes in, try it like a person (another repair in four existed because nobody had): `node tooling/walk/walk.mjs start <folder> --branch <pushed branch>` opens the whole app with your change in a browser, signed in, with money to trade. Its steps are public.
+3. Before it goes in, try it like a person (another repair in four existed because nobody had): `node tooling/walk/walk.mjs start <folder> --branch <pushed branch>` opens the whole app with your change in a browser, signed in, with money to trade. Its steps are public. A change that sends, stops or moves money is also played by [Bombadil](tooling/bombadil/README.md) in its pull request, by itself.
 4. Open the pull request ready, with squash auto-merge on. One automatic review reads it. It lands by itself when that and the checks pass.
 5. Look at it where it runs, then say what you saw and what you didn't. A finished wish gets one look on the beta by somebody who didn't build it, two hours after its last change, and whatever touches the five protections (exact amounts, nothing sent twice, nobody else's data, no leaked key, no real money on the beta) gets one within twelve hours. A script decides that from the files and from the wish the pull request names (`project-state#n`), so no label is needed; for anything else your own look counts.
 

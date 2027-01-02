@@ -41,8 +41,9 @@ export function news(found, url) {
     }
   const tested = {};
   for (const { tested: counts } of found) for (const [rule, n] of Object.entries(counts)) tested[rule] = (tested[rule] ?? 0) + n;
+  const night = url?.split('/').at(-1);
   const closing = {
-    near: `${url}\n\nThat plays the same again on six machines, for about 12 minutes, and seals what it finds to a key made for that one hunt, so the steps reach whoever started it and nobody else. Found nothing? Once more, and then say so here. Which rule it is, the steps and the amounts stay off this repository until it is repaired: they belong into project-state.`,
+    near: `${url}\n\nWhat it was, with the steps, the amounts and a picture, opens on our Linux box alone: \`node tooling/bombadil/bombadil.mjs night ${night}\`. Look there first: what was pressed, what left and what the exchange held stand side by side, so it shows whether the app or the robot is wrong. The lines above play the same again, on six machines for about 12 minutes: use them to see that a repair holds. Which rule it is, the steps and the amounts stay off this repository until it is repaired: they belong into project-state.`,
     open: `${url}\n\nFound by a robot that uses the app in random ways. Steps without a button, like "price: BTC, 1.1", are the weather around it (tooling/bombadil/README.md). See it on your branch: \`node tooling/bombadil/bombadil.mjs --branch <branch>\`.`,
   };
   return {

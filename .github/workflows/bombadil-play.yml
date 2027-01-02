@@ -1,0 +1,159 @@
+# Machines on which Bombadil plays the version it stands on, with TEST funds: each night the newest main (bombadil-nightly.yml), and before it goes in a
+# change that sends, stops or moves money in the app (ci.yml). Then a fault stops it only when main, played on the same machine, doesn't have it.
+name: Bombadil plays
+on:
+  workflow_call:
+    inputs:
+      on:
+        description: 'A JSON list, one machine for each entry. With `before` the rows of tooling/walk/day/bombadil.mjs to play.'
+        required: true
+        type: string
+      minutes:
+        description: 'For how long each row is played.'
+        required: true
+        type: string
+      before:
+        description: 'It judges a change against main.'
+        default: false
+        type: boolean
+    secrets:
+      INTAFACED_SANCTIONS_REGIONS:
+        required: false
+      INTAFACED_SANCTIONS_LIST_SOURCE:
+        required: false
+
+permissions: {}
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  play:
+    name: ${{ matrix.on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.before && 35 || 150 }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        on: ${{ fromJSON(inputs.on) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ inputs.before && 2 || 1 }} # a pull request's merge commit, and main before it
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: rust
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "release=stack-rust-release-$RUNNER_OS-$id"; } >> "$GITHUB_OUTPUT"
+      - name: Main's Rust builds
+        id: bins
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.rust.outputs.bins }}
+          restore-keys: stack-bins-${{ runner.os }}-
+      - name: Main's Rust packages, when the Rust code changed
+        if: steps.bins.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: ${{ steps.rust.outputs.release }}
+          restore-keys: stack-rust-release-${{ runner.os }}-
+      - name: Install the browser
+        timeout-minutes: 5
+        uses: ./.github/actions/browser
+      - name: Bombadil in place of a walk's steps, and the beta's settings under a name that leads nowhere
+        run: |
+          echo .walk >> .git/info/exclude
+          mkdir .walk
+          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: "bombadil"}' > .walk/START
+          node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Start the app (TEST funds only)
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        run: |
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      - name: Play
+        id: play
+        # Before a change goes in, main has a word too before this is red.
+        continue-on-error: ${{ inputs.before }}
+        env:
+          BOMBADIL_MINUTES: ${{ inputs.minutes }}
+          BOMBADIL_ROW: ${{ inputs.before && matrix.on || '' }}
+        uses: ./tooling/walk
+      - name: Was something wrong
+        id: met
+        if: inputs.before
+        run: |
+          [ ! -f "$RUNNER_TEMP/day/rows.json" ] || cp -r "$RUNNER_TEMP/day" "$RUNNER_TEMP/day-of-the-change"
+          node tooling/bombadil/before.mjs met "$RUNNER_TEMP/hunt"
+      # What main does as well isn't this change's fault, and only a red one pays these minutes. The robot stays the same, so that both are judged alike.
+      - name: Main in its place
+        if: steps.met.outputs.met == 'true'
+        run: |
+          node tooling/scripts/local-test-stack.mjs stop
+          mv "$RUNNER_TEMP/hunt" "$RUNNER_TEMP/hunt-of-the-change"
+          mv "$RUNNER_TEMP/stack-state" "$RUNNER_TEMP/stack-state-of-the-change" && mkdir "$RUNNER_TEMP/stack-state"
+          if [ -d "$RUNNER_TEMP/stack-state-of-the-change/cargo-target" ]; then mv "$RUNNER_TEMP/stack-state-of-the-change/cargo-target" "$RUNNER_TEMP/stack-state/"; fi
+          change=$(git rev-parse HEAD)
+          git checkout --quiet --detach --force HEAD^1
+          git checkout --quiet "$change" -- tooling/bombadil tooling/walk
+          pnpm install --frozen-lockfile
+      - name: Build main
+        if: steps.met.outputs.met == 'true'
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Start main (TEST funds only)
+        if: steps.met.outputs.met == 'true'
+        env:
+          INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+          INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        run: |
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/scripts/local-test-gates.mjs apply
+      - name: Play main
+        if: steps.met.outputs.met == 'true'
+        continue-on-error: true
+        env:
+          BOMBADIL_MINUTES: '4'
+          BOMBADIL_ROW: ${{ matrix.on }}
+        uses: ./tooling/walk
+      - name: What this change brought
+        if: steps.met.outputs.met == 'true'
+        run: |
+          rm -rf "$RUNNER_TEMP/day" && mv "$RUNNER_TEMP/day-of-the-change" "$RUNNER_TEMP/day"
+          node tooling/bombadil/before.mjs judge "$RUNNER_TEMP/hunt-of-the-change" "$RUNNER_TEMP/hunt"
+      - name: Keep what the games showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bombadil-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/day
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 1
