@@ -1,0 +1,13 @@
+await page.evaluate(() => localStorage.setItem('if.speech','es'));
+const u = (p) => new URL(p, page.url()).href; const txt = async () => (await page.evaluate(() => (document.querySelector('main')??document.body).innerText)).replace(/\s+/g,' ').slice(0,800);
+await page.goto(u('/my/payouts')); await page.waitForTimeout(4500);
+await page.locator('.po-form input').first().fill('Estudio Norte'); await page.locator('.po-form button[type=submit]').click(); await page.waitForTimeout(3500);
+const A='0x'+'1a'.repeat(20), B='0x'+'2b'.repeat(20), C='0x'+'3c'.repeat(20);
+const make = async (name, rows) => { await page.goto(u('/my/payouts/new')); await page.waitForTimeout(3000);
+ await page.locator('.po-form input').first().fill(name); await page.locator('textarea').fill(rows); await page.locator('.po-form button[type=submit]').click(); await page.waitForTimeout(4500); print(name+': '+await txt()); };
+await make('Uno', `${A};58.068;Ana\n${B};250;Luis`);
+await page.getByRole('button', { name: '$58.068', exact: true }).first().click(); await page.waitForTimeout(4000); print('after $58.068: '+await txt()); await t.snap('centavos');
+await page.reload(); await page.waitForTimeout(4000); print('reloaded: '+await txt());
+await make('Dos', `${A};58.068;Ana\n${B};1.000;Luis\n${C};250;Eva`);
+await page.getByRole('button', { name: '$1,000', exact: true }).first().click(); await page.waitForTimeout(4000); print('after $1,000: '+await txt()); await t.snap('mil');
+await make('Tres', `${A};1.250,50;Ana\n${B};58.068;Luis`);
