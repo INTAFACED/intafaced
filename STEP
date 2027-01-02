@@ -1,2 +1,35 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"plants":["dollars on their way that stand in both places"],"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAlQp9LGqB29NXPeuAEigt\nbADTOOFubrFzAoQtSJdkMD24J6V9J9UqHaLISomAZ4h2ZJ5x5Ij/PELc7hD1YQ3A\nn985A8pU6IEqv8xGtz24VPyKRe+T13sgGclZe3M5B7Ne670OwGThJCysPpbgoVpw\n0Lf2R8ASNKYfxc+vXhGKG6q2yzyfwvv7mzkCGxNW0WOuBxNzh7LAoCNRNVbENXUw\neDTpwdv5Asbm8c08exiFlcXvgxP2HpNzn1mRS4xr1wTw++hEtva02t5f8K2nveui\npr7qQuoJhzDPCk+139WJki/QPLOmn2+rzfBPUoF92pKW46OJQSwoS/X+/F9o3EnN\nMTJKp1cgHFn83h41i1ENamsDQ1wp8cA6ANWdCYGqzcS4tptxXu7vuAQ03tsCoeRR\nucwNRlRx+sg21U5pM90Ho45cwCkwDCRAPUlIBdbbBld/fwRj8J5OQp+7QTzwfZ7v\nzTpd9nnpBY9sH7H6mtDsYKBKD8QimYwDBZZpG7+2ycBlkO/cBe0Jzp4vo9DBOi2P\nG7dKh/TI2SEOhySv4QBZTvJmdaWRalsQFVH/JSn8dR4pnLUR5ggjPqk5QieB4gAY\nHu599Pvhi1pf8I0M+/LuDFAjLqAXYt2tTt/HZYfGFQUGCKABppcqV6cKaj0DkIyh\nfQKi09Ka9RbZCoow7mSlCfcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const { begin, LIFE } = await import(`${process.cwd()}/tooling/life/parts.mjs`);
+const { start,sum } = await import(`${process.cwd()}/tooling/life/sum.mjs`);
+const { promisesKnow } = await import(`${process.cwd()}/tooling/life/eyes.mjs`);
+const { tool, cents, said, until } = await import(`${process.cwd()}/tooling/life/world.mjs`);
+const w=await begin(t,kit);
+const me=w.me;
+w.life=await start(me);
+const gift=await tool('/fund',{owner:me.id,fundId:'life:receipts',assetId:'USDC',amount:'500'});
+if (gift.status!==200) throw Error('test funding unavailable '+gift.status);
+const one=await me.write('cards.issue',{cardId:crypto.randomUUID(),assetId:'USDC',cardType:'virtual',perAuthorizationLimit:'100',designId:'tiger'});
+w.ids.card=one.id;
+w.life.cards.push(one.id);
+const ask=()=>sum(me,w.life);
+const verify=async (name,expected) => {
+ const wrong=await promisesKnow(me,ask);
+ const {ward}=await me.wallet('/open');
+ const {spendingToday}=await ask();
+ print(name+' | day '+ward.used+' | card and bank '+said(spendingToday)+' | receipt warnings '+wrong.length);
+ if(wrong.length || cents(ward.used)!==cents(expected))throw new Error(wrong.join(', ')||'expected '+expected);
+};
+for (const [name,expected] of [
+ ['a shop asks their card','23.5'],
+ ['the shop takes it','23.5'],
+ ['a stall shows a QR code, and they pay it','36.25'],
+ ['the shop gives part of it back','27.75'],
+ ['what a shop gives back still arrives','25.75'],
+ ['a friend gets dinner money','50.75'],
+ ['their assistant prepares a payment, and they say yes','65.75']
+]){
+ const step=LIFE.find(x=>x.name===name);
+ if(!step)throw Error('missing step '+name);
+ await step.run(w);
+ await until(name,async()=>step.after(await ask(),w),{seconds:35,every:1000});
+ await verify(name,expected);
+}
