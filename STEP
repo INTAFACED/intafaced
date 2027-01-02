@@ -1,11 +1,8 @@
-await page.waitForTimeout(500);
-if (!(await page.getByRole('button',{name:/^Language/}).count())) { await page.getByRole('button',{name:'Your account', exact:true}).click(); await page.waitForTimeout(3000); }
-await page.getByRole('button',{name:/^Language/}).click(); await page.waitForTimeout(3000);
-await t.snap('01-es-account');
-const rows = async (pg) => (await pg.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/(Abrir|Abierta|Copiar|Copia)\s*$/.test(x));
-globalThis.rows = rows;
-print('LAPTOP', await rows(page));
-const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(2000);
-await p.page.getByRole('button',{name:/Tu cuenta|Your account/}).first().click(); await p.page.waitForTimeout(3500); await p.snap('02-es-phone-account');
+const p = await home('phone'); await p.page.keyboard.press('Escape');
+await p.page.getByRole('button',{name:'Akun Anda', exact:true}).first().click(); await p.page.waitForTimeout(3000);
+for (let i=0;i<3;i++){ const b = p.page.getByRole('button',{name:/^(Language|Bahasa|Idioma)/}).first(); await b.scrollIntoViewIfNeeded(); const w = await b.innerText(); if (/^Idioma/.test(w)) break; await b.click(); await p.page.waitForTimeout(2500); }
+await p.page.getByText('Escríbenos').first().scrollIntoViewIfNeeded(); await p.snap('02-es-phone-account');
 print('PHONE', await rows(p.page));
-print((await p.page.locator('body').innerText()).split('\n').filter(l=>/^(Abrir|Abierta|Copiar|Copia)$/.test(l)));
+await t.snap('03-es-laptop-account');
+await page.getByRole('button',{name:/^(Dinero)$/}).or(page.getByRole('tab',{name:'Dinero'})).first().click(); await page.waitForTimeout(4000); await t.snap('04-es-money');
+print('MONEY', await rows(page));
