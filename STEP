@@ -1,8 +1,1 @@
-await o.page.goto('https://app.local-test.invalid/money'); await o.page.waitForTimeout(4000);
-print(await o.out(200).catch(e=>'out ERR '+e.message.slice(0,300)));
-await o.page.waitForTimeout(8000);
-await o.page.goto('https://app.local-test.invalid/my/pay'); await o.page.waitForTimeout(4000);
-await o.page.getByRole('button',{name:/^Pay an invoice/}).click(); await o.page.waitForTimeout(2000);
-await o.page.getByRole('textbox',{name:'Original invoice'}).fill(BILL('160.00','WATER-9')); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:'Check account with bank'}).click(); await o.page.waitForTimeout(6000);
-await o.snap('f-bill-160b'); let all = await o.page.locator('body').innerText(); print(all.slice(all.indexOf('Pay an invoice'), all.indexOf('Payment options'))); print(JSON.stringify(await kit.pressable(o.page)).slice(700,1300));
+let all = await o.page.locator('body').innerText(); print(all.slice(0,1200)); await o.snap('f-bill-160c'); print(o.page.url());
