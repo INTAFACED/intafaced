@@ -64,8 +64,12 @@ const steps = extract((state) => {
   // The phone (ui/phone). Each sheet says which page it is, and only the one on top can be pressed.
   const small = window.innerWidth < 700;
   const sheets = small ? all('.sh.on').filter((e) => e.checkVisibility()) : [];
-  const sheet = sheets.at(-1);
-  const page = sheet?.dataset.page ?? '';
+  const on = sheets.at(-1);
+  const page = on?.dataset.page ?? '';
+  // A sheet that is still coming up takes no press (ui/phone/sheet.tsx), so nothing in it is offered before it stands.
+  const rose = (window.__rose ??= {});
+  const rises = !!on && Date.now() - (rose[on.dataset.id] ??= Date.now()) < 450;
+  const sheet = rises ? undefined : on;
   const words = (e) => (e.ariaLabel || e.innerText || '').trim();
   const inSheet = (s, says = /./) => (sheet ? [...sheet.querySelectorAll(s)].filter((e) => says.test(words(e))) : []);
   /** Where somebody trades or moves money. On every other page they only got lost, and what was refused or answered is put away as well. */
@@ -89,7 +93,7 @@ const steps = extract((state) => {
     // Where two people share the browser the way out lies on the account's page.
     const stays = works || (page === 'account' && window.__truth?.who !== undefined);
     add(stays && !sheet.querySelector('.sure .lead.warn') ? 'shut' : 'lost', inSheet('.sh-x'));
-  } else if (small) {
+  } else if (small && !rises) {
     add(
       'finds',
       all('[data-goes^="coin "]').filter((e) => /^coin (BTC|ETH|SOL)\b/.test(e.dataset.goes)),
@@ -103,10 +107,11 @@ const steps = extract((state) => {
       'money',
       all('.presses button, .to-address').filter((e) => /^(Withdraw|Send|To an address)$/.test(words(e))),
     );
+    // A room without the dock has a way back of its own.
     if (window.location.pathname !== '/home')
       add(
         'home',
-        all('button').filter((e) => words(e) === 'Home'),
+        all('button').filter((e) => /^(Home|← Back)$/.test(words(e))),
       );
   }
   /** What a person scrolls to, because it is there and out of sight. */
@@ -124,7 +129,7 @@ const steps = extract((state) => {
   )
     .map(([, s]) => s)
     .filter((s) => {
-      const one = small && [...(sheet ?? document).querySelectorAll(s)].find((e) => e.checkVisibility());
+      const one = small && !rises && [...(sheet ?? document).querySelectorAll(s)].find((e) => e.checkVisibility());
       const r = one && one.getBoundingClientRect();
       return r && (r.bottom < 60 || r.top > window.innerHeight - 160);
     });
@@ -151,6 +156,7 @@ const steps = extract((state) => {
     typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
     form: !!form,
     small,
+    rises,
     /** The page on top on the phone. Empty: none lies over the room. */
     page,
     away,
@@ -603,11 +609,17 @@ const toDesk = offers(() =>
   mood('money') ? [] : steps.current.found.filter((one) => one.is === 'desk').map((one) => ({ Click: one.at })),
 );
 
-const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
+/** On the phone every press opens another page, so somebody who presses anything at all is soon lost: there they do it every other second. */
+const strays = () => steps.current.rises || (steps.current.small && steps.current.second % 2 > 1);
+const safe = clicks.filter(
+  (one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review || strays())),
+);
 /** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */
 const inReview = clicks.filter(() => steps.current.review);
 const patience = offers(() =>
-  steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold') ? [settle()] : [],
+  steps.current.rises || (steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold'))
+    ? [settle()]
+    : [],
 );
 
 /** Somebody who reloads every few seconds never sees a wait without an end, so a page that has waited for a while is left alone until it is done. */
@@ -625,7 +637,7 @@ export const actions = weighted([
   [30, press('sets')],
   [60, press('lost')],
   [3, press('shut')],
-  [40, forTrades(press('home'))],
+  [70, forTrades(press('home'))],
   [70, forMoney(press('money'))],
   [60, thumbTransfers],
   [10, brings],
