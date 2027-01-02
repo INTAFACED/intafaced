@@ -99,7 +99,7 @@
   }
   .ph .sh header {
     gap: 9px;
-    padding-inline-end: 52px;
+    padding-inline-end: var(--beside-x, 52px);
   }
   .ph .cells {
     grid-template-columns: repeat(3, auto);

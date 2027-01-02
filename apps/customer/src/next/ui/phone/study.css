@@ -442,6 +442,9 @@
     & .sh-x {
       top: 1px;
     }
+    & .feedback {
+      top: 8px;
+    }
     & .sh-body {
       display: grid;
       grid-template: 44px minmax(0, 1fr) / auto auto minmax(0, 1fr);
@@ -477,7 +480,7 @@
     }
     & .spans {
       grid-area: 1 / 3;
-      padding: 0 62px 0 0;
+      padding: 0 var(--told, 62px) 0 0;
     }
     & .spans .lens button {
       --bp: 0px;
