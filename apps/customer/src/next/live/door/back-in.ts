@@ -210,7 +210,7 @@ export function createBackIn(deps: BackInDeps) {
       words:
         one.for === 'new password'
           ? 'Saving your password signs you out on all other devices.'
-          : 'This one-time support link removes your authenticator and recovery codes. It signs you out on all devices.',
+          : 'This one-time support link signs you out on all devices. After a wait, it removes your second step: authenticator, passkeys, recovery codes and linked sign-ins. It doesn’t open your app wallet.',
       dead,
     });
   }
@@ -230,11 +230,12 @@ export function createBackIn(deps: BackInDeps) {
       return no(answer);
     }
     link = null;
+    const at = when(Date.parse(answer.data.secondStepEndsAt));
     deps.toName(
-      'Authenticator and recovery codes removed. Sign in with your password, then set up a new second step in Your account.',
+      `Signed out on all devices. From ${at}, sign in with your password alone, then set up a new second step in Your account. Signing in with your old second step before then cancels this.`,
       true,
     );
-    return done('Authenticator and recovery codes removed.');
+    return done(`Second step removal scheduled for ${at}.`);
   }
 
   return {

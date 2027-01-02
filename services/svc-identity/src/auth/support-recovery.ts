@@ -7,8 +7,7 @@ import type { Sql } from 'postgres';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 import { maskEmail } from '../ops/account-directory.js';
 import { sqlCasConsume, sqlGetApprovalForUpdate } from './action-approval-store.js';
-import { recordFactorChange } from './factor-changed-notice.js';
-import { queueMail } from './mfa-reset.js';
+import { queueMail, waitToClearSecondSteps } from './mfa-reset.js';
 import type { PasswordResetMail } from './password-reset.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { assertNotSecurityLocked } from './security-lock.js';
@@ -47,6 +46,8 @@ export interface SupportRecoveryDeps {
   readonly sql: Sql;
   readonly mail: PasswordResetMail | undefined;
   readonly linkTtlSeconds: number | undefined;
+  /** Between the link and the moment the second step goes: the same wait as for a reset by mail. Undefined: the owner set none, and no link goes out. */
+  readonly waitSeconds: number | undefined;
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
@@ -127,6 +128,12 @@ export async function consumeSecondPerson(
 
 function tokenHash(key: string, token: string): string {
   return createHmac('sha256', key).update(`support-recovery:${token}`).digest('hex');
+}
+
+function usableWait(deps: SupportRecoveryDeps): number {
+  const wait = deps.waitSeconds;
+  if (wait === undefined || !Number.isInteger(wait) || wait < 0) throw new SupportRecoveryError('identity.support_recovery_unconfigured');
+  return wait;
 }
 
 function usableKey(deps: SupportRecoveryDeps): string | undefined {
@@ -257,6 +264,7 @@ export async function sendSupportRecoveryLink(
   if (ttl === undefined || !Number.isInteger(ttl) || ttl < 1 || ttl > MAX_LINK_TTL_SECONDS) {
     throw new SupportRecoveryError('identity.support_recovery_unconfigured');
   }
+  usableWait(deps);
   if (key === undefined) throw new SupportRecoveryError('auth.codes_unwired');
   if (!deps.mail) throw new SupportRecoveryError('vendor.email');
   const approvalId = input.approvalId.trim();
@@ -330,17 +338,25 @@ export async function cancelSupportRecoveryCase(
   });
 }
 
-export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input: { token: string }): Promise<{ recovered: true }> {
+/**
+ * Whoever holds the link gets nothing at once. Every sign-in, device and key ends right away. What the person proves themselves by goes after the wait,
+ * and until then any of it that is used once at a sign-in stops the whole thing (`stopMfaResetByProof`), and so does a freeze.
+ */
+export async function redeemSupportRecoveryLink(
+  deps: SupportRecoveryDeps,
+  input: { token: string },
+): Promise<{ recovered: true; secondStepEndsAt: string }> {
   const key = usableKey(deps);
   if (key === undefined) throw new SupportRecoveryError('auth.codes_unwired');
+  const waitSeconds = usableWait(deps);
   const token = input.token.trim();
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new SupportRecoveryError('identity.support_recovery_link_invalid');
   const hash = tokenHash(key, token);
-  const ended = await transaction(deps.sql, async (tx) => {
+  const { ended, endsAt } = await transaction(deps.sql, async (tx) => {
     const [found] = await tx<Array<{ user_id: string }>>`SELECT user_id FROM support_recovery_cases WHERE token_hash = ${hash}`;
     if (!found) throw new SupportRecoveryError('identity.support_recovery_link_invalid');
-    const [account] = await tx<Array<AccountRow & { totp: boolean }>>`
-      SELECT handle, status, email, email_verified_at, totp_secret IS NOT NULL AS totp FROM users WHERE id = ${found.user_id} FOR UPDATE`;
+    const [account] = await tx<AccountRow[]>`
+      SELECT handle, status, email, email_verified_at FROM users WHERE id = ${found.user_id} FOR UPDATE`;
     const [row] = await tx<CaseRow[]>`
       SELECT ${tx.unsafe(CASE_COLUMNS)} FROM support_recovery_cases WHERE token_hash = ${hash} FOR UPDATE`;
     if (!row || row.state !== 'link_sent' || row.expired) throw new SupportRecoveryError('identity.support_recovery_link_invalid');
@@ -349,17 +365,12 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
 
     await tx`UPDATE support_recovery_cases SET state = 'used', used_at = clock_timestamp(), updated_at = clock_timestamp()
       WHERE id = ${row.id}`;
-    await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
-      recovery_code_hashes = '[]'::jsonb, updated_at = now() WHERE id = ${row.user_id}`;
-    await tx`UPDATE mfa_resets SET state = 'cancelled', cancelled_at = clock_timestamp(), updated_at = clock_timestamp()
-      WHERE user_id = ${row.user_id} AND state IN ('code_sent', 'waiting')`;
     await tx`UPDATE trusted_devices SET removed_at = now() WHERE user_id = ${row.user_id} AND removed_at IS NULL`;
     const sessions = await tx<Array<{ id: string }>>`
       UPDATE sessions SET revoked = true WHERE user_id = ${row.user_id} AND revoked = false RETURNING id`;
     await revokeAllApiKeys(tx, row.user_id, row.user_id, 'support');
     const now = deps.now();
-    if (account.totp)
-      await recordFactorChange(tx, { userId: row.user_id, change: 'totp_removed', signIns: { endAllBut: null }, now, mail: false });
+    const at = await waitToClearSecondSteps(tx, { userId: row.user_id, waitSeconds, now });
     if (account.email && account.email_verified_at) {
       await queueMail(tx, {
         userId: row.user_id,
@@ -371,9 +382,9 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
         now,
       });
     }
-    return sessions.map((session) => session.id);
+    return { ended: sessions.map((session) => session.id), endsAt: at };
   });
   for (const sessionId of ended) await syncNavigatorSessionClosed(deps.sql, sessionId);
   await deps.afterCommit?.();
-  return { recovered: true };
+  return { recovered: true, secondStepEndsAt: endsAt.toISOString() };
 }

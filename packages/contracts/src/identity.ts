@@ -173,7 +173,10 @@ export const supportLockSchema = z
   })
   .strict();
 export type SupportLock = z.infer<typeof supportLockSchema>;
-export const supportRecoveryRedeemSchema = z.object({ recovered: z.literal(true) }).strict();
+/** `secondStepEndsAt`: until then the second step is still asked, and whoever has it can stop this by signing in with it. */
+export const supportRecoveryRedeemSchema = z
+  .object({ recovered: z.literal(true), secondStepEndsAt: z.string().datetime({ offset: true }) })
+  .strict();
 export const freezeLinkRedeemSchema = z
   .object({ frozen: z.literal(true), since: z.string(), firstUse: z.boolean(), frozenNow: z.boolean() })
   .strict();

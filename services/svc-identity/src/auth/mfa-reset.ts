@@ -5,6 +5,7 @@ import type { PasswordResetMail } from './password-reset.js';
 import { maskEmail } from '../ops/account-directory.js';
 import { assertFactorsMayChange, factorsMayChange } from './factor-gate.js';
 import { recordFactorChange } from './factor-changed-notice.js';
+import { securityLockHolds } from './security-lock.js';
 
 const MAX_CODE_TTL_SECONDS = 86_400;
 const MAX_WAIT_SECONDS = 30 * 24 * 3600;
@@ -219,6 +220,46 @@ export async function startMfaReset(deps: MfaResetDeps, userId: string): Promise
   );
 }
 
+async function tellItWaits(
+  tx: Queryable,
+  to: {
+    readonly resetId: string;
+    readonly userId: string;
+    readonly email: string;
+    readonly others: OtherContacts;
+    readonly until: Date;
+    readonly now: Date;
+  },
+): Promise<void> {
+  const key = `mfa-reset-started:${to.resetId}`;
+  const everywhere = [{ key, recipient: to.email }].concat(to.others.emails.map((c) => ({ key: `${key}:${c.id}`, recipient: c.target })));
+  for (const one of everywhere)
+    await queueMail(tx, { userId: to.userId, ...one, purpose: 'mfa-reset-started', code: null, expiresAt: to.until, now: to.now });
+}
+
+/**
+ * Support's way: after the wait everything goes that somebody could sign in with, apart from the password and the mailbox. Whoever can't use any of it
+ * gets in then. It takes the place of a reset by mail that is under way, and says when.
+ */
+export async function waitToClearSecondSteps(
+  tx: Queryable,
+  { userId, waitSeconds, now }: { readonly userId: string; readonly waitSeconds: number; readonly now: Date },
+): Promise<Date> {
+  const user = await lockUser(tx, userId);
+  await tx`UPDATE mfa_resets SET state = 'cancelled', code_hash = NULL, cancelled_at = clock_timestamp(), updated_at = clock_timestamp()
+    WHERE user_id = ${userId} AND state IN ('code_sent', 'waiting')`;
+  const [row] = await tx<Array<{ id: string; completes_at: Date }>>`
+    INSERT INTO mfa_resets (user_id, state, by_support, code_expires_at, wait_seconds, waiting_since, completes_at)
+    SELECT ${userId}, 'waiting', true, t.at, ${waitSeconds}, t.at, t.at + make_interval(secs => ${waitSeconds})
+    FROM (SELECT clock_timestamp() AS at) t
+    RETURNING id, completes_at`;
+  if (!row) throw new Error('identity.mfa_resets took the row but holds none');
+  const { id, completes_at: until } = row;
+  if (user?.email && user.email_verified_at)
+    await tellItWaits(tx, { resetId: id, userId, email: user.email, others: await otherContacts(tx, userId, user.email), until, now });
+  return until;
+}
+
 export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: string; code: string }): Promise<MfaResetView> {
   const budget = requireBudget(deps);
   const outcome = await transaction(deps.sql, async (tx) => {
@@ -261,20 +302,14 @@ export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: stri
       WHERE id = ${row.id} AND state = 'code_sent'
       RETURNING id, completes_at`;
     const others = await otherContacts(tx, row.user_id, user.email);
-    const now = deps.now();
-    for (const to of [{ key: `mfa-reset-started:${row.id}`, recipient: user.email }].concat(
-      others.emails.map((c) => ({ key: `mfa-reset-started:${row.id}:${c.id}`, recipient: c.target })),
-    )) {
-      await queueMail(tx, {
-        userId: row.user_id,
-        key: to.key,
-        purpose: 'mfa-reset-started',
-        recipient: to.recipient,
-        code: null,
-        expiresAt: waiting!.completes_at,
-        now,
-      });
-    }
+    await tellItWaits(tx, {
+      resetId: row.id,
+      userId: row.user_id,
+      email: user.email,
+      others,
+      until: waiting!.completes_at,
+      now: deps.now(),
+    });
     return { view: waitingView(waiting!, user, others) };
   });
   await deps.afterCommit?.();
@@ -289,7 +324,7 @@ export async function mfaResetStatus(
   const [row] = await sql<Array<{ id: string; waiting_since: Date; completes_at: Date }>>`
     SELECT r.id, r.waiting_since, r.completes_at FROM mfa_resets r JOIN users u ON u.id = r.user_id
     WHERE r.user_id = ${userId} AND r.state = 'waiting'
-      AND u.totp_secret IS NOT NULL AND u.totp_enrolled_at IS NOT DISTINCT FROM r.factor_enrolled_at`;
+      AND (r.by_support OR (u.totp_secret IS NOT NULL AND u.totp_enrolled_at IS NOT DISTINCT FROM r.factor_enrolled_at))`;
   if (!row) return null;
   return {
     resetId: row.id,
@@ -336,9 +371,27 @@ export async function stopMfaResetByProof(deps: MfaResetDeps, userId: string): P
   return (await cancelMfaReset(deps, { userId, sessionId: null })).cancelled;
 }
 
+async function tellItIsDone(
+  tx: Queryable,
+  user: UserRow,
+  { resetId, userId, now }: { readonly resetId: string; readonly userId: string; readonly now: Date },
+): Promise<void> {
+  if (!user.email || !user.email_verified_at) return;
+  await queueMail(tx, {
+    userId,
+    key: `mfa-reset-completed:${resetId}`,
+    purpose: 'mfa-reset-completed',
+    recipient: user.email,
+    code: null,
+    expiresAt: now,
+    now,
+  });
+}
+
 export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): Promise<boolean> {
   const [due] = await deps.sql<Array<{ id: string }>>`
-    SELECT id FROM mfa_resets WHERE user_id = ${userId} AND state = 'waiting' AND completes_at <= clock_timestamp()`;
+    SELECT id FROM mfa_resets
+    WHERE user_id = ${userId} AND state = 'waiting' AND NOT by_support AND completes_at <= clock_timestamp()`;
   if (!due) return false;
   const done = await transaction(deps.sql, async (tx) => {
     const user = await lockUser(tx, userId);
@@ -347,7 +400,7 @@ export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): P
     const [row] = await tx<Array<{ id: string; same_factor: boolean }>>`
       SELECT r.id, r.factor_enrolled_at IS NOT DISTINCT FROM u.totp_enrolled_at AS same_factor
       FROM mfa_resets r JOIN users u ON u.id = r.user_id
-      WHERE r.user_id = ${userId} AND r.state = 'waiting' AND r.completes_at <= clock_timestamp() FOR UPDATE OF r`;
+      WHERE r.user_id = ${userId} AND r.state = 'waiting' AND NOT r.by_support AND r.completes_at <= clock_timestamp() FOR UPDATE OF r`;
     if (!row) return false;
     if (!user.totp_secret || !row.same_factor) {
       await tx`UPDATE mfa_resets SET state = 'expired', updated_at = clock_timestamp() WHERE id = ${row.id}`;
@@ -358,18 +411,67 @@ export async function completeDueMfaReset(deps: MfaResetDeps, userId: string): P
     await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
       recovery_code_hashes = '[]'::jsonb, updated_at = now() WHERE id = ${userId}`;
     await recordFactorChange(tx, { userId, change: 'totp_removed', signIns: { endAllBut: null }, now: deps.now(), mail: false });
-    if (user.email && user.email_verified_at) {
-      const now = deps.now();
-      await queueMail(tx, {
-        userId,
-        key: `mfa-reset-completed:${row.id}`,
-        purpose: 'mfa-reset-completed',
-        recipient: user.email,
-        code: null,
-        expiresAt: now,
-        now,
-      });
+    await tellItIsDone(tx, user, { resetId: row.id, userId, now: deps.now() });
+    return true;
+  });
+  if (done) await deps.afterCommit?.();
+  return done;
+}
+
+/** Only somebody who still has one of them can use it, and then nothing has to go. A reset by mail is another question: it takes the authenticator alone. */
+export async function stopSupportResetByProof(deps: MfaResetDeps, userId: string): Promise<boolean> {
+  const [open] = await deps.sql<Array<{ id: string }>>`
+    SELECT id FROM mfa_resets WHERE user_id = ${userId} AND state = 'waiting' AND by_support`;
+  if (!open) return false;
+  return (await cancelMfaReset(deps, { userId, sessionId: null })).cancelled;
+}
+
+/**
+ * Asked at every sign-in that shows no second step. A freeze that came after the link was used holds it. One from before doesn't: its owner asked support for a
+ * way back in, and can only lift it once they are in.
+ */
+export async function completeDueSupportReset(deps: MfaResetDeps, userId: string): Promise<boolean> {
+  const [due] = await deps.sql<Array<{ id: string }>>`
+    SELECT id FROM mfa_resets WHERE user_id = ${userId} AND state = 'waiting' AND by_support AND completes_at <= clock_timestamp()`;
+  if (!due) return false;
+  const done = await transaction(deps.sql, async (tx) => {
+    const user = await lockUser(tx, userId);
+    if (!user || user.status !== 'active' || (await securityLockHolds(tx, userId))) return false;
+    const [row] = await tx<Array<{ id: string }>>`
+      SELECT r.id FROM mfa_resets r
+      WHERE r.user_id = ${userId} AND r.state = 'waiting' AND r.by_support AND r.completes_at <= clock_timestamp()
+        AND NOT EXISTS (
+          SELECT 1 FROM account_self_freezes f WHERE f.user_id = r.user_id AND f.state = 'frozen' AND f.since >= r.waiting_since)
+      FOR UPDATE OF r`;
+    if (!row) return false;
+    const [added] = await tx`
+      SELECT 1 FROM security_factor_events e JOIN mfa_resets r ON r.user_id = e.user_id
+      WHERE r.id = ${row.id} AND e.changed_at >= r.waiting_since
+        AND e.change IN ('totp_added', 'totp_replaced', 'passkey_added', 'signin_method_added')`;
+    if (added) {
+      // They got in without it, and what they set up since is theirs.
+      await tx`UPDATE mfa_resets SET state = 'expired', updated_at = clock_timestamp() WHERE id = ${row.id}`;
+      return false;
     }
+    const [held] = await tx<Array<{ passkeys: boolean }>>`
+      SELECT jsonb_typeof(webauthn_creds) = 'array' AND webauthn_creds <> '[]'::jsonb AS passkeys FROM users WHERE id = ${userId}`;
+    await tx`UPDATE mfa_resets SET state = 'completed', completed_at = clock_timestamp(), updated_at = clock_timestamp()
+      WHERE id = ${row.id}`;
+    await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
+      recovery_code_hashes = '[]'::jsonb, webauthn_creds = '[]'::jsonb, passkey_second_step = false, updated_at = now() WHERE id = ${userId}`;
+    const gone = [
+      await tx`DELETE FROM wallet_identities WHERE user_id = ${userId}`,
+      await tx`DELETE FROM social_identities WHERE user_id = ${userId}`,
+      await tx`DELETE FROM signin_phones WHERE user_id = ${userId}`,
+    ];
+    const changes = [
+      user.totp_secret !== null && 'totp_removed',
+      held?.passkeys === true && 'passkey_removed',
+      gone.some(({ count }) => count > 0) && 'signin_method_removed',
+    ] as const;
+    for (const change of changes)
+      if (change) await recordFactorChange(tx, { userId, change, signIns: { endAllBut: null }, now: deps.now(), mail: false });
+    await tellItIsDone(tx, user, { resetId: row.id, userId, now: deps.now() });
     return true;
   });
   if (done) await deps.afterCommit?.();
