@@ -353,7 +353,15 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           take={state === 'read' ? cutTo : undefined}
         />
       ) : null}
-      <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="f-say" />
+      <Affords
+        plug={plug}
+        draft={draft}
+        v={v}
+        still={state !== 'read'}
+        beside={danger}
+        only={easy ? 'warning' : undefined}
+        className="f-say"
+      />
       {easy && v ? (
         <>
           <div className="facts">
@@ -361,7 +369,10 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             {v.fee ? fact('Est. fee', costs(v.fee)) : null}
             {v.worst ? fact('Worst price', [priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')) : null}
           </div>
-          <AllFigures>{figures}</AllFigures>
+          <AllFigures>
+            <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
+            {figures}
+          </AllFigures>
         </>
       ) : (
         figures
