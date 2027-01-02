@@ -15,6 +15,7 @@ import { afterSays, canUse, Letter, ReceiptNo, Sum, useAsked, useOne } from '../
 import { localAmount } from '../pay/local-amount.ts';
 import { fromSays, useOwnWallet } from '../pay/pay-from.tsx';
 import { Bring } from '../pay/bring.tsx';
+import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import { Barcode, inFours } from './barcode.tsx';
@@ -171,6 +172,7 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
     { busy, bad, run, hush } = useOne(),
     frozen = useFreeze(usePlug()),
     wallet = useOwnWallet('pass'),
+    asks = useAsking(),
     price = localAmount(typed, 'USD'),
     choices = price ? choicesFor(shop, price) : [],
     // What was picked for another price counts only while this one has it, too.
@@ -254,14 +256,21 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
         </dl>
       ) : null}
       {of ? <p className="rk-note">A pass works only in this shop, and isn’t paid back once it is ready.</p> : null}
-      {no ? <p className="rk-warn">{no}</p> : null}
+      {no && !(wallet.shut && !frozen) ? <p className="rk-warn">{no}</p> : null}
       {bad ? (
         <p className="rk-warn" role="alert">
           {bad}
         </p>
       ) : null}
       {lacks && !frozen ? <Bring goes={bring} needs={lacks} /> : null}
-      {hold({ off: !ready, go: buy, words: busy ? 'Paying…' : of ? `Hold to pay ${cash(of.face)}` : 'Hold to pay' })}
+      {wallet.shut && !frozen ? (
+        <WalletCut words={wallet.shut} />
+      ) : (
+        <>
+          <WalletAsking />
+          {hold({ off: !ready, go: buy, words: busy ? (asks ? ASKED : 'Paying…') : of ? `Hold to pay ${cash(of.face)}` : 'Hold to pay' })}
+        </>
+      )}
     </>
   );
 }

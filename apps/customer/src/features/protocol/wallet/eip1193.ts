@@ -55,21 +55,57 @@ function isLimitExceeded(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === LIMIT_EXCEEDED;
 }
 
+type Question = { method: string; params: unknown[] };
+/** What a person has to answer in a wallet they brought. What sends by itself isn't among them: that one is never asked a second time. */
+const SIGNS = new Set(['eth_signTypedData_v4', 'personal_sign']);
+/**
+ * The signatures a wallet was asked for and hasn't answered, by their exact words. A page can't take a question back, so one that took too long here still
+ * stands there. The same words again wait for the answer to that one, and no second question comes up behind it. That is done once: a wallet that started
+ * again may have lost the question, and then it is asked anew. What is answered while nobody waits for it is thrown away.
+ */
+type Unanswered = { readonly answer: Promise<unknown>; joined: boolean };
+const unanswered = new WeakMap<Eip1193Provider, Map<string, Unanswered>>();
+const wordsOf = ({ method, params }: Question): string => JSON.stringify([method, params]);
+function askOnce(provider: Eip1193Provider, asked: Question): Promise<unknown> {
+  if (OURS.has(provider) || !SIGNS.has(asked.method)) return provider.request(asked);
+  const all = unanswered.get(provider) ?? new Map<string, Unanswered>(),
+    words = wordsOf(asked),
+    there = all.get(words);
+  if (there && !there.joined) {
+    there.joined = true;
+    return there.answer;
+  }
+  const one: Unanswered = { answer: provider.request(asked), joined: false };
+  unanswered.set(provider, all.set(words, one));
+  const over = (): void => void (all.get(words) === one && all.delete(words));
+  one.answer.then(over, over);
+  return one.answer;
+}
+/** Whether that wallet still shows a question with other words, which it wants answered before this one. */
+export function asksOlder(provider: Eip1193Provider, account: string, request: SignRequest): boolean {
+  const mine = request.kind === 'transaction' ? null : wordsOf(questionOf(account, request));
+  return [...(unanswered.get(provider)?.keys() ?? [])].some((words) => words !== mine);
+}
+const questionOf = (account: string, request: Exclude<SignRequest, { kind: 'transaction' }>): Question =>
+  request.kind === 'typedData'
+    ? { method: 'eth_signTypedData_v4', params: [account, JSON.stringify(request.typedData)] }
+    : { method: 'personal_sign', params: [utf8Hex(request.message), account] };
+
 /** External: EIP-1193's "unauthorized". Whoever says it has signed and sent nothing. */
 const UNAUTHORIZED = 4100;
 /**
  * MetaMask (seen in 13.61.1) takes a network that a page gives it, goes there, and then lets this account sign nothing on it until the page has asked once
  * more to be connected. So it is asked once more, and then for the same thing again.
  */
-async function askToSign(provider: Eip1193Provider, asked: { method: string; params: unknown[] }, still: () => Promise<boolean>) {
+async function askToSign(provider: Eip1193Provider, asked: Question, still: () => Promise<boolean>) {
   try {
-    return await provider.request(asked);
+    return await askOnce(provider, asked);
   } catch (error) {
     if (OURS.has(provider) || (error as { code?: unknown } | null)?.code !== UNAUTHORIZED) throw error;
     await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
     // They may have chosen another account there, or the page may have said by now that it took too long.
     if (!(await still())) throw error;
-    return await provider.request(asked);
+    return await askOnce(provider, asked);
   }
 }
 
@@ -120,8 +156,7 @@ export async function runSignRequest(
       const isThere = async () => chainGuard(parseChainId(await provider.request({ method: 'eth_chainId' })), configuredChain).ok;
       const isTheirs = async () =>
         firstAddress(await provider.request({ method: 'eth_accounts' }))?.toLowerCase() === account.toLowerCase();
-      const ask = (method: string, params: unknown[]) =>
-        askToSign(provider, { method, params }, async () => !over && (await isThere()) && (await isTheirs()));
+      const ask = (asked: Question) => askToSign(provider, asked, async () => !over && (await isThere()) && (await isTheirs()));
       if (!(await isThere())) return wrongChain;
       if (!(await isTheirs()))
         return { status: 'failed', reason: 'not_connected', message: 'The wallet account changed. Nothing was signed or sent.' };
@@ -133,19 +168,15 @@ export async function runSignRequest(
           parseChainId(typeof domainChain === 'string' && /^\d+$/.test(domainChain) ? Number(domainChain) : domainChain) !== configuredChain
         )
           return wrongChain;
-        const signature = await ask('eth_signTypedData_v4', [account, JSON.stringify(request.typedData)]);
-        return typeof signature === 'string' && signature.startsWith('0x')
-          ? { status: 'signed', signature }
-          : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no signature.' };
       }
-      if (request.kind === 'message') {
-        const signature = await ask('personal_sign', [utf8Hex(request.message), account]);
+      if (request.kind !== 'transaction') {
+        const signature = await ask(questionOf(account, request));
         return typeof signature === 'string' && signature.startsWith('0x')
           ? { status: 'signed', signature }
           : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no signature.' };
       }
       handedOver = true;
-      const hash = await ask('eth_sendTransaction', [transactionParams(request, account, configuredChain)]);
+      const hash = await ask({ method: 'eth_sendTransaction', params: [transactionParams(request, account, configuredChain)] });
       return typeof hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(hash)
         ? { status: 'sent', hash }
         : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no transaction hash.' };
