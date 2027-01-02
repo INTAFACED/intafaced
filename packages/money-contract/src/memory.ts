@@ -4,6 +4,7 @@ import {
   billsOf,
   carried,
   countedOf,
+  dayLeftOf,
   dayNow,
   leftIn,
   decide,
@@ -15,6 +16,7 @@ import {
   promiseOf,
   purseOf,
   receiptOf,
+  ripe,
   settledOf,
   takeElsewhere,
   unseenPurse,
@@ -85,6 +87,8 @@ export class MemoryMoney {
   private made = 0;
   private sees = true;
   private readonly ice = new Set<string>();
+  /** When each account was last frozen or thawed. */
+  private readonly changed = new Map<string, number>();
   private identitySays = true;
   /** The next answers that get lost after the work was done. */
   losesAnswers = 0;
@@ -107,6 +111,7 @@ export class MemoryMoney {
   /** Somebody freezes everything of theirs, or thaws it. */
   freeze(userId: string, frozen: boolean): void {
     this.ice[frozen ? 'add' : 'delete'](userId);
+    this.changed.set(userId, this.ms);
   }
   /** Whether anybody can say who has frozen everything. */
   identity(says: boolean): void {
@@ -243,8 +248,16 @@ export class MemoryMoney {
   private beside(userId: string): Elsewhere[] {
     return [...this.elsewhere.values()].filter((one) => one.userId === userId);
   }
-  private day(userId: string) {
+  /** What they have said, with a raise in it once it counts. */
+  private saidBy(userId: string): Said {
     const said = this.said.get(userId) ?? NOTHING_SAID;
+    if (said.next === null || !this.identitySays) return said;
+    const now = ripe(said, this.ms, { now: this.ice.has(userId), changedAt: this.changed.get(userId) ?? null });
+    this.said.set(userId, now);
+    return now;
+  }
+  private day(userId: string) {
+    const said = this.saidBy(userId);
     const numbers = new Map<string, Numbered>();
     for (const one of this.of(userId)) {
       const name = `${one.wallet} ${one.terms.nonce}`;
@@ -282,7 +295,7 @@ export class MemoryMoney {
     return this.time >= diesAt ? 0n : units;
   };
   private say(userId: string, change: (said: Said) => Said): void {
-    this.said.set(userId, change(this.said.get(userId) ?? NOTHING_SAID));
+    this.said.set(userId, change(this.saidBy(userId)));
   }
   someone(): string {
     return `6f1c2b1e-5a0d-4b52-8f0b-${(0x0f3f_6b20_0000 + ++this.made).toString(16).padStart(12, '0')}`;
@@ -323,7 +336,13 @@ export class MemoryMoney {
         return ward();
       },
       day: async (day: string | null) => {
-        this.say(userId, (said) => withDay(said, day === null ? null : toUnits(day), this.when));
+        this.say(userId, (said) => {
+          const then = withDay(said, day === null ? null : toUnits(day), this.when);
+          if (then.next === null || then.next === said.next) return then;
+          if (!this.identitySays) throw new MoneyUnanswered('nobody can say whether everything is frozen');
+          if (this.ice.has(userId)) throw new Error('money.frozen');
+          return then;
+        });
         return ward();
       },
     };
@@ -344,9 +363,9 @@ export class MemoryMoney {
         return this.answered(said);
       },
       read: async ({ userId }) => {
-        const { said, counted, limit } = this.day(userId);
+        const { said, counted } = this.day(userId);
         return this.answered({
-          day: { ...leftIn(limit, counted, this.ms), ...(said.offSince !== null && { off: true }) },
+          day: dayLeftOf(said, counted, this.when),
           bill: leftIn(this.most.bills, billsOf(this.beside(userId), this.ms), this.ms),
         });
       },
@@ -457,8 +476,8 @@ export class MemoryMoney {
       purse: async ({ userId, wallet, numbers }): Promise<Purse> => {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');
         const held = [...this.held.values()].some((one) => one.wallet === wallet);
-        const { said, counted, limit } = this.day(userId);
-        const day = { ...leftIn(limit, counted, this.ms), ...(said.offSince !== null && { off: true }) };
+        const { said, counted } = this.day(userId);
+        const day = dayLeftOf(said, counted, this.when);
         const mine = this.all().filter((one) => one.wallet === wallet);
         if (!this.sees || held) return unseenPurse(day);
         const gone = (number: string): boolean => this.used.has(`${wallet} ${number}`);
