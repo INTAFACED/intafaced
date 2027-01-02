@@ -133,6 +133,21 @@ async function swapped({ client, owner, say }) {
   const { success, receipt, reason } = await bundler.waitForUserOperationReceipt({ hash, timeout: 120_000 });
   if (!success) throw new Error(`test ETH: the swap failed in ${receipt.transactionHash}: ${reason ?? 'no reason given'}`);
   say(`test ETH: swapped ${formatUnits(SWAPPED, 6)} test USDC in ${receipt.transactionHash}`);
+  await shown(client, receipt.transactionHash);
+}
+
+/**
+ * The free node is many machines, and one that is a moment behind still tells what was before (2 January: the old amount, and a plain address that
+ * wasn't one). So what comes next waits until ten answers in a row know the block of `hash`.
+ */
+async function shown(client, hash) {
+  const { status, blockNumber } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  const known = async () => {
+    for (let n = 0; n < 10; n += 1)
+      if ((await client.getBlockNumber({ cacheTime: 0 })) < blockNumber) throw new Error(`the node doesn't know ${hash} everywhere yet`);
+  };
+  await withRetry(known, { retryCount: 60, delay: 1_000 });
+  return status;
 }
 
 const signedFor = (client, owner, address, nonceMore = 0) =>
@@ -181,7 +196,7 @@ async function plainAgain({ client, owner, node }) {
     // The transaction itself takes the next number, the permission the one after.
     authorizationList: [await signedFor(client, owner, NOBODY, 1)],
   });
-  await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if ((await shown(client, hash)) !== 'success') throw new Error(`${owner.address} isn't a plain wallet again: ${hash} failed`);
 }
 
 /** External: Hyperliquid's test network takes this route only for an address that exists on its real one too, or the money is gone. This one does: it is the account that refills the wallet (.github/workflows/hl-testnet-send.yml). */
@@ -254,7 +269,7 @@ async function creditsOf(user) {
 }
 
 /** Throws before anything is signed: another network, a transaction of this address still under way, no plain wallet, or too little test ETH for a fee. */
-async function nothingUnsure({ address }, node, least = ENOUGH) {
+async function nothingUnsure({ address }, node, { least = ENOUGH, lent = false } = {}) {
   const client = createPublicClient({ chain: CHAIN, transport: http(node), cacheTime: 0 });
   if ((await client.getChainId()) !== CHAIN.id) throw new Error('the node answers for another network, so nothing is signed');
   const [done, all, ether, code] = await Promise.all([
@@ -264,18 +279,19 @@ async function nothingUnsure({ address }, node, least = ENOUGH) {
     client.getCode({ address }),
   ]);
   if (all !== done) throw new Error(`a transaction of ${address} is still under way, so nothing is signed`);
-  if (code) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
+  // `lent`: the permission `swapped` gives may still be there after a run that was cut off, and is about to be taken back.
+  if (code && !(lent && code.startsWith('0xef0100'))) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
   if (ether < least) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
-  return { client, ether };
+  return { client, ether, code };
 }
 
 /**
  * By hand, before the way back (hl-venue-daily.yml, only_return): a wallet that runs short of test ETH swaps for it once, as it does before its deposit,
- * out of what stays for that. Nothing is signed while a transaction of this address is still under way. Without an answer it ends with an error.
+ * out of what stays for that, and one that an earlier swap left as a contract becomes a plain wallet again. Nothing is signed while a transaction of this address is still under way. Without an answer it ends with an error.
  */
 export async function feesForTheWayBack(owner, { node = HL_TESTNET_WALLET_NODE.url, refill = enoughTestEth, ...more } = {}) {
-  const { ether } = await nothingUnsure(owner, node, 0n);
-  if (ether < ENOUGH) await refill(owner, { ...more, node });
+  const { ether, code } = await nothingUnsure(owner, node, { least: 0n, lent: true });
+  if (ether < ENOUGH || code) await refill(owner, { ...more, node });
 }
 
 /**
