@@ -5,7 +5,7 @@ Self-custody ERC-4337 smart accounts. Non-custodial structurally: no key, no led
 Invariants that must not change:
 
 - `SmartAccount` has one unrestricted signer, `owner`. No admin, operator, pause or guardian. The account is an EIP-1167 clone with its implementation hard-coded; it cannot be upgraded.
-- A session key is refused transfer and allowance selectors and the account itself as a target, at grant time (`SessionKeyLib.assertGrantable`, and `createSessionSpec` in TypeScript). `validUntil` is mandatory, at most 30 days. ERC-1271 answers for the owner only.
+- A session key is refused transfer and allowance selectors and the account itself as a target, at grant time (`SessionKeyLib.assertGrantable`, and `createSessionSpec` in TypeScript). `validUntil` is mandatory, at most 30 days. ERC-1271 answers for the owner only, for a signature that names this account and this chain (`messageHash`). What a session's operations may cost in fees counts toward its `spendLimitWei`, unless a paymaster pays.
 - No signing key in the service: `src/env.ts` declares none and `src/chain/client.ts` makes only a `PublicClient`.
 - There is no `protocol:write` scope in `packages/auth`, like `ledger:write`. Only a signature from the user's own key authorises anything here.
 - `src/index.ts` refuses to start unless `checkAccess` for this module is `allowed.permissionless`.
