@@ -1,13 +1,4 @@
-const press = async (loc) => { const bb = await loc.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); };
-const on = page.getByRole('button',{name:'Turn on savings'});
-await on.click(); await page.waitForTimeout(3000);
-let hold = page.getByRole('button',{name:/Hold|Confirm/}).first();
-if (await hold.count()) await press(hold);
-await page.waitForTimeout(25000);
-await t.snap('02-saving-on');
-const b = await page.locator('body').innerText();
 t = await open('phone'); const p = t.page;
-await t.go('/money'); await p.waitForTimeout(6000);
-await t.snap('03-phonemoney');
-const m = await p.locator('body').innerText();
-return { laptop: b.slice(b.search(/Earn|Savings/), b.search(/Earn|Savings/)+700), phone: m.slice(0,700), btns: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,30) };
+await p.getByRole('button',{name:'To an address'}).click(); await p.waitForTimeout(6000);
+await t.snap('04-toaddress');
+return { btns: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-12), inputs: await p.locator('input:visible, textarea:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')+'='+e.value)) };
