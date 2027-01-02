@@ -1,7 +1,6 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await p.getByRole('button', { name: /Close|×/ }).first().click().catch(()=>{}); await p.waitForTimeout(1500);
-await n.ask('card'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000); await n.draws(30); await n.snap('card-first'); out.a = (await txt()).slice(0,700);
-await p.getByRole('textbox', { name: 'Per purchase' }).fill('80'); await p.getByRole('textbox', { name: 'Per day' }).fill('200'); await p.getByRole('button', { name: 'Create wallet card' }).click(); await p.waitForTimeout(9000); await n.draws(30); await n.snap('card-made'); out.b = (await txt()).slice(0,700);
-await p.getByRole('button', { name: 'Freeze', exact: true }).click(); await p.waitForTimeout(8000); await n.draws(20); await n.snap('card-frozen'); out.c = (await txt()).slice(0,500);
+await p.getByRole('button', { name: 'Unfreeze' }).click(); await p.waitForTimeout(7000);
+await n.go('/money'); await n.draws(20); await n.out(); await p.waitForTimeout(1000); await n.draws(10); await n.snap('money-after-out'); out.a = (await txt()).slice(0,900);
+await p.waitForTimeout(8000); await n.draws(10); await n.snap('money-after-out2'); out.b = (await txt()).slice(0,900);
 return JSON.stringify(out);
