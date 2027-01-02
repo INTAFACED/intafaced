@@ -1,5 +1,3 @@
 const pg = t.page;
-await pg.getByRole('button', { name: /^Protect your money/ }).click();
-await pg.waitForTimeout(5000);
 await t.snap('p-protect');
-return { btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')), text: (await pg.locator('body').innerText()).slice(-1200), inputs: await pg.locator('input').evaluateAll(e=>e.map(x=>x.placeholder||x.getAttribute('aria-label'))) };
+return { url: pg.url(), text: (await pg.locator('body').innerText()), inputs: await pg.locator('input,textarea').evaluateAll(e=>e.map(x=>x.placeholder||x.getAttribute('aria-label'))) };
