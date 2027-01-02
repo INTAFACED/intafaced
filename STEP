@@ -1,7 +1,6 @@
 const p = await home('phone');
 const pg = p.page;
-await p.ask('pay an invoice');
-await pg.waitForTimeout(1000);
-await p.snap('20-phone-ask');
-const opts = await pg.getByRole('option').allInnerTexts();
-return JSON.stringify(opts.filter(Boolean)) + '\n' + (await pg.locator('body').innerText()).slice(-700);
+await pg.getByRole('option', { name: /an invoice or a link/ }).click();
+await pg.waitForTimeout(2000);
+await p.snap('21-phone-invoice-way');
+return pg.url() + '\n' + (await pg.locator('body').innerText()).slice(-900) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(-12));
