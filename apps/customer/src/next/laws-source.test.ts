@@ -13783,6 +13783,7 @@ ui/rooms/group/page.tsx
   =zone → abs#0:off
   Best trade → best
   Every futures trade closed on #, #.# After fees and funding. → net
+  Last # of ## Each trade → net
   Lost → losses
   Sessions() listed#0 → sessions
   Sessions() listed#1 → now
@@ -13791,7 +13792,6 @@ ui/rooms/group/page.tsx
   className=<span → net
   unding and part closes on those so far: #. → taken
   useVolume() short#0 → volume
-  – Worst trade – No trade was opened and closed in this time. → net
 ui/rooms/group/parts.tsx
   .all → add#0:exchange | add#1:leader | add#2:ours
   .places → max·2
