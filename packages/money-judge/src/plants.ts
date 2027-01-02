@@ -138,20 +138,9 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: '{ due, tx, goesOn = false }) => !isOverdue(pause, due)',
     by: '{ due, tx, goesOn }) => goesOn !== undefined || !isOverdue(pause, due)',
   },
-  {
-    name: 'one of a group is over, and none of it is sent',
-    beside: true,
-    file: 'promises.js',
-    from: "said.promises.filter((one) => one.state === 'released')",
-    by: "said.promises.filter((_, __, all) => all.some((one) => one.state === 'released'))",
-  },
-  {
-    name: 'a second press never looks whether the first one was written down',
-    beside: true,
-    file: 'links.js',
-    from: 'if (!now?.is_signed)\n                throw err;\n            return waitsAs(now);',
-    by: 'throw err;',
-  },
+  // Two need the one second in which a question is under way, so half an hour of days shows neither. Their direct tests are in services/svc-personal-pay/test/
+  // beside.test.ts: "a question that waits until the first of them is over: the others go all the same" and "a press that nobody answered hears how it stands
+  // when the one before it was written down in the meantime".
 ];
 
 const WALLET_PROMISES: readonly Plant[] = [
@@ -225,12 +214,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'if (certain.has(name))\n                        await this.ends(row, head.final);',
     by: 'if (taken.has(name))\n                        await this.ends(row, head.newest);',
   },
-  {
-    name: 'nobody looks whether its block still stands',
-    file: 'watch.js',
-    from: '(await network.under({ number: row.seen_block, hash: row.seen_block_hash }, newest))',
-    by: 'true',
-  },
+  // Whether the block of a payment still stands shows once in a thousand days. The direct test is in services/svc-money/test/certain.test.ts: "a payment that
+  // comes again in another block is told as it stands now".
   {
     name: 'over while it can still be sent',
     file: 'watch.js',
@@ -301,12 +286,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'if (ended && !stand)',
     by: 'if (ended)',
   },
-  {
-    name: 'not enough is said after one look',
-    file: 'promises.js',
-    from: 'const sameTwice = open.every((row) => seen.gone.has(nameOf(row)) || (left < LOOKS && seen.looked.has(nameOf(row))));',
-    by: 'const sameTwice = true;',
-  },
+  // No node here mixes two blocks in one answer, so no day shows a no after one look only. The direct test is in services/svc-money/test/certain.test.ts:
+  // "a balance from after a payment beside its number from before it is no reason for a no".
   { name: 'a no is forgotten', file: 'promises.js', from: 'await tx `INSERT INTO refused ${tx(rows)} ON CONFLICT DO NOTHING`;', by: '' },
   { name: 'anybody who knows a key can read it', file: 'promises.js', from: ' AND user_id = ${userId} AND wallet = ${wallet}`', by: '`' },
   {
