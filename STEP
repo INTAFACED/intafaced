@@ -2,7 +2,10 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-await kit.wait(4000);
-await tap(me.page.getByText(/^Long 0\.00212/).or(b(/Long 0\.00212/)).last()).then(()=>say('19-why',2000)).catch(async e=>{print('row not pressable', String(e).slice(0,160)); await say('19-why',300)});
-await me.go('/money'); await say('20-money', 2200);
-await tap(b('Withdraw', true)); await say('21-withdraw', 2000);
+await me.page.getByRole('textbox',{name:/^Amount/}).last().fill('50'); await kit.wait(2500); await say('22-50', 900);
+await tap(b(/^Review/)); await kit.wait(1500); await say('23-review', 1200);
+const al=b(/^(Allow|Agree)/); if(await al.count()) {print('ALLOW', await al.innerText()); await tap(al); await kit.wait(2000);}
+const h = b(/^Hold to/); print('HOLD', await h.innerText());
+const s=Date.now(); await h.click({delay:1300}); await kit.wait(2500); await say('24-sent', 1200);
+for (let i=0;i<40;i++){ const x=await kit.squash(me.page.locator('body')); const m=/You can spend \$([\d,.]+)/.exec(x); if(m&&m[1]!=='1,000.00'){print('ARRIVED', m[1], ((Date.now()-s)/1000).toFixed(0)+'s'); break;} await kit.wait(1000);} 
+await say('25-arrived', 900);
