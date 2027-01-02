@@ -6917,6 +6917,7 @@ ui/desk/Review.tsx
   , that loses about #, before fees. Sign in to → risk
   . Filled:# → filled
   .amount → fits | size
+  .asks → waits
   .from → entry
   .mark → mark ×2
   .result → result
@@ -7057,6 +7058,7 @@ ui/desk/Review.tsx
   disabled=<button → leverage | size
   doesn’t clear liquidation at → liquidation
   ends() price#0 → trigger
+  file() settles#2 → result
   instead() → size
   key=<Receipt → result
   left=<Rest → left
@@ -14585,6 +14587,8 @@ ui/sent/sent.ts
   .watch → add#0:run
   =scopeIn → value
   =stop → trigger | stop
+  =was → value
+  useSent() → value
 ui/sheet/draw.ts
   =H → max·1
   =W → max·1
@@ -15761,10 +15765,10 @@ ui/rooms/your-ai/idea.tsx → 32 | 22
 ui/rooms/your-ai/room.tsx → 14 | 19
 ui/rooms/your-ai/state.ts → 2 | 9
 ui/safe/picture.tsx → 1 | 7
-ui/sent/by-hand.ts → 2 | 0
+ui/sent/by-hand.ts → 2 | 1
 ui/sent/judged.ts → 12 | 2
-ui/sent/judges.tsx → 3 | 0
-ui/sent/line.ts → 3 | 10
+ui/sent/judges.tsx → 4 | 0
+ui/sent/line.ts → 3 | 11
 ui/sent/sent.ts → 3 | 0
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1
