@@ -1,0 +1,15 @@
+const B = 'https://app.local-test.invalid';
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.goto(B + '/my/limits'); await kit.wait(4000);
+await page.getByRole('button', { name: /^\$5,000/ }).first().click(); await kit.wait(600);
+const cut = async (pg) => { const s = await pg.evaluate(() => document.body.innerText); return s.slice(0, 1500); };
+print(await cut(page));
+await t.snap('es-03-ask');
+await page.getByRole('button', { name: /^Subir a/ }).click(); await kit.wait(5000);
+print((await cut(page)).slice(0, 700));
+await t.snap('es-04-waits');
+const ph = globalThis.ph = await home('phone');
+await ph.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await ph.page.goto(B + '/my/limits'); await kit.wait(4000);
+print((await cut(ph.page)).slice(0, 700));
+await ph.snap('es-05-phone-waits');
