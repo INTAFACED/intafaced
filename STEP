@@ -1,12 +1,10 @@
 const r=[];
-const [popup] = await Promise.all([ page.context().waitForEvent('page',{timeout:10000}).catch(()=>null), page.locator('button:visible, a:visible',{hasText:/^Open Telegram/}).first().click() ]);
-const tg = popup || await page.context().newPage(); globalThis.tg = tg;
-if (!popup) await tg.goto(await page.locator('a[href*="start="]').first().getAttribute('href'));
-await tg.waitForTimeout(2000);
-r.push((await tg.locator('body').innerText()).slice(0,600));
-await tg.getByRole('button',{name:/start/i}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,300)));
-await tg.waitForTimeout(6000);
-r.push('CHAT: '+(await tg.locator('body').innerText()).slice(0,900));
-await page.bringToFront(); await page.waitForTimeout(3000); await t.snap('25-telegram-linked');
-const s = await page.locator('body').innerText(); r.push('APP: '+s.slice(Math.max(0,s.indexOf('Telegram')-100), s.indexOf('Telegram')+700));
+await page.bringToFront();
+await page.locator('button:visible',{hasText:/^Home$/}).first().click().catch(()=>{}); await page.waitForTimeout(1000);
+try { r.push(String(await t.close('BTC',{half:true})).slice(0,500)); } catch(e) { r.push(e.message.slice(0,600)); }
+try { r.push(String(await t.long('SOL', 200, { stop: 54 })).slice(0,500)); } catch(e) { r.push(e.message.slice(0,600)); }
+await page.waitForTimeout(8000);
+await globalThis.tg.bringToFront(); await globalThis.tg.waitForTimeout(2000);
+r.push('CHAT: '+(await globalThis.tg.locator('body').innerText()).slice(-900));
+await page.bringToFront();
 return r.join('\n');
