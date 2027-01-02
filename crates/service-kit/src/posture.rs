@@ -375,6 +375,10 @@ pub fn production_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> 
     issues
 }
 
+/// The same words as in packages/config/src/production-posture.ts.
+const SHARED_WORD_ISSUE: &str = "INTERNAL_SERVICE_SECRET must not be set here: every service has a key of its own, so nobody needs a word that all \
+     of them know. Fix: take it out of the settings, as tooling/host/settings.mjs does";
+
 pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<String> {
     if !is_production_posture(env) {
         return Vec::new();
@@ -399,6 +403,13 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
              (dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server",
             if other == "dual" { "dual" } else { "that value" }
         )),
+    }
+    if secret.is_some()
+        && mode == Some("keypair")
+        && env.get("APP_ENV").map(String::as_str) != Some("staging")
+    {
+        issues.push(SHARED_WORD_ISSUE.to_owned());
+        return issues;
     }
     if secret.is_none()
         || env.get("INTERNAL_SERVICE_BODY_BIND").map(String::as_str) == Some("require")
@@ -695,6 +706,13 @@ mod tests {
             ("INTERNAL_SERVICE_SECRET", "x".repeat(40).as_str()),
         ]);
         assert!(e.message.contains(S2S_BODY_BIND_REFUSE_CODE));
+        let e = refused(&[
+            ("APP_ENV", "prod"),
+            ("S2S_AUTH_MODE", "keypair"),
+            ("INTERNAL_SERVICE_SECRET", "x".repeat(40).as_str()),
+            ("INTERNAL_SERVICE_BODY_BIND", "require"),
+        ]);
+        assert_eq!(e.issues, vec![SHARED_WORD_ISSUE]);
         assert!(
             refused(&[("APP_ENV", "prod"), ("RPC_URL", "http://127.0.0.1:8545")]).issues[0]
                 .contains("local chain node (127.0.0.1)")

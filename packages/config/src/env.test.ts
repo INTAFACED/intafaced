@@ -33,6 +33,14 @@ describe('loadEnv', () => {
     expect(() => loadEnv(internalServiceEnvSchema, { INTERNAL_SERVICE_SECRET: 'a'.repeat(32) })).not.toThrow();
   });
 
+  it('with keys of their own, each start makes a word that nobody else knows', () => {
+    const word = (source: Record<string, unknown>) => loadEnv(internalServiceEnvSchema, source).INTERNAL_SERVICE_SECRET;
+    const keyed = { S2S_AUTH_MODE: 'keypair', INTERNAL_SERVICE_SECRET: '' };
+    expect(word(keyed)).toMatch(/^[0-9a-f]{64}$/);
+    expect(word(keyed)).not.toBe(word(keyed));
+    for (const mode of ['off', 'dual', undefined]) expect(() => word({ S2S_AUTH_MODE: mode })).toThrow(EnvError);
+  });
+
   // Catches: edgeTrustFromEnv leaving the shared-secret fallback on in prod or staging; posture is read from the environment at runtime
   it('disables legacy HMAC fallback in edgeTrustFromEnv when in production posture', () => {
     const key = 'A'.repeat(43);

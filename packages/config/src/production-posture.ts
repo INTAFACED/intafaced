@@ -276,6 +276,12 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
       `${key} opens a door by a shared secret, where every service has a key of its own: whoever holds it speaks for any of them`,
     );
   if (!calls) return modeIssues;
+  if (mode === 'keypair' && env.APP_ENV !== 'staging')
+    return [
+      ...modeIssues,
+      'INTERNAL_SERVICE_SECRET must not be set here: every service has a key of its own, so nobody needs a word that all ' +
+        'of them know. Fix: take it out of the settings, as tooling/host/settings.mjs does',
+    ];
   if (env.INTERNAL_SERVICE_BODY_BIND === 'require') return modeIssues;
   return [
     ...modeIssues,

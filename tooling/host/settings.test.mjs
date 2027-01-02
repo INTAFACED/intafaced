@@ -108,6 +108,11 @@ test('what the beta gives a service, a real server makes, asks for, or leaves bl
   if (spare.length) t.diagnostic(`left-blank.mjs can lose: ${spare.join(', ')}`);
 });
 
+test('no service is given a word that all of them know', () => {
+  const production = made(silent({ ROOMS: Object.keys(ROOMS).join(',') }));
+  for (const service of Object.keys(services)) assert.ok(!givenTo(service, production).INTERNAL_SERVICE_SECRET, service);
+});
+
 test('what the owner writes arrives: compose passes on what stands above the first service, and nothing it names stands below', () => {
   for (const [name, service] of askedFor()) {
     const passedOn = new RegExp(`\\$\\{${name}[:}?-]`).test(composeText + readFileSync(new URL('host.yml', import.meta.url), 'utf8'));

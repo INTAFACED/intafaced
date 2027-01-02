@@ -34,7 +34,7 @@ import { SqlSubscriptionStore } from './status-page/subscriptions.pg.js';
 import { MAINTENANCE_SWEEP_INTERVAL_MS, MaintenanceLifecycle } from './notices/maintenance.js';
 import { SqlMaintenanceStore } from './notices/maintenance.pg.js';
 import { audienceMembershipFromEnv } from './notices/audiences.js';
-import { noticeApprovalConsumerFromProcessEnv } from './notices/approval.js';
+import { noticeApprovalConsumerFromEnv } from './notices/approval.js';
 import { ChannelSettings } from './ops-config/channel-settings.js';
 import { PostgresChannelSettingsStore } from './ops-config/channel-settings.pg.js';
 import { MessageTemplates } from './ops-config/templates.js';
@@ -205,7 +205,7 @@ let lastReapAt: string | null = null;
 const channels = channelsFromEnv(env);
 await channels.probeAll();
 if (env.NOTIFY_OPS_SERVICE_SECRET) {
-  if (env.NOTIFY_OPS_SERVICE_SECRET === env.EDGE_PRINCIPAL_SECRET || env.NOTIFY_OPS_SERVICE_SECRET === process.env.INTERNAL_SERVICE_SECRET)
+  if (env.NOTIFY_OPS_SERVICE_SECRET === env.EDGE_PRINCIPAL_SECRET || env.NOTIFY_OPS_SERVICE_SECRET === env.INTERNAL_SERVICE_SECRET)
     throw new Error('Guest ops ingress requires a dedicated secret');
   await sql`SELECT 1 FROM notify.guest_notifications LIMIT 1`.catch((cause) => {
     throw new Error('Guest notification schema is missing — run the svc-notify migrations', { cause });
@@ -222,7 +222,7 @@ const commandLog = new PostgresCommandLog(sql);
 const categories = new CategoryPrefs(new PostgresCategoryPrefStore(sql), commandLog, () => channels.status());
 const s2s = s2sFromEnv(env, 'svc-notify');
 if (env.NOTIFY_SUPPORT_SERVICE_SECRET || s2s.s2sMode) {
-  const shared = [env.EDGE_PRINCIPAL_SECRET, process.env.INTERNAL_SERVICE_SECRET, env.NOTIFY_OPS_SERVICE_SECRET];
+  const shared = [env.EDGE_PRINCIPAL_SECRET, env.INTERNAL_SERVICE_SECRET, env.NOTIFY_OPS_SERVICE_SECRET];
   if (env.NOTIFY_SUPPORT_SERVICE_SECRET && shared.includes(env.NOTIFY_SUPPORT_SERVICE_SECRET))
     throw new Error('Guest verification ingress requires a dedicated secret');
   await sql`SELECT 1 FROM notify.guest_verifications LIMIT 1`.catch((cause) => {
@@ -249,7 +249,7 @@ const statusSubscriptions = new StatusSubscriptions({
 const maintenanceStore = new SqlMaintenanceStore(sql);
 const notices = new NoticeBoard(
   new PostgresNoticeStore(sql),
-  noticeApprovalConsumerFromProcessEnv(s2sKey),
+  noticeApprovalConsumerFromEnv(env, s2sKey),
   commandLog,
   undefined,
   async () => (await statusBook.definition()).components.map((component) => component.id),
@@ -264,7 +264,7 @@ const maintenance = new MaintenanceLifecycle({
   upcoming: (at, limit) => notices.upcomingMaintenance(at, limit),
   remind: (notice, offset) => statusSubscriptions.remind(notice, offset),
 });
-const opsApprovals = noticeApprovalConsumerFromProcessEnv(s2sKey);
+const opsApprovals = noticeApprovalConsumerFromEnv(env, s2sKey);
 const channelSettings = new ChannelSettings(new PostgresChannelSettingsStore(sql), opsApprovals, commandLog, () => channels.status());
 const templates = new MessageTemplates(new PostgresTemplateStore(sql));
 const maxAttempts = publishedMaxDeliveryAttempts(env.NOTIFY_MAX_DELIVERY_ATTEMPTS);
@@ -274,7 +274,7 @@ const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   liveSignIns: createIdentityLiveSignInsRead({
     service: 'svc-notify',
     baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
-    internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
+    internalSecret: env.INTERNAL_SERVICE_SECRET ?? '',
     s2s: s2sKey,
   }),
   disabledChannels: () => channelSettings.disabled(),
@@ -368,7 +368,7 @@ const alerts = new AlertService(
 alerts.attachVenueMarks(venueMarks ?? darkVenueMarks);
 const watchlists = createIdentityWatchlistsClient({
   identityUrl: process.env.IDENTITY_URL,
-  secret: process.env.INTERNAL_SERVICE_SECRET,
+  secret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2sKey,
 });
 const watchRules = new WatchRuleService(alerts, new PostgresWatchRuleStore(sql), watchlists, async () =>
@@ -410,7 +410,7 @@ const ourTelegramBot = telegramBot(env.NOTIFY_TELEGRAM_BOT_TOKEN, {
   timeoutMs: env.NOTIFY_GATEWAY_TIMEOUT_MS,
 });
 const telegramTestBot = ourTelegramBot ? null : telegramTestBotTransport(env.NOTIFY_TELEGRAM_TEST_OUTBOX, env.APP_ENV);
-const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: process.env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
+const tradeDesk = createTradeDeskClient({ tradeUrl: env.TRADE_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey });
 alerts.attachPositions(snapshotPositions(tradeDesk));
 const scans = new ScanWatch({
   store: new PostgresScanStore(sql),
@@ -523,7 +523,7 @@ registerPublicReadApi(app, { notices, health, ready });
 
 registerTestAgeDoor(app, {
   open: testAgeDoorOpen(process.env),
-  internalSecret: process.env.INTERNAL_SERVICE_SECRET,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
   subjects: { 'telegram-link-code': ageTelegramLinkCode(sql) },
   installRawBody: false,

@@ -257,8 +257,6 @@ export function makeSettings({ as, owner, compose }) {
     WATCH_KEY: secret(),
     // A copy for testing wakes nobody about itself. It looks at production from outside.
     WATCH_RINGS: as === 'copy' ? 'off' : 'on',
-    INTERNAL_SERVICE_SECRET: secret(),
-    INTERNAL_SERVICE_BODY_BIND: 'require',
     JWT_ACCESS_SECRET: secret(),
     EDGE_PRINCIPAL_PRIVATE_KEY: der(edge.privateKey),
     EDGE_PRINCIPAL_PUBLIC_KEY: edge.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'),

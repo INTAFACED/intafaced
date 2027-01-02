@@ -119,7 +119,7 @@ const ledgerReversals = new LedgerReversalDesk({
 });
 const founderAuthority = createFounderAuthority({
   identityUrl: env.IDENTITY_URL,
-  serviceSecret: process.env.INTERNAL_SERVICE_SECRET,
+  serviceSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: s2sKey,
 });
 const operatorAuthority = operatorAuthorityFrom(founderAuthority);
