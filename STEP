@@ -1,12 +1,14 @@
-const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const cp = process.getBuiltinModule('node:child_process');
-const { state, rpc, after, friend } = G;
-const procs = JSON.parse(fs.readFileSync(path.join(state, 'run/processes.json'), 'utf8'));
-print('chain pid', procs.chain?.pid, Object.keys(procs).join(' '));
-cp.spawnSync('pkill', ['-9', '-f', 'anvil']);
-try { process.kill(procs.chain.pid, 'SIGKILL'); } catch (e) { print('kill: ' + e.message); }
-await kit.wait(1500);
-fs.copyFileSync(G.older, path.join(state, 'test-chain-kept.json'));
-const r = await new Promise((done) => cp.execFile(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'start', '--no-admin'], { timeout: 240000, maxBuffer: 1 << 26 }, (e, out, err) => done({ e, out, err })));
-print((r.e ? 'EXIT ' + r.e.message.slice(0, 300) + '\n' : '') + (r.out + r.err).split('\n').filter((l) => /chain:|refus|fail|error/i.test(l)).join('\n').slice(0, 3000));
-print('gap file', fs.readFileSync(path.join(state, 'test-chain-gap.json'), 'utf8'));
-print('friend has', String(await after.inWallet(friend.user)), 'chain at', Number(await rpc('eth_blockNumber')));
+const { rpc, after, friend, day, ph, rows } = G;
+const from = Date.now();
+const ready = async () => Object.fromEntries(await Promise.all([['money', 4062], ['people-pay', 4038], ['get-paid', 4064], ['firm-payouts', 4068]].map(async ([n, p]) => [n, await fetch(`http://127.0.0.1:${p}/ready`).then(async (r) => r.status === 200 ? 200 : r.status + ' ' + (await r.text()).slice(0, 160), (e) => e.message)])));
+let now; for (let n = 0; n < 60; n++) { now = await ready(); if (['money', 'people-pay', 'get-paid'].every((k) => now[k] === 200)) break; await kit.wait(1000); }
+print('rooms after', Math.round((Date.now() - from) / 1000), 's', JSON.stringify(now));
+await rpc('anvil_mine', ['0x10', '0x0']); await kit.wait(6000);
+print(JSON.stringify(await rows()));
+print('friend has', String(await after.inWallet(friend.user)));
+await day.visit(ph, '/money'); print(await ph.snap('after-crash-phone'));
+await day.visit(friend, '/money'); print(await friend.snap('after-crash-friend'));
+print('FRIEND SEES', (await friend.page.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 500));
+print('came', String(await G.pay('7')));
+print('friend has', String(await after.inWallet(friend.user)), JSON.stringify(await rows()));
+print(JSON.stringify(await ready()));
