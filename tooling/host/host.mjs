@@ -382,7 +382,7 @@ function newOrders(...words) {
 }
 
 /** What lies beneath our services. Compose makes one anew only if its image or its settings are others now. */
-const BENEATH = ['nats', 'redis', 'postgres', 'backup', 'front'];
+const BENEATH = ['nats', 'postgres', 'backup', 'front'];
 async function beneath(doorReads) {
   for (const name of BENEATH) {
     // Caddy reads its file once, and a changed file under the same name is none to compose.

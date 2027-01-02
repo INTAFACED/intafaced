@@ -3,7 +3,7 @@ import { connect } from 'nats';
 import { JsMsgImpl } from 'nats/lib/jetstream/jsmsg.js';
 import { recordInfraProbe } from '@intafaced/db';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ACK_WAIT_NS, JetStreamEventBus } from './jetstream-bus.js';
+import { ACK_WAIT_NS, busAddress, JetStreamEventBus } from './jetstream-bus.js';
 import { streamName } from './subject.js';
 
 const URL = process.env.NATS_URL ?? 'nats://localhost:4222';
@@ -222,5 +222,19 @@ describe.skipIf(!available)('JetStreamEventBus — the at-least-once contract ev
     expect(await until(() => seen.length >= 1)).toBe(true);
     await untilBrokerDone(durable);
     expect(seen).toHaveLength(1);
+  });
+});
+
+// Catches: a service that leaves its name and key in the address, where the client doesn't look, and is refused on a server.
+describe('where the bus is', () => {
+  it('names who asks, where each service has a key of its own', () => {
+    expect(busAddress('nats://svc-trade:0a1b@nats:4222')).toEqual({
+      servers: 'nats://nats:4222',
+      user: 'svc-trade',
+      pass: '0a1b',
+      inboxPrefix: '_INBOX.svc-trade',
+    });
+    for (const open of ['nats://127.0.0.1:4222', 'nats:4222', 'nats://a:4222,nats://b:4222'])
+      expect(busAddress(open)).toEqual({ servers: open });
   });
 });
