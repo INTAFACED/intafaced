@@ -146,6 +146,7 @@ export const PLANTS = {
   'a second part that its stop leaves out': { rule: 'sentWithStopHasStop', loses: 'part 2' },
   'a stop lost to a cancel that came too late': { rule: 'sentWithStopHasStop', loses: 'too late' },
   'a trade that stays after it ended while the line was cut': { rule: 'goneIsGone', answer: STAYS() },
+  'a trade that stays after it ended while the line was cut, on the phone': { rule: 'goneIsGone', answer: STAYS(), phone: true },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(
     'reviewedIsSent',
