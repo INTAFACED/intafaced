@@ -1,11 +1,9 @@
 t = await home('laptop'); page = t.page; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1710, height: 980 });
 await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3500);
-const seen = []; const t0 = Date.now(), st = new Map();
-page.on('request', (r) => { if (/before=/.test(r.url())) st.set(r, Date.now()); });
-page.on('requestfailed', (r) => { if (st.has(r)) seen.push(['FAILED', r.url().slice(-90), st.get(r) - t0, Date.now() - t0, r.failure()?.errorText]); });
-page.on('response', async (r) => { if (!st.has(r.request())) return; const b = await r.text().catch(() => '?'); seen.push([r.status(), r.url().replace(/.*symbol=/, ''), st.get(r.request()) - t0, Date.now() - t0, b.length, r.status() === 200 ? '' : b.slice(0, 200)]); });
+print(await t.snap('now'));
+print(JSON.stringify(await page.evaluate(() => Object.keys(localStorage).map((k) => [k, localStorage.getItem(k).slice(0, 160)]))));
 const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
 await page.mouse.click(c.x + c.width * 0.4, c.y + c.height * 0.3, { button: 'right' }); await page.waitForTimeout(500);
-await page.getByRole('menuitem', { name: 'Replay from this candle' }).click(); print('clicked', Date.now() - t0);
-for (const w of [700, 1500, 3000, 4000]) { await page.waitForTimeout(w); print(Date.now() - t0, (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').slice(0, 60), (await page.locator('body').innerText()).match(/Loading…/g)?.length ?? 0); }
-print(seen.map((x) => x.join(' | ')).join('\n')); print(await t.snap('entry'));
+await page.getByRole('menuitem', { name: 'Replay from this candle' }).click(); await page.waitForTimeout(2500);
+print(JSON.stringify(await page.evaluate(async () => { let past = null; for (const root of document.querySelectorAll('.summit')) { let f = root[Object.keys(root).find((k) => k.startsWith('__reactFiber'))]; for (let i = 0; f && i < 60; i++, f = f.return) { const v = f.memoizedProps?.value; if (v && v.desk && v.real) past = v; } }
+ const r = past.real; const m = r.markets?.read?.()?.value?.find?.((x) => x.id === 'BTC-PERP'); let pv; try { pv = await r.preview({ market: 'BTC-PERP', side: 'long', size: '0.01', type: 'market', leverage: 1 }); } catch (e) { pv = String(e); } return { m, pv, costs: past.desk.account.costs }; })).slice(0, 2500));
