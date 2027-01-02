@@ -1,2 +1,1 @@
-await mm.no(); await kit.signUp; mm.t.me; 
-const r=mm.t.long.length; let o=await mm.t.long('ETH',500).then(x=>JSON.stringify(x).slice(0,300),e=>'E '+String(e).slice(0,200)); print('own?',o); print((await S(M,160)));
+await toW(/^MetaMask/); const go=()=>mm.t.long('BTC',1000).then(x=>'OK '+JSON.stringify(x).slice(0,400),e=>'E '+String(e).slice(0,160)); let p=go(); for(let i=0;i<4;i++){await M.waitForTimeout(3000); const q=await mm.yes(); print('MM',q?.slice(25,140)??'nothing');} print(await p);
