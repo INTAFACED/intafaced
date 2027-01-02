@@ -1,4 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { askDoubtful, scanOnce } from '../../src/chain/scanner.js';
@@ -36,12 +35,12 @@ interface Made {
   /** The block that it stands in. */
   readonly block: bigint;
 }
-/** A weekly buy of two parts, made in a block that the node leaves out. Returns once we have read past it. */
-async function weeklyLeftOut(): Promise<Made> {
+/** A weekly buy of two parts, in a block that the node leaves out or shows. Returns once we have read past it. */
+async function weekly(sellPerPart: string, isShown: boolean): Promise<Made> {
   const before = chain.newest;
   const { steps } = await desk.repeat({
     wallet: WALLET,
-    sellPerPart: '100',
+    sellPerPart,
     parts: 2,
     firstAt: Number(chain.time) + 1_200,
     everySeconds: 7_200,
@@ -52,10 +51,9 @@ async function weeklyLeftOut(): Promise<Made> {
   for (const s of steps) expect(chain.send(WALLET, s.to, s.data).ok).toBe(true);
   const created = (await chain.events(before + 1n, chain.newest)).find((e) => e.kind === 'created');
   if (created?.kind !== 'created') throw new Error('no order');
-  for (let n = before + 1n; n <= chain.newest; n++) chain.leftOut.set(chain.block_(n)!.hash, Infinity);
+  if (!isShown) for (let n = before + 1n; n <= chain.newest; n++) chain.leftOut.set(chain.block_(n)!.hash, Infinity);
   chain.mine(20);
   for (let i = 0; i < 4; i++) await desk.scan();
-  expect((await desk.view(WALLET)).plans).toEqual([]);
   const { params, block } = created;
   return {
     id: planId(params),
@@ -64,13 +62,21 @@ async function weeklyLeftOut(): Promise<Made> {
     schedule: scheduleId({ funder: WALLET, handler: params.handler, account: ACCOUNT, salt: params.salt }),
   };
 }
-/** Its next part is paid for and trades, passed on by somebody else. We look at every block. */
-async function partTrades({ params, schedule }: Made, after: number): Promise<void> {
-  chain.goTo(chain.time + after);
-  desk.setPrice(2_000);
+async function weeklyLeftOut(): Promise<Made> {
+  const made = await weekly('100', false);
+  expect((await desk.view(WALLET)).plans).toEqual([]);
+  return made;
+}
+async function settles({ params, schedule }: Made): Promise<void> {
   const asked = await chain.ask(ACCOUNT, params);
   if (asked.at !== 'order') throw new Error(asked.reason);
   expect(chain.settle(uidOnChain(asked.order, ACCOUNT), ACCOUNT, params, schedule)).toBe(true);
+}
+/** Its next part is paid for and trades, passed on by somebody else. We look at every block. */
+async function partTrades(plan: Made, after: number): Promise<void> {
+  chain.goTo(chain.time + after);
+  desk.setPrice(2_000);
+  await settles(plan);
   chain.mine(30);
   for (let i = 0; i < 4; i++) await desk.scan();
 }
@@ -150,23 +156,70 @@ describe('what came after a block that was told late', () => {
     expect(await counted()).toEqual(once);
   }, 300_000);
 
-  // Catches: somebody whose part was left out before this was repaired, and who would never see it.
-  it('comes back by itself where it was left out before', async () => {
+  // Catches: a desk that has to ask for blocks again which nobody has any more, and then stands still.
+  it('is there although nobody has the blocks after it any more, and the desk reads on', async () => {
     const plan = await weeklyLeftOut();
+    await partTrades(plan, 1_300);
+    const at = chain.newest;
+    const { eventsIn, block_, headers } = chain;
+    const gone = (n: bigint) => n > plan.block && n < at - 5n;
+    Object.assign(chain, {
+      eventsIn: async (b: { hash: Hex; number: bigint }) => {
+        if (gone(b.number)) throw new Error('no such block');
+        return eventsIn(b);
+      },
+      block_: (which: bigint | Hex) => {
+        const block = block_(which);
+        return block && gone(block.number) ? null : block;
+      },
+      headers: async (numbers: readonly bigint[]) => (await headers(numbers)).map((h) => (h && gone(h.number) ? null : h)),
+    });
+    await told();
+    chain.mine(5);
+    for (let i = 0; i < 3; i++) await desk.scan();
+    expect(await counted()).toEqual(once);
+    const [row] = await sql<{ n: bigint }[]>`SELECT block_number AS n FROM scan_cursor`;
+    expect(row!.n).toBeGreaterThanOrEqual(chain.newest - 1n);
+    expect(await sql`SELECT 1 FROM later_events`).toHaveLength(0);
+  });
+
+  // Catches: a trade of a block that was replaced, which stays for good or counts beside the one that took its place.
+  it.each([false, true])('follows the chain when it replaced a block just before. The part trades again: %s', async (again) => {
+    const plan = await weekly('100', true);
+    await weekly('50', false);
+    chain.goTo(chain.time + 1_300);
+    desk.setPrice(2_000);
+    const before = chain.newest;
+    await settles(plan);
+    chain.mine(5);
+    for (let i = 0; i < 4; i++) await desk.scan();
+    expect(await counted()).toEqual(once);
+    // The other line is still shorter than ours.
+    chain.rewind(before);
+    if (again) await settles(plan);
+    await told();
+    await desk.scan();
+    chain.mine(30);
+    for (let i = 0; i < 4; i++) await desk.scan();
+    expect(await counted()).toEqual(again ? once : { fundings: 0, units: '0', fills: 0, sold: '0' });
+  });
+
+  // Catches: the same with the part that only the late block explains: what we kept of a dead line counted after all.
+  it.each([false, true])('keeps nothing of a line that was replaced. The part trades again: %s', async (again) => {
+    const plan = await weeklyLeftOut();
+    chain.goTo(chain.time + 1_300);
+    desk.setPrice(2_000);
+    const before = chain.newest;
+    await settles(plan);
+    chain.mine(5);
+    for (let i = 0; i < 4; i++) await desk.scan();
+    chain.rewind(before);
+    if (again) await settles(plan);
+    chain.mine(30);
+    for (let i = 0; i < 4; i++) await desk.scan();
     await told();
     for (let i = 0; i < 3; i++) await desk.scan();
-    await partTrades(plan, 1_300);
-    expect(await counted()).toEqual(once);
-    await sql`DELETE FROM fundings`;
-    await sql`DELETE FROM fills`;
-    const folder = new URL('../../drizzle/', import.meta.url);
-    const file = readdirSync(folder).find((name) => name.endsWith('_read_on.sql'));
-    for (let i = 0; i < 2; i++) {
-      await sql.unsafe(readFileSync(new URL(String(file), folder), 'utf8'));
-      restarted();
-      for (let n = 0; n < 3; n++) await desk.scan();
-      expect(await counted()).toEqual(once);
-    }
+    expect(await counted()).toEqual(again ? once : { fundings: 0, units: '0', fills: 0, sold: '0' });
   });
 });
 

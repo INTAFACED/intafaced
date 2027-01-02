@@ -17,6 +17,7 @@ const CHUNK = 100;
 /** Blocks whose reports are read before the first of them is written down. */
 const STRETCH = 1_000;
 const CHECKPOINTS_KEPT = 20_000n;
+const MAX_BLOCK = 2n ** 63n - 1n;
 
 interface CursorRow {
   block_number: bigint;
@@ -154,6 +155,26 @@ async function apply(app: App, tx: Db, e: ChainEvent): Promise<void> {
   }
 }
 
+/** What counts only for an order that we know. Told before its order, it would be lost. */
+type Dependent = Extract<ChainEvent, { kind: 'revoked' | 'pulled' | 'trade' }>;
+const isDependent = (e: ChainEvent): e is Dependent => e.kind === 'revoked' || e.kind === 'pulled' || e.kind === 'trade';
+const WHOLE = new Set(['block', 'time', 'units', 'sold', 'bought']);
+const written = (e: Dependent): string => JSON.stringify(e, (_, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
+const readBack = (text: string): Dependent =>
+  JSON.parse(text, (key, value: unknown) => (WHOLE.has(key) && typeof value === 'string' ? BigInt(value) : value)) as Dependent;
+
+/**
+ * Writes down what happened. What depends on an order is kept beside it as long as an older block is in doubt, because its order may stand in there. So
+ * nobody has to be asked for it again, who may not have it any more by then.
+ */
+async function take(app: App, tx: Db, events: readonly ChainEvent[]): Promise<void> {
+  for (const event of events) await apply(app, tx, event);
+  const [doubt] = await tx<{ first: bigint | null }[]>`SELECT min(block_number) AS first FROM doubtful_blocks`;
+  const first = doubt?.first ?? null;
+  for (const e of first === null ? [] : events.filter(isDependent).filter((one) => one.block > first))
+    await tx`INSERT INTO later_events (block_number, log_index, event) VALUES (${e.block}, ${e.logIndex}, ${written(e)}) ON CONFLICT DO NOTHING`;
+}
+
 /** The chain replaced blocks: forget what they said and go on from the last block that is still there. */
 async function goBack(app: App, cursor: Cursor, to: bigint): Promise<void> {
   // What is final cannot be replaced. A node that says so is wrong, and nothing is forgotten for it.
@@ -167,7 +188,17 @@ async function goBack(app: App, cursor: Cursor, to: bigint): Promise<void> {
     from: cursor,
     blocks: [keep],
     work: async (tx) => {
-      for (const table of ['plans', 'elsewhere', 'schedules', 'fundings', 'fills', 'invalidated', 'doubtful_blocks', 'scan_checkpoints'])
+      for (const table of [
+        'plans',
+        'elsewhere',
+        'schedules',
+        'fundings',
+        'fills',
+        'invalidated',
+        'doubtful_blocks',
+        'later_events',
+        'scan_checkpoints',
+      ])
         await tx`DELETE FROM ${app.sql(table)} WHERE block_number > ${to}`;
       await tx`UPDATE schedules SET revoked_block = NULL WHERE revoked_block > ${to}`;
       // An order that had run out may have time left again.
@@ -295,12 +326,13 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
       from,
       blocks,
       work: async (tx) => {
-        for (const event of events) await apply(app, tx, event);
+        // First which blocks are in doubt: what comes after them in this stretch is kept as well.
         await doubt(
           app,
           tx,
           blocks.filter((b) => read.open.has(b.number)),
         );
+        await take(app, tx, events);
         // An order whose time ran out in these blocks is looked at now, not when its turn comes.
         await tx`
         UPDATE signed_orders SET next_try_at = now()
@@ -338,46 +370,51 @@ async function doubt(app: App, tx: Db, blocks: readonly Block[]): Promise<void> 
     ON CONFLICT DO NOTHING`;
 }
 /**
- * What is paid for, traded or ended counts only for an order that we know. So when a block tells of an order late, whatever came after it was read
- * without that order, and is read again from there. Nothing of it counts twice: `apply` goes by the chain's own numbers.
+ * A block in doubt has told everything in it. What came after it and depends on an order is counted now, out of what we kept, in the order it happened.
+ * What counted already stays one: `apply` goes by the chain's own numbers.
  */
-async function readOnFrom(tx: Db, block: Block, told: readonly ChainEvent[]): Promise<void> {
-  // Which registration an ending belongs to follows from their order, so it is told anew.
-  const schedules = told.flatMap((e) => (e.kind === 'registered' || e.kind === 'revoked' ? [e.schedule] : []));
-  await tx`UPDATE schedules SET revoked_block = NULL WHERE revoked_block > ${block.number} AND schedule = ANY(${schedules})`;
-  for (const table of ['doubtful_blocks', 'scan_checkpoints']) await tx`DELETE FROM ${tx(table)} WHERE block_number > ${block.number}`;
-  await tx`UPDATE scan_cursor SET block_number = ${block.number}, block_hash = ${block.hash}, block_time = ${block.time} WHERE chain_id = ${CHAIN.id}`;
+async function toldLate(app: App, tx: Db, { block, told }: { block: Block; told: readonly ChainEvent[] }): Promise<void> {
+  const rows = await tx<
+    { event: string }[]
+  >`SELECT event FROM later_events WHERE block_number > ${block.number} ORDER BY block_number, log_index`;
+  const later = rows.map((row) => readBack(row.event));
+  // Which registration an ending belongs to follows from their order, so those that we can tell again are told anew.
+  const schedules = new Set(told.flatMap((e) => (e.kind === 'registered' || e.kind === 'revoked' ? [e.schedule] : [])));
+  for (const e of later)
+    if (e.kind === 'revoked' && schedules.has(e.schedule))
+      await tx`UPDATE schedules SET revoked_block = NULL WHERE schedule = ${e.schedule} AND revoked_block = ${e.block}`;
+  await take(app, tx, told);
+  for (const event of later) await apply(app, tx, event);
 }
-const othersNeed = (e: ChainEvent): boolean => e.kind === 'created' || e.kind === 'registered' || e.kind === 'revoked';
+/** On the network for practice there is one node, and it forgets only blocks in which nothing happened. */
+const forgotten = async (app: App, block: Block): Promise<boolean> =>
+  app.practice !== null && (await app.chain.block(block.hash).catch(() => undefined)) === null;
 
 /** Asks the blocks in doubt whose turn it is, the oldest first, and writes down what was left out before. */
 export async function askDoubtful(app: App): Promise<void> {
   const rows = await app.sql<(CursorRow & { asked: number })[]>`
     SELECT d.* FROM doubtful_blocks d WHERE d.next_ask_at <= now() ORDER BY d.block_number LIMIT 20`;
   for (const row of rows) {
-    // No answer is no "nothing": then it is asked again the next time round.
-    const events = await app.chain.eventsIn({ ...asBlock(row), mayHold: true });
-    const all = events.length > 0 ? events : await app.chain.everythingIn(asBlock(row)).catch(() => null);
-    const back = await transact(app.sql, async (tx) => {
-      // Never beside a stretch that is being written down: it would be written without what this block tells.
+    const block = asBlock(row);
+    // No answer is no "nothing": then it is asked again the next time round, and the others have their turn meanwhile.
+    const events = await app.chain.eventsIn({ ...block, mayHold: true }).catch(() => null);
+    const shown = events !== null && events.length > 0 ? events : await app.chain.everythingIn(block).catch(() => null);
+    const all = shown ?? ((await forgotten(app, block)) ? [] : null);
+    await transact(app.sql, async (tx) => {
+      // Never beside a stretch that is being written down: what it keeps would come too late for this.
       await tx`SELECT 1 FROM scan_cursor WHERE chain_id = ${CHAIN.id} FOR UPDATE`;
       // The chain may have replaced it while we asked.
       const [still] = await tx`
         SELECT 1 FROM doubtful_blocks d JOIN scan_checkpoints c ON c.block_number = d.block_number AND c.block_hash = d.block_hash
         WHERE d.block_number = ${row.block_number} AND d.block_hash = ${row.block_hash} FOR UPDATE OF d`;
-      const told = still ? (all ?? []) : [];
-      const again = told.some(othersNeed);
-      if (again) await readOnFrom(tx, asBlock(row), told);
-      for (const event of told) await apply(app, tx, event);
-      if (!still || all !== null)
-        await tx`DELETE FROM doubtful_blocks WHERE block_number = ${row.block_number} AND block_hash = ${row.block_hash}`;
-      else
-        await tx`
+      if (still && all === null)
+        return void (await tx`
           UPDATE doubtful_blocks SET asked = asked + 1, next_ask_at = now() + make_interval(secs => ${askAfter(app, row.asked + 1)})
-          WHERE block_number = ${row.block_number}`;
-      return again;
+          WHERE block_number = ${row.block_number}`);
+      await tx`DELETE FROM doubtful_blocks WHERE block_number = ${row.block_number} AND block_hash = ${row.block_hash}`;
+      if (still && all !== null && all.length > 0) await toldLate(app, tx, { block, told: all });
+      await tx`DELETE FROM later_events WHERE block_number <= COALESCE((SELECT min(block_number) FROM doubtful_blocks), ${MAX_BLOCK})`;
     });
-    if (back) return scanOnce(app, null);
   }
 }
 
