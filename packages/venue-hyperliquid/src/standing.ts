@@ -219,8 +219,8 @@ export class StandingAnswers {
 }
 
 const listOf = (key: string): string => {
-  const dex = (JSON.parse(key) as { dex?: Json }).dex;
-  return typeof dex === 'string' ? dex : '';
+  const body: unknown = JSON.parse(key);
+  return isObj(body) && typeof body.dex === 'string' ? body.dex : '';
 };
 
 /** What one answer says that no price changes. Null: it can't be told. */
