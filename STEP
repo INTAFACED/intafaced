@@ -1,0 +1,20 @@
+// The lab on the phone: from a test to the page that automates it, whose title is the button's.
+const phone = await open('phone');
+const p = phone.page;
+await p.goto(kit.PUBLIC + '/lab');
+await phone.settle();
+try {
+  await p.getByRole('button', { name: /Follow the trend/ }).first().tap();
+  await p.getByRole('button', { name: 'Review strategy', exact: true }).tap();
+  await kit.wait(6000);
+  await phone.snap('lab-read');
+  print((await kit.squash(p.locator('body'))).slice(0, 900));
+  await p.getByRole('button', { name: /test/i }).filter({ visible: true }).last().tap();
+  const auto = p.getByRole('button', { name: /^Automate/ }).first();
+  await auto.waitFor({ timeout: 90000 });
+  await phone.snap('lab-result');
+  await auto.tap();
+  await kit.wait(2000);
+  await phone.snap('lab-automate');
+  print((await kit.squash(p.locator('body'))).slice(0, 500));
+} catch (e) { print('lab: ' + e.message + (await kit.squash(p.locator('body'))).slice(0, 900)); await phone.snap('lab-stuck'); }
