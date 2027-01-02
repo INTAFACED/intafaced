@@ -2,7 +2,7 @@ const p=page, m=p.locator('main.rm'), out=[];
 const b=await kit.another('laptop','buyer'); globalThis.b=b;
 for (const [tag,w,h] of [['laptop',1440,900],['phone',390,844]]) {
   await p.setViewportSize({width:w,height:h}); await b.page.setViewportSize({width:w,height:h}); await p.waitForTimeout(1500);
-  await m.getByRole('button',{name:'New sale'}).click({timeout:4000}).catch(()=>{});
+  if(!(await m.getByRole('textbox').count())){ await m.getByRole('button',{name:'← Back'}).click(); await p.waitForTimeout(2000); } if(!(await m.getByRole('textbox').count())){ await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(5000); await m.getByRole('button',{name:'Not now'}).click({timeout:4000}).catch(()=>{}); await p.waitForTimeout(1500); }
   await m.getByRole('textbox').first().fill('4.50'); await p.waitForTimeout(800);
   const show=m.getByRole('button',{name:/^Show code/});
   out.push(tag+' button: '+await show.innerText()+((await show.isDisabled())?' (off)':''));
