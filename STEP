@@ -1,4 +1,6 @@
-const p=o.page; const out=[];
-await p.goto(new URL('/my/pay',p.url()).href); await p.waitForTimeout(6000); await o.snap('o-pay4');
-out.push(p.url()); out.push((await p.locator('body').innerText()).slice(0,2500));
-return out.join('\n=====\n');
+const p=o.page; const seen=[];
+const h=(r)=>{ if(/card/i.test(r.url())) seen.push(r.method()+' '+r.url().slice(0,200)+' '+Object.keys(r.headers()).join(',')); };
+p.on('request',h);
+await p.goto(new URL('/my/card',p.url()).href); await p.waitForTimeout(6000);
+p.off('request',h);
+return seen.slice(0,30).join('\n');
