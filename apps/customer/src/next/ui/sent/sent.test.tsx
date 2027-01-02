@@ -440,6 +440,8 @@ it('opens the first receipt whole, and after that only what is still being asked
   expect(goesSmall(plug, LONG, done)).toBe(true);
   expect(goesSmall(plug, LONG, { result: 'refused', code: 'next.price_moved', words: 'TEST' })).toBe(false);
   expect(goesSmall(plug, { do: 'close all' } as Draft, done)).toBe(false);
+  // Catches: "Walk away" that ends without "You can go", because its window closes like that of any order.
+  expect(goesSmall(plug, { do: 'leave', orders: ['a'], stops: [] } as Draft, done)).toBe(false);
 });
 
 // Catches: an offer that comes back after a no, comes too early, or switches it on by itself.

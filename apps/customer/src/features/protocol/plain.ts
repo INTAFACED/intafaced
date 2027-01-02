@@ -8,6 +8,7 @@ export {
   freshKey,
   joinLiveSession,
   keyFor,
+  letGo,
   signerHere,
   signWithSessionKey,
   unheldKey,

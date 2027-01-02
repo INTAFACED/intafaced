@@ -75,6 +75,7 @@ import {
 } from './acts.ts';
 import { Before } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
+import { useRaise } from './limit-words.ts';
 import { pastedInto } from './elsewhere.ts';
 import { usePayRoom, useTellsRoom } from './here.ts';
 import { MyCode } from './my-code.tsx';
@@ -124,6 +125,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
+    raise = useRaise(f.short),
     bring = useBring(lack, (page) => open(broughtAs(page, asked.supplier), at)),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
@@ -223,7 +225,9 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         off={off}
         hold={cut ? <WalletCut words={cut} /> : undefined}
         step={
-          cut ? undefined : inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined, speech)
+          cut
+            ? undefined
+            : inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? raise ?? bring) : undefined, speech)
         }
         press={press}
         answer={cut ? null : f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}

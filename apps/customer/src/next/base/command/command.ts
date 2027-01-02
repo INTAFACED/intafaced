@@ -8,6 +8,7 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
+import { inTheirWords } from './heard.ts';
 import { samePicture } from './account-picture.ts';
 import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
@@ -806,7 +807,8 @@ export class Command {
       case 'line':
         this.alternatives = [];
         this.spoken = false;
-        return this.list(d.text, d.select ?? null, !!d.select);
+        // What is put into the field is what somebody would type there, in the language they chose.
+        return this.list(d.select ? d.text : inTheirWords(d.text), d.select ?? null, !!d.select);
       case 'stay': {
         const later = d.run();
         if (d.undo) this.undo = d.undo;

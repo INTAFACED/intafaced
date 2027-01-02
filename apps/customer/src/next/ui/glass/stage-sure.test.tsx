@@ -95,6 +95,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    who: cell({ as: 'person', name: null, blocked: null }),
     noticeScope,
     told,
     holds,

@@ -2069,6 +2069,8 @@ export default {
   'Nothing pending': 'Nada pendiente',
   'If they lose their main key, they call you and you sign for the new one.':
     'Si pierde su clave principal, te llama y firmas por la nueva.',
+  'If they lose their main key, they call you and you sign for the new one. If they request a large withdrawal, you can agree here so it goes sooner.':
+    'Si pierde su clave principal, te llama y firmas por la nueva. Si solicita un retiro grande, puedes aprobarlo aquí para que salga antes.',
   'You can claim their account when they are gone. If they only lose their key, their friends recover the account and you have nothing to do.':
     'Puedes reclamar su cuenta cuando ya no esté. Si solo pierde su clave, sus amigos recuperan la cuenta y tú no tienes nada que hacer.',
   'Network data can’t be read right now.': 'Ahora no se pueden leer los datos de la red.',
@@ -2094,6 +2096,31 @@ export default {
   'Hold to claim account': 'Mantén pulsado para reclamar la cuenta',
   'Claimed. You can take it from {at}, unless they end the claim before then.':
     'Reclamada. Puedes tomarla desde {at}, salvo que termine la reclamación antes.',
+  'Withdraw {many} {asset} to {inFull}': 'Retirar {many} {asset} a {inFull}',
+  'That is their everyday wallet.': 'Esa es su billetera diaria.',
+  'That isn’t their everyday wallet. Ask whose it is.': 'Esa no es su billetera diaria. Pregunta de quién es.',
+  '{name} agreed to it.': '{name} dio su aprobación.',
+  'They can confirm it now.': 'Ya puede confirmarlo.',
+  'They can confirm it from {at}.': 'Puede confirmarlo desde {at}.',
+  'They can confirm it from {at}': 'Puede confirmarlo desde {at}',
+  'If you agree, from {at}.': 'Si lo apruebas, desde {at}.',
+  'You are also the heir, so only another friend can agree.': 'También eres el heredero, así que solo otro amigo puede aprobarlo.',
+  'Call {name} on a number you already had. If they requested nothing, don’t agree: they must stop it.':
+    'Llama a {name} a un número que ya tenías. Si no solicitó nada, no lo apruebes: tiene que detenerlo.',
+  'I called, and they want this': 'Llamé, y lo quiere así',
+  'Hold to agree': 'Mantén pulsado para aprobar',
+  'Agree to this request': 'Aprobar esta solicitud',
+  Request: 'Solicitud',
+  'New heir: {inFull}': 'Nuevo heredero: {inFull}',
+  'You agreed. They can confirm it sooner now.': 'Lo aprobaste. Ahora puede confirmarlo antes.',
+  'The wallet open here isn’t one of this account’s friends. Nothing was sent.':
+    'La billetera abierta aquí no es de ningún amigo de esta cuenta. No se envió nada.',
+  'You are also the heir, so another friend has to agree. Nothing was sent.':
+    'También eres el heredero, así que tiene que aprobarlo otro amigo. No se envió nada.',
+  'This request was stopped, done or already agreed to. Nothing was sent.':
+    'Esta solicitud se detuvo, ya se hizo o ya estaba aprobada. No se envió nada.',
+  'Nobody can agree to anything for this account right now, so nothing was sent. If you froze your own account, open it again first. Otherwise ask your friend.':
+    'Ahora nadie puede aprobar nada en esta cuenta, así que no se envió nada. Si congelaste tu propia cuenta, ábrela primero. Si no, pregunta a tu amigo.',
   'Choose an account': 'Elige una cuenta',
   'The account from your link isn’t in your list right now.': 'La cuenta de tu enlace no está ahora en tu lista.',
   'See what it does and when it takes effect alongside. Not you? Stop it there.':
@@ -2176,6 +2203,16 @@ export default {
     '{a}Lo solicitó tu {owns}. Puedes confirmarlo desde {at}. ¿No eras tú? Deténlo.',
   '{a}Requested by your {owns}. You can confirm it until {at}. Not you? Stop it.':
     '{a}Lo solicitó tu {owns}. Puedes confirmarlo hasta {at}. ¿No eras tú? Deténlo.',
+  '{named} agreed to it, so it can be confirmed sooner.': '{named} dio su aprobación, así que se puede confirmar antes.',
+  'In a hurry? Call a friend of this account. If they agree, you can confirm it from {at}.':
+    '¿Tienes prisa? Llama a un amigo de esta cuenta. Si lo aprueba, puedes confirmarlo desde {at}.',
+  'Copy link for a friend': 'Copiar enlace para un amigo',
+  'If one of your friends agrees, it takes {long}.': 'Si uno de tus amigos lo aprueba, tarda {long}.',
+  'With friends on this account, one of them could make it shorter.': 'Con amigos en esta cuenta, uno de ellos podría acortarlo.',
+  'Check it all now. Later a lower limit counts at once, and anything that gives more away waits {long}.':
+    'Compruébalo todo ahora. Después, un límite más bajo cuenta de inmediato, y todo lo que dé más acceso espera {long}.',
+  'Check it all now. Later a lower limit counts at once, and anything that gives more away waits {long}, or {long2} if one of your friends agrees.':
+    'Compruébalo todo ahora. Después, un límite más bajo cuenta de inmediato, y todo lo que dé más acceso espera {long}, o {long2} si uno de tus amigos lo aprueba.',
   'I don’t have that key. Ask my friends to stop it': 'No tengo esa clave. Pedir a mis amigos que lo detengan',
   'Enough friends signed that your key alone can’t stop it. One friend must also sign for you. {length} signed so far.':
     'Firmaron tantos amigos que tu clave sola no puede detenerlo. También debe firmar por ti un amigo. Hasta ahora firmaron {length}.',
@@ -2197,6 +2234,10 @@ export default {
     'Cualquiera con la billetera abierta aquí puede retirar {sum} al día, y todo más tarde',
   'Anyone with the wallet that owns it can withdraw {sum} a day, and everything after {long}':
     'Cualquiera con la billetera dueña de ella puede retirar {sum} al día, y todo después de {long}',
+  'Anyone with the wallet open here can withdraw {sum} a day, and everything after {long}, or {long2} if a friend agrees':
+    'Cualquiera con la billetera abierta aquí puede retirar {sum} al día, y todo después de {long}, o de {long2} si un amigo lo aprueba',
+  'Anyone with the wallet that owns it can withdraw {sum} a day, and everything after {long}, or {long2} if a friend agrees':
+    'Cualquiera con la billetera dueña de ella puede retirar {sum} al día, y todo después de {long}, o de {long2} si un amigo lo aprueba',
   'Anyone with the wallet that owns it can withdraw {sum} a day, and everything later':
     'Cualquiera con la billetera dueña de ella puede retirar {sum} al día, y todo más tarde',
   'Not available for the wallet open here yet': 'Aún no disponible para la billetera abierta aquí',
@@ -2397,6 +2438,9 @@ export default {
   'They may have been deceived. Ask each of them who they spoke to.': 'Puede que los engañaran. Pregunta a cada uno con quién habló.',
   'The stolen key can’t withdraw everything at once': 'La clave robada no puede retirarlo todo de una vez',
   '{sum} a day at most. Larger withdrawals wait {long}.': '{sum} al día como máximo. Los retiros mayores esperan {long}.',
+  'Your friends must agree to nothing': 'Tus amigos no deben aprobar nada',
+  'Once one of them agrees to what the thief requested, it waits only {long}.':
+    'En cuanto uno de ellos apruebe lo que solicitó el ladrón, solo espera {long}.',
   'Once {needed} of them have signed, the stolen key can’t block the recovery.':
     'Cuando {needed} de ellos hayan firmado, la clave robada no puede bloquear la recuperación.',
   'It can’t replace your friends in time': 'No puede sustituir a tus amigos a tiempo',
@@ -2935,6 +2979,12 @@ export default {
   'Pending request on your protected money': 'Solicitud pendiente sobre tu dinero protegido',
   'A freeze doesn’t stop it, because it is pending on the network. Review it. Not you? Stop it there.':
     'Congelar la cuenta no la detiene, porque está pendiente en la red. Revísala. ¿No fuiste tú? Detenla allí.',
+  'A trading permission at the exchange': 'Un permiso para operar en el exchange',
+  '{length} trading permissions at the exchange': '{length} permisos para operar en el exchange',
+  'A freeze doesn’t end it there. Whoever holds the key can trade until {day}, but not withdraw. Only your wallet can end it.':
+    'Congelar la cuenta no lo termina allí. Quien tenga la clave puede operar hasta el {day}, pero no retirar. Solo tu billetera puede terminarlo.',
+  'A freeze doesn’t end it there. Whoever holds the key can trade until you end it, but not withdraw. Only your wallet can end it.':
+    'Congelar la cuenta no lo termina allí. Quien tenga la clave puede operar hasta que lo termines, pero no retirar. Solo tu billetera puede terminarlo.',
   'A freeze doesn’t stop it: its holder can withdraw what is left today without our app. Stop it on the network too.':
     'Congelar la cuenta no la detiene: quien la tenga puede retirar lo que queda hoy sin nuestra app. Detenla también en la red.',
   'A freeze doesn’t stop them: its holder can withdraw what is left today without our app. Stop it on the network too.':
@@ -3567,6 +3617,7 @@ export default {
   'This order is no longer here. If your wallet still has a permission for it, revoke it below.':
     'Esta orden ya no está aquí. Si tu billetera aún tiene un permiso para ella, revócalo abajo.',
   'Up to': 'Hasta',
+  'Up to {sum}': 'Hasta {sum}',
   Started: 'Empezada',
   Skipped: 'Omitida',
   '“{nameOf}” from {moment} is unconfirmed. It may still fill until {moment2}.':

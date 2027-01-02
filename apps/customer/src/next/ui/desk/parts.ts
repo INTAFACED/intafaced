@@ -69,6 +69,8 @@ export const madeAt = ({ draft, preview }: Held, from: Dec, to: Dec): Dec | null
 export interface Hands {
   /** Somebody pressed a price in a chart, a book or the tape: the ticket takes it. `side` when the press said so. */
   press(market: MarketId, price: Dec, side?: 'long' | 'short', /** It becomes the price a stop entry waits for. */ breaks?: boolean): void;
+  /** The ticket of this market waits for its stop: the next plain press on a price names it. */
+  picks?(market: MarketId): boolean;
   /** The one review. Nothing is sent past it. */
   review(draft: Draft): void;
   /** Opens a position or an order to be changed. */
