@@ -1,1 +1,1 @@
-globalThis.R=tH.page; await GO(H,'/my/shop',/./,6); await H.waitForTimeout(2500); print(await LOOK(H,'shop-open-es',700)); print(await BT(H)); print(await IN(H));
+await H.getByLabel('Nombre de la tienda').fill('Warung Kembali'); await H.getByLabel('Ciudad').fill('Ubud'); await H.getByRole('button',{name:/^Abrir la tienda/}).click(); await UN(H,/Mostrar/,12); await H.waitForTimeout(1500); print((await S(H,600))); print(await IN(H)); print(await BT(H));
