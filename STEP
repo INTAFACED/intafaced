@@ -1,5 +1,11 @@
 const l = await open('laptop');
-await l.page.getByRole('button', {name:/^Freeze everything/}).click(); await l.page.waitForTimeout(6000);
-await l.snap('freeze-1');
-print(l.page.url()); const x = await l.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(0,1500));
-print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/freeze|stop|hold/i.test(x)).join(' | '));
+await l.page.getByRole('button', {name:/^Freeze everything/}).click().catch(()=>{}); await l.page.waitForTimeout(3000);
+await l.page.getByRole('button', {name:'Hold to freeze'}).scrollIntoViewIfNeeded(); await l.page.waitForTimeout(1000);
+await l.snap('freeze-2');
+const x = await l.page.locator('body').innerText(); const i = x.indexOf('Freeze everything', x.indexOf('Who may')); print((x.match(/[^\n]*(Copies and ideas|stop for good|stays open|stop loss)[^\n]*/gi)||['none']).join(' || '));
+const p = await open('phone');
+await p.page.goto(new URL('/my/money', p.page.url()).href); await p.page.waitForTimeout(4000);
+await p.page.goto(new URL('/uc/account', p.page.url()).href); await p.page.waitForTimeout(6000);
+await p.page.getByRole('button', {name:/^Freeze everything/}).click().catch(e=>print('x')); await p.page.waitForTimeout(3000);
+await p.snap('freeze-phone');
+print('PHONE', ((await p.page.locator('body').innerText()).match(/[^\n]*(Copies and ideas|stop for good|stays open)[^\n]*/gi)||['none']).join(' || '));
