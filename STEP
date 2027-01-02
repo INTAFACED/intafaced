@@ -1,21 +1,12 @@
-const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,500)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,900)}`); } };
+const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,700)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,900)}`); } };
 t = await open('laptop');
 const done = async () => { const d = t.page.getByRole('button', { name: /^Done/ }); if (await d.count()) await d.first().click(); };
-const sent = []; const seen = (r) => { const u = r.url(); if (r.method() !== 'GET' && /order|cancel|venue|trade/i.test(u)) sent.push(`${Date.now()%100000} ${r.method()} ${u.replace(/^https?:\/\/[^/]+/, '').split('?')[0]}`); };
+let sent = []; let t0 = 0; const seen = (r) => { if (r.method() === 'POST' && /venue\/(prepare|submit)/.test(r.url())) sent.push(`+${Date.now()-t0}ms ${r.url().split('/').pop()}`); };
 t.page.on('request', seen);
-for (const round of [1, 2]) {
-  await done();
-  await s(`${round} buy`, async () => { await t.long('BTC', 1000); return 'ok'; });
-  await done();
-  await s(`${round} limit`, async () => { await t.long('BTC', 300, { limit: 39000, stop: false }); return 'ok'; });
-  await done();
-  sent.length = 0;
-  await s(`${round} cancel`, async () => { await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); return Date.now()%100000; });
-  await s(`${round} close`, () => t.close('BTC'));
-  await t.page.waitForTimeout(4000);
-  await s(`${round} after`, async () => ({ book: await t.book(), sent }));
-  await t.snap(`l-11-fast-${round}`);
-  if ((await t.book()).includes('39000')) await s(`${round} clean`, async () => { await done(); await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); await t.page.waitForTimeout(4000); return t.book(); });
-}
-t.page.off('request', seen);
+const rest = async () => { await done(); await t.long('BTC', 300, { limit: 39000, stop: false }); await done(); await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); };
+const state = () => t.page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /Confirm cancel/.test(b.textContent)).map((b) => `${b.textContent.trim()} disabled=${b.disabled || b.getAttribute('aria-disabled')}`));
+await rest();
+sent = [];
+await s('A-alone', async () => { await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); t0 = Date.now(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); const pressed = Date.now() - t0; await t.page.waitForTimeout(5000); return { pressed, sent, confirmLeft: await state(), book: await t.book() }; });
+await t.snap('l-12-press-alone');
 return log;
