@@ -1,2 +1,5 @@
-await page.locator('button:visible',{hasText:/^Language/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
-return [(await page.locator('button:visible',{hasText:/Bahasa|Español|English|Idioma|Language/}).evaluateAll(es=>es.map(e=>e.outerHTML.slice(0,160)))).join('\n'), (await page.locator('body').innerText()).split('\n').filter(x=>/Español|Idioma|Language|Bahasa|English|Notificaciones/.test(x)).join(' | ')].join('\n');
+const r=[];
+await page.locator('[role=tab]:visible, button:visible',{hasText:/^Inicio$/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
+await t.snap('31-es-home');
+r.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2600));
+return r.join('\n');
