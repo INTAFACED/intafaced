@@ -1,5 +1,7 @@
 page.setDefaultTimeout(8000);
-await page.setViewportSize({ width: 1710, height: 1107 });
-for (const [f, c, w] of [['long', 'BTC', 2000], ['short', 'ETH', 1500], ['long', 'SOL', 800]]) { await t[f](c, w, { stop: false }); print(c, await t.close(c)); }
-await page.goto('https://app.local-test.invalid/my/group'); await kit.settlePage(page);
-print(page.url(), await t.snap('group-start')); print((await kit.squash(page.locator('main, body').first())).slice(0, 1200));
+await page.getByLabel('Group name').fill('Morning Desk'); await page.getByLabel(/^Your name there/).fill('Test Leader'); await page.getByRole('button', { name: 'Start group' }).click(); await page.waitForTimeout(4000);
+print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 1200));
+const add = page.getByRole('textbox', { name: 'Add a market' });
+for (const m of ['BTC', 'HYPE', 'GOLD']) { await add.fill(m); await page.waitForTimeout(900); const f = page.getByRole('group', { name: 'Markets to add' }).getByRole('button').first(); print('adds', await kit.squash(f)); await f.click(); await page.waitForTimeout(1500); }
+await page.getByRole('button', { name: /^Show to members: your results/ }).click(); await page.waitForTimeout(2500);
+print('after', (await kit.squash(page.locator('body'))).slice(0, 2500)); print(await t.snap('group-led'));
