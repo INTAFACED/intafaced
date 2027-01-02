@@ -118,7 +118,22 @@ async function twoPeople(kit, room) {
   return { t, kept, people };
 }
 
-export async function play({
+/**
+ * A game can end the permission to trade: somebody signs out, or takes it back. Every game after it needs people who may trade, so it begins with new ones,
+ * once. `anew` says so in the report: a permission that goes by itself would show there as a number that is too high.
+ */
+const wasTaken = (why) => /signer_not_authorised/.test(String(why));
+export async function play(how) {
+  try {
+    return await game(how);
+  } catch (e) {
+    if (!wasTaken(e?.message)) throw e;
+    globalThis.__ready = null;
+    return { ...(await game(how)), anew: 1 };
+  }
+}
+
+async function game({
   kit,
   minutes = 3,
   room = '/trade/futures',
