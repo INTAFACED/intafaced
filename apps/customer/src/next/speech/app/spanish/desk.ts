@@ -693,6 +693,8 @@ export default {
   'Extended line': 'Línea extendida',
   'Horizontal ray': 'Rayo horizontal',
   'Vertical line': 'Línea vertical',
+  Pitchfork: 'Horquilla',
+  Brush: 'Pincel',
   'Fib extension': 'Extensión de Fib',
   'Price range': 'Rango de precio',
   'Date range': 'Rango de fechas',
