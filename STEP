@@ -1,11 +1,10 @@
-// Shop-bound ends, each on a code without an amount, so that each is a payment of its own.
-const has = () => w.partner.has(user);
-// The shop can't be paid, and the dollars come back.
-await w.partner.hand('ends', 'returning'); let had = await has();
-await w.scan(null, 38002); await w.hold(); print('5', await w.until(/on its way back/, 40)); await t.snap('5-on-the-way-back');
-print('less', String(had - (await has())));
-const one = await w.last(); await w.partner.hand('back', one.ref);
-print('6', await w.until(/is back in your wallet/, 90)); await t.snap('6-back'); print('less', String(had - (await has())), await w.last());
-// The rupiah stay with the partner in the guest's name.
-await w.partner.hand('ends', 'kept'); had = await has();
-await w.scan(null, 39003); await w.hold(); print('7', await w.until(/in your name/, 40)); await t.snap('7-kept'); print('less', String(had - (await has())));
+const path = await import('node:path'); const fs = await import('node:fs'); const { createRequire } = await import('node:module'); const { pathToFileURL } = await import('node:url');
+const facts = await import(pathToFileURL(path.resolve('tooling/scripts/local-test-facts.mjs')).href);
+const pg = (await import(pathToFileURL(createRequire(path.resolve('packages/db/package.json')).resolve('postgres')).href)).default;
+const { pgAdmin } = JSON.parse(fs.readFileSync(path.join(kit.here.state, 'secrets.json'), 'utf8'));
+globalThis.sql = pg({ host: '127.0.0.1', port: facts.STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 });
+print(await sql`SELECT o.id,o.stage,o.retry_ms,o.arrived_ms,(extract(epoch from now())*1000)::int8 AS now,s.* FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan ORDER BY o.id`.catch((e) => kit.why(e)));
+print((await sql`SELECT table_name FROM information_schema.tables WHERE table_schema='personal_pay' AND table_name LIKE '%spend%'`).map((x) => x.table_name));
+print(await sql`SELECT * FROM personal_pay.spends ORDER BY 1 DESC LIMIT 4`.catch((e) => kit.why(e)));
+print(await w.partner.days());
+const l = path.join(process.env.RUNNER_TEMP, 'rooms', 'rooms', 'people-pay', 'service.log'); print(fs.readFileSync(l, 'utf8').split('\n').filter((x) => /told|"level":[45]0/.test(x)).slice(-8).join('\n'));
