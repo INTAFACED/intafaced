@@ -1,0 +1,102 @@
+# The venue's locked start, walked in the image a commit builds, with TEST money and keys that live for one run. The exchange and the networks are
+# stand-ins on the same machine, and the containers have no way out of it. It changes nothing in the product and is never merged.
+name: Locked start, rehearsed
+on:
+  push:
+    branches: ['rehearsal/**']
+permissions:
+  contents: read
+concurrency:
+  group: rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [whole, answers, breaks]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: r, persist-credentials: false }
+      - name: What a fresh machine has
+        run: |
+          echo "COMMIT=$(cat r/rehearsal/COMMIT)" >> "$GITHUB_ENV"
+          node -v; pnpm -v || echo "no pnpm"; docker -v; git --version; free -g | head -2; df -h / | tail -1
+      - name: Build it, by the page
+        run: |
+          cd "$HOME"
+          time git clone -q https://github.com/INTAFACED/intafaced
+          cd intafaced && git checkout -q "$COMMIT"
+          time docker build --target runtime --build-arg BUILT_FROM=$(git rev-parse HEAD) -t intafaced:live . > "$RUNNER_TEMP/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          docker run --rm intafaced:live cat /app/.built-from; echo; docker images intafaced:live --format '{{.Size}}'; df -h / | tail -1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - name: The signing tools, by the page
+        run: |
+          cd "$HOME/intafaced"
+          time npx -y pnpm@10.25.0 install --frozen-lockfile --filter "@intafaced/real-money-lock..."
+          time npx -y pnpm@10.25.0 --filter "@intafaced/real-money-lock..." build
+      - name: The stand-ins
+        run: |
+          git clone -q "$HOME/intafaced" "$HOME/tools" && cd "$HOME/tools" && git checkout -q "$COMMIT"
+          npx -y pnpm@10.25.0 install --frozen-lockfile > "$RUNNER_TEMP/install.log" 2>&1 || { tail -40 "$RUNNER_TEMP/install.log"; exit 1; }
+          npx -y pnpm@10.25.0 --filter "@intafaced/venue-hyperliquid..." --filter "@intafaced/pretend-venue..." build > /dev/null
+          f=packages/pretend-venue/dist/exchange.js
+          node "$GITHUB_WORKSPACE/r/rehearsal/patch.mjs" $f $f.new && mv $f.new $f
+      - name: Every outside name leads to this machine, and the containers can't leave it
+        run: |
+          sh r/rehearsal/tls.sh "$RUNNER_TEMP/tls"
+          for h in api.hyperliquid.xyz rpc.hyperliquid.xyz arb1.arbitrum.io mainnet.base.org iris-api.circle.com; do echo "127.0.0.1 $h"; done | sudo tee -a /etc/hosts
+          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=0
+          # The image runs as its user 1000, and nobody else here does.
+          for t in iptables ip6tables; do sudo $t -I OUTPUT 1 -m owner --uid-owner 1000 ! -o lo -j REJECT; done
+          # The same image with one more trusted certificate, so that the stand-ins are believed. Nothing else in it changes.
+          cp "$RUNNER_TEMP/tls/ca.pem" r/rehearsal/ca.pem
+          printf 'FROM intafaced:live\nCOPY ca.pem /etc/rehearsal-ca.pem\nENV NODE_EXTRA_CA_CERTS=/etc/rehearsal-ca.pem\n' | docker build -q -t intafaced:live -f - r/rehearsal
+          docker run --rm --network host intafaced:live node -e "
+            const dns=require('dns').promises;
+            (async()=>{for(const h of ['api.hyperliquid.xyz','arb1.arbitrum.io'])console.log(h,(await dns.lookup(h)).address);
+            for(const u of ['https://1.1.1.1','https://example.com'])console.log(u,await fetch(u,{signal:AbortSignal.timeout(5000)}).then(()=>{process.exitCode=1;return 'REACHED'},()=>'not reachable'))})()"
+          sudo mkdir -p /srv/lock && sudo chown "$USER" /srv/lock
+      - name: A way in over ssh, as from another computer
+        run: |
+          sudo systemctl start ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          chmod go-w ~ ; ssh -o StrictHostKeyChecking=accept-new -f -N -L 4620:127.0.0.1:4610 localhost
+      - name: Walk
+        env: { HOW: docker, TUNNEL: 4620 }
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"; export REPO="$HOME/tools" TLS_DIR="$RUNNER_TEMP/tls" SIGN_REPO="$HOME/intafaced" RELEASE="$RUNNER_TEMP/release.json" PICTURES="$RUNNER_TEMP/pictures"
+          node r/rehearsal/far.mjs & sleep 4
+          node r/rehearsal/walk.mjs ${{ matrix.part }}
+      - name: Who tried to leave
+        if: always()
+        run: for t in iptables ip6tables; do sudo $t -L OUTPUT 1 -v -n -x || true; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          {
+            name: 'pictures-${{ matrix.part }}',
+            path: '${{ runner.temp }}/pictures',
+            retention-days: 7,
+            if-no-files-found: ignore,
+          }
+  mac:
+    name: The signing tools on a Mac
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: r, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: |
+          COMMIT=$(cat r/rehearsal/COMMIT); cd "$HOME"
+          time git clone -q https://github.com/INTAFACED/intafaced
+          cd intafaced && git checkout -q "$COMMIT"
+          time npx -y pnpm@10.25.0 install --frozen-lockfile --filter "@intafaced/real-money-lock..."
+          time npx -y pnpm@10.25.0 --filter "@intafaced/real-money-lock..." build
+          node packages/real-money-lock/dist/sign.js --file release.json --founder 0x1111111111111111111111111111111111111111 --commit "$COMMIT" \
+            --accounts 0x2222222222222222222222222222222222222222 --allows trade --largest 60 --day 200 --ends 2027-01-04T12:00:00Z > out.txt & sleep 6
+          cat ~/intafaced/out.txt; curl -fsS "$(grep -o 'http://127[^ ]*' ~/intafaced/out.txt)" | head -c 120; kill %1
