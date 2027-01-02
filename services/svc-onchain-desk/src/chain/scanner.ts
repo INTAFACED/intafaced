@@ -90,7 +90,10 @@ async function move(
       INSERT INTO scan_checkpoints (block_number, block_hash, block_time)
       SELECT * FROM unnest(${blocks.map((b) => String(b.number))}::bigint[], ${blocks.map((b) => b.hash)}::text[], ${blocks.map((b) => String(b.time))}::bigint[])
       ON CONFLICT (block_number) DO UPDATE SET block_hash = excluded.block_hash, block_time = excluded.block_time`;
-    await tx`DELETE FROM scan_checkpoints WHERE block_number < ${to.number - CHECKPOINTS_KEPT}`;
+    // A block in doubt stays, with the one before it, until somebody has told everything in it.
+    await tx`
+      DELETE FROM scan_checkpoints WHERE block_number < ${to.number - CHECKPOINTS_KEPT}
+        AND block_number < COALESCE((SELECT min(block_number) - 1 FROM doubtful_blocks), ${to.number})`;
     return true;
   });
 }
@@ -245,12 +248,16 @@ export async function scanOnce(app: App, startBlock: bigint | null): Promise<voi
     // The base of everything after it, so no node is believed about it either.
     const start = await firstBlock(chain, { wanted: must(startBlock, 'the start block'), old: FINAL_SECONDS, read: kept(app) });
     if (start === null) return;
-    await app.sql`
-      INSERT INTO scan_cursor (chain_id, block_number, block_hash, block_time) VALUES (${CHAIN.id}, ${start.number}, ${start.hash}, ${start.time})
-      ON CONFLICT DO NOTHING`;
-    await app.sql`
-      INSERT INTO scan_checkpoints (block_number, block_hash, block_time) VALUES (${start.number}, ${start.hash}, ${start.time})
-      ON CONFLICT DO NOTHING`;
+    // Both or neither: from a cursor whose block isn't written down, no way leads up. And two servers that start at once begin at one block.
+    await transact(app.sql, async (tx) => {
+      const ours = await tx`
+        INSERT INTO scan_cursor (chain_id, block_number, block_hash, block_time) VALUES (${CHAIN.id}, ${start.number}, ${start.hash}, ${start.time})
+        ON CONFLICT DO NOTHING RETURNING 1`;
+      if (ours.length > 0)
+        await tx`
+          INSERT INTO scan_checkpoints (block_number, block_hash, block_time) VALUES (${start.number}, ${start.hash}, ${start.time})
+          ON CONFLICT (block_number) DO UPDATE SET block_hash = excluded.block_hash, block_time = excluded.block_time`;
+    });
     return;
   }
   // A node that is behind says nothing new. Nor does a branch that is still shorter than ours.
@@ -330,6 +337,19 @@ async function doubt(app: App, tx: Db, blocks: readonly Block[]): Promise<void> 
     FROM unnest(${blocks.map((b) => String(b.number))}::bigint[], ${blocks.map((b) => b.hash)}::text[], ${blocks.map((b) => String(b.time))}::bigint[]) AS b(n, h, t)
     ON CONFLICT DO NOTHING`;
 }
+/**
+ * What is paid for, traded or ended counts only for an order that we know. So when a block tells of an order late, whatever came after it was read
+ * without that order, and is read again from there. Nothing of it counts twice: `apply` goes by the chain's own numbers.
+ */
+async function readOnFrom(tx: Db, block: Block, told: readonly ChainEvent[]): Promise<void> {
+  // Which registration an ending belongs to follows from their order, so it is told anew.
+  const schedules = told.flatMap((e) => (e.kind === 'registered' || e.kind === 'revoked' ? [e.schedule] : []));
+  await tx`UPDATE schedules SET revoked_block = NULL WHERE revoked_block > ${block.number} AND schedule = ANY(${schedules})`;
+  for (const table of ['doubtful_blocks', 'scan_checkpoints']) await tx`DELETE FROM ${tx(table)} WHERE block_number > ${block.number}`;
+  await tx`UPDATE scan_cursor SET block_number = ${block.number}, block_hash = ${block.hash}, block_time = ${block.time} WHERE chain_id = ${CHAIN.id}`;
+}
+const othersNeed = (e: ChainEvent): boolean => e.kind === 'created' || e.kind === 'registered' || e.kind === 'revoked';
+
 /** Asks the blocks in doubt whose turn it is, the oldest first, and writes down what was left out before. */
 export async function askDoubtful(app: App): Promise<void> {
   const rows = await app.sql<(CursorRow & { asked: number })[]>`
@@ -338,19 +358,26 @@ export async function askDoubtful(app: App): Promise<void> {
     // No answer is no "nothing": then it is asked again the next time round.
     const events = await app.chain.eventsIn({ ...asBlock(row), mayHold: true });
     const all = events.length > 0 ? events : await app.chain.everythingIn(asBlock(row)).catch(() => null);
-    await transact(app.sql, async (tx) => {
+    const back = await transact(app.sql, async (tx) => {
+      // Never beside a stretch that is being written down: it would be written without what this block tells.
+      await tx`SELECT 1 FROM scan_cursor WHERE chain_id = ${CHAIN.id} FOR UPDATE`;
       // The chain may have replaced it while we asked.
       const [still] = await tx`
         SELECT 1 FROM doubtful_blocks d JOIN scan_checkpoints c ON c.block_number = d.block_number AND c.block_hash = d.block_hash
         WHERE d.block_number = ${row.block_number} AND d.block_hash = ${row.block_hash} FOR UPDATE OF d`;
-      if (still) for (const event of all ?? []) await apply(app, tx, event);
+      const told = still ? (all ?? []) : [];
+      const again = told.some(othersNeed);
+      if (again) await readOnFrom(tx, asBlock(row), told);
+      for (const event of told) await apply(app, tx, event);
       if (!still || all !== null)
         await tx`DELETE FROM doubtful_blocks WHERE block_number = ${row.block_number} AND block_hash = ${row.block_hash}`;
       else
         await tx`
           UPDATE doubtful_blocks SET asked = asked + 1, next_ask_at = now() + make_interval(secs => ${askAfter(app, row.asked + 1)})
           WHERE block_number = ${row.block_number}`;
+      return again;
     });
+    if (back) return scanOnce(app, null);
   }
 }
 
