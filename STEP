@@ -1,1 +1,3 @@
-return { press: await kit.pressable(page) };
+t = await home('phone');
+await t.snap('03-phone-home');
+return { press: await kit.pressable(page) , url: page.url(), hasT: Object.keys(t) };
