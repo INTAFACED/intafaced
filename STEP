@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:'Allow stops'}).click(); await page.waitForTimeout(8000);
-await t.snap('l-after-allow');
-const review = page.getByRole('button',{name:/^(Review|Allow)/});
-const names = await review.allInnerTexts();
-if (await page.getByRole('button',{name:/^Review/}).count()) { await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000); }
-await t.snap('l-spread-review');
-return {names, txt:(await page.locator('body').innerText()).slice(-1500)};
+let c = page.getByRole('button',{name:/^Confirm buy/});
+if (!await c.count()) { await page.keyboard.press('Escape'); await page.getByRole('button',{name:/^Review · long/}).first().click(); await page.waitForTimeout(2000); c = page.getByRole('button',{name:/^Confirm buy/}); }
+await c.click(); await page.waitForTimeout(45000);
+await page.getByRole('tab',{name:/^Open orders/}).click(); await page.waitForTimeout(3000);
+await t.snap('l-spread-running');
+return {txt:(await page.locator('body').innerText()).split('Funding\n').slice(-1)[0].slice(0,1200)};
