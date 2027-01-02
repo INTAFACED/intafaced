@@ -1,7 +1,0 @@
-const at = async (from, n) => { const s=(await page.locator('body').innerText()).replace(/\s+/g,' '); const i=s.indexOf(from); return i<0 ? 'no '+from+': '+s.slice(0,200) : s.slice(i, i+n); };
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500);
-await page.getByRole('button', { name: /Kopitiam One/ }).first().click(); await page.waitForTimeout(3500);
-print('SMALL', await at('You pay', 230));
-const b = await page.getByRole('button', { name: /Hold to pay/ }).boundingBox({ timeout: 4000 });
-await page.mouse.move(b.x+b.width/2, b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(7000); print('AFTER', await at('Kopitiam One Done', 200));
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(5000); print(await at('You can spend', 40));
