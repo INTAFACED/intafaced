@@ -206,12 +206,11 @@ export const canGo = ({ validFrom, diesAt }: Pick<Terms, 'validFrom' | 'diesAt'>
  * everything here does, to the second. So for as long as it lives, what it can still take counts as if it went now, and what it took counts as what it is.
  */
 export interface SharedCard {
-  readonly name: string;
   /** Its owner's, out of which it pays. */
   readonly wallet: string;
   readonly limit: bigint;
-  /** What it took by itself. What its owner said yes to isn't in here: the contract counts that for no limit. In milliseconds. */
-  readonly took: readonly { readonly units: bigint; readonly at: number }[];
+  /** What it took by itself, just as that counts. What its owner said yes to isn't in here: the contract counts that for no limit. */
+  readonly took: readonly Counted[];
 }
 /** A payment that such a card makes: promised, and not in a block that we have seen. */
 export interface WithCard extends Counted {
@@ -219,24 +218,24 @@ export interface WithCard extends Counted {
   readonly wallet: string;
 }
 /**
- * How much of each card's limit counts by itself already: what it took, and what is promised with it and on its way. A promise doesn't say with which card
- * of that wallet it goes, so it is taken off once, and the sum is right whichever it is. Only for as long as it counts itself: what begins on a later day,
- * or has been over for a day, leaves the card all of its own.
+ * What shared cards can take beside what counts by itself: all of their limits, without what they took and what is promised with them and on its way. A
+ * promise doesn't say with which card of that wallet it goes, so it is taken off once, and the sum is right whichever it is. Each of those gives the card
+ * its part back in the very moment in which it stops counting, so this is a row of steps, and the last one has no end.
  */
-export function usedWithCards(cards: readonly SharedCard[], going: readonly WithCard[], now: number): ReadonlyMap<string, bigint> {
-  const rest = new Map<string, bigint>();
-  for (const one of going) if (one.at <= now && overAt(one) > now) rest.set(one.wallet, (rest.get(one.wallet) ?? 0n) + one.units);
-  return new Map(
-    cards.map(({ name, wallet, limit, took }) => {
-      const used = sum(took.filter(({ at }) => at + DAY_MS > now).map(({ units }) => units));
-      const left = limit > used ? limit - used : 0n;
-      const its = rest.get(wallet) ?? 0n;
-      const cut = its < left ? its : left;
-      rest.set(wallet, its - cut);
-      return [name, used + cut] as const;
-    }),
-  );
+export function cardsPart(cards: readonly SharedCard[], going: readonly WithCard[], now: number): Counted[] {
+  const turns = [...cards.flatMap(({ took }) => took), ...going].flatMap((one) => [one.at, overAt(one)]);
+  const starts = [now, ...new Set(turns.filter((at) => at > now && Number.isFinite(at)))].sort((a, b) => a - b);
+  return [...new Set(cards.map(({ wallet }) => wallet))].flatMap((wallet) => {
+    const [mine, its] = [cards.filter((card) => card.wallet === wallet), going.filter((one) => one.wallet === wallet)];
+    return starts.flatMap((at, i): Counted[] => {
+      const units = atLeastNone(sum(mine.map(({ limit, took }) => atLeastNone(limit - usedBy(took, at)))) - usedBy(its, at));
+      const end = starts[i + 1];
+      if (units === 0n) return [];
+      return [end === undefined ? { at, last: at, units, hangs: true } : { at, last: end - DAY_MS, units }];
+    });
+  });
 }
+const atLeastNone = (units: bigint): bigint => (units > 0n ? units : 0n);
 
 /** Something that was signed under a number of a wallet, and that whoever has it can still hand in. */
 export interface Way extends Counted {
@@ -350,6 +349,45 @@ export function takeElsewhere(asking: Asking): DayAnswer {
   const ok = happened || used + units <= limit;
   const after = limit - used - (ok ? units : 0n);
   return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, asking) };
+}
+/** All that counts at one time, and that without what is promised with cards: `able` is what the cards can take by then, whatever is promised with them. */
+export interface AllOf {
+  readonly counted: readonly Counted[];
+  readonly able: readonly Counted[];
+}
+/**
+ * Whether a word of theirs may hold that changes more than itself, as a card does and a yes to a payment with one. So it is judged by all that counts
+ * `before` and `after` it, now and on every later day: nowhere more than the limit, or nowhere more that can really go than before. A payment that a card has
+ * no room for any more still counts, and a word that makes it possible again is one for more.
+ */
+export function takeChange({
+  limit,
+  before,
+  after,
+  now,
+  stays,
+}: {
+  readonly limit: bigint | null;
+  readonly before: AllOf;
+  readonly after: AllOf;
+  readonly now: number;
+  /** It has no end of its own, as a card. */
+  readonly stays: boolean;
+}): DayAnswer {
+  if (limit === null) return { ok: true, limited: false, left: null, again: null };
+  // Only where something begins can there be more, and only where something ends can there have been less before.
+  const turns = [...after.counted.map(({ at }) => at), ...after.able.map(({ at }) => at), ...before.able.map(overAt)].filter(
+    Number.isFinite,
+  );
+  const fits = (from: number): boolean =>
+    [from, ...turns.filter((at) => at > from)].every(
+      (at) => usedBy(after.counted, at) <= limit || usedBy(after.able, at) <= usedBy(before.able, at),
+    );
+  const ok = fits(now);
+  const left = atLeastNone(limit - usedAround((ok ? after : before).counted, now, stays ? Infinity : now));
+  // Where it has an end, it counts for a day at least, so up to then only something else can be over.
+  const from = ok ? undefined : oversOf(before.counted).find((at) => (stays || at < now + DAY_MS) && fits(at));
+  return { ok, limited: true, left: toAmount(left), again: from === undefined ? null : new Date(from).toISOString() };
 }
 /** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */
 export function leftIn(limit: bigint | null, counted: readonly Counted[], now: number): DayLeft {

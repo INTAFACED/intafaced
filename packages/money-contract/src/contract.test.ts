@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MONEY_LAWS } from './laws.js';
 import { MemoryMoney } from './memory.js';
-import { usedWithCards, type Counted } from './rules.js';
+import { cardsPart, takeChange, usedBy } from './rules.js';
 import { takeSchema } from './schemas.js';
 import { toAmount, toUnits } from './units.js';
 
@@ -58,26 +58,70 @@ describe('the keeper in memory', () => {
 // Catches: a shared card whose limit counts as unused right after midnight, while its contract still holds what it took a few minutes earlier.
 it('what a shared card took counts for 24 hours to the second, also across midnight', () => {
   const midnight = Date.UTC(2027, 0, 3);
-  const cards = [{ name: 'card', wallet: 'mine', limit: 80n, took: [{ units: 60n, at: midnight - 60_000 }] }];
-  const used = (now: number, going = 0n) => usedWithCards(cards, [{ wallet: 'mine', units: going, at: now, last: now }], now).get('card');
+  const cards = [{ wallet: 'mine', limit: 80n, took: [{ units: 60n, at: midnight - 60_000, last: midnight - 60_000 }] }];
+  const free = (now: number, at = now, going = 0n) =>
+    usedBy(cardsPart(cards, [{ wallet: 'mine', units: going, at: now, last: now }], now), at);
   const last = midnight - 60_000 + 86_400_000 - 1;
-  expect([midnight - 1, midnight, last, last + 1].map((now) => used(now))).toEqual([60n, 60n, 60n, 0n]);
-  expect(used(midnight, 15n)).toBe(75n);
+  expect([midnight - 1, midnight, last, last + 1].map((now) => free(now))).toEqual([20n, 20n, 20n, 80n]);
+  // Seen from before it is the same, to the same second.
+  expect([last, last + 1, last + 86_400_000].map((at) => free(midnight, at))).toEqual([20n, 80n, 80n]);
+  expect([midnight, last, last + 1, midnight + 86_400_000].map((at) => free(midnight, at, 15n))).toEqual([5n, 5n, 65n, 80n]);
 });
 
-// Holds: what is promised with a card of that wallet and the rest of the card’s part are never less than the card’s limit.
-it('a promise lowers what is kept free for a shared card only as far as the card’s own part, and only while it counts itself', () => {
-  const now = Date.UTC(2027, 0, 3);
-  const day = 86_400_000;
-  const card = (name: string, wallet: string) => ({ name, wallet, limit: 100n, took: [] });
-  const cards = [card('first', 'mine'), card('second', 'mine'), card('other', 'also mine')];
-  const used = (going: Partial<Counted>) => [
-    ...usedWithCards(cards, [{ wallet: 'mine', units: 130n, at: now, last: now + 60_000, ...going }], now).values(),
-  ];
-  expect(used({})).toEqual([100n, 30n, 0n]);
-  expect(used({ units: 900n })).toEqual([100n, 100n, 0n]);
-  expect(used({ at: now + 1, last: now + 31 * day })).toEqual([0n, 0n, 0n]);
-  // To the very millisecond at which the day lets go of it.
-  expect(used({ at: now - 2 * day, last: now - day + 1 })).toEqual([100n, 30n, 0n]);
-  expect(used({ at: now - 2 * day, last: now - day })).toEqual([0n, 0n, 0n]);
+// Holds: at every moment, cards and what goes with them come to the limits of the cards, or to what really goes where that is more. Counted by hand beside it.
+it.each(Array.from({ length: 200 }, (_, i) => i + 1))('random cards %i: what is kept free is exact at every moment', (seed) => {
+  let state = seed;
+  const roll = (many: number): number => (state = (state * 48_271) % 2_147_483_647) % many;
+  const some = <T>(most: number, one: () => T): T[] => Array.from({ length: roll(most + 1) }, one);
+  const [day, now] = [24, 1_000];
+  const hour = (at: number) => at * 3_600_000;
+  const wallet = () => ['mine', 'also mine'][roll(2)] ?? '';
+  const cards = some(3, () => ({
+    wallet: wallet(),
+    limit: BigInt(roll(5) * 10),
+    took: some(3, () => ({ units: BigInt(roll(30)), at: now - roll(30) })),
+  }));
+  const going = some(4, () => {
+    const at = now + (roll(2) === 0 ? 0 : roll(90));
+    return { wallet: wallet(), units: BigInt(roll(40)), at, last: at + roll(40) };
+  });
+  const said = cardsPart(
+    cards.map((card) => ({ ...card, took: card.took.map(({ units, at }) => ({ units, at: hour(at), last: hour(at) })) })),
+    going.map((one) => ({ ...one, at: hour(one.at), last: hour(one.last) })),
+    hour(now),
+  );
+  for (let at = now; at < now + 200; at++) {
+    let most = 0n;
+    for (const whose of ['mine', 'also mine']) {
+      let room = 0n;
+      for (const { wallet, limit, took } of cards) {
+        if (wallet !== whose) continue;
+        let left = limit;
+        for (const one of took) if (at - one.at < day) left -= one.units;
+        if (left > 0n) room += left;
+      }
+      for (const one of going) if (one.wallet === whose && one.at <= at && at - one.last < day) room -= one.units;
+      if (room > 0n) most += room;
+    }
+    expect([at - now, usedBy(said, hour(at))]).toEqual([at - now, most]);
+  }
+});
+
+// Holds: over the limit a word may only stand in for as much as can go anyway, and only for as long as that would count.
+it('a word that changes more than itself holds where it adds nothing, at every moment', () => {
+  const [now, day] = [1_000 * 86_400_000, 86_400_000];
+  const once = (units: bigint, at = now) => ({ units, at, last: at });
+  const stays = (units: bigint) => ({ ...once(units), hangs: true });
+  const all = (...counted: ReturnType<typeof once>[]) => ({ counted, able: counted });
+  const ok = (before: Parameters<typeof takeChange>[0]['before'], after: Parameters<typeof takeChange>[0]['after']) =>
+    takeChange({ limit: 100n, before, after, now, stays: true }).ok;
+  expect(ok(all(), all(stays(100n)))).toBe(true);
+  expect(ok(all(), all(stays(101n)))).toBe(false);
+  // They lowered their limit since. The same card again adds nothing, and one that begins as the other is over does.
+  expect(ok(all(stays(150n)), all(stays(150n)))).toBe(true);
+  expect(ok(all(once(150n)), all(stays(150n)))).toBe(false);
+  // Only a later day has no room.
+  expect(ok(all(once(60n, now + 5 * day)), all(once(60n, now + 5 * day), stays(50n)))).toBe(false);
+  // What was promised and can't go any more doesn't make room for what can.
+  expect(ok({ counted: [once(150n)], able: [once(90n)] }, all(once(150n)))).toBe(false);
 });
