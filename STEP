@@ -1,10 +1,8 @@
-await page.getByRole('textbox',{name:'To',exact:true}).fill('@nobody_here_123');
-await page.getByRole('textbox',{name:/They get/}).fill('5');
-await page.waitForTimeout(2500);
-await t.snap('11-unknown-name');
-const name = (await page.locator('body').innerText()).match(/[^\n]*(find|found|nobody|link)[^\n]*/gi);
-await page.getByRole('button',{name:'To an address'}).click({timeout:8000});
-await page.waitForTimeout(1500);
-await t.snap('12-to-address');
-const inputs = await page.locator('input:visible, textarea:visible, select:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')+'='+e.value));
-return { name, inputs, press: (await kit.pressable(page)).split(', ').slice(-14) };
+const radios = page.getByRole('radio');
+const names = await radios.evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.value||e.innerText)));
+await page.getByRole('radio',{name:/ETH|Ether/}).first().check({force:true,timeout:6000}).catch(async()=>{ await radios.first().check({force:true,timeout:6000}); });
+await page.getByRole('textbox',{name:'To',exact:true}).fill('0x000000000000000000000000000000000000dEaD');
+await page.getByRole('textbox',{name:/Amount/}).fill('0.0001');
+await page.waitForTimeout(3000);
+await t.snap('13-eth-form');
+return { names, txt: (await page.locator('body').innerText()).split('Dollars').pop().slice(-700), press: (await kit.pressable(page)).split(', ').slice(-4) };
