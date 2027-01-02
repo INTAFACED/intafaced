@@ -7464,7 +7464,7 @@ const TELLS =
   /\b(no|none|nothing|never|nobody|without|safe|empty|clear|can leave|every|all of|haven’t|hasn’t|don’t|didn’t|isn’t|aren’t|not|yet|set (one|an?)|add (one|an?)|first|zero|only|covered|protected|done|gone)\b|^[+−]?\$?0(\.0+)?%?( (an?|in|per|this|so) .*)?$/i;
 /** Words that say it isn't read. */
 const UNREAD =
-  /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted/i;
+  /\b(un)?read(ing)?\b|unknown|(not|isn’t|aren’t) known|couldn|loading|check(ing|ed)|unconfirmed|a moment|can’t be (ruled|read|shown)|fresh|not counted|still looking for/i;
 /** True whether or not anything was read. */
 const ANYWAY =
   /^Not (moved|sent|credited): |\?$|^Stop # not placed yet\. |^The time, or a move of every price|^Only dollars can be sent from here\. |^(I can’t answer that yet|Nothing is sent yet\.|Only your own money|Open your wallet first to sign\..*|The account changed\. Nothing was sent\.|Nobody can tell you that|We give no advice .*|(Bitcoin|Ethereum|Solana) never (rose|fell) # or more from the daily open in the last ~\.|It waits until the price is there\. Nothing is traded before that\.|We watch until .* Then we ask you: nothing is sent without your yes\.|(If the stop loss only fills at|.*# if it only fills at) #|The exchange isn’t reporting how much you can withdraw, .*|Waiting for the day’s price range\. You can set a stop yourself\.|Digital money that no company .*|There will never be more than # million of them\.|If everything goes to zero, you lose #|SOL has no stop loss at the exchange\. .*)$/;

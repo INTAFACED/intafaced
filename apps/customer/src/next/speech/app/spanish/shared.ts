@@ -37,7 +37,7 @@ export default {
   'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',
-  'A fast market can make it more.': 'En un mercado rápido puede ser más.',
+  'In a fast market the loss can be larger.': 'En un mercado rápido, la pérdida puede ser mayor.',
   'Buy Bitcoin from {LEAST}. If the price falls {falls}, it sells by itself. You see what that costs before you buy.':
     'Compra Bitcoin desde {LEAST}. Si el precio baja {falls}, se vende solo. Ves cuánto cuesta eso antes de comprar.',
   'Buy Bitcoin': 'Comprar Bitcoin',

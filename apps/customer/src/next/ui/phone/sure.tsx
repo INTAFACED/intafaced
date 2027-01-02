@@ -401,7 +401,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             {v.value ? fact('Order value', cash(v.value)) : null}
             {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
           </div>
-          <p className="note">A fast market can make it more.</p>
+          <p className="note">In a fast market the loss can be larger.</p>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
             {figures}

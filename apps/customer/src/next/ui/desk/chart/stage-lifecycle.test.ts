@@ -118,7 +118,8 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     orders: live([]),
     fills: live([]),
   });
-  const shell = partial<ContextType<typeof Shell>>({ market: m.id, settings: { volume: false, rail: false, levels: true } });
+  const tell = vi.fn();
+  const shell = partial<ContextType<typeof Shell>>({ tell, market: m.id, settings: { volume: false, rail: false, levels: true } });
   const hands = partial<Hands>({ held: live(null) });
   const host = document.createElement('div');
   document.body.append(host);
@@ -221,8 +222,12 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     expect(beside.drawings).toEqual(coloured);
     act(() => void note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(document.activeElement).toBe(canvases[1]);
+    // From any button of the chart it is the chart's: an interval is pressed there, and undone from there.
     plot.querySelector<HTMLButtonElement>('[aria-label="Draw"]')!.focus();
-    expect(undo({ ctrlKey: true })).toBe(false);
+    expect(undo({ ctrlKey: true })).toBe(true);
+    expect(beside.drawings).toEqual(withLevel);
+    expect(undo({ ctrlKey: true, key: 'y', code: 'KeyY' })).toBe(true);
+    expect(beside.drawings).toEqual(coloured);
 
     press('.picked [aria-label="Remove"]');
     expect(beside.drawings).toEqual(drawn);
@@ -231,6 +236,7 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     expect(beside.drawings).toEqual(coloured);
     expect(undo({ ctrlKey: true, shiftKey: true })).toBe(true);
     expect(beside.drawings).toEqual(drawn);
+    expect(tell).toHaveBeenLastCalledWith('Redo · Level removed');
   } finally {
     act(() => root.unmount());
     host.remove();

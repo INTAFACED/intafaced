@@ -71,7 +71,7 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   service refuses to let anybody join, accept terms or place an order here (`member.only_in_the_app`), so no order leaves from it and no wallet
   lives on its page. Leaders sign in and read their pay. Whoever is in a group can still leave here and end the fee.
 - **It still reads the test network and nothing else.** The switch opens no network. The real one waits for the lock that the founders open
-  (project-state#6129), and until then there is no real pay to show. `/ready` and the page name the network.
+  (project-state#6129), and until then there is no real pay to show. The page names the network.
 - Practice refuses to start beside it.
 
 `test/e2e/production.test.ts` and `src/env.test.ts` hold this.
@@ -138,7 +138,8 @@ their whole address. No name may read like INTAFACED or Hyperliquid, also with a
 
 ## Changing to a new version
 
-Run the migrations, start the new version, and stop the old one when `/ready` of the new one is fine. In between two copies run, and
+Run the migrations, start the new version, and stop the old one when `/ready` of the new one is fine (it says yes or no, and the log says why not).
+In between two copies run, and
 that is tested (`test/e2e/two-copies.test.ts`, `two-copies-share.test.ts`): no order goes out after somebody was told that nothing was sent, and both share one count of
 the requests in the database.
 
