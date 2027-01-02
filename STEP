@@ -1,1 +1,2 @@
-print(await figs('MM open')); print('at end',await who()); await M.getByRole('button',{name:/^Your wallet/}).last().click(); await M.waitForTimeout(1800); print((await M.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
+globalThis.day=async()=>{await M.goto('https://app.local-test.invalid/home'); await UN(M,/Everything you have \$/,12); await M.waitForTimeout(2500); const h=await S(M,9000); return now()+' '+h.match(/Everything you have.{0,40}/)?.[0]+' | '+h.match(/Ethereum [+−]?\$[\d.]+ \S+/)?.[0];};
+for(const w of [/^INTAFACED/,/^MetaMask/,/^INTAFACED/]){print(await toW(w)); print(await day());}
