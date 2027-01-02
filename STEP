@@ -1,6 +1,4 @@
-await page.getByRole('tab',{name:'From my wallet'}).click(); await page.getByRole('tab',{name:'Recurring'}).click(); await page.waitForTimeout(2500);
-await page.getByRole('textbox',{name:/You pay/}).fill('20'); await page.waitForTimeout(3000);
-print((await kit.pressable(page)).slice(0,900));
+await page.getByRole('textbox',{name:/Each order/}).fill('20'); await page.getByRole('button',{name:'4 times'}).click(); await page.waitForTimeout(2000);
 await t.snap('recurring');
-const v = page.getByRole('button',{name:/Verify your wallet/});
-if (await v.count()) { await v.click(); await page.waitForTimeout(8000); print('after verify', (await kit.pressable(page)).slice(0,900)); await t.snap('recurring2'); }
+await page.getByRole('button',{name:/Verify your wallet/}).click(); await page.waitForTimeout(8000);
+print('after verify', (await kit.pressable(page)).slice(0,1200)); await t.snap('recurring2');
