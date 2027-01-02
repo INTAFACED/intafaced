@@ -1008,3 +1008,19 @@ it('the foot of that list is Spanish too', () => {
 
 // Catches: two fields of a payment under one name, who gets it and what it is for.
 it('names who is paid and what it is for apart', () => expect([said.whole('To'), said.whole('For')]).toEqual(['Para', 'Concepto']));
+
+// Catches: "Created 18:43" in English beside "Gestionar enlace", because what was made today has a time there and no date (#23669).
+it('says in Spanish when a payment link was made and until when one can pay, on a day and today', () => {
+  for (const [en, es] of [
+    ['Created 2 Jan', 'Creado el 2 ene'],
+    ['Created 18:43', 'Creado a las 18:43'],
+    ['Not paid. Can be paid until 2 Jan', 'No pagado. Se puede pagar hasta el 2 ene'],
+    ['Not paid. Can be paid until 18:43', 'No pagado. Se puede pagar hasta las 18:43'],
+    [
+      'Cancel? Nothing more is charged, and you have access until 18:43.',
+      '¿Cancelar? No se cobra nada más, y tienes acceso hasta las 18:43.',
+    ],
+    ['Nothing after it is charged, and you have access until 18:43.', 'Después no se cobra nada, y tienes acceso hasta las 18:43.'],
+  ])
+    expect(said(en!)).toBe(es);
+});
