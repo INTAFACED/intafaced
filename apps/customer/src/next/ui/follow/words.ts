@@ -1,6 +1,7 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
 import { stepsInCents } from '@intafaced/follow-contract/cents';
 import { noBetter, noLess, percentOf, usd } from '../../base/cents.ts';
+import { withoutDoubt } from '../../base/command/field-number.ts';
 import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
@@ -719,7 +720,7 @@ export function wrongWords(text: string): string | null {
 }
 export const termsWords = (t: FollowTerms): string =>
   // Also said while somebody types the amount: "" and "2500." are none yet, and stand as they were typed.
-  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${t.money}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', open positions included' : ''}${t.size === 'theirs' ? ', relative size matched' : ''}${t.stop === null ? '' : `, a stop loss ${percent(t.stop)} away`}`;
+  `${isDec(t.money) ? dollars(t.money) : t.money ? `$${withoutDoubt(t.money)}` : 'no amount yet'}, ${many(t.days, 'day')}, ${lateWords(t.delaySeconds).toLowerCase()}${t.atStart === 'join' ? ', open positions included' : ''}${t.size === 'theirs' ? ', relative size matched' : ''}${t.stop === null ? '' : `, a stop loss ${percent(t.stop)} away`}`;
 /** The same in a narrow row, where two looks at one trader have to differ at a glance. */
 export const rowTerms = ({ money, days, delaySeconds: s, atStart, size: large, stop }: FollowTerms): string =>
   [
