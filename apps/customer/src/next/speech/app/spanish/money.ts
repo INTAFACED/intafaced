@@ -308,6 +308,10 @@ export default {
   'Bill tested as due now. Estimate only. Nothing moves.': 'Factura probada como si venciera ahora. Solo una estimación. No se mueve nada.',
   'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.':
     'Las facturas se pagan desde Spending, y ahí todavía no hay nada. Pasa dólares y luego aparta una.',
+  'Bills are paid from Spending, and you have none yet. Nothing was set aside.':
+    'Las facturas se pagan desde Spending, y todavía no tienes. No se apartó nada.',
+  'Bills are only set aside from Spending. You spend from your own wallet.':
+    'Las facturas solo se apartan desde Spending. Tú gastas desde tu propia billetera.',
   'Bills you have set aside keep their dates.': 'Las facturas que apartaste mantienen sus fechas.',
   'Borrower defaults': 'El prestatario no paga',
   'Bought this on another device? Connect the wallet you paid with.':

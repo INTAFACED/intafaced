@@ -505,7 +505,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {preview ? <Terms {...preview} /> : null}
       {both && own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
-      {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
+      {/* One thing went wrong, so one sentence says it: what came of the hold, or else that nothing can be read. */}
+      {asked.lost !== null && !bad ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen || own.halted ? <p className="rk-warn">{frozen ? FROZEN : HALTED}</p> : null}
       {notNow && !own.halted && !(isOwn && costs && own.tooMuch(costs)) ? <p className="rk-warn">{NOT_NOW}</p> : null}
       {lacks && !settling ? (
@@ -513,7 +514,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
-      {isOwn && ownNo && !lacks && !own.halted ? (
+      {isOwn && ownNo && !lacks && !own.halted && asked.lost === null ? (
         <p className="rk-warn" role="status">
           {ownNo}
         </p>

@@ -91,12 +91,12 @@ export function heldLine(held: HeldBack, mark: Dec | null, market: Pick<Market, 
   const { rule, side, size, price: then, at } = held;
   const worth = usd(str(centsDown(times(dec(size)!, dec(then)!))));
   const order = `${market.base} ${side} of ${worth} at $${price(then, market.priceStep(then))}`;
-  const way = side === 'short' ? 'higher' : 'lower';
+  const less = side === 'short' ? `sells for ${usd(by)} more` : `costs ${usd(by)} less`;
   const what = rule === 'done' ? `You were done for now, so your ${order} didn’t go out.` : `Your daily limit held back your ${order}.`;
   return {
     id: `held:${at}`,
     moment: 'held',
-    words: `${what} The price is now ${usd(by)} ${way} for it.`,
+    words: `${what} The price is now $${price(mark, market.priceStep(mark))}: the same size ${less}.`,
     button: 'OK',
     press: { open: 'dismiss' },
     stake: by,
@@ -105,7 +105,7 @@ export function heldLine(held: HeldBack, mark: Dec | null, market: Pick<Market, 
       { name: 'price then', amount: then, unit: 'price' },
       { name: 'price now', amount: mark, unit: 'price' },
       { name: 'size', amount: size, unit: 'size' },
-      { name: `${way} now`, amount: by, unit: 'USDC' },
+      { name: side === 'short' ? 'sells for more now' : 'costs less now', amount: by, unit: 'USDC' },
     ],
     market: held.market,
     side,

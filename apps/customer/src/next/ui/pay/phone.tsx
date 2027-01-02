@@ -556,6 +556,8 @@ export const PhoneSurePay = (p: { draft: PayDraft; at: number; simulated?: true 
   </Anew>
 );
 function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const shop = simulated || ('supplier' in draft && draft.supplier),
     open = useOpens(),
     speech = useSpeech(),
@@ -630,7 +632,13 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
             {s.step.words}
           </button>
         ) : (
-          <Hold thumb off={!s.ready || s.state !== 'read'} why={s.missing ? say('Accept the line above first.') : undefined} go={s.go}>
+          <Hold
+            thumb
+            off={!s.ready || s.state !== 'read'}
+            unsent={s.state === 'read' ? unsent : undefined}
+            why={s.missing ? say('Accept the line above first.') : undefined}
+            go={s.go}
+          >
             {say(s.state === 'read' ? (draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay') : GOING[s.state])}
           </Hold>
         )}

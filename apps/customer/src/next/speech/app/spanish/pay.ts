@@ -673,6 +673,8 @@ export default {
   '{bill}, {tip} is your tip.': '{bill}, {tip} son tu propina.',
   '{bill}, the shop adds {charge}, and {tip} is your tip.': '{bill}, la tienda suma {charge}, y {tip} son tu propina.',
   'The price can’t be read right now. Nothing was paid.': 'Ahora no se puede leer el precio. No se pagó nada.',
+  'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.':
+    'Se perdió la conexión antes de que firmara tu billetera. No se pagó nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
   'One payment to a shop can be {dollars} at most.': 'Un pago a una tienda puede ser de {dollars} como máximo.',
   'Your daily limit is used up.': 'Tu límite diario está agotado.',
   'Your wallet is {usd} short.': 'A tu billetera le faltan {usd}.',
