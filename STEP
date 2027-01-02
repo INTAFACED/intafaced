@@ -1,4 +1,8 @@
-const g = globalThis.gp; await g.bringToFront();
-await g.getByRole('button',{name:'Use a new wallet with $500'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,8000));
-await g.screenshot({path:'/tmp/v6140/gh-pics/guest-wallet.png', animations:'disabled', timeout:15000}).catch(()=>{});
-return (await g.locator('body').innerText()).slice(0,800)+'\n'+(await g.locator('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')))).join(' | ');
+const g = globalThis.gp;
+const p = g.getByRole('button',{name:'Pay $23.45'});
+await p.dispatchEvent('click'); await new Promise(r=>setTimeout(r,2500));
+await p.dispatchEvent('click',{},{timeout:1500}).catch(()=>{});
+const seq=[];
+for (let i=0;i<5;i++){ await new Promise(r=>setTimeout(r,4000)); seq.push((await g.locator('main').first().innerText()).replace(/\n+/g,' | ').slice(0,500)); if(/Received|Paid ·|Receipt/.test(seq.at(-1))) break; }
+await g.screenshot({path:'/tmp/v6140/gh-pics/guest-paid.png', animations:'disabled', timeout:15000}).catch(()=>{});
+return seq.join('\n---\n')+'\n'+(await g.locator('button,a').allInnerTexts()).join(' | ');
