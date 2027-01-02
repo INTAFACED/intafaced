@@ -1,7 +1,12 @@
+await t.snap('coin1');
+const dlg = (await page.locator('body').innerText());
+const coin = dlg.slice(Math.max(0, dlg.lastIndexOf('Set price alert') - 1200));
+await page.getByRole('button', { name: 'Close' }).last().click();
+await page.waitForTimeout(800);
 await page.keyboard.press('Escape');
 await page.getByRole('tab', { name: 'Activity' }).first().click();
 await page.waitForTimeout(4000);
 await t.snap('made1');
 const body = await page.locator('body').innerText();
 const i = body.indexOf('Made by');
-return { made: body.slice(i, i+200), today: body.match(/BTC sold[\s\S]{0,60}/g) };
+return { coin, made: body.slice(i, i+200), today: body.match(/BTC sold[\s\S]{0,60}/g) };
