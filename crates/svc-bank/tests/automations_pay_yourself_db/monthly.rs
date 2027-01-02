@@ -716,3 +716,61 @@ fn a_skip_a_stop_and_a_payment_in_doubt_never_say_that_a_bill_expired() {
         assert_eq!(missed(&k), vec![], "{end}");
     }
 }
+
+/// A monthly rent has one notice for all of its months. What svc-notify says of it holds for each of them.
+#[test]
+fn a_monthly_rent_waits_until_its_owner_had_a_day_and_every_later_month_goes_on_its_own() {
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    let notify = super::heard::Notify::default();
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        hears: Some(Box::new(notify.clone())),
+        ..Wiring::none()
+    });
+    k.money().fund(HOLDER, None, "USDC", "5000");
+    CLOCK.set(at("2027-01-30T12:00:00Z"));
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&uuid(), &payee, "120000"),
+    )
+    .ok();
+    let told = |k: &Kit| {
+        k.bus
+            .sent()
+            .iter()
+            .filter(|e| e.0 == "intafaced.bank.new_payee_bill.created")
+            .count()
+    };
+    let sent = |k: &Kit| -> i64 {
+        k.db.client()
+            .query_one(
+                "SELECT count(*) FROM bank.dated_bills WHERE sent_at IS NOT NULL",
+                &[],
+            )
+            .unwrap()
+            .get(0)
+    };
+    assert_eq!((told(&k), sent(&k)), (1, 0));
+    // Nobody heard of it. So its day runs anew, with a notice of its own.
+    notify.says(Ok(None));
+    run(&k, "2027-01-31T12:00:00Z");
+    assert_eq!((told(&k), sent(&k)), (2, 0));
+    run(&k, "2027-02-01T11:59:59Z");
+    assert_eq!((told(&k), sent(&k)), (2, 0));
+    notify.says(Ok(Some("2027-01-31T12:00:01Z")));
+    run(&k, "2027-02-01T12:00:00Z");
+    assert_eq!((told(&k), sent(&k)), (2, 1));
+    notify.says(Err("nobody has to be asked a second time"));
+    run(&k, "2027-02-27T23:10:00Z");
+    run(&k, "2027-02-27T23:11:00Z");
+    assert_eq!((told(&k), sent(&k)), (2, 2));
+}
