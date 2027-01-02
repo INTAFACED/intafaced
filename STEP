@@ -1,1 +1,1 @@
-for(const p of [X,H,K]) await p.goto('about:blank').catch(()=>{}); await kit.clock('2027-01-03T14:16:00Z'); await X.waitForTimeout(7000); print(await LIM(X)); await GO(H,'/my/card',/shared with you/,12); await H.waitForTimeout(3000); print('HOLDER '+((await S(H,9000)).match(/Cards shared with you.{0,140}/)||[])[0]);
+globalThis.ol=await kit.another('laptop','older',{older:true}); globalThis.E=ol.page; E.setDefaultTimeout(9000); await GO(E,'/my/pay',/You can/,12); await E.waitForTimeout(2000); print((await S(E,260,60)));
