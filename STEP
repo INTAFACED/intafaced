@@ -1,6 +1,6 @@
 const s = Date.now();
-await me.page.getByText('Open the desk', { exact: true }).click({ timeout: 8000 });
+await me.page.mouse.click(1382, 253);
 await me.page.waitForTimeout(700);
 const d = Date.now() - s;
-await me.snap('11');
+await me.snap('12');
 return [d, Date.now() - s];
