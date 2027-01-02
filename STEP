@@ -1,0 +1,16 @@
+await page.setViewportSize({width:1710,height:1107});
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close'}).first().click({timeout:1500}).catch(()=>{});
+await page.getByText('Desk',{exact:true}).last().click({timeout:5000}).catch(()=>{});
+await page.waitForSelector('.workArea .chart canvas',{timeout:20000}); await page.waitForTimeout(3000);
+const c=page.locator('.workArea .chart').first();
+const said=()=>page.evaluate(()=>document.querySelector('.deskSaid span')?.textContent??'');
+const key=async(k)=>{await page.keyboard.press(k); await page.waitForTimeout(500); print(k.padEnd(14),'|',await said());};
+const select=async()=>{const b=await c.locator('canvas').last().boundingBox(); await page.mouse.click(b.x+b.width*0.15,b.y+b.height*0.3);};
+await select();
+await c.getByText('Indicators',{exact:true}).click(); await page.waitForTimeout(600);
+await page.keyboard.type('macd',{delay:30}); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(500); await page.keyboard.press('Escape');
+await c.locator('.intervals').getByText('15m',{exact:true}).click(); await page.waitForTimeout(500);
+await key('Control+z'); await key('Control+z'); await t.snap('laptop-undo');
+await key('Control+y'); await key('Control+y');
+await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(2500);
+await select(); await key('Control+z'); await t.snap('wide-undo'); await key('Control+z');
