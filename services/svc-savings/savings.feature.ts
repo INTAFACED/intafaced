@@ -32,6 +32,7 @@ export default {
     'services/svc-savings/test/taken-back.test.ts',
     'services/svc-savings/test/another-wallet.test.ts',
     'services/svc-savings/test/which-contract.test.ts',
+    'services/svc-savings/test/off-for-good.test.ts',
     'apps/customer/src/next/live/rooms/savings/savings.test.ts',
   ],
 };
