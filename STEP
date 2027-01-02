@@ -1,9 +1,5 @@
 const r=[];
-await page.bringToFront();
-await kit.clock('2027-01-02T08:00:40Z'); await page.waitForTimeout(45000);
-await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(8000);
-const idea = page.locator('button:visible, a:visible',{hasText:/Buy the dip|Buy BTC when it falls/}).last();
-if (await idea.count()) { await idea.click().catch(()=>{}); await page.waitForTimeout(5000); }
-await t.snap('48-idea-after-check');
-r.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await page.locator('button:visible, a:visible',{hasText:/See how it does/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
+await t.snap('49-idea-running');
+const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); r.push(s.slice(0,1500));
 return r.join('\n');
