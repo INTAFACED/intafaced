@@ -1,2 +1,4 @@
-await b.page.goto('about:blank'); await b.page.goto(link); await new Promise(r=>setTimeout(r,6000));
-await b.snap('b-collect2'); print(b.page.url().split('#')[0]); print(JSON.stringify(await kit.pressable(b.page)).slice(-400));
+await b.page.getByRole('button',{name:'Take $30 Enter'}).click(); await new Promise(r=>setTimeout(r,12000));
+await b.snap('b-took'); print((await b.page.locator('body').innerText()).slice(-700));
+await t.go('/money'); await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(4000);
+await t.snap('a-collected'); const all = await page.locator('body').innerText(); print('--- sender'); print(all.slice(all.indexOf('Between you'), all.indexOf('Between you')+400)); print(all.slice(all.indexOf('You can spend'), all.indexOf('Everything you have')));
