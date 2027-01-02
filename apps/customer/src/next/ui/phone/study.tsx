@@ -28,6 +28,7 @@ import { takes } from './finger.tsx';
 import type { Any } from './opens.ts';
 import { BehindSheet } from './pool.tsx';
 import { PhoneStage, phoneInks } from './study-stage.ts';
+import { staysFor } from '../../base/renews.ts';
 import { thumb } from './study-thumb.ts';
 import type { Choice, Pen, StudyStep } from './study-way.ts';
 import type { Spot } from './there.tsx';
@@ -87,6 +88,8 @@ export function Study({ id, m, name, step, studies, volume, sessions, own, spot,
     vs: ALONE,
     profile: sessions ? 'sessions' : undefined,
   };
+  // How far somebody moved it stands nowhere else.
+  useEffect(() => staysFor(() => stage?.looks() !== undefined && stage !== null), [stage]);
   const was = setup.current;
   if (!was || was.iv !== next.iv || was.volume !== next.volume || was.profile !== next.profile || was.studies !== next.studies)
     setup.current = next;

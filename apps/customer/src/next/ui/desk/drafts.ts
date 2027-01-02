@@ -249,6 +249,8 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
       const visible = tickets.get(market);
       return [...((visible?.size ? visible : hiddenTickets.get(market))?.keys() ?? [])];
     },
+    /** Something that a hand typed stands in one of them. */
+    any: () => [...all.values()].some((seats) => seats.size > 0),
     has: (market: MarketId) => !!tickets.get(market)?.size,
     /** Another account, copy or practice run: nothing that was typed for the last one stays, also not in the ticket that stands. */
     belongs: (next: Whose) => {
