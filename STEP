@@ -1,8 +1,9 @@
 const out = [];
 const f = await kit.another('laptop', 'second');
 await f.page.goto(new URL('/money', f.page.url()).href); await f.page.waitForTimeout(8000);
+await f.page.getByRole('tab', { name: 'People' }).click(); await f.page.waitForTimeout(3000);
 const handle = /@(trader_\w+)/.exec(await f.page.locator('body').innerText())?.[1];
-await f.page.getByText('Let others find me').first().click(); await f.page.waitForTimeout(4000);
+const find = f.page.getByText('Let others find me'); if (await find.count()) { await find.first().click(); await f.page.waitForTimeout(4000); }
 const lt = await open('laptop'); const p = lt.page;
 await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(6000);
 await p.getByRole('tab', { name: 'People' }).click(); await p.waitForTimeout(1500);
