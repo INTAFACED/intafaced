@@ -1,0 +1,11 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.long('BTC', 1000);
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.locator('.offers').getByRole('button', { name: /Buy/ }).first().click();
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: '$500', exact: true }).last().click();
+await page.waitForTimeout(800);
+await page.getByRole('button', { name: /^Review/ }).last().click();
+await page.waitForTimeout(2000); await t.snap('review');
+const last = page.getByRole('button', { name: /^(Hold|Confirm|Buy)/ });
+print(await last.evaluateAll((x) => x.filter((e) => e.offsetParent).map((e) => e.textContent)));
