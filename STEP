@@ -1,9 +1,5 @@
-const out = [];
-await page.goto(new URL('/money', page.url()).href);
-for (let i = 0; i < 16; i++) { const b = await page.locator('body').innerText(); out.push([i*250, /\bSpending\b/.test(b), /still loading/i.test(b), b.length]); await page.waitForTimeout(250); }
-await t.draws(5);
-await t.go('/money');
-await page.getByRole('button', { name: 'People' }).first().click().catch(e=>out.push(e.message.slice(0,200)));
+await t.go('/money'); await t.draws(5);
+await page.getByRole('button', { name: /Ethereum 0\.001/ }).first().click();
 await page.waitForTimeout(1500);
-const b = await page.locator('body').innerText();
-return { out, tail: b.slice(-1400), press: await kit.pressable(page) };
+await t.snap('eth');
+return { press: (await kit.pressable(page)).slice(0,3000), body: (await page.locator('body').innerText()).slice(-900) };
