@@ -683,3 +683,13 @@ it('what stands there before the app does is said too', async () => {
   document.body.innerHTML = '';
   document.documentElement.lang = 'en';
 });
+
+// Catches: an English sentence in a Spanish list, where somebody looks for a payment that they just made.
+it.each([
+  ['Still catching up, so newer transfers are missing.', 'Todavía nos estamos poniendo al día, así que faltan transferencias recientes.'],
+  ['Still catching up, so newer transfers are missing', 'Todavía nos estamos poniendo al día, así que faltan transferencias recientes'],
+  ['Transfers can’t be read right now.', 'Ahora no se pueden leer las transferencias.'],
+  ['No transfers yet.', 'Todavía no hay transferencias.'],
+])('the list of transfers says in Spanish what it knows: %s', (en, es) => {
+  expect(said(en)).toBe(es);
+});

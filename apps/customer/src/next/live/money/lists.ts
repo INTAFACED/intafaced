@@ -4,7 +4,15 @@ import type { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-proc
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
-import { APP_CHAIN_ID, createExplorerApi, doorIn, nativeCurrency, networkLabel, type DoorIn } from '../../../features/protocol/plain';
+import {
+  APP_CHAIN_ID,
+  createExplorerApi,
+  doorIn,
+  isBehind,
+  nativeCurrency,
+  networkLabel,
+  type DoorIn,
+} from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { still } from '../../base/known';
@@ -101,6 +109,8 @@ export interface Passage {
   readonly from: Time | null;
   /** The last block that is in the list. The wallet itself is read apart from it, and can be ahead. */
   readonly whole?: number;
+  /** The list ends clearly before the network's newest block: what moved since is missing. `unread`: so it was last, and nobody can say how far it is now. */
+  readonly behind?: true | 'unread';
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -203,6 +213,7 @@ const passageOn = perKey((key) => {
             chainId,
             from: asOfHeight === null ? null : reach,
             ...(asOfHeight === null ? {} : { whole: asOfHeight }),
+            ...(isBehind(now.data) ? { behind: true as const } : {}),
             coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),
@@ -564,9 +575,10 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const sent = take(departed(get), 'trading', `Your transfers to others ${trading}`);
   const beside = take(apart(get), 'trading', `Rewards, and transfers with sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
-  const passed = wallets.flatMap(
-    ({ name, chainId, now }) => take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId }) ?? [],
-  );
+  const passed = wallets.flatMap(({ name, chainId, now }): Passage[] => {
+    const one = take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId });
+    return !one ? [] : [one.behind && !(has(now) && !now.late) ? { ...one, behind: 'unread' } : one];
+  });
   const bank = spendingKept(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
   const into = bank ? take(intoSpending(get), 'spending', 'The deposit address of Spending couldn’t be read') : null;

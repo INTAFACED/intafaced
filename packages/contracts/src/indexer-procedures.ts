@@ -119,6 +119,11 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
     asOf: z.string(),
     /** Null when nothing here reads this network: then no row is not the same as nothing moved. */
     asOfHeight: z.number().int().nullable(),
+    /**
+     * The network's newest block, as it was seen last. While `asOfHeight` is far below it, newer transfers are missing from `rows`. Null: not seen yet.
+     * Left out: this network isn't followed block by block, or the service is older than this field.
+     */
+    networkHeight: z.number().int().nullable().optional(),
     /** Only on a network read wallet by wallet: the coins looked for, and the unix second it looks back to. */
     coverage: z.object({ tokens: z.array(z.string()), since: z.number().int() }).optional(),
   }),

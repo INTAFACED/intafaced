@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { CATCHING_UP } from '../../base/still-loading.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -74,6 +75,9 @@ it('says why the total over the list is gone while a payment is still being read
     expect(head({ coming: [why] })).toContain(why);
     expect(head({ coming: ['Your funding at the exchange couldn’t be read'] })).toContain('Loading one more list');
     expect(head({ sums: partial<Sums>({ in: '68000', out: '0', fees: '0', lines: 1 }) })).toBe('Recent transfers$68,000.00 came in');
+    // What is there stands, and beside it that newer ones are missing.
+    expect(head({ coming: ['Your funding at the exchange couldn’t be read', CATCHING_UP] })).toContain(CATCHING_UP);
+    expect(box.textContent).toContain('Moved to trading');
     // Without a line the list says it, and once is enough.
     expect(head({ lines: [], coming: [why] })).toBe('Recent transfers');
     expect(box.textContent).toContain('Loading transfers…');

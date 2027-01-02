@@ -1,7 +1,7 @@
 import { INDEXER_EXPLORER_ADDRESS_TXS, type ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { expect, it } from 'vitest';
 import { createApiClient } from '../../../shared/api';
-import { createExplorerApi } from './explorer-api';
+import { createExplorerApi, isBehind } from './explorer-api';
 
 const WALLET = `0x${'a'.repeat(40)}`;
 const hashOf = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
@@ -69,4 +69,16 @@ it.each([
     expect(now.data.nextCursor?.height ?? null).toBe(whole ? null : 3);
     expect(asked).toEqual(questions);
   }
+});
+
+// Catches: "No transfers yet" to somebody who had just paid five people, from a service that had read 75,849 blocks of 118,137 (the beta, 2 Jan 2027).
+it.each([
+  ['clearly behind the network', 75_849, 118_137, true],
+  ['nothing read so far', null, 118_137, true],
+  ['the network not seen yet', 75_849, null, true],
+  ['the newest block', 118_137, 118_137, false],
+  ['some blocks between two looks', 118_130, 118_137, false],
+  ['a service that doesn’t say it', 75_849, undefined, false],
+])('knows whether a list still misses newer transfers: %s', (_which, asOfHeight, networkHeight, behind) => {
+  expect(isBehind({ asOfHeight, networkHeight })).toBe(behind);
 });

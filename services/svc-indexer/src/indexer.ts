@@ -121,6 +121,7 @@ export class Indexer {
   #halted: HaltState | null = null;
   #lastError: SyncFailure | null = null;
   #lastPrunedHorizon: number | null = null;
+  #networkHeight: number | null = null;
 
   constructor(private readonly deps: IndexerDeps) {}
 
@@ -130,6 +131,11 @@ export class Indexer {
 
   get lastError(): SyncFailure | null {
     return this.#lastError;
+  }
+
+  /** The network's newest block as the last pass saw it. Null: none was seen since the start. */
+  get networkHeight(): number | null {
+    return this.#networkHeight;
   }
 
   resume(): void {
@@ -162,6 +168,7 @@ export class Indexer {
 
     const chainHead = await this.deps.source.head();
     if (!chainHead) return idleResult('no-chain', await this.deps.store.head());
+    this.#networkHeight = chainHead.height;
 
     const { source, store, batchSize = 200, startHeight = 0 } = this.deps;
 

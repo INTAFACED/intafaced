@@ -301,6 +301,9 @@ it.each([
   expect(waits).not.toContain(nothing);
   expect(waits).not.toContain('0 lines');
   expect(waits).toContain('Loading one more list.');
+  const behind = says(['Still catching up, so newer transfers are missing']);
+  expect(behind).not.toContain(nothing);
+  expect(behind).toContain('Still catching up, so newer transfers are missing.');
   expect(says()).toContain(nothing);
 });
 

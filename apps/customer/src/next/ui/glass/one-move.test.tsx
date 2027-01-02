@@ -297,6 +297,7 @@ test.each<[readonly string[] | undefined, string]>([
   [undefined, 'No transfers yet.'],
   [['Your deposits at the exchange couldn’t be read'], 'Transfers can’t be read right now.'],
   [['Older trades are still being read'], 'Loading transfers…'],
+  [['Still catching up, so newer transfers are missing'], 'Still catching up, so newer transfers are missing.'],
 ])('says that nothing moved only once every list was read (%s)', (coming, words) => {
   const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
   for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);

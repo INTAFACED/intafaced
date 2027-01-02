@@ -201,6 +201,7 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
             traced,
             asOf: new Date().toISOString(),
             asOfHeight: head?.height ?? null,
+            ...(ours ? { networkHeight: deps.indexer.networkHeight } : {}),
           };
         } catch (err) {
           throw toTrpcError(err);

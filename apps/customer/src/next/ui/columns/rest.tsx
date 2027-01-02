@@ -3,7 +3,7 @@
  * They used to stand above the lines, each on its own, and eight of them pushed the list away under the hand (a walk on the beta, 25 Dec 2026).
  */
 import { useState, type JSX } from 'react';
-import { stillLoading } from '../../base/still-loading.ts';
+import { CATCHING_UP, stillLoading } from '../../base/still-loading.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live } from '../../plug.ts';
 import type { Activity } from '../../plug/money.ts';
@@ -22,9 +22,11 @@ export const sinceWhen = (now: Known<unknown>): string | null =>
 
 /** What is still being asked for, in one sentence without its full stop. */
 export const stillComes = (coming: readonly string[]): string =>
-  coming.length === 1 && stillLoading(coming[0]!)
-    ? coming[0]!
-    : `Loading ${coming.length === 1 ? 'one more list' : `${coming.length} more lists`}`;
+  coming.includes(CATCHING_UP)
+    ? CATCHING_UP
+    : coming.length === 1 && stillLoading(coming[0]!)
+      ? coming[0]!
+      : `Loading ${coming.length === 1 ? 'one more list' : `${coming.length} more lists`}`;
 /** `seen`: what stands in the list where it can't answer yet. */
 export function Rest({ of, seen }: { of: Live<Activity>; seen?: Known<{ readonly gaps: readonly string[] }> }): JSX.Element | null {
   const now = useLive(of),

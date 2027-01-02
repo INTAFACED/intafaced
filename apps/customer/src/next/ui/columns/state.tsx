@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { missingOf } from '../../base/elsewhere.ts';
+import { CATCHING_UP } from '../../base/still-loading.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import { hadWords } from '../../base/locale.ts';
 import { gapLine, lacks } from '../../base/total.ts';
@@ -89,13 +90,15 @@ export function useNoMoves(none = 'No transfers yet.'): string | null {
   return useWhyOr(
     coming.some((x) => x.includes('couldn’t be read'))
       ? 'Transfers can’t be read right now.'
-      : coming.length
-        ? 'Loading transfers…'
-        : now?.lines.length
-          ? 'See Activity for your transfers.'
-          : now?.unconnected
-            ? 'This wallet isn’t connected for trading. Its trading transfers aren’t shown.'
-            : none,
+      : coming.includes(CATCHING_UP)
+        ? `${CATCHING_UP}.`
+        : coming.length
+          ? 'Loading transfers…'
+          : now?.lines.length
+            ? 'See Activity for your transfers.'
+            : now?.unconnected
+              ? 'This wallet isn’t connected for trading. Its trading transfers aren’t shown.'
+              : none,
     'What moved',
     [of],
   );
