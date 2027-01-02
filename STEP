@@ -1,7 +1,7 @@
 const f = globalThis.friend, fp = f.page;
-await fp.getByRole('textbox', { name: 'What for?' }).fill('TEST coffee'); await fp.waitForTimeout(3000);
-const b = fp.getByRole('button', { name: /^Show code for/ }); if (await b.isDisabled()) { await f.snap('code-off'); return 'still off: ' + (await fp.locator('body').innerText()).slice(-400); }
-await b.click(); await fp.waitForTimeout(8000); await f.snap('code');
-const txt = await fp.locator('body').innerText();
-const hrefs = await fp.locator('a[href]').evaluateAll(a=>a.map(x=>x.getAttribute('href')).filter(h=>/pay|till|link|\/p\//i.test(h)));
-return txt.slice(-600) + '\nhrefs ' + hrefs.length + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-6).join(' | ');
+await fp.evaluate(() => { window.__c = null; navigator.clipboard.writeText = async (x) => { window.__c = x; }; });
+await fp.getByRole('button', { name: 'Copy link' }).click(); await fp.waitForTimeout(1500);
+const link = await fp.evaluate(() => window.__c); globalThis.link = link;
+if (!link) return 'no link';
+const u = new URL(link); await page.goto(link); await page.waitForTimeout(12000); await t.snap('till-pay');
+return u.pathname.split('/').slice(0,3).join('/') + '\n' + (await page.locator('body').innerText()).slice(-600) + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-6).join(' | ');
