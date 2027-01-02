@@ -59,6 +59,11 @@ export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
 };
 
 const WINDOW_MS = 60_000;
+/** What exits, other orders and the short reads of pages needed in their busiest minute is kept for them so long after it. */
+const LEARNED_MS = 10 * 60_000;
+/** But no more than this share of the minute each, or nobody else would get anything. */
+const LEARNED_MOST = { exit: 0.35, order: 0.2, page: 0.25 } as const;
+type Learned = keyof typeof LEARNED_MOST;
 /** How soon a list that waits for others looks again. */
 const LIST_GAP_MS = 50;
 
@@ -67,6 +72,7 @@ interface Spent {
   weight: number;
   readonly user: string | null;
   readonly lane: VenueLane;
+  readonly isList?: boolean;
 }
 
 export interface BudgetRefusal {
@@ -74,11 +80,12 @@ export interface BudgetRefusal {
   readonly retryInMs: number;
 }
 
-const ownJob = (lane: VenueLane): boolean => lane === 'background' || lane === 'watch';
+const ownJob = (lane: VenueLane): lane is 'background' | 'watch' => lane === 'background' || lane === 'watch';
 
 export class WeightBudget {
   private readonly spent: Spent[] = [];
   private readonly waiting = new Map<string, number>();
+  private readonly busiest = new Map<Learned, { readonly weight: number; readonly atMs: number }>();
   /** Lists that are being read: what each may still add once its length is known. */
   private readonly lists = new Set<{ readonly lane: VenueLane; readonly mayAdd: number }>();
 
@@ -119,7 +126,11 @@ export class WeightBudget {
     lane: VenueLane,
     user: string | null,
     /** `wanted` is asked each time just before room is taken: a read nobody waits for any more takes none. */
-    { weight, wanted = () => true }: { readonly weight: number; readonly wanted?: () => boolean },
+    {
+      weight,
+      wanted = () => true,
+      isList = false,
+    }: { readonly weight: number; readonly wanted?: () => boolean; readonly isList?: boolean },
   ): Promise<{ ok: true; entry: Spent } | { ok: false; refusal: BudgetRefusal }> {
     const who = user === null ? null : user.toLowerCase();
     const startMs = this.clock().getTime();
@@ -131,8 +142,9 @@ export class WeightBudget {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
         const refusal = this.check(lane, who, weight);
         if (refusal === null) {
-          const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane };
+          const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane, ...(isList ? { isList } : {}) };
           this.spent.push(entry);
+          if (!isList) this.learn(lane);
           return { ok: true, entry };
         }
         lastRefusal = refusal;
@@ -178,7 +190,7 @@ export class WeightBudget {
     const list = { lane, mayAdd: Math.max(0, most - weight) };
     this.lists.add(list);
     const done = () => void this.lists.delete(list);
-    const admitted = await this.admit(lane, user, { weight, wanted });
+    const admitted = await this.admit(lane, user, { weight, wanted, isList: true });
     if (!admitted.ok) done();
     return { admitted, done };
   }
@@ -192,7 +204,9 @@ export class WeightBudget {
     const own = lane === 'background' ? mayAdd(['background']) : 0;
     if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
     const all = mayAdd(['exit', 'order', 'person', 'watch', 'background']);
-    return this.used() + all + most > this.roomFor(lane);
+    // Balances, positions and open orders go before what somebody did.
+    const before = lane === 'person' ? this.stillFor('page') : 0;
+    return this.used() + all + most > this.roomFor(lane) - before;
   }
 
   share(user: string, lane: 'exit' | 'order' | 'person' = 'person'): number {
@@ -209,6 +223,32 @@ export class WeightBudget {
    */
   sent(lane: VenueLane, user: string | null, weight: number): void {
     this.spent.push({ atMs: this.clock().getTime(), weight, user: user === null ? null : user.toLowerCase(), lane });
+    this.learn(lane);
+  }
+
+  /** Whether something could be asked for right now, without waiting. */
+  hasRoom(lane: VenueLane, user: string | null, weight: number): boolean {
+    return this.check(lane, user === null ? null : user.toLowerCase(), weight) === null;
+  }
+
+  private needed(of: Learned): number {
+    if (of !== 'page') return this.used({ lane: of });
+    return this.spent.reduce((sum, { lane, isList, weight }) => sum + (lane === 'person' && isList !== true ? weight : 0), 0);
+  }
+
+  private learn(lane: VenueLane): void {
+    if (ownJob(lane)) return;
+    const of = lane === 'person' ? 'page' : lane;
+    const [nowMs, weight, known] = [this.clock().getTime(), this.needed(of), this.busiest.get(of)];
+    if (known === undefined || weight >= known.weight || nowMs - known.atMs >= LEARNED_MS) this.busiest.set(of, { weight, atMs: nowMs });
+  }
+
+  /** What is still kept for one of them: what is set, or what they lately needed where that is more, without what they already had of it. */
+  private stillFor(of: Learned, floor = 0): number {
+    const known = this.busiest.get(of);
+    const isLately = known !== undefined && this.clock().getTime() - known.atMs < LEARNED_MS;
+    const kept = Math.max(floor, isLately ? Math.min(known.weight, this.budget.limit * LEARNED_MOST[of]) : 0);
+    return Math.max(0, kept - this.needed(of));
   }
 
   /** What a page of a person could still ask for in this minute. */
@@ -220,7 +260,7 @@ export class WeightBudget {
     const { limit, backgroundFloor, orderFloor, exitFloor = 0, watch = 0 } = this.budget;
     const keptFor = (other: VenueLane, floor: number) => (lane === other ? 0 : Math.max(0, floor - this.used({ lane: other })));
     // Somebody gets out before anybody else gets in.
-    const orders = lane === 'exit' ? 0 : keptFor('order', orderFloor) + keptFor('exit', exitFloor);
+    const orders = lane === 'exit' ? 0 : (lane === 'order' ? 0 : this.stillFor('order', orderFloor)) + this.stillFor('exit', exitFloor);
     return limit - keptFor('background', backgroundFloor) - orders - keptFor('watch', watch);
   }
 

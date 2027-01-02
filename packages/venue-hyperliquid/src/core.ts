@@ -24,7 +24,7 @@ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket }
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
-import { MONEY_READS, StandingAnswers } from './standing.js';
+import { MONEY_READS, OVER_TIME_READS, StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -73,6 +73,8 @@ const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundin
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
 const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
+/** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
+const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents']);
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -501,7 +503,7 @@ export abstract class HyperliquidCore {
             trades,
             clock: this.clock,
             lists: ['', ...new Set(options.perpDexs ?? [])],
-            spent: () => (this.weightBudget === null ? 0 : this.weightBudget.used() / this.weightBudget.budget.limit),
+            spent: () => this.fullness(),
           });
     this.onWeightMinute = options.onWeightMinute ?? null;
     this.onStreamed = options.onStreamed ?? null;
@@ -577,8 +579,9 @@ export abstract class HyperliquidCore {
     const type = String(body.type);
     const rare = RARE_READS.has(type);
     // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
-    // What an order is judged by is asked for: an account can also move where no trade tells of it.
-    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
+    // What an order is judged by is asked for: an account can also move where no trade tells of it. In a full minute it is judged by what is known
+    // to be true, because a close that waits costs more than it can know better.
+    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf()) && this.weightBudget?.hasRoom(this.laneOf(), user, 2) !== false;
     const seat = user === null || isJudged ? null : (this.seats?.of(user) ?? null);
     const stream = seat?.stream ?? (rare && withinMs === undefined ? null : this.marketStream);
     // Orders and fills arrive on separate channels. Confirm a reduced order with a read started after that order.
@@ -595,7 +598,7 @@ export abstract class HyperliquidCore {
     if (pushed !== undefined) this.keepPushed(key, { ...pushed, user, type });
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
+    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keptFor(type))) return kept.text;
     const trueMs = fresh || isJudged || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
     if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
       const text = this.textAt(body, kept, trueMs);
@@ -719,12 +722,14 @@ export abstract class HyperliquidCore {
     const approval = actionType !== undefined && APPROVALS.has(actionType);
     const order = actionType !== undefined && ORDER_ACTIONS.has(actionType);
     const changed: readonly string[] = [...(order ? [] : (named ?? RARE_READS)), ...(order || approval ? [] : ACCOUNT_HISTORY_READS)];
-    const drops = (type: string) => (NAMED_READS.has(type) ? changed.includes(type) : !approval);
+    const isOverTime = actionType === 'twapOrder' || actionType === 'twapCancel' || actionType === undefined;
+    const stays = (type: string) => this.standing !== null && order && !isOverTime && OVER_TIME_READS.has(type);
+    const drops = (type: string) => (NAMED_READS.has(type) ? changed.includes(type) : !approval && !stays(type));
     for (const u of forget) {
       const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
       for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
       this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
-      if (!approval) this.standing?.moved(u, this.clock().getTime());
+      if (!approval) this.standing?.sent(u, { isOverTime });
       this.seats?.sent(u);
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
@@ -790,6 +795,17 @@ export abstract class HyperliquidCore {
     return this.marks;
   }
 
+  /** So long an answer is good by itself. Fees and permissions, which an account changes once in months, last longer while the minute is full. */
+  private keptFor(type: string): number {
+    const keptMs = this.keepMs[type] ?? freshFor(type);
+    return SETTLED_READS.has(type) && this.fullness() >= 0.5 ? keptMs * 6 : keptMs;
+  }
+
+  /** How much of what one address may ask in a minute is spent, from 0 to 1. */
+  private fullness(): number {
+    return this.weightBudget === null ? 0 : this.weightBudget.used() / this.weightBudget.budget.limit;
+  }
+
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
@@ -801,7 +817,7 @@ export abstract class HyperliquidCore {
     if (this.kept.size >= 2_000)
       for (const [k, v] of this.kept) {
         const stands = v.user !== null && this.standing !== null && this.standing.trueUntil(k, v.user, { isAsked: false }) !== null;
-        if (!stands && now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
+        if (!stands && now - v.atMs >= this.keptFor(v.type)) this.kept.delete(k);
       }
     this.kept.set(key, { ...read, atMs: now, askedMs: askedMs ?? now });
   }

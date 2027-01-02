@@ -25,23 +25,33 @@ export interface FollowedTrades {
 const SILENT_MS = 10_000;
 /** A server of the exchange can be a little behind: an answer asked for so soon after a change may still be the one from before it. */
 const SETTLE_MS = 2_500;
+/** A trade so soon after an order of ours is that order's. */
+const OURS_MS = 10_000;
 /** A market that nobody needs is followed a little longer, because whoever closes often comes back. */
 const LEFT_MS = 120_000;
 /** Money and positions, which weigh 2: read again this often while there is room, and when there is hardly any. */
 const LIGHT_AGAIN_MS = [15_000, 150_000] as const;
-/** Lists, which weigh 20 and more. */
-const LIST_AGAIN_MS = [60_000, 1_200_000] as const;
+/** What is waiting at the exchange, which weighs 20. */
+const ORDERS_AGAIN_MS = [60_000, 1_200_000] as const;
+/** What somebody did. Every change of it is also one of their money, their orders or a trade, which are looked at sooner. */
+const PAST_AGAIN_MS = [600_000, 10_800_000] as const;
 /** From this share of the minute on it gets later, and at the other it is as late as it gets. */
 const ROOM = [0.3, 0.8] as const;
 
 /** External: funding is paid at the full hour. So long after it, it is in every answer. */
 const PAID_MS = 10_000;
+/** Once more after this, should the exchange have been behind. */
+const SURELY_PAID_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
 
 /** Positions and money. */
 export const MONEY_READS: ReadonlySet<string> = new Set(['clearinghouseState', 'spotClearinghouseState']);
 const ORDERS = 'frontendOpenOrders';
+/** Funding is paid at the full hour and at no other time. */
+const FUNDING = 'userFunding';
+/** Orders over time and their pieces. Somebody who never had one gets none by trading or by any other order. */
+export const OVER_TIME_READS: ReadonlySet<string> = new Set(['userTwapSliceFillsByTime', 'twapHistory']);
 const STATE = 'clearinghouseState';
 /** Answers that only a trade, an order or money that moves can change. */
 const STANDS = new Set([
@@ -50,9 +60,9 @@ const STANDS = new Set([
   'openOrders',
   'historicalOrders',
   'userFillsByTime',
-  'userTwapSliceFillsByTime',
-  'twapHistory',
   'userNonFundingLedgerUpdates',
+  FUNDING,
+  ...OVER_TIME_READS,
 ]);
 
 interface Answer {
@@ -60,6 +70,7 @@ interface Answer {
   readonly askedMs: number;
   /** Something that happened up to this moment is in it. An answer that was asked for can come from a server that is behind. */
   readonly knowsMs: number;
+  readonly isNone: boolean;
 }
 /** One list of markets of an account: the main one or a perp DEX. */
 interface Known {
@@ -78,6 +89,10 @@ interface Person {
   readonly known: Map<string, Known>;
   /** Answers asked for before this say nothing about now. */
   movedMs: number;
+  /** The same for orders over time: such an order of ours, or a trade that no order of ours explains. */
+  overTimeMs: number;
+  /** When we last sent something for them. */
+  sentMs: number;
   usedMs: number;
 }
 interface Followed {
@@ -117,7 +132,7 @@ export class StandingAnswers {
     const person = this.person(user);
     const last = person.answers.get(key);
     if (last !== undefined && last.askedMs > askedMs) return;
-    person.answers.set(key, { type, askedMs, knowsMs });
+    person.answers.set(key, { type, askedMs, knowsMs, isNone: text === '[]' });
     const said = type === ORDERS || MONEY_READS.has(type) ? saidBy(type, text) : undefined;
     if (said === undefined) return;
     const at = `${type}:${listOf(key)}`;
@@ -133,10 +148,22 @@ export class StandingAnswers {
     if (counts && !isSame && !isPaid) person.movedMs = askedMs;
   }
 
-  /** Something happened to this account at this moment: what was asked for before it, or right after it, no longer stands. */
-  moved(user: string, atMs: number): void {
+  /** We sent something for this account: what was asked for before it, or right after it, no longer stands. */
+  sent(user: string, { isOverTime }: { readonly isOverTime: boolean }): void {
     const person = this.people.get(user);
-    if (person !== undefined) person.movedMs = Math.max(person.movedMs, atMs + SETTLE_MS);
+    if (person === undefined) return;
+    person.sentMs = this.now();
+    this.moved(person, person.sentMs, isOverTime);
+  }
+
+  private moved(person: Person, atMs: number, isOverTime: boolean): void {
+    person.movedMs = Math.max(person.movedMs, atMs + SETTLE_MS);
+    if (isOverTime) person.overTimeMs = Math.max(person.overTimeMs, atMs + SETTLE_MS);
+  }
+
+  private traded(user: string, atMs: number): void {
+    const person = this.people.get(user);
+    if (person !== undefined) this.moved(person, atMs, atMs - person.sentMs >= OURS_MS);
   }
 
   /**
@@ -149,7 +176,13 @@ export class StandingAnswers {
     if (person === undefined || answer === undefined) return null;
     const now = this.now();
     if (isAsked) person.usedMs = now;
-    if (answer.knowsMs < person.movedMs || now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (answer.type === FUNDING) {
+      const sincePaidMs = answer.askedMs - hourOf(now);
+      return sincePaidMs >= SURELY_PAID_MS || (sincePaidMs >= PAID_MS && now - answer.askedMs < SURELY_PAID_MS) ? now : null;
+    }
+    if (now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (answer.isNone && OVER_TIME_READS.has(answer.type)) return answer.knowsMs < person.overTimeMs ? null : now;
+    if (answer.knowsMs < person.movedMs) return null;
     let untilMs = now;
     for (const list of this.of.lists) {
       const [state, orders] = [person.known.get(`${STATE}:${list}`), person.known.get(`${ORDERS}:${list}`)];
@@ -192,13 +225,13 @@ export class StandingAnswers {
     const known = this.people.get(user);
     if (known !== undefined) return known;
     this.tidy();
-    const person: Person = { answers: new Map(), known: new Map(), movedMs: 0, usedMs: this.now() };
+    const person: Person = { answers: new Map(), known: new Map(), movedMs: 0, overTimeMs: 0, sentMs: 0, usedMs: this.now() };
     this.people.set(user, person);
     return person;
   }
 
   private againMs(type: string): number {
-    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : LIST_AGAIN_MS;
+    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : type === ORDERS ? ORDERS_AGAIN_MS : PAST_AGAIN_MS;
     const full = Math.min(1, Math.max(0, (this.of.spent() - ROOM[0]) / (ROOM[1] - ROOM[0])));
     return soon + (late - soon) * full;
   }
@@ -216,7 +249,7 @@ export class StandingAnswers {
         followed.sinceMs ??= this.now();
         for (const { users, time } of trades)
           if (Array.isArray(users) && typeof time === 'number')
-            for (const user of users) if (typeof user === 'string') this.moved(user.toLowerCase(), time);
+            for (const user of users) if (typeof user === 'string') this.traded(user.toLowerCase(), time);
       },
       // It says so again, with `onTrades`, as soon as it follows once more.
       onRefusal: () => (followed.sinceMs = null),
