@@ -13516,10 +13516,10 @@ ui/phone/liquid.ts
   () uniform1f#1 → max·1
   () uniform3f#2 → high
   () uniform3f#3 → long
-  () uniform4f#4 → high
-  () → lost ×2 | last ×3 | high | long
+  () → lost ×2 | last ×3 | high | long | ahead ×3
   =H → round#0:high
   =dt → max·0 | max#1:min·80 | min#1:gap
+  =far → max·0 | max#1:min·1
   =gap → last
   =h → max·2
   =k → min#0:FINE
@@ -13527,6 +13527,7 @@ ui/phone/liquid.ts
   =moved → high
   =near → min#0:room ×2
   =px → min·1
+  =renderFlow → high
   =sh → max·2
   =sw → max·2
   =top → min#0:end
