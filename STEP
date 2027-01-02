@@ -1,0 +1,4 @@
+page.setDefaultTimeout(20000); await page.setViewportSize({ width: 1710, height: 980 });
+print(await t.ask('use my trades')); await page.waitForTimeout(1000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print((await page.locator('input:visible').evaluateAll((a) => a.map((x) => x.placeholder + '|' + x.getAttribute('aria-label')))).join('\n'));
+print((await page.locator('body').innerText()).match(/.{0,80}(lend|public address|use one|trades to|account of).{0,160}/gi)); print(await t.snap('1-copy'));
