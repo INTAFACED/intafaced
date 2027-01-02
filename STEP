@@ -1,5 +1,5 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Open the desk' }).click({ timeout: 8000 });
+await me.page.mouse.click(645, 222);
 await me.page.waitForTimeout(700);
 await me.snap('02');
 return Date.now() - s;
