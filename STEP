@@ -1,15 +1,14 @@
 const out = {};
 const dlg = () => page.locator('.summit dialog[open]');
-const bx = await page.getByRole('button',{name:'Walk away'}).boundingBox();
-await page.getByRole('button',{name:'Close half of BTC'}).click(); await page.waitForTimeout(900);
-await t.snap('l-half-review');
-out.text = (await dlg().allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,600);
-out.buttons = await dlg().locator('button').allInnerTexts();
+const c = dlg().getByRole('button',{name:/Confirm close half/});
+const b = await c.boundingBox();
+const posts=[]; page.on('request', r => { if (r.method()!=='GET' && /order|venue|close/i.test(r.url())) posts.push(r.method()+' '+new URL(r.url()).pathname); });
+// two presses on the yes, then Enter twice
+await page.mouse.click(b.x+b.width/2, b.y+b.height/2); await page.mouse.click(b.x+b.width/2, b.y+b.height/2); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+await page.waitForTimeout(6000);
+await t.snap('l-after-half');
+out.posts = posts;
+out.dialogs = await dlg().count();
 out.shut = await page.locator('[data-shut]').count();
-const where = () => page.evaluate(() => document.activeElement?.closest('dialog') ? 'in' : document.activeElement === document.body ? 'body' : 'OUT ' + document.activeElement?.textContent?.slice(0,30));
-const tabs=[]; for (let i=0;i<12;i++){ await page.keyboard.press('Tab'); tabs.push(await where()); }
-out.tabs = tabs.join(',');
-// press behind: on Walk away (top of Positions), then on a trading key
-await page.mouse.click(bx.x+bx.width/2, bx.y+bx.height/2); await page.waitForTimeout(700);
-out.afterPressBehind = (await dlg().allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,120);
+out.pos = (await page.locator('[data-box]').filter({hasText:'Walk away'}).first().innerText().catch(e=>String(e))).replace(/\n+/g,' | ').slice(0,400);
 return JSON.stringify(out);
