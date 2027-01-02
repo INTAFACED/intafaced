@@ -45,7 +45,7 @@ const like = (f: Fingerprint) =>
     f.structuralPath,
     called(f)
       .replace(/^(Review|Confirm).*/, '$1')
-      .replace(/\d[\d.,]*/g, '#'),
+      .replace(/[-+−$%\d.,]*\d[-+−$%\d.,]*/g, '#'),
   ]);
 
 /** `rule` is the one that was broken, `as` its name in `agrees` of rules.ts, if it has one, and `quiet` for how long nothing may come before it is over. */
@@ -76,6 +76,8 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
     );
   };
   let paused = false;
+  // A review that was asked for comes, even if it has to ask others first. One that nobody asked for doesn't.
+  let asked = false;
   // What is written into a page that is still opening is gone a moment later. So it has to stand there, with its buttons, for two moments.
   let stands = 0;
   // A sheet that still slides in carries its buttons along, so one is pressed where it was seen twice.
@@ -106,12 +108,12 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       }
       if (next && moves(next) && now - since < 5000) return ['Wait'];
       if (next) {
-        [at, since, paused, place] = [at + 1, 0, false, ''];
+        [at, since, paused, place, asked] = [at + 1, 0, false, '', decides(next)];
         if (next === 'Reload' || next === 'Back' || next === 'Forward') [stands, began] = [0, now];
         return [next];
       }
-      if (now - since < (decides(list[at]!) ? 2500 : 1000)) return ['Wait'];
-      [since, paused] = [now, false];
+      if (now - since < (decides(list[at]!) ? (asked ? 6000 : 1500) : 1000)) return ['Wait'];
+      [since, paused, asked] = [now, false, false];
     }
     const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
     return [now - since < (undecided ? 40_000 : quiet) ? settle() : over()];
