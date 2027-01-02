@@ -1,10 +1,9 @@
-const o = globalThis.lp ??= await kit.another('laptop', 'older', { older: true }); const p=o.page;
+const o = globalThis.lp3 ??= await kit.another('laptop', 'older3', { older: true }); const p=o.page;
 const w = (ms) => new Promise(r=>setTimeout(r,ms));
 await p.goto(new URL('/money',p.url()).href); await w(6000);
 const sample = () => p.evaluate(() => {
   const t = document.body.innerText.replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
-  const after = (n) => { const i = t.findIndex(x=>x===n||x.startsWith(n+' ')); return i<0?'-':(t[i]===n?t[i+1]:t[i].slice(n.length)); };
-  return ['Everything','Trading','Your wallet','Spending','Went out'].map(n => n + ' ' + after(n)).join(' | ') + (/on its way/i.test(t.join(' ')) ? ' | on its way' : '');
+  const i=t.findIndex(x=>/^Everything/.test(x)); return t.slice(i,i+26).filter(x=>/\$|Everything|Spending|wallet$|Trading|on its way|unknown|read/i.test(x)).join(' | ');
 }).catch(() => 'loading');
 print('before: '+await sample());
 for (const sum of ['400','600']) {
@@ -16,6 +15,6 @@ for (const sum of ['400','600']) {
  let sent=null; const on=(r) => { if (/ownMoves\.toWallet/.test(r.url())) sent ??= Date.now(); }; p.on('request', on);
  await p.mouse.move(at.x+at.width/2,at.y+at.height/2); await p.mouse.down(); for (let i=0;i<80 && !sent;i++) await w(100); await p.mouse.up();
  const t0=Date.now(); let last=''; print('sent '+!!sent);
- while (Date.now()-t0<40000){ const s=await sample(); if(s!==last) print(((Date.now()-t0)/1000).toFixed(1)+' s: '+s); last=s; await w(200);}
- p.off('request',on); await o.snap('open-'+sum); await p.keyboard.press('Escape'); await w(800);
+ while (Date.now()-t0<30000){ const s=await sample(); if(s!==last) print(((Date.now()-t0)/1000).toFixed(1)+' s: '+s); last=s; await w(200);}
+ p.off('request',on); await o.snap('open3-'+sum); await p.keyboard.press('Escape'); await w(800);
 }
