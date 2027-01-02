@@ -62,7 +62,7 @@ if (process.argv[1] === import.meta.filename) {
   const { issues, once, untested, states } = news(found, process.env.RUN_URL);
   // First, so that the next night can read it whatever else goes wrong: it begins where this one came least.
   console.log(reached(found));
-  writeFileSync(path.join(process.argv[2], 'reached.json'), JSON.stringify(came(found)));
+  if (found.length) writeFileSync(path.join(process.argv[2], 'reached.json'), JSON.stringify(came(found)));
   const gh = (...args) => execFileSync('gh', [...args, '-R', process.env.GITHUB_REPOSITORY], { encoding: 'utf8' });
   const open = JSON.parse(
     gh(
