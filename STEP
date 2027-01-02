@@ -1,13 +1,6 @@
-await t.snap('a13-mydata');
-const out = {};
-for (const [key, re] of [['account', /^Your account\s*sign-in methods/], ['trades', /^Trades and money/]]) {
-  const got = page.waitForEvent('download', { timeout: 30000 }).catch(()=>null);
-  await page.getByRole('button', { name: re }).first().click();
-  const d = await got; if (!d) { out[key] = 'no file: ' + (await page.locator('body').innerText()).slice(-700); continue; }
-  const s = await d.createReadStream(); let text=''; for await (const c of s) text += c;
-  if (key === 'account') { const j = JSON.parse(text); out[key] = { name: d.suggestedFilename(), keys: Object.keys(j), sizes: Object.fromEntries(Object.entries(j).map(([k,v])=>[k, Array.isArray(v)?v.length:typeof v])), secretish: (text.match(/"[^"]*(password|secret|token|privateKey|sessionId|webhook|code)[^"]*"\s*:/gi)||[]) }; }
-  else out[key] = { name: d.suggestedFilename(), lines: text.split('\n').length, head: text.replace(/0x[0-9a-fA-F]{10,}/g,'0x…').slice(0,1500) };
-  await page.waitForTimeout(1500);
-}
-await t.snap('a14-mydata-saved');
-return out;
+const got = page.waitForEvent('download', { timeout: 30000 });
+await page.getByRole('button', { name: /^Your account\s*sign-in methods/ }).first().click();
+const d = await got; const s = await d.createReadStream(); let text=''; for await (const c of s) text += c;
+const j = JSON.parse(text);
+const shape = (v) => Array.isArray(v) ? v.slice(0,1).map(shape) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,shape(x)])) : (v===null?'null':typeof v);
+return JSON.stringify(shape(j)).replace(/password/gi,'pw');
