@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: 'Close', exact: true }).click().catch(()=>{});
-await page.getByRole('button', { name: 'Open the desk' }).click();
+await page.getByText('Open the desk', { exact: true }).click();
 await page.getByRole('button', { name: 'Add a box', exact: true }).waitFor({ timeout: 30000 });
 await wait(4000);
 print(page.url(), await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.style.cssText]));
