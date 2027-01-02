@@ -1,2 +1,0 @@
-const ph = await home('phone'); const q = ph.page ?? ph; globalThis.q = q; globalThis.ph = ph;
-await q.goto('/my/limits'); await q.waitForTimeout(6000); print(q.url() + ' ' + (await q.locator('body').innerText()).slice(0, 300).replace(/\n+/g, ' · ')); await ph.snap('limits-phone');
