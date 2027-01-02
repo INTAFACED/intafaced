@@ -25,6 +25,7 @@ import {
   MOST_LINES,
   offerSchema,
   pageSchema,
+  paidIntoSchema,
   purchaseSchema,
   purchaseToSignSchema,
   refSchema,
@@ -158,6 +159,42 @@ export const TRADING_SHOW = defineProcedure({
     { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
   ],
 });
+/** From now on they are paid into this wallet of theirs, which has signed `paidIntoData` less than ten minutes ago. Older links say that they are old. */
+export const PAID_INTO_SET = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.set',
+  method: 'POST',
+  path: '/v1/paid-into',
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...OVER,
+    ...FREEZE,
+    'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
+    'get_paid.signature_wrong': 'BAD_REQUEST',
+    /** It is the wallet of another account here, which pays and freezes by itself. */
+    'get_paid.wallet_theirs': 'CONFLICT',
+  },
+  input: z.object({ wallet: addressSchema, at: z.number().int().positive(), signature: signatureSchema }).strict(),
+  output: paidIntoSchema,
+  samples: [
+    { verdict: 'accept', input: { wallet: WALLET, at: 1_798_700_000, signature: SIGNED } },
+    { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
+  ],
+});
+/** Into the wallet that the app gave them again. */
+export const PAID_INTO_OURS = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.ours',
+  method: 'POST',
+  path: '/v1/paid-into/ours',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NAMES, ...FREEZE },
+  input: nothing,
+  output: paidIntoSchema,
+  samples: nothingSamples,
+});
 const offerInput = z
   .object({
     id: idSchema,
@@ -195,6 +232,7 @@ export const OFFERS_CREATE = defineProcedure({
     ...NAMES,
     ...MAKE,
     ...NOT_FOUND,
+    ...OVER,
     'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
     'get_paid.whole_cents': 'BAD_REQUEST',
     'get_paid.practice_only': 'BAD_REQUEST',

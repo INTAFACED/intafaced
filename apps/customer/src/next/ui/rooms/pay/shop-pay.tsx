@@ -584,13 +584,16 @@ function checkAgain(order: BankOrder | null): number | null {
   if (order?.stage === 'arrived') return order.backCents === order.debit ? null : 5_000;
   return order && OVER.includes(order.stage) ? null : order?.fromWallet ? 1_000 : 2_000;
 }
+/** The shop has its rupiah. From their wallet that is so before the network has written the last step down, and nobody has to stand there for that. */
+const hasIt = (order: BankOrder): boolean =>
+  order.stage === 'arrived' || (order.stage === 'on_way' && !!order.fromWallet && !order.elsewhere);
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
   const costs = cash(fromMinor(order.debit)),
     back = order.backCents ? cash(fromMinor(order.backCents)) : null,
     from = order.fromWallet ? 'your wallet' : 'Spending',
     into = order.fromWallet ? 'your wallet' : 'your Spending';
-  if (order.stage === 'arrived') {
+  if (hasIt(order)) {
     if (back === null)
       return {
         state: 'Paid',
@@ -609,6 +612,9 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
       state: 'Not paid',
       means: order.fromWallet ? 'Nothing left your wallet.' : `This payment was stopped. ${costs} is in your Spending.`,
     };
+  // The network never took the shop's yes, so the dollars went back after the shop had its rupiah. It was paid all the same.
+  if (order.stage === 'returned' && order.fromWallet && order.arrivedMs)
+    return { state: 'Money back', means: `The shop was paid. ${costs} is back in ${into} all the same.` };
   if (order.stage === 'stopped' || order.stage === 'returned')
     return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in ${into}.` };
   if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };
@@ -619,11 +625,9 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
       means:
         order.stage === 'cancelling'
           ? `The shop wasn’t paid. ${costs} is on its way back to your wallet.`
-          : order.stage === 'on_way'
-            ? 'The shop has its rupiah. This is being written down.'
-            : order.stage === 'waiting'
-              ? 'Your wallet hasn’t sent it yet. Don’t pay this again.'
-              : `${costs} is set aside for the shop. Don’t pay this again.`,
+          : order.stage === 'waiting'
+            ? 'Your wallet hasn’t sent it yet. Don’t pay this again.'
+            : `${costs} is set aside for the shop. Don’t pay this again.`,
     };
   return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
 }
@@ -648,7 +652,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       every,
     ),
     order = asked.is?.order,
-    isPaid = order?.stage === 'arrived' && !order.elsewhere,
+    isPaid = !!order && hasIt(order) && !order.elsewhere,
     isOwn = isPaid && !!order.fromWallet,
     savings = useAsked(
       useCallback(async () => (isOwn ? bank.savedPart(id) : null), [bank, id, isOwn]),

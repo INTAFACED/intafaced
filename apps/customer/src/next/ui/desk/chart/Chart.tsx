@@ -47,7 +47,10 @@ import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
 import './replay.css';
-import { NONE, SHAPES, type Drawing, type Shape } from './drawings';
+import { isAnchor, MOST_BANDS, valuesAt } from './anchors';
+import { shapeInk } from './shapes';
+import { NONE, kindOf, type Drawing, type Shape } from './drawings';
+import { Draw, toolKey, useDrawAsked } from './Draw';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { goOn, pastAsked, replayFrom } from '../past/now.ts';
@@ -112,7 +115,7 @@ export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
 );
 
 /** A small panel under its button: above everything, gone on Escape or a press beside it. */
-function Drop({
+export function Drop({
   say,
   face,
   children,
@@ -131,10 +134,12 @@ function Drop({
   const close = () => panel.current?.hidePopover();
   // A hand that opened it types at once: the field, or the first line of the list, has the keys.
   useLayoutEffect(() => {
-    if (open)
-      (panel.current?.querySelector<HTMLElement>('[data-start]') ?? panel.current?.querySelector<HTMLElement>('.on,button'))?.focus({
-        preventScroll: true,
-      });
+    if (!open) return;
+    const el = panel.current!,
+      over = boxOf(el).bottom + 6 - roomOf(el.ownerDocument.defaultView!).h;
+    // A long one under a chart low on the screen stays in the window.
+    if (over > 0) el.style.top = Math.max(4, parseFloat(el.style.top) - over) + 'px';
+    (el.querySelector<HTMLElement>('[data-start]') ?? el.querySelector<HTMLElement>('.on,button'))?.focus({ preventScroll: true });
   }, [open]);
   return (
     <>
@@ -173,7 +178,7 @@ export function Chart({ m, small = false, id = 'main' }: { m: Market; small?: bo
   return <View m={m} chosen={chosen} choose={choose} whole={!small} />;
 }
 /** The chart for the boxes. */
-function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
+function Boxed({ id, market, chosen, choose }: BoxProps<ChartChoice>) {
   const m = useMarket(market),
     markets = useFeed(usePlug().markets);
   const shell = useShell(),
@@ -181,7 +186,7 @@ function Boxed({ market, chosen, choose }: BoxProps<ChartChoice>) {
   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;
   return m ? (
     <>
-      <View key={m.id} m={m} chosen={chosen} choose={choose} />
+      <View key={m.id} box={id} m={m} chosen={chosen} choose={choose} />
       {other && (
         <Shell.Provider value={{ ...shell, market: other.id }}>
           <FrameContext.Provider
@@ -220,7 +225,10 @@ function View({
   chosen: raw,
   choose,
   whole = false,
+  box,
 }: {
+  /** Which box of the desk it stands in: Search speaks to that one. */
+  box?: string;
   m: Market;
   chosen: ChartChoice;
   choose: (c: ChartChoice) => void;
@@ -249,6 +257,7 @@ function View({
   const { drawings, latest, keep } = useDrawn(useShelf('drawings:' + m.id, NONE));
   const [played, play] = useState<Played | null>(null);
   usePlayAsked(m.id, play);
+  useDrawAsked(box, stage, hold);
   const iv = played ? fitting(played) : chosen.step;
   const [chooses, choosing] = useState(false);
   useEffect(() => {
@@ -439,8 +448,8 @@ function View({
             MA 20
           </button>
         )}
-        <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
-        <Draw tool={tool} hold={hold} small={w < 520} stage={stage} count={drawings.length} />
+        <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
+        <Draw tool={tool} hold={hold} w={w} stage={stage} count={drawings.length} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} iv={iv} stage={stage} choose={choosing} />}
         {w >= 440 && (
@@ -477,7 +486,9 @@ function View({
                 return;
               }
             }
-            if (stage?.key(e)) {
+            const asked = toolKey(e);
+            if (asked) hold(tool === asked ? null : asked);
+            if (asked || stage?.key(e)) {
               e.preventDefault();
               e.stopPropagation();
             }
@@ -488,7 +499,7 @@ function View({
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
-            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
+            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} drawings={drawings} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
@@ -496,7 +507,14 @@ function View({
               stage={stage}
               drawings={drawings}
               write={write}
-              asks={asksAlert && ((el, line) => asksAlert(el, { line, log: setup.scale === 'log' }))}
+              asks={
+                asksAlert &&
+                ((el, line) =>
+                  asksAlert(
+                    el,
+                    isAnchor(line) ? { study: { key: line.id, id: 'avwap', p: [line.at[0]!.t, 1] } } : { line, log: setup.scale === 'log' },
+                  ))
+              }
             />
             {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
@@ -598,8 +616,9 @@ export const Menus = {
     AtPrice.near();
     Cards.near();
   },
+  prefetch: (): Promise<unknown> => AtPrice.prefetch(),
 };
-function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> & { small: boolean }) {
+function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm' | 'since'> & { small: boolean }) {
   const [find, type] = useState(''),
     [lit, light] = useState(0);
   return (
@@ -614,69 +633,12 @@ function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> 
   );
 }
 /** Only the drawing controls share the canvas's history keys. A note still has its own text history. */
-function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
+export function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
   if (e.defaultPrevented || composing(e.nativeEvent) || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
   if (!stage?.key(e)) return;
   e.preventDefault();
   e.stopPropagation();
   return true;
-}
-
-function Draw({
-  tool,
-  hold,
-  stage,
-  count,
-  small,
-}: {
-  tool: Shape | null;
-  hold: (s: Shape | null) => void;
-  stage: Stage | null;
-  count: number;
-  small: boolean;
-}) {
-  const now = SHAPES.find((s) => s.shape === tool);
-  return (
-    <Drop say="Draw" on={!!tool} face={now ? <Glyph d={now.icon} /> : small ? <Icon name="edit" size={13} /> : 'Draw'}>
-      {(close) => (
-        <>
-          {SHAPES.map((s) => (
-            <button
-              type="button"
-              key={s.shape}
-              aria-pressed={tool === s.shape}
-              className={tool === s.shape ? 'on' : ''}
-              onClick={() => {
-                hold(tool === s.shape ? null : s.shape);
-                close();
-              }}
-            >
-              <Glyph d={s.icon} size={14} />
-              {s.name}
-            </button>
-          ))}
-          <hr />
-          <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
-            <Icon name="history" size={14} />
-            Undo<small>{keys('mod Z')}</small>
-          </button>
-          {count > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                stage?.dropAll();
-                close();
-                stage?.focus();
-              }}
-            >
-              <Icon name="close" size={13} />
-              Remove all {count}
-            </button>
-          )}
-        </>
-      )}
-    </Drop>
-  );
 }
 
 /** Heard when the keys walk the candles. */
@@ -777,8 +739,10 @@ function Legends({
   set,
   m,
   asks,
+  drawings,
 }: {
   stage: Stage;
+  drawings: readonly Drawing[];
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
   m: Market;
@@ -904,12 +868,43 @@ function Legends({
           .map((u) => (
             <div key={u.key}>{row(u)}</div>
           ))}
+        {drawings.filter(isAnchor).map((d) => (
+          <div key={d.id}>
+            <Since stage={stage} d={d} place={r.place} />
+          </div>
+        ))}
       </div>
       {lanes.map((l) => (
         <div className="legend lane" key={l.used.key} style={{ top: l.top + 5 }}>
           {row(chosen.studies.find((u) => u.key === l.used.key) ?? l.used)}
         </div>
       ))}
+    </>
+  );
+}
+/** A VWAP from a candle, said also where its start lies far off the screen. A press picks it. */
+function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
+  const picked = useSlot(stage.picked) === d.id,
+    run = stage.vwapOf(d),
+    values = typeof run === 'string' ? [] : valuesAt(d, run, place).filter((v) => v === v);
+  return (
+    <>
+      <button type="button" aria-pressed={picked} onClick={() => stage.choose(picked ? null : d.id)}>
+        VWAP {stage.whenOf(d.at[0]!.t)}{' '}
+        {typeof run === 'string' ? (
+          <span>{run === 'coming' ? 'Loading candles…' : `No ${label(stage.interval)} candles that far back`}</span>
+        ) : (
+          <>
+            {values.map((v, i) => (
+              <span key={i} style={{ color: shapeInk(d), marginInlineEnd: 7 }}>
+                {stage.words(v)}
+              </span>
+            ))}
+            {run.before && <span>first {run.before} candles</span>}
+          </>
+        )}
+      </button>
+      <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
     </>
   );
 }
@@ -1150,10 +1145,17 @@ function Picked({
   asks?: ((el: Element, d: Drawing) => void) | undefined;
 }) {
   const id = useSlot(stage.picked),
-    d = drawings.find((x) => x.id === id);
+    d = drawings.find((x) => x.id === id),
+    bar = useRef<HTMLDivElement>(null);
+  // Below the names of the chart: a VWAP says its value there, and that is what somebody reads while they set it up.
+  useLayoutEffect(() => {
+    const names = bar.current?.parentElement?.querySelector<HTMLElement>('.legend:not(.lane)');
+    if (bar.current && d) bar.current.style.top = isAnchor(d) && names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
+  });
   if (!d) return null;
   return (
     <div
+      ref={bar}
       className="picked"
       role="toolbar"
       aria-label="Drawing"
@@ -1168,14 +1170,14 @@ function Picked({
             type="button"
             key={i}
             aria-label={i}
-            className={(d.ink ?? 'pale') === i ? 'on' : ''}
+            className={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i ? 'on' : ''}
             style={{ color: plotInk[i] }}
             onClick={() => stage.alter(d.id, { ink: i })}
           />
         ))}
       </span>
-      {(d.shape === 'text' || d.shape === 'level') && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
-      {asks && ['line', 'ray', 'channel'].includes(d.shape) && (
+      {['text', 'level', 'hray', 'vertical'].includes(kindOf(d)) && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
+      {asks && ['line', 'ray', 'extended', 'hray', 'channel', 'vwap'].includes(kindOf(d)) && (
         <button
           type="button"
           className="tool"
@@ -1186,7 +1188,17 @@ function Picked({
           <Icon name="clock" size={12} />
         </button>
       )}
-      <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
+      {isAnchor(d) ? (
+        <button
+          type="button"
+          title="Standard deviation bands"
+          onClick={() => stage.alter(d.id, { bands: ((d.bands ?? 0) + 1) % (MOST_BANDS + 1) })}
+        >
+          {d.bands ? `±${d.bands}σ` : 'Bands'}
+        </button>
+      ) : (
+        <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
+      )}
       <Tool
         name="shield"
         size={12}

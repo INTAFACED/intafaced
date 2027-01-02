@@ -13,7 +13,12 @@ import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
-import { OneClick } from './one-click';
+import { Late as OneClickHere, OneClick } from './one-click';
+import { keepsHere } from './parts/Keep';
+import { TARGETS } from './parts/Targets';
+import { waitsHere } from './waits';
+import { timedHere } from '../columns/spread';
+import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
@@ -260,6 +265,22 @@ function SearchModal({
     </Window>
   );
 }
+/** All that closes, turns, cancels and protects here, loaded before anybody presses (`base/way-out.ts`). */
+const WAY_OUT = [
+  ReviewModal.prefetch,
+  PastReceiptModal.prefetch,
+  EditModal.prefetch,
+  EditMarginModal.prefetch,
+  PriceFromModal.prefetch,
+  OneClickModal.prefetch,
+  OneClickHere.prefetch,
+  CommandsModal.prefetch,
+  ChartMenus.prefetch,
+  keepsHere,
+  ...TARGETS,
+  timedHere,
+  waitsHere,
+];
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
 const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
   import('./parts/Shared').then((m) => m.SharedTrade),
@@ -1307,6 +1328,7 @@ function WorkspaceApp({
     }, 400);
     return () => clearTimeout(t);
   }, []);
+  useEffect(() => bringWayOut(WAY_OUT), []);
   const { reader: reads } = reader;
   useEffect(() => {
     let gone = false,

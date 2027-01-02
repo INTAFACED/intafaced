@@ -10,10 +10,12 @@ import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
+import { waitsToBreak } from '../../base/command/breakout-words.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
 import { asksAfford, ordinary } from '../../base/command/ordinary.ts';
+import { heard } from '../../base/command/heard.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -348,7 +350,8 @@ function payOf(plug: Plug, words: string): Opens | null {
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
-export function formsOf(plug: Plug, words: string): readonly Opens[] {
+export function formsOf(plug: Plug, typed: string): readonly Opens[] {
+  const words = heard(typed);
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
   const { calls, said } = marketsOf(plug),
     own = ownSale(words, (w) => !!(calls.get(w) ?? said.get(w))?.length);
@@ -383,6 +386,8 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
     all = formsIn(plug, words).filter(
       (f) =>
         f.leaves !== 'untold' &&
+        // "Sell my eth stop entry 1450" waits for a price, and a form would take that price for an amount.
+        !((f.page.k === 'swap' || f.page.k === 'trade') && !f.leaves && waitsToBreak(words)) &&
         !(page && f.sign === 'find') &&
         (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
     );

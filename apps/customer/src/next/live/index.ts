@@ -165,6 +165,7 @@ import {
   suggested,
 } from './wallet';
 import { walletFirst } from './wallet-first';
+import { keepWayOut } from './way-out';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
 import { reconcilePushOwner } from './you/telling';
@@ -1372,6 +1373,7 @@ const rooms = later(async () => {
     loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
+    choose: () => pick(true),
     fee: {
       now() {
         const mine = connected(),
@@ -1660,6 +1662,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     oneLine.start(),
     startPushOwnerGuard(),
     lastPicture.follow(),
+    keepWayOut(userId),
   ];
   return {
     plug,
