@@ -1,0 +1,5 @@
+globalThis.b = await kit.another('laptop','second');
+const all = b.page.locator('body');
+await b.page.goto('https://app.local-test.invalid/money/pay'); await b.settle(); print(b.page.url()); print((await all.innerText()).slice(0,1500));
+await b.snap('pay');
+await page.goto('https://app.local-test.invalid/money/pay'); await t.settle(); print(page.url()); print((await page.locator('body').innerText()).slice(0,800));
