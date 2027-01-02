@@ -388,7 +388,13 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
         .get("INTERNAL_SERVICE_SECRET")
         .filter(|s| !js_trim(s).is_empty());
     // A staging host may still run on the shared secret while its keys are handed out; production never does.
-    let may_be_off = secret.is_none() || env.get("APP_ENV").map(String::as_str) == Some("staging");
+    // Without the secret and without a key a process calls nobody and may say nothing; one that has a key and doesn't use it is set up wrong.
+    let holds_key = ["S2S_KEYRING", "S2S_SIGNING_KEY"].iter().any(|name| {
+        env.get(*name)
+            .is_some_and(|value| !js_trim(value).is_empty())
+    });
+    let may_be_off = env.get("APP_ENV").map(String::as_str) == Some("staging")
+        || (secret.is_none() && mode.is_none() && !holds_key);
     let mut issues = Vec::new();
     match mode {
         Some("keypair") => {}
@@ -713,6 +719,10 @@ mod tests {
             ("INTERNAL_SERVICE_BODY_BIND", "require"),
         ]);
         assert_eq!(e.issues, vec![SHARED_WORD_ISSUE]);
+        for idle in [("S2S_AUTH_MODE", "off"), ("S2S_SIGNING_KEY", "some-key")] {
+            let e = refused(&[("APP_ENV", "prod"), idle]);
+            assert!(e.message.contains(S2S_BODY_BIND_REFUSE_CODE));
+        }
         assert!(
             refused(&[("APP_ENV", "prod"), ("RPC_URL", "http://127.0.0.1:8545")]).issues[0]
                 .contains("local chain node (127.0.0.1)")

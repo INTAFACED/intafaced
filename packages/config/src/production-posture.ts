@@ -258,7 +258,9 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
   const secret = env.INTERNAL_SERVICE_SECRET;
   const calls = typeof secret === 'string' && secret.trim() !== '';
   // A staging host may still run on the shared secret while its keys are handed out; production never does.
-  const mayBeOff = !calls || env.APP_ENV === 'staging';
+  // Without the secret and without a key a process calls nobody and may say nothing; one that has a key and doesn't use it is set up wrong.
+  const holdsKey = [env.S2S_KEYRING, env.S2S_SIGNING_KEY].some((value) => typeof value === 'string' && value.trim() !== '');
+  const mayBeOff = env.APP_ENV === 'staging' || (!calls && mode === undefined && !holdsKey);
   const doors =
     mode === 'keypair' ? Object.keys(env).filter((key) => key.endsWith('_READ_SECRET') && env[key] && String(env[key]).trim() !== '') : [];
   const known = mode === 'keypair' || ((mode === undefined || mode === 'off') && mayBeOff);

@@ -233,9 +233,11 @@ describe('S2S key-pair mode in production posture', () => {
     expect(productionPostureS2sIssues(realProd({ ...secret, APP_ENV: 'staging', S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
   });
 
-  it('a service that holds no secret needs no key, and dual is refused there too', () => {
-    for (const mode of ['keypair', 'off', undefined])
-      expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: mode }))).toEqual([]);
-    expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
+  it('a process that calls nobody needs no key, and one that has a key uses it', () => {
+    for (const mode of ['keypair', undefined]) expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode }))).toEqual([]);
+    for (const mode of ['off', 'dual', ''])
+      expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode })).join(' ')).toMatch(/must be exactly "keypair"/);
+    for (const key of ['S2S_KEYRING', 'S2S_SIGNING_KEY'])
+      expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: undefined, [key]: 'some-key' }))).toHaveLength(1);
   });
 });
