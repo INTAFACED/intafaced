@@ -1,16 +1,8 @@
-await page.keyboard.press('Escape'); 
-const r = await t.holdBack('orders/open', {fail:503}).catch(e=>print(String(e)));
-const wide = await t.ctx.newPage(); await wide.setViewportSize({width:5120,height:1440});
-await wide.goto(page.url().replace(/(https?:\/\/[^/]+).*/,'$1/trade/futures?symbol=SOL-PERP')); await wide.waitForTimeout(9000);
-const b = wide.getByRole('button',{name:'Walk away',exact:true}); print('wide buttons', await b.count());
-await b.first().click(); await wide.waitForTimeout(5000);
-print((await wide.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' | ').slice(0,500));
-const buf = await wide.screenshot({type:'png'}); 
-const fs = await import('node:fs').catch(()=>null); print('png', buf.length);
-await wide.close();
-// unknown is never a yes: orders can't be read on the page that stands
-await page.goto(page.url().replace(/(https?:\/\/[^/]+).*/,'$1/trade/futures?symbol=SOL-PERP')); await page.waitForTimeout(9000);
-await page.getByRole('button',{name:'Walk away',exact:true}).first().click(); await page.waitForTimeout(5000);
-await t.snap('unread');
-print('UNREAD', (await page.locator('[role=dialog]').last().innerText().catch(()=>'no dialog')).replace(/\n+/g,' | ').slice(0,500));
-await r?.letGo?.();
+const fs = await import('node:fs'); const path = await import('node:path'); const { execFileSync } = await import('node:child_process');
+const { play } = await import(process.cwd() + '/tooling/bombadil/play.mjs'); const { story } = await import(process.cwd() + '/tooling/bombadil/tested.mjs');
+const r = await play({ kit, minutes: 1.2, mood: 'two devices' });
+const states = fs.readFileSync(r.out + '.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((s) => s.metadata);
+const dir = path.join(process.env.RUNNER_TEMP, 'film'); execFileSync(r.bin, ['trace', r.out, '--screenshots', dir, '--json'], { stdio: 'ignore', maxBuffer: 1 << 30 });
+const shots = fs.readdirSync(dir); print(r.states, r.orders, Object.keys(r.broken), shots.length, shots.slice(0, 3));
+execFileSync('tar', ['-czf', path.join(kit.here.out, 'film.tgz'), '-C', dir, '.']);
+fs.writeFileSync(path.join(kit.here.out, 'story.txt'), story(states).join('\n'));
