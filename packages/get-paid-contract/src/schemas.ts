@@ -242,6 +242,8 @@ export const paymentSchema = z.object({
   backAt: instantSchema.nullable(),
   /** So much its seller has signed to give back, and it hasn't left. It leaves once this payment is `final`. Left out: nothing. */
   backAgreed: sumSchema.optional(),
+  /** We take all of that there, so its seller has nothing left to do. Left out: their own wallet still has to send it. */
+  backByUs: z.literal(true).optional(),
   /** About when it is final, by how far behind the network is with that now. Left out: it is final, or nobody can say. */
   finalAt: instantSchema.optional(),
 });
@@ -599,9 +601,12 @@ export const cameSchema = z.object({
   left: sumSchema,
   /** About when it is final, by how far behind the network is with that now. Left out: it is final, or nobody can say. */
   finalAt: instantSchema.optional(),
-  /** Refunds that the seller has signed before this is final. They leave once it is, and until then each can be cancelled. Left out: none. */
-  waiting: z.array(z.object({ back: idSchema, amount: sumSchema })).optional(),
-  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: we send it. */
+  /**
+   * Refunds that the seller has signed and that haven't left. They leave once this is final, and until then each can be cancelled. `short`: their wallet has
+   * less than that now, so it waits for the money. Left out: none.
+   */
+  waiting: z.array(z.object({ back: idSchema, amount: sumSchema, short: z.literal(true).optional() })).optional(),
+  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: they only sign it, and we send it. */
   ownBack: z.literal(true).optional(),
   /** A refund that the seller has signed and their wallet hasn't sent. `over`: its time is up, and what it was for is free again within minutes. */
   toSend: z

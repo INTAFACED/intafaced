@@ -105,7 +105,7 @@ function Receipt({
     </section>
   );
 }
-/** What they gave back while the network could still undo the sale. Nobody was handed it, so they can still take it back. */
+/** What they gave back and hasn't left. While the network could still undo the sale they can take it back. */
 function Waiting({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX.Element | null {
   const { busy, bad, run } = useOne(),
     speech = useSpeech(),
@@ -114,22 +114,24 @@ function Waiting({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX
   if (!line.waiting?.length) return null;
   return (
     <>
-      {line.waiting.map(({ back, amount }) => (
-        <div key={back}>
-          <p role="status">{waitsSays({ amount, finalAt: line.finalAt, byItself }, speech)}</p>
-          <button
-            type="button"
-            className="till-back"
-            disabled={!!busy}
-            onClick={() =>
-              void run('cancel', async () => {
-                const done = await sales.cancelBack(line, back);
-                if ('refused' in done) throw new Error(no(done.refused, done.words));
-              })
-            }
-          >
-            {busy ? say('Cancelling…') : say('Cancel the refund of {amount}', { amount: money(cash(amount)) })}
-          </button>
+      {line.waiting.map((one) => (
+        <div key={one.back}>
+          <p role="status">{waitsSays(one, { came: line, byItself }, speech)}</p>
+          {line.final ? null : (
+            <button
+              type="button"
+              className="till-back"
+              disabled={!!busy}
+              onClick={() =>
+                void run('cancel', async () => {
+                  const done = await sales.cancelBack(line, one.back);
+                  if ('refused' in done) throw new Error(no(done.refused, done.words));
+                })
+              }
+            >
+              {busy ? say('Cancelling…') : say('Cancel the refund of {amount}', { amount: money(cash(one.amount)) })}
+            </button>
+          )}
         </div>
       ))}
       {bad ? <p role="alert">{bad}</p> : null}
@@ -336,8 +338,8 @@ export function Seller({ sales, code, to, asked }: SaleProps & { to(where: strin
           <button className="press" onClick={() => to('')}>
             {say('Take another payment')}
           </button>
-          {/* While the network could still take it back, their own wallet only signs what goes back. It leaves once the payment is final. */}
-          {!line.final && !line.ownBack ? null : 'value' in morning ? (
+          {/* While the network could still take it back, their wallet only signs what goes back. It leaves once the payment is final. */}
+          {!line.final && line.how === 'card' ? null : 'value' in morning ? (
             <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} asked={asked} />
           ) : (
             <Checking loading={morning.is === 'loading'} />

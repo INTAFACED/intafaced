@@ -1488,6 +1488,10 @@ const rooms = later(async () => {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
       return nodeFor(address, chainId);
     },
+    async finds(address, chainId, contract) {
+      const code = await nodeFor(address, chainId)?.('eth_getCode', [contract, 'latest']).catch(() => null);
+      return typeof code === 'string' ? code !== '0x' : null;
+    },
     alone: (address, work) => alone(navigator.locks, address, work, true),
     read,
     again: reloadVenueReads,

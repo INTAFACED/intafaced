@@ -6,11 +6,12 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
-/** What goes back leaves from the seller's own wallet, sent by it. No key of ours has any part in it. */
+/** Where nobody here can send, what goes back is sent by the seller's own wallet too. No key of ours has any part in it. */
 let w: World;
 beforeAll(async () => {
   w = await World.create({ town: false });
   w.env.GET_PAID_SENDS = 'buyer';
+  w.sender(null);
   await w.start();
 });
 afterEach(() => w.frozen.clear());

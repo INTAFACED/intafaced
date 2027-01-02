@@ -383,7 +383,9 @@ export class Promises {
     const { sql, settings, log } = this.parts;
     const open = await sql<{ no: bigint }[]>`
       SELECT take_no AS no FROM payments WHERE asks AND stop_asked_at IS NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL
-        AND (sent_at IS NULL OR sent_at < now() - ${settings.GET_PAID_RETRY_SECONDS} * interval '1 second') GROUP BY take_no ORDER BY min(looked_at) NULLS FIRST, take_no LIMIT 100`;
+        AND (sent_at IS NULL OR sent_at < now() - ${settings.GET_PAID_RETRY_SECONDS} * interval '1 second'
+          -- svc-money sees a moment after us that the payment is there for good, and whoever waits for a refund waits for no more than that.
+          OR (no_code = 'money.refund_early' AND sent_at < now() - interval '3 seconds')) GROUP BY take_no ORDER BY min(looked_at) NULLS FIRST, take_no LIMIT 100`;
     // One that never gets an answer keeps none of the others waiting for theirs.
     for (const { no } of open)
       await this.ask(no).catch((err: unknown) => log.warn({ err: messageOf(err) }, 'a question to svc-money went wrong'));

@@ -124,6 +124,7 @@ function room(
     paid = { is: 'sent', hash: '0xabc' } as Paid,
     count = 7 as number | null,
     /** The wallet that the app made: it sends without a window. */ quiet = false,
+    finds = true as boolean | null,
   } = {},
 ) {
   const sent: { call: unknown; owner: string; count: number }[] = [];
@@ -143,6 +144,7 @@ function room(
       address: store(ME),
       sign: async (request) => (signed.push(request), signs),
       reach: async () => null,
+      finds: async () => finds,
       next: async () => count,
       quiet: () => quiet,
       pay: async (call, owner, number) => (sent.push({ call, owner, count: number }), paid),
@@ -415,6 +417,19 @@ it('what the seller gives back leaves their own wallet after one yes, and only e
     expect(await wrong.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.differs_send' });
     expect(wrong.sent).toEqual([]);
   }
+  // Another network under the same name says yes to anything, and nothing of it gets here.
+  const elsewhere = room(answers(good), { morning, finds: false });
+  expect(await elsewhere.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.elsewhere' });
+  expect(elsewhere.sent).toEqual([]);
+  // Our service sends it: one yes, and the wallet is asked for nothing more.
+  const ours = room(answers(good), { morning });
+  for (const final of [false, true])
+    expect(await ours.part.giveBack({ ...payment, ownBack: undefined, final }, '50')).toEqual({ done: { id: 'b' } });
+  expect([ours.signed.length, ours.sent.length, ours.asked.map((a) => a.path.split('/').at(-1))]).toEqual([
+    2,
+    0,
+    ['back', 'sign', 'back', 'sign'],
+  ]);
   // It is there already, so there is nothing to send.
   const there = room(answers(null), { morning });
   expect(await there.part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
@@ -456,8 +471,8 @@ it('given back before the sale is final it is only signed, and leaves by itself 
     const is = own.part.leaving?.read();
     return is && 'value' in is ? is.value : null;
   };
-  // Turned away once, asked whether it may go, and handed out: three questions, and one payment.
-  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, []]));
+  // Turned away once, asked whether it may go, and handed out: three questions, and one payment. It is being sent until our network has seen it.
+  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, ['b']]));
   await vi.waitFor(() => expect(isHeld()).toBe(false));
   expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
   // A wallet that they brought is never opened by itself.

@@ -32,11 +32,11 @@ const schema = baseEnvSchema
       GET_PAID_COIN: blankable(z.string().default('USDC')),
       /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
       GET_PAID_EXPLORER: url,
-      /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out. */
+      /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out, except in practice, where each start makes a `relayer`. */
       GET_PAID_KEY_FILE: blankable(z.string().optional()),
       /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
       GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
-      /** `buyer`: whoever pays once without an account sends it from their own wallet, and a seller what they give back: no key of ours is in either. Blank: we send it. Months always need us. */
+      /** `buyer`: whoever pays once without an account sends it from their own wallet, with no key of ours in it. What a seller gives back is sent by `relayer`, and only where there is none by their own wallet. Blank: we send both. Months always need us. */
       GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
       GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
       /** After this long without a trace, what we sent goes out again. The token takes it once. */

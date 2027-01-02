@@ -56,8 +56,7 @@ const wentBack = (seller: Human, buyer: Human | Stranger) => w.chain.transfers(s
 it.each(['a stranger', 'somebody with an account'])('held right after a sale of %s is paid, it goes out with one hold', async (who) => {
   const seller = await w.person('roaster');
   const buyer = who === 'a stranger' ? await w.stranger(100) : await w.person('guest', 100);
-  const back = await signed(seller, (await paid(seller, buyer)).id);
-  await sends(seller, (await w.ok(seller, call.BACK_SEND, { params: { id: back } })).send);
+  await signed(seller, (await paid(seller, buyer)).id);
   await until('the refund', () => wentBack(seller, buyer), { good: (all) => all.length > 0 });
   expect(await wentBack(seller, buyer)).toEqual([usd(2.5)]);
 });
@@ -66,20 +65,17 @@ it.each(['a stranger', 'somebody with an account'])('held right after a sale of 
 it.each(['a stranger', 'somebody with an account'])('given back to %s before the sale is final, it goes out once it is', async (who) => {
   const seller = await w.person('potter');
   const buyer = who === 'a stranger' ? await w.stranger(100) : await w.person('visitor', 100);
-  let back = '';
   await paid(seller, buyer, async ({ id }) => {
     const wrong = await signed(seller, id);
     await w.ok(seller, call.BACK_CANCEL, { params: { id: wrong } });
-    back = await signed(seller, id);
-    expect(await w.no(seller, call.BACK_SEND, { params: { id: back } })).toBe('409 get_paid.refund_waits');
+    await signed(seller, id);
   });
-  await sends(seller, (await w.ok(seller, call.BACK_SEND, { params: { id: back } })).send);
   await until('the refund', () => wentBack(seller, buyer), { good: (all) => all.length > 0 });
   expect(await wentBack(seller, buyer)).toEqual([usd(2.5)]);
 });
 
-// Catches: “We can’t see the network” over a payment that only isn’t there for good yet, and a refund handed out without the yes.
-it('while svc-money doesn’t see the payment for good, the seller reads that, and nothing is handed out', async () => {
+// Catches: a refund that leaves without the yes of svc-money, or that is said to be on its way meanwhile.
+it('while svc-money doesn’t see the payment for good nothing leaves, and after a no for good it never does', async () => {
   const [seller, buyer] = [await w.person('weaver'), await w.stranger(100)];
   const payment = await paid(seller, buyer);
   const real = moneyDoor({ s2s: undefined, url: money.url, service: 'svc-get-paid', secret: money.secret, timeoutMs: 20_000 });
@@ -93,11 +89,12 @@ it('while svc-money doesn’t see the payment for good, the seller reads that, a
   try {
     await answers(async () => ({ ok: false, code: 'money.refund_early' }));
     const id = await signed(seller, payment.id);
-    expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.refund_waits');
-    // A no that is for good ends it, and says which one it was.
+    const read = async () => (await w.ok(seller, call.SALE_READ, { params: { code: payment.code } })).came[0];
+    await w.rounds(4);
+    expect(await read()).toMatchObject({ backComing: '0', left: '17.5', waiting: [{ back: id, amount: '2.5' }] });
     await answers(async () => ({ ok: false, code: 'money.refund_too_much' }));
-    expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.more_than_came');
-    expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.over');
+    await until('it to be given up', read, { good: (one) => one?.left === '20' });
+    await w.rounds(4);
     expect(await wentBack(seller, buyer)).toEqual([]);
   } finally {
     Object.assign(w.app, { promises });

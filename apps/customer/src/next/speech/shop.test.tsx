@@ -298,6 +298,21 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
     expect(box.querySelector('h2')?.textContent).toBe('‹Recibido›');
     isSpanish('waits');
   }
+  // Where we send it, nobody has to keep the app open, and once it can leave nobody can cancel it.
+  const ours = { ...some, ownBack: undefined };
+  const during: [Partial<Came>, string][] = [
+    [ours, 'sale sola alrededor de las'],
+    [{ ...ours, final: true, finalAt: undefined }, 'sale sola en un momento'],
+    [{ ...ours, final: true, waiting: [{ back: 'b', amount: '200', short: true }] }, 'tiene menos que tu devolución'],
+  ];
+  for (const [now, says] of during) {
+    till(`sale/${code}`, { sale: { offer: { ...offer, paid: true }, came: [came(now)] } }, { cancelBack });
+    expect(box.textContent).toContain(says);
+    expect(box.textContent).not.toContain('Dejá la app abierta');
+    expect(!!button('Cancelar la devolución')).toBe(!now.final);
+    isSpanish('ours');
+  }
+  till(`sale/${code}`, { sale: { offer: { ...offer, paid: true }, came: [came(ours)] } }, { cancelBack });
   await act(async () => button('Cancelar la devolución').click());
   expect(cancelBack.mock.calls.map(([, back]) => back)).toEqual(['b']);
   const paid = {

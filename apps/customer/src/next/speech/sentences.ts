@@ -122,6 +122,15 @@ export const SENTENCES = {
       'Te devuelven {amount}. Salen alrededor de las {time}, cuando tu pago esté confirmado. Hasta entonces el vendedor todavía puede cancelarlo.',
     'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.':
       'Te devuelven {amount}. Salen en unos minutos, cuando tu pago esté confirmado. Hasta entonces el vendedor todavía puede cancelarlo.',
+    'Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the money there until then.':
+      'Tu devolución de {amount} sale sola alrededor de las {time}, cuando el pago esté confirmado. Dejá el dinero ahí hasta entonces.',
+    'Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.':
+      'Tu devolución de {amount} sale sola en unos minutos, cuando el pago esté confirmado. Dejá el dinero ahí hasta entonces.',
+    'Your refund of {amount} is approved and leaves by itself in a moment.':
+      'Tu devolución de {amount} está aprobada y sale sola en un momento.',
+    'Your wallet has less than your refund of {amount}. It leaves by itself once the money is there.':
+      'Tu billetera tiene menos que tu devolución de {amount}. Sale sola cuando el dinero esté ahí.',
+    'You get {amount} back. It leaves by itself in a moment.': 'Te devuelven {amount}. Salen en un momento, sin que nadie haga nada.',
     'You get {amount} back. The seller still has to send it.': 'Te devuelven {amount}. El vendedor todavía tiene que enviarlos.',
     'Checking…': 'Revisando…',
     'Keep holding until it is full': 'Seguí apretando hasta que se llene',
@@ -1451,6 +1460,10 @@ export const REFUSED = {
   'next.refund_unread': [
     'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.',
     'No podemos conectarnos con la red ahora. La devolución todavía no se envió. Probá de nuevo en un momento.',
+  ],
+  'next.elsewhere': [
+    'Your wallet has another network under the same name, so it can’t send the refund. Nothing was sent.',
+    'Tu billetera tiene otra red con el mismo nombre, así que no puede enviar la devolución. No se envió nada.',
   ],
   'next.refund_lost': [
     'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.',

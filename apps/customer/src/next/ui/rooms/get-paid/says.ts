@@ -45,12 +45,6 @@ export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount
   const keeps = part ? `You keep ${sum(sub(left, amount))}. ` : '';
   return `${keeps}The refund leaves your wallet ${final ? 'right away.' : 'once this payment is confirmed. Keep the money there until then.'}`;
 }
-/** They have given it back, and it hasn't left yet: whoever spends it meanwhile keeps the other one waiting. */
-export function keepSays({ backComing, final, wallet, ownBack }: Pick<Came, 'backComing' | 'final' | 'wallet' | 'ownBack'>): string | null {
-  // What their own wallet sends has left it already.
-  if (wallet === null || backComing === '0' || ownBack) return null;
-  return `${final ? 'The refund is about to leave' : 'The refund leaves once this payment is confirmed, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
-}
 /**
  * What came, what of it was given back, and where the rest lies. A card pays into Spending, everything else into the wallet. For whoever has no Spending
  * (`spends`) a card's dollars come into the wallet too, a minute or two later, and nothing here says when they did.
