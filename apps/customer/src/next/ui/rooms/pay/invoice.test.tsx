@@ -267,7 +267,7 @@ it('names no day for a payment that was missed in a freeze', async () => {
         </HouseIs.Provider>,
       ),
     );
-    expect(host.textContent.includes('New recipient, so it can leave')).toBe(says);
+    expect(host.textContent.includes('New recipient or larger amount, so it can leave')).toBe(says);
     expect(host.textContent.includes('Not paid: your account was frozen.')).toBe(!says);
     act(() => root.unmount());
     host.remove();

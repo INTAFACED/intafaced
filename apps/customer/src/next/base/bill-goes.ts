@@ -70,7 +70,7 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     if (wait === 'money') return 'There isn’t enough free in Spending. If you confirm, the bank will wait for the full amount.';
     if (wait === 'bank') return 'The bank couldn’t confirm when this bill can leave.';
     const after = from > dueOf(b) ? ` It could leave from about ${billTime(from)}.` : '';
-    if (wait === 'new') return 'This may miss its due time because the recipient is new.' + after;
+    if (wait === 'new') return 'This may miss its due time because the recipient is new or the amount is larger.' + after;
     if (wait === 'day') return `${LIMIT[b.wait?.limit ?? 'some']} has no room for it yet.${after}`;
     return null;
   }
@@ -82,7 +82,7 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     return `${start}${LIMIT[b.wait?.limit ?? 'some']} has no room for it yet. ${
       from > now && b.wait?.fromMs ? `We try again from about ${billTime(from)}.` : 'It goes as soon as there is.'
     }${set ? '' : ' Keep the money free until then.'}`;
-  if (wait === 'new') return `${start}New recipient, so it can leave from about ${billTime(from)}. Not you? Cancel it.`;
+  if (wait === 'new') return `${start}New recipient or larger amount, so it can leave from about ${billTime(from)}. Not you? Cancel it.`;
   if (!set)
     return due
       ? 'Past due and not set aside. Check free Spending. The bank will retry automatically.'

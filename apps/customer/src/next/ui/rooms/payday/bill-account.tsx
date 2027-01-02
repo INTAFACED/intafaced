@@ -329,7 +329,7 @@ export function BillAccount({
         ) : null}
         <p>
           {checked.leaves > checked.due
-            ? `New recipient. ${checked.plan.nextMs ? 'The first one can leave' : 'It can leave'} from about ${billTime(checked.leaves)}. `
+            ? `New recipient or larger amount. ${checked.plan.nextMs ? 'The first one can leave' : 'It can leave'} from about ${billTime(checked.leaves)}. `
             : ''}
           You can cancel until it leaves.
         </p>
