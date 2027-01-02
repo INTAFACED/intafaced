@@ -1,16 +1,12 @@
 const p=t.page;
 await p.keyboard.press('Escape');await p.keyboard.press('Escape');
-let box=await p.locator('.workArea .chart canvas').first().boundingBox();
-const X=f=>box.x+f*box.width, Y=f=>box.y+f*box.height;
-const pick=async name=>{ await p.getByRole('button',{name:'Draw',exact:true}).first().click(); await p.waitForTimeout(250); await p.locator('button').filter({hasText:new RegExp('^'+name)}).first().click(); await p.waitForTimeout(250); };
-const press=async(...q)=>{ for(const [x,y] of q){ await p.mouse.move(X(x),Y(y)); await p.waitForTimeout(60); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(120);} };
-const pull=async(a,b)=>{ await p.mouse.move(X(a[0]),Y(a[1])); await p.mouse.down(); for(let i=1;i<=6;i++){await p.mouse.move(X(a[0]+(b[0]-a[0])*i/6),Y(a[1]+(b[1]-a[1])*i/6)); await p.waitForTimeout(30);} await p.mouse.up(); await p.waitForTimeout(300);};
-await pick('XABCD'); await press([.04,.68],[.12,.5],[.17,.62],[.23,.54],[.3,.74]);
-await t.snap('ten-3');
-// the regression pulled by its end, the callout by its plate
-await pull([.17,.55],[.25,.55]); await pull([.43,.14],[.36,.1]);
-await t.snap('ten-4');
-await p.keyboard.press('Control+z'); await p.keyboard.press('Control+z'); await p.waitForTimeout(400);
-await t.snap('ten-5');
-await p.setViewportSize({width:5120,height:1440}); await p.waitForTimeout(2500); await t.snap('ten-wide');
-await p.setViewportSize({width:1710,height:1107}); await p.waitForTimeout(1000);
+await p.getByRole('button',{name:'1h',exact:true}).first().click(); await p.waitForTimeout(1500);
+await p.keyboard.press('Alt+r'); await p.waitForTimeout(1200);
+await t.snap('pull-0');
+const pull=async(a,b)=>{ await p.mouse.move(...a); await p.mouse.down(); for(let i=1;i<=8;i++){await p.mouse.move(a[0]+(b[0]-a[0])*i/8,a[1]+(b[1]-a[1])*i/8); await p.waitForTimeout(30);} await p.mouse.up(); await p.waitForTimeout(400);};
+await pull([609,217],[420,190]);
+await pull([246,514],[480,500]);
+await t.snap('pull-1');
+const h=await home('phone'); const q=h.page??h;
+await q.goto(new URL('/trade/BTC',q.url()).href).catch(()=>{}); await q.waitForTimeout(3000); await h.snap('ph-0');
+print(q.url(), await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)).slice(0,60).join(' | ')));
