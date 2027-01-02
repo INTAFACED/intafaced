@@ -1,25 +1,12 @@
-const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const { pathToFileURL } = process.getBuiltinModule('node:url');
-const app = (f) => import(pathToFileURL(path.resolve(f)).href);
-const facts = await app('tooling/scripts/local-test-facts.mjs');
-const state = facts.localStackState();
-const day = await import(pathToFileURL(path.resolve('.walk/tooling/walk/day.mjs')).href);
-const after = await import(pathToFileURL(path.resolve('.walk/tooling/walk/day/after.mjs')).href);
-const rpc = async (method, params = [], port = facts.CHAIN_PORTS.anvil) => { const r = await (await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (r.error) throw new Error(method + ' ' + r.error.message); return r.result; };
-const friend = await kit.another('phone', 'friend');
-await day.visit(friend, '/money');
-await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
-let name; for (let n = 0; n < 60 && !name; n++) { name = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1]; if (!name) await kit.wait(250); }
-const ph = await home('phone');
-const G = (globalThis.G = { facts, state, day, after, rpc, friend, name, ph });
-G.pay = async (amount) => { const had = await after.inWallet(friend.user); await after.between(ph, 'Pay', amount, name); await after.reviewOf(ph, { pays: true }); await day.holds(ph); return after.changed(friend.user, had); };
-G.rows = async () => (await after.answered(ph, '/money', '/people-pay/v1/overview')).sent.map((p) => `${p.amount} ${p.state}${p.final ? ' final' : ''}`);
-G.final = async () => { for (let n = 0; n < 40; n++) { await rpc('anvil_mine', ['0x46', '0x0']); await kit.wait(1500); const rows = await G.rows(); if (rows.every((r) => r.endsWith('final'))) return rows; } throw new Error('not final: ' + (await G.rows())); };
-print('came', String(await G.pay('5')));
-print(JSON.stringify(await G.final()));
-const kept = path.join(state, 'test-chain-kept.json');
-const block = Number(await rpc('eth_blockNumber')); const dump = await rpc('anvil_dumpState');
-G.older = path.join(state, 'older-copy.json'); fs.writeFileSync(G.older, JSON.stringify({ savedAt: Date.now(), block, state: dump }));
-print('copy at block', block);
-print('came', String(await G.pay('12')));
-print(JSON.stringify(await G.final()));
+const fs = process.getBuiltinModule('node:fs'); const path = process.getBuiltinModule('node:path'); const cp = process.getBuiltinModule('node:child_process');
+const { state, rpc, after, friend } = G;
+const procs = JSON.parse(fs.readFileSync(path.join(state, 'run/processes.json'), 'utf8'));
+print('chain pid', procs.chain?.pid, Object.keys(procs).join(' '));
+cp.spawnSync('pkill', ['-9', '-f', 'anvil']);
+try { process.kill(procs.chain.pid, 'SIGKILL'); } catch (e) { print('kill: ' + e.message); }
+await kit.wait(1500);
+fs.copyFileSync(G.older, path.join(state, 'test-chain-kept.json'));
+const r = await new Promise((done) => cp.execFile(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'start', '--no-admin'], { timeout: 240000, maxBuffer: 1 << 26 }, (e, out, err) => done({ e, out, err })));
+print((r.e ? 'EXIT ' + r.e.message.slice(0, 300) + '\n' : '') + (r.out + r.err).split('\n').filter((l) => /chain:|refus|fail|error/i.test(l)).join('\n').slice(0, 3000));
+print('gap file', fs.readFileSync(path.join(state, 'test-chain-gap.json'), 'utf8'));
 print('friend has', String(await after.inWallet(friend.user)), 'chain at', Number(await rpc('eth_blockNumber')));
