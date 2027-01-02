@@ -1,9 +1,8 @@
 const g = guest.page;
-const hit = []; const on = (r) => { if (r.status() >= 400 && /api/.test(r.url())) hit.push(r.status() + ' ' + r.url().replace(kit.PUBLIC, '').slice(0, 120)); };
+const hit = []; const on = async (r) => { if (/\/api\//.test(r.url())) { const b = await r.text().catch(() => ''); if (/people-pay|wallet|spendable|have|pay/i.test(r.url())) hit.push(r.status() + ' ' + r.url().replace(kit.PUBLIC, '').slice(0, 110) + ' ' + b.slice(0, 260)); } };
 g.on('response', on);
-await kit.wait(6000);
-print((await kit.squash(g.locator('body'))).slice(60, 420));
-print(JSON.stringify(hit.slice(0, 12)));
-await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(5000);
-print((await kit.squash(g.locator('body'))).slice(0, 200)); print(JSON.stringify(hit.slice(0, 20)));
+await g.reload(); await guest.settle(); await kit.wait(3000);
 g.off('response', on);
+print(hit.slice(0, 25).join('\n'));
+await page.goto(`${kit.PUBLIC}/my/pay`); await t.settle(); await kit.wait(1500);
+print('LAPTOP', (await kit.squash(page.locator('body'))).slice(0, 300));
