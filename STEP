@@ -28,15 +28,29 @@ const fix = async (page) => {
 };
 const o = globalThis.old;
 const ph = await kit.sameAt('phone', o, o.who, { shotName: (x) => `older-phone-${x}.webp` });
-for (const [size, one] of [['laptop', o], ['phone', ph]]) {
-  await fix(one.page);
-  await one.page.goto(kit.PUBLIC + '/pay');
-  await new Promise((r) => setTimeout(r, 4000));
-  for (const room of ['money', 'pay']) {
-    await one.page.goto(kit.PUBLIC + '/' + room);
-    await new Promise((r) => setTimeout(r, 7000));
+const figure = async (one) => {
+  for (let i = 0; i < 60; i++) {
     const words = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
-    print(size, room, (/You can spend.{0,260}/.exec(words) ?? [words.slice(0, 400)])[0]);
-    await one.snap(room);
+    const hit = /You can spend( now)? \$[\d,.]+.{0,260}/.exec(words);
+    if (hit) return hit[0];
+    await new Promise((r) => setTimeout(r, 500));
   }
+  return 'NO FIGURE ' + (await one.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300);
+};
+for (const [size, one] of [['laptop', o], ['phone', ph]]) {
+  await one.page.unrouteAll({ behavior: 'ignoreErrors' });
+  await fix(one.page);
+  await one.page.goto(kit.PUBLIC + '/money');
+  await figure(one);
+  // The wallet's first reading may come before the dollar's address is known here.
+  await one.page.goto(kit.PUBLIC + '/money');
+  print(size, 'money', await figure(one));
+  await new Promise((r) => setTimeout(r, 3000));
+  print(size, 'money later', await figure(one));
+  await one.snap('money');
+  const pay = one.page.getByRole('button', { name: size === 'phone' ? /^Pay$/ : /^Pay somebody/ }).filter({ visible: true }).first();
+  await (size === 'phone' ? pay.tap() : pay.click());
+  await new Promise((r) => setTimeout(r, 3000));
+  print(size, 'pay', await figure(one));
+  await one.snap('pay');
 }
