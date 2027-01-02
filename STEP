@@ -1,1 +1,10 @@
-print(page.url()); print(await page.evaluate(() => [...document.querySelectorAll('button,input')].filter(e=>e.offsetWidth).map(e => e.tagName[0]+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\s+/g,' ').slice(0,50)).join(' | ')));
+await page.getByRole('button', { name: '$500', exact: true }).filter({ visible: true }).last().click();
+await kit.wait(800);
+const seen = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.offsetWidth).slice(-9).map(e => (e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ')).join(' | '));
+print(await seen());
+const b = page.getByRole('button', { name: /^(Review|Buy)/ }).filter({ visible: true }).last();
+await b.click(); await kit.wait(1500);
+print(await seen());
+const h = page.getByRole('button', { name: /^Hold/ }).filter({ visible: true }).last();
+if (await h.count()) { await h.click({ delay: 1800 }); await kit.wait(3000); print(await seen()); }
+await page.keyboard.press('Escape');
