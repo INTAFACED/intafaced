@@ -1,7 +1,4 @@
-const total = async (pg) => { const a = await pg.locator('body').innerText(); const m = a.match(/Everything you have[^$]{0,40}\$([\d,.]+)/); return m ? m[1] : '?'; };
-await t.go('/money'); await page.waitForTimeout(6000); print('before', await total(page));
-globalThis.ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/money'); await ph.page.waitForTimeout(5000); print('phone before', await total(ph.page));
-print(await ph.back(300).then(x=>x).catch(e=>'ERR '+e.message.slice(0,200)));
-await page.goto('https://app.local-test.invalid/money'); const seen=[]; for (let i=0;i<14;i++) { await page.waitForTimeout(700); seen.push(await total(page)); } print('laptop right after:', [...new Set(seen)].join(' → ')); await t.snap('a-after'); await ph.snap('a-after-ph'); print('phone after', await total(ph.page));
-print(await ph.out(200).catch(e=>'ERR '+e.message.slice(0,200)));
-await page.goto('https://app.local-test.invalid/money'); const s2=[]; for (let i=0;i<14;i++) { await page.waitForTimeout(700); s2.push(await total(page)); } print('laptop right after taking out:', [...new Set(s2)].join(' → ')); await page.waitForTimeout(15000); print('later', await total(page)); await t.snap('a-after2');
+globalThis.b = await kit.another('laptop','bob'); await b.long('BTC', 500).catch(e=>print('long ERR', e.message.slice(0,150)));
+const now = await page.evaluate(()=>Date.now()); await kit.clock(new Date(now + 12*60_000).toISOString()); await page.waitForTimeout(3000);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(4000); await page.getByRole('button',{name:'Import from Hyperliquid'}).click().catch(async()=>{ await t.ask('copy my positions from hyperliquid'); await page.waitForTimeout(1500); print((await page.getByRole('option').allInnerTexts()).filter(Boolean)); await page.getByRole('option').first().click(); });
+await page.waitForTimeout(3000); print(page.url()); await t.snap('b-import'); const all = await page.locator('body').innerText(); print(all.slice(-900).replace(/\n+/g,' | ')); print(JSON.stringify(await kit.pressable(page)).slice(-600));
