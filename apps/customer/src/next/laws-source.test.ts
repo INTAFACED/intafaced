@@ -14406,7 +14406,7 @@ ui/rooms/shop/rupiah-in.tsx
   =next → value
 ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
-  =asked → closed ×2 | paying
+  =asked → closed ×2 | sale | paying
   =backOf → add#1:cash
   =came → sub#1:back | sub#1:going
   =inCash → cash ×2
@@ -14417,6 +14417,7 @@ ui/rooms/shop/shop.tsx
   Today() many#0 → paid ×2 | inCash
   Today() map#0 → by
   Today() show#0 → sub#1:cashBack
+  ask=<Sale → sale
   disabled=<button → most
   onChange=<input → target.value ×3 | target ×3
   pick=<Chips → amount
