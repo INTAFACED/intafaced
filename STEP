@@ -1,6 +1,6 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click({ timeout: 8000 });
+await me.page.mouse.click(1031, 286);
 const e = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('26');
+await me.snap('27');
 return e;
