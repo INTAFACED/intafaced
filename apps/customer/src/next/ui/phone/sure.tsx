@@ -162,7 +162,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       (out, words, d, times) => {
         put('sent');
         if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
-        afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
+        // In a replay it stands on the chart behind this, and nothing went anywhere that a receipt could tell of.
+        const done = plug.replayAt !== undefined && out.result === 'accepted';
+        afterLift(() => (done ? open(null, -1) : open({ k: 'done', draft: d, out, words, ...times }, at)));
       },
     );
   };

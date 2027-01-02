@@ -23,9 +23,11 @@ import type { PastRoomProps } from './way.ts';
 import '../pro.css';
 import './past.css';
 
+/** Alerts watch the price of now. */
+const NOT_HERE = { read: () => ({ is: 'loading' }) as const, watch: () => () => {} };
 /** What the phone's order pages ask besides: what things are called. A name says nothing of a price. */
 function forPhone(past: Plug, real: Plug): Plug {
-  const daily: Partial<NonNullable<Plug['daily']>> = { assets: real.daily!.assets, asset: (id) => real.daily!.asset(id) };
+  const daily = { assets: real.daily!.assets, asset: (id: string) => real.daily!.asset(id), alerts: NOT_HERE };
   return Object.create(past, { daily: { value: daily } }) as Plug;
 }
 
