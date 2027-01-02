@@ -1,12 +1,7 @@
-// stays on the desk: what each bar and account control does
-const here = async (label) => print(label, page.url().replace(/^https:\/\/[^/]+/,''), await page.getByRole('button',{name:'Add a box'}).count() ? 'desk' : 'NOT desk');
-print(await page.evaluate(()=>{const s=[...document.querySelectorAll('input')].find(i=>i===document.activeElement); return s? (s.closest('div')?.parentElement?.innerText||'').slice(0,80):'none'}));
-for (const n of ['Search','Trading account','Account','Desks']) {
-  await page.getByRole('button',{name:n, exact:true}).first().click(); await page.waitForTimeout(1200); await here(n);
-  if (n==='Account') { await t.snap('12-account-menu'); print((await page.locator('[popover]:visible, [role=menu]:visible, [role=dialog]:visible').allInnerTexts()).join(' / ').slice(0,700)); }
-  if (n==='Search') { await t.snap('13-search'); }
-  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-}
-await page.getByRole('button',{name:'Find a market'}).first().click().catch(e=>print('find',e.message.slice(0,200))); await page.waitForTimeout(800); await here('Find a market'); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:/^SOL 5/}).first().click().catch(e=>print('sol',e.message.slice(0,200))); await page.waitForTimeout(800); await here('watchlist SOL');
-for (const n of ['Chart focus','Trading','Open charts']) { await page.getByRole('button',{name:n, exact:true}).first().click(); await page.waitForTimeout(1500); await here(n); }
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(3000);
+print('back on desk', page.url().replace(/^https:\/\/[^/]+/,''), await page.getByRole('button',{name:'Add a box'}).count());
+const me = page.getByRole('button',{name:'Account', exact:true});
+print('Account buttons', await me.count(), await me.first().evaluate(e=>e.outerHTML.slice(0,300)));
+await me.first().click(); await page.waitForTimeout(1200);
+print('after press', page.url().replace(/^https:\/\/[^/]+/,''));
+await t.snap('14-me');
