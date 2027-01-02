@@ -1,7 +1,4 @@
-t = await open('laptop');
-const out=[];
-for (const [side, coin] of [['long','ZEC'],['short','XMR'],['long','FARTCOIN'],['short','ENA'],['short','ZEC'.replace('ZEC','PUMP')],['long','HYPE']]) {
-  try { const r = await t[side](coin, 2500, { stop:false }); out.push([side,coin,'ok']); } catch (e) { out.push([side,coin,String(e.message).slice(0,120)]); }
-}
-await t.snap('140-positions');
-return out;
+await t.go('/money'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(5000);
+await t.snap('141-pay-yourself');
+return { url: page.url(), press: (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,900), text:(await page.locator('body').innerText()).slice(60,700) };
