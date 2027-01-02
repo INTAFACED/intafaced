@@ -11494,6 +11494,7 @@ ui/glass/stage-told.ts
   =held → change ×2
   =here → onItsWay
   =ideas → ideas | round·12·half-up | round#0:move | mark
+  =isApart → apart
   =last → value.everything | value ×2 | coins
   =limited → most
   =lines → many·5 | amount | leverage
@@ -11552,7 +11553,7 @@ ui/glass/stage-told.ts
   If your buy of # → many·5 | size
   You can use # in trading → free
   You have # in trading. The rest isn → equity
-  You own # → many·5 | amount
+  You own # → many·5 | add#0:amount | add#1:there | add#1:amount
   Your # → many·5 | amount
   Your trades are worth # times what lies in tradi → div·floor | div#0:v ×2 | div#1:held ×2 | round·1·half-up | round#0:div·half-up
   and # → pct·1 | high
@@ -11582,9 +11583,10 @@ ui/glass/stage-told.ts
   iHave() price#1 → a
   iHave() say#0 → many·5
   iHave() says#1 → many·5 ×2
-  iHave() usd#0 → value ×3 | amount ×3 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
+  iHave() usd#0 → value ×3 | amount ×4 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
   in at # → entry
   lastIn() gain#1 → result
+  lies # → there
   liquidation() pct#0 → room
   liquidation() say#0 → pct·1
   lists() cmp#0 → leverage
@@ -11606,6 +11608,7 @@ ui/glass/stage-told.ts
   stands # under its highest price → pct·0 | top.below
   toldOf() costs#0 → plug
   toldOf() costs#1 → t
+  trades # in all → add#0:booked | add#1:open
   trades # → made
   up to # → value
   versus() both#1 → week | month | quarter
@@ -11621,10 +11624,10 @@ ui/glass/stage-told.ts
   whatWould() filter#0 → value
   whatWould() gain#0 → leverage
   whatWould() gain#1 → byIdeas | makes | change
-  whatWould() many#0 → amount
+  whatWould() many#0 → amount ×2
   whatWould() out#2 → worst ×2 | add#0:worst | add#1:change
   whatWould() says#0 → leverage
-  whatWould() says#1 → many·5
+  whatWould() says#1 → many·5 ×2
   whatWould() usd#0 → abs#0:change | abs#0:all
   whyOne() pct#0 → v
   whyOne() say#0 → pct·2
@@ -15739,7 +15742,7 @@ live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 47 | 15
+live/money/lists.ts → 49 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
