@@ -1,18 +1,15 @@
-const p = globalThis.p, mm = globalThis.mm;
-await p.locator('button:visible').filter({ hasText: /MetaMask/ }).first().click(); await p.waitForTimeout(3000);
-for (let i = 0; i < 4; i++) { const a = await mm.yes(); print('mm: ' + (a ?? 'nothing').slice(0, 200)); if (a === null) break; await p.waitForTimeout(2000); }
-await p.waitForTimeout(2500);
-print((await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\n/g, ' ').trim()).filter((x) => /wallet|MetaMask|0x/i.test(x)).join(' | ').slice(0, 600));
-const theirs = await p.evaluate(async () => (await window.ethereum.request({ method: 'eth_accounts' }))[0]); print('their address ' + theirs); globalThis.theirs = theirs;
-// dollars into it, from the chain of this machine
-const { STACK_PORTS, CHAIN_PORTS } = await import('file://' + process.cwd() + '/tooling/scripts/local-test-facts.mjs');
-const node = `http://127.0.0.1:${CHAIN_PORTS.anvil}/`, TOKEN = '0x000000000000000000000000000000000000d011';
-const rpc = async (method, params) => { const r = await (await fetch(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (r.error) throw new Error(method + ' ' + r.error.message); return r.result; };
-globalThis.rpc = rpc; globalThis.TOKEN = TOKEN;
-const pad = (x) => BigInt(x).toString(16).padStart(64, '0');
-const bal = async (a) => BigInt(await rpc('eth_call', [{ to: TOKEN, data: '0x70a08231' + pad(a) }, 'latest'])) / 10000n; globalThis.bal = bal;
-const from = '0x' + 'f1'.repeat(20);
-await rpc('anvil_setBalance', [from, '0xde0b6b3a7640000']); await rpc('anvil_impersonateAccount', [from]);
-try { await rpc('eth_sendTransaction', [{ from, to: TOKEN, data: '0x40c10f19' + pad(theirs) + pad(3000000000) }]); } catch (e) { print('mint ' + e.message); }
-await p.waitForTimeout(2500); print('cents ' + (await bal(theirs)));
-await mm.t.snap('connected');
+const q = globalThis.q, qp = q.page ?? q.t?.page ?? q; 
+await qp.goto('/uc/account'); await qp.waitForTimeout(4000);
+const sw = qp.locator('button:visible, [role=switch]:visible, label:visible').filter({ hasText: /Others can find me by it/ }).first(); print('switch ' + (await sw.count()) + ' ' + (await sw.getAttribute('aria-checked').catch(() => '')) + ' ' + (await sw.getAttribute('aria-pressed').catch(() => '')));
+const name = /trader_\w+/.exec(await qp.locator('body').innerText())?.[0]; print('name ' + name); globalThis.qname = name;
+await sw.click(); await qp.waitForTimeout(2500); print('now ' + (await sw.getAttribute('aria-checked').catch(() => '')) + ' ' + (await sw.getAttribute('aria-pressed').catch(() => '')));
+const { readFileSync } = await import('node:fs'), { createRequire } = await import('node:module');
+const { STACK_PORTS } = await import('file://' + process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+const { pgAdmin } = JSON.parse(readFileSync(kit.here.state + '/secrets.json', 'utf8'));
+const req = createRequire(process.cwd() + '/packages/db/package.json'); const m = await import('file://' + req.resolve('postgres')); const postgres = m.default?.default ?? m.default;
+const sql = postgres({ host: '127.0.0.1', port: STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 }); globalThis.sql = sql;
+print(JSON.stringify(await sql`SELECT address, status_dummy FROM (SELECT address, connected_at AS status_dummy FROM protocol.venue_wallet_connections) x`.catch((e) => e.message)));
+const p = globalThis.p; await p.goto('/my/pay'); await p.waitForTimeout(5000);
+print((await p.locator('body').innerText()).replace(/\n+/g, ' · ').slice(-1500));
+print('inputs ' + (await p.locator('input:visible').evaluateAll((a) => a.map((x) => `${x.type}|${x.getAttribute('aria-label') ?? ''}|${x.placeholder}`))).join(' ; '));
+await globalThis.mm.t.snap('pay');
