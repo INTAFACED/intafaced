@@ -1,6 +1,8 @@
-const pg = ph.page; const out=[];
-await prooms(/^Savings/); await ph.snap('savings'); out.push((await pg.locator('body').innerText()).slice(0,600).replace(/\n+/g,' | '));
-await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(6000);
-const m = pg.getByText('Month by month').first(); await m.scrollIntoViewIfNeeded().catch(()=>{}); await pg.waitForTimeout(800); await ph.snap('money-month');
-const b=await pg.locator('body').innerText(); const i=b.indexOf('Month by month'); out.push(b.slice(i,i+600).replace(/\n+/g,' | '));
-return out.join('\n---\n');
+const pg = ph.page;
+await prooms(/^Savings/); await pg.getByRole('button',{name:'Turn on savings'}).click(); await pg.waitForTimeout(15000); await ph.snap('savings-on');
+const a=(await pg.locator('body').innerText()).slice(0,300).replace(/\n+/g,' | ');
+await pg.getByRole('button',{name:'Turn off and withdraw all'}).click(); await pg.waitForTimeout(2000); await pg.getByRole('button',{name:/^(Confirm|Withdraw all|Turn off and withdraw|Yes)/}).first().click({timeout:3000}).catch(()=>{}); await pg.waitForTimeout(15000); await ph.snap('savings-off');
+const b=(await pg.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | ');
+await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(6000); const m = pg.getByText('Month by month').first(); await m.scrollIntoViewIfNeeded().catch(()=>{}); await pg.waitForTimeout(800); await ph.snap('money-month-2');
+const c=await pg.locator('body').innerText(); const i=c.indexOf('Month by month');
+return a+'\n---\n'+b+'\n---\n'+c.slice(i,i+350).replace(/\n+/g,' | ');
