@@ -1,4 +1,0 @@
-const out={};
-await page.goto(new URL('/uc/account',page.url()).href); await page.waitForTimeout(4000); await page.getByText('Keys and your AI',{exact:true}).first().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Your AI/}).last().click({timeout:4000}).catch(e=>out.a=String(e).slice(0,200)); await page.waitForTimeout(3500); await t.snap('your-ai'); out.url=page.url(); out.ai=(await page.locator('body').innerText()).slice(-2600);
-return out;
