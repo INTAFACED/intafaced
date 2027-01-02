@@ -149,10 +149,13 @@ export function stack(labels: Label[], gap: number, top: number, bottom: number,
   const room = Math.min(gap, (bottom - top) / Math.max(1, n - 1));
   const held = still ? labels.indexOf(still.label) : -1;
   if (still && held >= 0) {
-    const at = Math.max(top + held * room, Math.min(bottom - (n - 1 - held) * room, still.at));
+    // At an edge one of the others may stand just outside of it, or the one in the hand would have to go out of its way.
+    const above = Math.max(0, held - 1) * room,
+      below = Math.max(0, n - 2 - held) * room,
+      at = Math.max(top + above, Math.min(bottom - below, still.at));
     still.label.at = at;
-    stack(labels.slice(0, held), room, top, at - room);
-    stack(labels.slice(held + 1), room, at + room, bottom);
+    stack(labels.slice(0, held), room, Math.min(top, at - room - above), at - room);
+    stack(labels.slice(held + 1), room, at + room, Math.max(bottom, at + room + below));
     return;
   }
   // Groups that touch move as one, to the middle of where their labels want to be.

@@ -241,3 +241,14 @@ it.each([6, -12, 14, -20, 30, -55])(
     there('placed');
   },
 );
+// Catches: a stop that waits below the picture. Its label at the edge pushed the new one up, away from the hand.
+it('leaves the label at the hand also where the old one waits at the edge', () => {
+  open(520, 'long', 'stop', '45000');
+  const { price, y } = pull('stop', -12);
+  touch('pointerup', X, y - 12);
+  frames(40);
+  expect(asked).toHaveLength(1);
+  const { at, room } = stage.label(String(price));
+  expect(Math.abs(at - (y - 12))).toBeLessThan(2);
+  expect(room).toBeGreaterThan(15);
+});
