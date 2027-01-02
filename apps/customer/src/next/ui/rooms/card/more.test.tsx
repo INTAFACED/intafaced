@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
+import { partial } from '@intafaced/service-kit/testing';
 import { act, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Plug } from '../../../plug.ts';
+import type { Known, Plug } from '../../../plug.ts';
 import type { PayNow } from '../../../plug/pay.ts';
 import type { CardPart, HeldCard, HeldCards } from '../../../plug/rooms/card.ts';
 import { SPANISH } from '../../../speech/spanish.ts';
@@ -61,8 +62,9 @@ async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> 
     },
   };
   const engine = { moreCards, finish: async () => null } as Partial<CardPart> as CardPart;
-  const now = { is: 'known', value: { today } as Partial<PayNow> as PayNow, at: 0 } as const,
-    house = { plug: { pay: { now: still(now) } } as unknown as Plug } as ComponentProps<typeof HouseIs.Provider>['value'];
+  const now = still<Known<PayNow>>({ is: 'known', value: partial<PayNow>({ today }), at: 0 }),
+    plug = partial<Plug>({ pay: partial<NonNullable<Plug['pay']>>({ now }) }),
+    house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug });
   await act(async () =>
     root.render(
       <HouseIs.Provider value={house}>

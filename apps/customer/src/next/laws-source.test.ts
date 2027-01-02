@@ -5406,8 +5406,12 @@ live/rooms/card/more.ts
   .to → to
   .upTo → limit
   =alone → done
+  =is → to ×2 | amount ×2
+  =limit → add#0:id
   =own → limit
+  =says → amount
   =signature → stays
+  answerAsk() alone#2 → add#0:id
 live/rooms/card/notices.ts
   # for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
@@ -14635,6 +14639,8 @@ ui/rooms/card/asks.tsx
   Hold to pay # → amount
   asks for # → amount
   asks for → amount
+  costs=<RaiseLimit → amount
+  over=<Ask → amount
 ui/rooms/card/collect.tsx
   onChange=Printed code → target.value | target
 ui/rooms/card/laptop.tsx
@@ -16768,8 +16774,8 @@ live/rooms/card/asks.ts → 2 | 0
 live/rooms/card/card.feature.ts → 0 | 1
 live/rooms/card/checkout.ts → 0 | 1
 live/rooms/card/closed.ts → 3 | 0
-live/rooms/card/index.ts → 7 | 8
-live/rooms/card/more.ts → 0 | 2
+live/rooms/card/index.ts → 8 | 8
+live/rooms/card/more.ts → 1 | 2
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/stop.ts → 1 | 2
