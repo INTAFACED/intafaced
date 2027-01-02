@@ -1,7 +1,7 @@
-const p = g.page;
-await p.getByRole('button', { name: /^Create an account/ }).last().click(); const a = Date.now();
-for (let i = 0; i < 40; i++) { await kit.wait(500); const x = (await kit.pressable(p)); if (!/Create an account/.test(x) && /Review|Allow/.test(x)) break; }
-print(at(), 'account', (Date.now() - a) / 1000); await g.snap('04-account'); print('PRESS', await kit.pressable(p));
-const r = p.getByRole('button', { name: /^Review/ }).last();
-if (await kit.vis(r)) { await r.click(); await kit.wait(2500); print(at(), 'review'); await g.snap('05-review'); print('PRESS', await kit.pressable(p)); }
-print(await kit.squash(p.locator('body')));
+const p = g.page, phone = g.size === 'phone', press = (b) => (phone ? b.tap() : b.click());
+const say = async () => kit.squash(phone ? p.getByRole('dialog').last() : p.locator('body'));
+await press(p.getByRole('button', { name: /^Allow trading/ }).last()); const a = Date.now();
+const hold = p.getByRole('button', { name: /^Hold to/ }).last();
+await hold.waitFor({ timeout: 25000 }); print(at(), 'allowed after', (Date.now() - a) / 1000); await g.snap('06-hold'); print(await kit.pressable(p));
+const b = Date.now(); await hold.click({ delay: 1200 }); print('held');
+await kit.wait(1500); await g.snap('07-just-held'); await kit.wait(4000); print(at(), 'after'); await g.snap('08-receipt'); print((await say()).slice(0, 1800)); print('PRESS', (await kit.pressable(p)).slice(0, 1500));
