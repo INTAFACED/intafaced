@@ -101,7 +101,7 @@ export const SHARED = {
   'Not asked yet. Press again: the owner is asked once.': 'Belum terkirim. Tekan lagi: pemilik hanya menerima satu permintaan.',
   'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
   '{who} asks to give {amount} back.': '{who} minta refund {amount}.',
-  'Say no': 'Tolak',
+  'Don’t give it back': 'Tolak',
   'Your no isn’t saved yet. Press again.': 'Penolakan belum tersimpan. Tekan lagi.',
   'refund asked for': 'minta refund',
   // The book.

@@ -876,7 +876,7 @@ export const SENTENCES = {
     'Not asked yet. Press again: the owner is asked once.': 'Todavía no se pidió. Apretá de nuevo: al dueño se le pide una sola vez.',
     'The owner has been asked already.': 'Al dueño ya se le pidió.',
     '{who} asks to give {amount} back.': '{who} pide devolver {amount}.',
-    'Say no': 'Decir que no',
+    'Don’t give it back': 'No devolverlo',
     'Your no isn’t saved yet. Press again.': 'Tu no todavía no se guardó. Apretá de nuevo.',
     'refund asked for': 'devolución pedida',
     '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':

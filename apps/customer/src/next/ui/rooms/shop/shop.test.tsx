@@ -359,7 +359,7 @@ it('lets a cashier ask the owner, and the owner gives back exactly that under th
   asks = [ask];
   const sayNo = vi.fn<ShopPart['sayNo']>(async () => void (asks = [])),
     no = await draw(id, { ...till([]), sayNo, day: async () => dayOf(null, asks) });
-  await no.press('Say no');
+  await no.press('Don’t give it back');
   expect(sayNo).toHaveBeenCalledWith(ask.id);
   await no.close();
   const told = await draw(id, { ...till([]), day: async () => dayOf('Made', [{ ...ask, no: true }]) });

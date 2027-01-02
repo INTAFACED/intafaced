@@ -114,7 +114,7 @@ export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk
           })
         }
       >
-        {say('Say no')}
+        {say('Don’t give it back')}
       </button>
     </section>
   );

@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 155] = [
+pub static CALLS: [Call; 158] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
