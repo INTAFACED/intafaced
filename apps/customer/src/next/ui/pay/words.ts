@@ -96,6 +96,8 @@ const CUT: readonly [Plain, Tone] = ['Nothing was sent', 'doubt'];
 const NOT_STARTED: readonly [Plain, Tone] = ['Hasn’t started yet', 'doubt'];
 /** They froze their account before it went. */
 const PAUSED: readonly [Plain, Tone] = ['Paused', 'doubt'];
+/** The wallet that signed it was disconnected before it went. */
+const UNSIGNED: readonly [Plain, Tone] = ['Not paid: the wallet was disconnected', 'doubt'];
 const KEPT_LINK: readonly [Plain, Tone] = ['Not sent: your account was frozen', 'over'];
 /** A freeze kept it back, and they haven't paid it since. */
 const isKept = (x: Pick<PayItem, 'state' | 'heldBack'>): boolean => !!x.heldBack && ['not paid', 'asked', 'never left'].includes(x.state);
@@ -119,7 +121,7 @@ function stoppedOf(x: Pick<PayItem, 'amount' | 'each'>): readonly [string, Tone]
   return gone ? [`Stopped, ${gone} of ${all} went out: ${paid}`, 'over'] : STATE.stopped;
 }
 export const stateOf = (
-  x: Pick<PayItem, 'state' | 'cut' | 'heldBack'> &
+  x: Pick<PayItem, 'state' | 'cut' | 'heldBack' | 'heldFor'> &
     (Pick<PayItem, 'kind' | 'waits' | 'amount' | 'each'> | { kind?: never; waits?: 'frozen' }) & { final?: boolean },
   { say }: Speech = ENGLISH,
 ): readonly [string, Tone] => {
@@ -129,7 +131,9 @@ export const stateOf = (
     : isKept(x)
       ? x.kind === 'link'
         ? KEPT_LINK
-        : STATE['not paid']
+        : x.heldFor
+          ? UNSIGNED
+          : STATE['not paid']
       : x.waits === 'frozen'
         ? PAUSED
         : x.kind === 'repeat' && x.state === 'not there'
@@ -217,17 +221,21 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
   if (isKept(x))
     return x.kind === 'link'
       ? say('Nothing was sent, and nobody can collect it. Make a new link if you still want one.')
-      : x.may.includes('finish') || x.may.includes('yes')
-        ? (until
-            ? say(
-                'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.',
-                {
-                  day: until,
-                },
-              )
-            : say('Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.')) +
-          (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
-        : say('Nothing was sent, and it can no longer go out.');
+      : x.heldFor
+        ? say(
+            'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.',
+          )
+        : x.may.includes('finish') || x.may.includes('yes')
+          ? (until
+              ? say(
+                  'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.',
+                  {
+                    day: until,
+                  },
+                )
+              : say('Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.')) +
+            (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
+          : say('Nothing was sent, and it can no longer go out.');
   if (x.waits === 'frozen' && x.kind === 'link' && (x.state === 'waits' || x.state === 'collecting'))
     return until
       ? say('Nobody can collect it while your account is frozen. If it isn’t collected by {day}, it comes back to you.', { day: until })

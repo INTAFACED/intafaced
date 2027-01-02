@@ -450,6 +450,7 @@ export const SENTENCES = {
     'You can send now': 'Podés enviar ahora',
     '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
     'From your wallet.': 'Desde tu billetera.',
+    'From {wallet}.': 'Desde {wallet}.',
     'Loading wallet balance': 'Cargando el saldo de tu billetera',
     'Wallet balance unavailable. We’ll keep checking.': 'Saldo de la billetera no disponible. Seguimos revisando.',
     'Daily limit': 'Límite diario',
@@ -512,6 +513,9 @@ export const SENTENCES = {
     'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
     'Your available balance can’t be read right now.': 'No pudimos leer con cuánto podés pagar.',
     '{amount} in your wallet': '{amount} en tu billetera',
+    '{amount} in {wallet}': '{amount} en {wallet}',
+    '{wallet} asks twice the first time: to connect it, and to pay.':
+      '{wallet} pregunta dos veces la primera vez: para conectarla y para pagar.',
     '{amount} to pay with, {saved} of it earning in savings': '{amount} para pagar, de los cuales {saved} rinden en tus ahorros',
     'Bring {amount} from {place} first': 'Primero traé {amount} desde {place}',
     'See it on its way': 'Ver cómo viene',
@@ -561,6 +565,8 @@ export const SENTENCES = {
     'Open a new review': 'Abrir una revisión nueva',
     'Your wallet asks {n} times, once for each payment.': 'Tu billetera pregunta {n} veces, una por cada pago.',
     'Your wallet has {has}, and this needs {needs}.': 'En tu billetera hay {has}, y esto necesita {needs}.',
+    '{wallet} has {has}, and this needs {needs}.': 'En {wallet} hay {has}, y esto necesita {needs}.',
+    'In {wallet}': 'En {wallet}',
     'No response yet. It may be on its way, so check your payments before you send it again.':
       'Todavía no hay respuesta. Puede estar en camino: mirá tus pagos antes de enviarlo de nuevo.',
     '{amount} to {name} is already on its way.': '{amount} para {name} ya están en camino.',
@@ -626,6 +632,9 @@ export const SENTENCES = {
     'Nothing left so far': 'Hasta ahora no salió nada',
     'Hasn’t started yet': 'Todavía no empezó',
     'Not paid: your account was frozen': 'No pagado: tu cuenta estaba congelada',
+    'Not paid: the wallet was disconnected': 'No pagado: la billetera se desconectó',
+    'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
+      'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Dejalo y hacé un pago nuevo.',
     'Taken back': 'Recuperado',
     'Not collected yet': 'Todavía sin cobrar',
     'Being collected': 'Cobrándose',
@@ -1154,6 +1163,14 @@ export const REFUSED = {
   'personal_pay.address_wrong': [
     'This isn’t the address of a wallet. Nothing was sent.',
     'Esa no es la dirección de una billetera. No se envió nada.',
+  ],
+  'personal_pay.other_wallet': [
+    'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.',
+    'Esto se paga desde otra billetera. Abrí esa y revisalo de nuevo. No se envió nada.',
+  ],
+  'personal_pay.wallet_is_contract': [
+    'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.',
+    'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
   ],
   'personal_pay.addresses_off': [
     'Only people can be paid here. Nothing was sent.',

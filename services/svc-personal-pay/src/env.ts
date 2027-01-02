@@ -58,7 +58,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PERSONAL_PAY_MONEY_URL: blankable(z.string().url().optional()),
     /** What of somebody's savings can pay a part of a payment, asked in their name: svc-savings. NO DEFAULT: blank, and the wallet pays all of it. */
     PERSONAL_PAY_SAVINGS_URL: blankable(z.string().url().optional()),
-    /** What our own services know us by: svc-identity, which says whether somebody froze their account, and svc-money. NO DEFAULT personal_pay.freeze_unset */
+    /** What our own services know us by: svc-identity, which says whether somebody froze their account, svc-protocol, which says whether a wallet they brought is still theirs, and svc-money. NO DEFAULT personal_pay.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
