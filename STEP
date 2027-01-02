@@ -1,1 +1,1 @@
-return me.watch('12', 9000, () => me.page.mouse.click(195, 802));
+return me.watch('13', 5000, () => me.page.mouse.click(195, 802));
