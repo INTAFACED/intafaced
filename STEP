@@ -1,0 +1,6 @@
+await page.setViewportSize({ width: 1710, height: 1107 });
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(()=>{});
+await kit.settlePage(page);
+print(await t.snap('desk'));
+print(String(await kit.pressable(page)).slice(0, 6000));
+print(await page.evaluate(() => [...document.querySelectorAll('canvas')].map(c => { const r = c.getBoundingClientRect(); return [c.className, c.getAttribute('aria-label'), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })));
