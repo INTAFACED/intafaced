@@ -1,4 +1,5 @@
 const out=[];
-await o.page.getByRole('option',{name:/^Card Balance/}).click(); await o.page.waitForTimeout(4000); await o.snap('o-card-2');
-out.push(o.page.url()); out.push((await o.page.locator('body').innerText()).slice(0,1500));
+const p=o.page;
+await p.getByRole('button',{name:/New single-use card/}).click(); await p.waitForTimeout(2500); await o.snap('o-single-new');
+out.push((await p.locator('body').innerText()).slice(0,1500));
 return out.join('\n=====\n');
