@@ -1,10 +1,13 @@
-const dl = page.waitForEvent('download',{timeout:15000});
-await page.getByRole('button',{name:'Download tax report'}).click({timeout:8000});
-const d = await dl; const s = await d.createReadStream(); let csv=''; for await (const c of s) csv+=c;
-const ph = await home('phone'); const p = ph.page;
-await p.getByRole('button',{name:'Markets',exact:true}).click({timeout:6000});
-await p.getByRole('button',{name:/^Bitcoin BTC/}).first().click({timeout:6000});
-await p.getByRole('button',{name:'Indicators'}).click({timeout:6000});
-await p.waitForTimeout(1500);
-await ph.snap('02-indicators');
-return { name: d.suggestedFilename(), csv: csv.slice(0,2200), press: (await kit.pressable(p)).split(', ').slice(-14) };
+const ph = await open('phone'); const p = ph.page;
+if (!(await p.getByRole('button',{name:'Write a formula'}).count())) {
+  await p.getByRole('button',{name:'Markets',exact:true}).click({timeout:6000});
+  await p.getByRole('button',{name:/^Bitcoin BTC/}).first().click({timeout:6000});
+  await p.getByRole('button',{name:'Indicators'}).click({timeout:6000});
+}
+await p.getByRole('button',{name:/Write a formula/}).click({timeout:6000});
+await p.waitForTimeout(800);
+await p.keyboard.type('ema(close, 20) - ema(close, 50');
+await p.waitForTimeout(800);
+await ph.snap('03-formula-half');
+const x = await p.locator('body').innerText();
+return { press: (await kit.pressable(p)).split(', ').slice(-10), tail: x.slice(-500) };
