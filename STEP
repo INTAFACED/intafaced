@@ -1,15 +1,5 @@
 const p = page;
-await p.getByText(/I am not located in/).first().click();
-await p.waitForTimeout(1000);
-const seen = [];
-await p.getByRole('button', { name: /Hold to send/ }).first().click({ delay: 2500 });
-const t0 = Date.now();
-for (let i = 0; i < 45; i++) {
-  await p.waitForTimeout(1200);
-  const body = await p.locator('body').innerText();
-  const lines = body.split('\n').filter(l=>/arriv|block|final|turned it down|on its way|isn’t known|Sent|Sending|Signing|expired/i.test(l) && !/It arrives on Base|Your wallet signs|once the network confirms|Came in is an estimate|Sending from trading costs/i.test(l));
-  const s = lines.join(' / ');
-  if (!seen.length || seen[seen.length-1].s !== s) { seen.push({ at: Math.round((Date.now()-t0)/1000), s }); await t.snap('pay-state-' + seen.length); }
-  if (/(^|\/ )(It )?[Aa]rrived/.test(s)) break;
-}
-return seen;
+await p.waitForTimeout(25000);
+await t.snap('pay-later');
+const body = await p.locator('body').innerText();
+return body.split('\n').filter(l=>/final|undo|paid|arriv|on its way|received/i.test(l) && !/Sending from trading|Get paid/i.test(l)).slice(0,14);
