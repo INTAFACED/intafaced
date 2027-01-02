@@ -89,6 +89,7 @@ const MONEY_KEPT_MS = 6_000;
 /** Money that was read so lately and is known to be true since is what an order is judged by, where more than half of the minute is spent. */
 const JUDGED_BY_MS = 30_000;
 /** A page asks for its waiting orders one by one, and so often for the whole list: what was placed at the exchange itself is only there. */
+const SAID_MS = 5_000;
 const WHOLE_AGAIN_MS = [60_000, 600_000] as const;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
@@ -692,7 +693,7 @@ export abstract class HyperliquidCore {
             if (epoch === this.epochOf(user, type)) this.waiting.whole({ key, user, askedMs }, text);
             return text;
           };
-          return isOneByOne ? this.ordersOneByOne(key, body).then((text) => text ?? whole()) : whole();
+          return isOneByOne ? this.ordersOneByOne(key, user, (askedMs) => (startedMs = askedMs)).then((text) => text ?? whole()) : whole();
         }
         if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
         const list = {
@@ -806,9 +807,17 @@ export abstract class HyperliquidCore {
     );
   }
 
-  private async ordersOneByOne(key: string, { user = null }: Record<string, Json>): Promise<string | null> {
+  /** `of` hears when the first of the answers was asked for. What the exchange said of one after our last press needn't be asked again. */
+  private async ordersOneByOne(key: string, user: string, of: (askedMs: number) => void): Promise<string | null> {
+    let firstMs = this.clock().getTime();
+    const sinceSentMs = Math.min(SAID_MS, firstMs - (this.standing?.sentMs(user) ?? firstMs));
     return await this.waiting.again(key, {
-      ask: (oid) => this.info({ type: 'orderStatus', user, oid }, { fresh: true }),
+      ask: async (oid) => {
+        const asked = { type: 'orderStatus', user, oid };
+        const answer = await this.info(asked, { withinMs: sinceSentMs });
+        of((firstMs = Math.min(firstMs, this.trueAt(asked)?.getTime() ?? firstMs)));
+        return answer;
+      },
       isHere: (coin) => listOf(key) === dexOf(coin),
       now: () => this.clock().getTime(),
     });

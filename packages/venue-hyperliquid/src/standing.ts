@@ -201,6 +201,10 @@ export class StandingAnswers {
     if (person !== undefined) person.sentMs = this.now();
   }
 
+  sentMs(user: string): number | undefined {
+    return this.people.get(user)?.sentMs;
+  }
+
   /** We sent something for this account: what was asked for before it, or right after it, no longer stands. */
   sent(user: string, { isOverTime, isOrder }: { readonly isOverTime: boolean; readonly isOrder: boolean }): void {
     const person = this.people.get(user);
