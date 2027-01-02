@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FRAME } from '../base/first-picture';
 import { recordedOffered } from '../base/recorded';
 import { visitAt } from '../places';
-import { MOVE } from '../ui/first/words';
+import { ONE_ACCOUNT } from '../ui/first/words';
 import { DoorFace } from '../ui/glass/door-face';
 import first from './first';
 import { ROOMS } from '../ui/phone/dock-rooms';
@@ -109,8 +109,9 @@ it("has a visitor's cards, and of somebody's own only the one that is always the
 it('asks a visitor on the phone what the app will ask them, and nobody else', () => {
   let page = open('phone');
   const asks = () => shade()!.querySelector('strong')?.textContent;
-  expect(asks()).toBe(MOVE);
-  expect(read('ui/first/welcome.tsx')).toContain(`<h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>`);
+  expect(asks()).toBe(ONE_ACCOUNT);
+  expect(shade()!.querySelector('em')!.textContent).toBe('Opening…');
+  expect(read('ui/first/doors.tsx')).toContain('<h2>{ONE_ACCOUNT}</h2>');
   expect(recordedOffered()).toBe(false);
   page.says(ANN);
   expect(asks()).toBeUndefined();
@@ -223,7 +224,7 @@ it('waits on the phone until the app asks a visitor its question, and for nothin
   await vi.advanceTimersByTimeAsync(300);
   // In front of a page that is about to change.
   expect([shade() !== null, behind()]).toEqual([true, false]);
-  await app(phone('<div class="ft-visitor"></div>'));
+  await app(phone('<div class="ft-stranger"></div>'));
   expect([behind(), glass()]).toEqual([true, 'hidden']);
   await vi.advanceTimersByTimeAsync(50);
   expect(shade()).toBeNull();
@@ -259,8 +260,8 @@ it.each([
   ['ui/phone/phone.css', '.ph .dock', ['--h: 104px']],
   ['ui/phone/phone.css', '.ph .say', ['left: 6px', 'bottom: 56px', 'height: 42px']],
   ['ui/phone/phone.css', '.ph .rooms', ['left: 6px', 'bottom: 5px', 'height: 48px']],
-  // The height of the phone's first card is that of these words.
-  ['ui/first/first.css', '.ph .ft-first.ft-start.ft-visitor .ft-intro h2', ['font-size: clamp(19px, 5.35vw, 23px)']],
+  // Where the first words of the phone's first card stand.
+  ['ui/first/doors.css', '.ph .ft-doors', ['padding: 4px 16px 6px', 'padding-block-start: 16px', 'font-size: 16px']],
   ['ui/phone/phone.css', '.ph', ['--side: 10px', '--foot: max(10px, calc(var(--bottom) - 8px))']],
 ])('knows the numbers of %s, %s', (file, rule, numbers) => {
   const css = read(file),

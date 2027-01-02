@@ -122,13 +122,10 @@ it('lets go of an app whose Markets never come, and of one that says itself what
   expect(root().inert).toBe(false);
 });
 
-// Catches: the same person met by it at every visit, or thrown back to its start by a page that loaded again. The app and the guide ask the same browser.
-it('is shown once, and goes on where it was after a reload', async () => {
-  const { comesNew } = await import('../../../app/comes-new');
+// Catches: whoever asked for it thrown back to its start by a page that loaded again. The app and the guide ask the same browser.
+it('goes on where it was after a reload', async () => {
   const at = { pathname: '/', search: '', hash: '' };
-  expect(comesNew(at, Object.keys(localStorage))).toBe(true);
   await opens();
-  expect(comesNew(at, Object.keys(localStorage))).toBe(false);
   goes(2);
   expect(sessionStorage.getItem(HERE)).toBe('2');
   host()!.remove();
@@ -145,7 +142,7 @@ it('is shown once, and goes on where it was after a reload', async () => {
   expect((await import('../../base/phone-around')).phoneAround.asks({ ...at, pathname: '/trade' })).toBe(false);
 });
 
-it('opens for whoever is signed in only when their link asks for it', async () => {
+it('opens only when a link asks for it, also for whoever is signed in', async () => {
   const at = (search: string) => ({ pathname: '/', search, hash: '' });
   for (const [search, opens_] of [
     ['', false],
@@ -154,7 +151,7 @@ it('opens for whoever is signed in only when their link asks for it', async () =
     localStorage.clear();
     vi.resetModules();
     const { phoneAround } = await import('../../base/phone-around');
-    expect(phoneAround.asks(at(search))).toBe(true);
+    expect(phoneAround.asks(at(search))).toBe(opens_);
     expect(phoneAround.begin(true)).toBe(opens_);
     phoneAround.over();
   }

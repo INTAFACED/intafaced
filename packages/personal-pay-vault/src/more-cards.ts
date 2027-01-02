@@ -1,9 +1,11 @@
 import {
+  concatHex,
   decodeAbiParameters,
   encodeAbiParameters,
   encodeDeployData,
   encodeFunctionData,
   getAddress,
+  hashTypedData,
   keccak256,
   maxUint256,
   parseAbi,
@@ -13,15 +15,22 @@ import {
   type Hex,
 } from 'viem';
 import { MORE_CARDS_ABI, MORE_CARDS_BYTECODE } from './artifact.js';
-import { deployment, placeOf } from './deployer.js';
+import { placeOf } from './deployer.js';
+import { FIRST_MORE_CARDS_BYTECODE } from './first.js';
 import type { TokenDomain, TypedData } from './link.js';
 import type { SpendTerms } from './pay-once.js';
+import { CARD_CONFIRM_COUNT, CARD_CONFIRM_TOTAL } from './wallet-card.js';
 
 /** A card for one purchase, and one that somebody else holds. See `contracts/MoreCards.sol`. The everyday card is in `wallet-card.ts`. */
 const salt = keccak256(toHex('intafaced/personal-pay/more-cards/v1'));
-const creation = (payments: Address) => encodeDeployData({ abi: MORE_CARDS_ABI, bytecode: MORE_CARDS_BYTECODE, args: [payments] });
-export const moreCardsAddress = (payments: Address): Address => placeOf(salt, creation(payments));
-export const moreCardsDeployment = (payments: Address): Hex => deployment(salt, creation(payments));
+/** Whoever holds a shared card confirms by the same two figures as the owner of an everyday one. */
+export const moreCardsCreation = (payments: Address): Hex =>
+  encodeDeployData({ abi: MORE_CARDS_ABI, bytecode: MORE_CARDS_BYTECODE, args: [payments, CARD_CONFIRM_TOTAL, CARD_CONFIRM_COUNT] });
+/** The first one was told only who asks it. */
+export const firstMoreCardsCreation = (payments: Address): Hex =>
+  concatHex([FIRST_MORE_CARDS_BYTECODE, encodeAbiParameters([{ type: 'address' }], [payments])]);
+/** Where it has always been. `in-place.ts` keeps the newest one there. */
+export const moreCardsAddress = (payments: Address): Address => placeOf(salt, firstMoreCardsCreation(payments));
 
 export interface CardsPlace {
   readonly chainId: number;
@@ -33,7 +42,7 @@ export interface HeldCard {
   readonly slot: Hex;
   /** The owner: for one purchase. Anybody else: shared with them. */
   readonly holder: Address;
-  /** The most the one purchase may cost, or the most a day without asking. */
+  /** The most the one purchase may cost, or the most in any 24 hours without asking. */
   readonly limit: bigint;
   readonly version: bigint;
   readonly deadline: bigint;
@@ -104,6 +113,13 @@ const paymentWords = (p: HeldCardPayment) => ({
 /** What whoever holds the card signs for a payment. */
 export const heldCardPaymentTypedData = (at: CardsPlace, p: HeldCardPayment): TypedData =>
   words(at, 'CardPayment', PAYMENT, paymentWords(p));
+/** What they sign beside it where the card asks for it: after so much, or so many, since they last did. The owner's yes never stands in for it. */
+export const heldCardConfirmationTypedData = (at: CardsPlace, p: HeldCardPayment): TypedData => {
+  const { domain, types, primaryType, message } = heldCardPaymentTypedData(at, p);
+  return words(at, 'ConfirmCardPayment', [['payment', 'bytes32']], {
+    payment: hashTypedData({ domain: { ...domain, chainId: BigInt(at.chainId) }, types, primaryType, message }),
+  });
+};
 /** The owner's yes to one payment above the limit. */
 export const approveCardTypedData = (at: CardsPlace, p: HeldCardPayment): TypedData =>
   words(at, 'ApproveCardPayment', PAYMENT, paymentWords(p));
@@ -143,9 +159,10 @@ export const shareCardCall = (terms: HeldCard, signature: Hex, leave: { value: b
   encodeFunctionData({ ...call, functionName: 'share', args: [terms, signature, leave.value, leave.until, leave.signature] });
 export const endCardCall = (owner: Address, slot: Hex, signature: Hex): Hex =>
   encodeFunctionData({ ...call, functionName: 'end', args: [owner, slot, signature] });
-/** With a shared card: the owner's dollars come through the holder's wallet, all in one transaction. */
-export const sharedPayCall = (t: SpendTerms, { validBefore, signature, proof }: { validBefore: bigint; signature: Hex; proof: Hex }): Hex =>
-  encodeFunctionData({ ...call, functionName: 'pay', args: [t, validBefore, signature, proof] });
+/** With a shared card: the owner's dollars come through that contract, which is the payer, all in one transaction. Nobody signs for dollars. */
+export const sharedPayCall = (t: SpendTerms, proof: Hex): Hex => encodeFunctionData({ ...call, functionName: 'pay', args: [t, proof] });
+/** What came back of such a payment goes on to the owner of the card. Anybody may bring it. */
+export const sendBackCall = (payment: Hex): Hex => encodeFunctionData({ ...call, functionName: 'sendBack', args: [payment] });
 
 export const LEAVE_ABI = parseAbi([
   'function allowance(address owner, address spender) view returns (uint256)',
@@ -168,6 +185,7 @@ const PROOF = [
       { name: 'cardId', type: 'bytes32' },
       { name: 'deadline', type: 'uint64' },
       { name: 'signature', type: 'bytes' },
+      { name: 'confirmation', type: 'bytes' },
       { name: 'approval', type: 'bytes' },
     ],
   },
@@ -175,10 +193,17 @@ const PROOF = [
 export const heldCardProof = (
   { cardId, deadline }: Pick<HeldCardPayment, 'cardId' | 'deadline'>,
   signature: Hex,
-  approval: Hex = '0x',
-): Hex => encodeAbiParameters(PROOF, [{ cardId, deadline, signature, approval }]);
+  { confirmation = '0x', approval = '0x' }: { confirmation?: Hex | undefined; approval?: Hex | undefined } = {},
+): Hex => encodeAbiParameters(PROOF, [{ cardId, deadline, signature, confirmation, approval }]);
+export interface HeldCardProof {
+  readonly cardId: Hex;
+  readonly deadline: bigint;
+  readonly signature: Hex;
+  readonly confirmation: Hex;
+  readonly approval: Hex;
+}
 /** Null: it is no such proof. */
-export function readCardProof(proof: Hex): { cardId: Hex; deadline: bigint; signature: Hex; approval: Hex } | null {
+export function readCardProof(proof: Hex): HeldCardProof | null {
   try {
     return decodeAbiParameters(PROOF, proof)[0];
   } catch {

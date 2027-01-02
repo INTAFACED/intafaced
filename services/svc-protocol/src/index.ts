@@ -63,6 +63,7 @@ import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
+import { assertContractsOnTestNetwork } from './networks/test-only-contracts.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
@@ -265,6 +266,7 @@ const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
 const testGifts = new PostgresTestGiftStore(db.sql);
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
+assertContractsOnTestNetwork(env, loadNetworks());
 
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);

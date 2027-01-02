@@ -26,10 +26,14 @@ const cardSchema = z.object({
   id: numberSchema,
   name: z.string(),
   state: z.enum(HELD_CARD_STATES),
-  /** The most its one purchase may cost. Of a shared one: the most that it pays in a day without asking its owner. */
+  /** The most its one purchase may cost. Of a shared one: the most that it pays in any 24 hours without asking its owner. */
   limit: amountSchema,
-  /** Of a shared one: so much of today's is left, by the day of the network. Null: it is for one purchase. */
+  /** Of a shared one: so much of that is left now, by the clock of the network. Null: it is for one purchase. */
   left: amountSchema.nullable(),
+  /** From when on more of it is left, if nothing else is paid. Left out: nothing counts now, or the service doesn't say it yet. */
+  frees: instantSchema.optional(),
+  /** Of a shared one: the most its next payment may cost without its holder confirming it once more. Left out: the service doesn't say it yet. */
+  quick: amountSchema.optional(),
   purchases: z.array(
     z.object({
       id: idSchema,

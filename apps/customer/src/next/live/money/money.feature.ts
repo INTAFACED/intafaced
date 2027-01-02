@@ -3,10 +3,11 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Money',
   called: ['deposit', 'withdraw', 'move money', 'transfer', 'add money', 'cash out', 'top up'],
-  for: 'Shows where the money lies and what may leave, and brings it in, moves it or takes it out.',
+  for: 'Shows where money lies and what may leave, brings it in, moves it, takes it out.',
   never: [
-    'A screen shows the plug’s figures and never adds one itself.',
+    'A screen adds no figure itself.',
     'Money between two own places counts once.',
+    'One total, whatever they trade from.',
     'What is borrowed never counts as theirs.',
     'What waits for a bill or a card purchase is never told as kept by the bank.',
     'What a stop or margin needs can’t leave unnoticed.',
@@ -20,6 +21,9 @@ export default {
   code: [
     'apps/customer/src/next/plug/money.ts',
     'apps/customer/src/next/live/money/index.ts',
+    'apps/customer/src/next/live/money/together.ts',
+    'apps/customer/src/next/live/money/together-sums.ts',
+    'apps/customer/src/next/live/money/crossing.ts',
     'apps/customer/src/next/live/money/ways.ts',
     'apps/customer/src/next/live/money/spared.ts',
     'apps/customer/src/next/live/moves/sending/index.ts',

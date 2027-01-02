@@ -8,7 +8,7 @@ import { browserHost, readPermission } from '../../features/notifications/screen
 import { pageSession } from '../../features/session/page-session';
 import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
-import { venueApi } from '../../features/trade/venue-api';
+import { sumDecimals, venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
@@ -16,7 +16,7 @@ import { hrefOf, visitAt } from '../places';
 import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
-import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
+import type { Dec, Draft, Known, Live, MarketId, Plug, Preview, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
@@ -73,6 +73,7 @@ import { askWallet, depositRoute, intoSpending, takenName, wallet as walletOn } 
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
+import * as together from './money/together';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
@@ -98,6 +99,8 @@ import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
+import { asStranger } from './orders/stranger';
+
 import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
@@ -146,7 +149,7 @@ import {
   walletNow,
 } from './services';
 import { sharedLater } from './shared-link';
-import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
+import { derive, has, lazyLive, lensNow, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -352,7 +355,8 @@ const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
   const waits = asksThem() ? ASKS_WALLET : signing(what);
-  return { words: waiting ? waits : allowing(what), waits, start: () => take(() => allow(what), what) };
+  const ends = roomSaid(what).read() === '' ? {} : { ends: true as const };
+  return { words: waiting ? waits : allowing(what), waits, ...ends, start: () => take(() => allow(what), what) };
 };
 const {
   coins,
@@ -473,6 +477,34 @@ const who: Live<Who> = derive((get): Known<Who> => {
   };
 });
 
+/** Read for as long as a stranger has an order in front of them. */
+let feesRead: (() => void) | null = null;
+/** What one fill of a new account costs in a market, the exchange's part and ours. Null: it isn't read yet. */
+function newcomersFee(symbol: string): Dec | null {
+  feesRead ??= market.publicFees.watch(() => {});
+  const fees = market.publicFees.read().data?.value,
+    venues = fees?.markets.find((one) => one.symbol === symbol)?.takerFeeBps;
+  return fees && venues?.known ? sumDecimals([venues.value, fees.ours?.feeBps ?? '0']) : null;
+}
+/** What anybody may read says what an order would buy and lose, so a stranger sees that before they make an account. */
+const withoutAccount = (draft: Draft, said: Preview): Preview => {
+  const now = who.read();
+  if (!('value' in now) || now.value.as !== 'visitor') {
+    feesRead?.();
+    feesRead = null;
+    return said;
+  }
+  if (draft.do !== 'open') return said;
+  const quote = market.quote(draft.market).read();
+  return asStranger(
+    draft,
+    said,
+    market.publicState(draft.market).read(),
+    'value' in quote ? quote.value : null,
+    market.publicSlippage.read(),
+    newcomersFee(draft.market),
+  );
+};
 const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T): T => walletFirst(said, who.read());
 
 // ---------------------------------------------------------------- the contract
@@ -639,13 +671,18 @@ const walletSends = derive((get): boolean => {
   const held = get(walletNow).connected;
   return !held || !signsOnly(held.provider);
 });
+/** The open wallet, or the one that is looked at for a total over all of theirs: what its orders hold lies in that one alone. */
+const ordersOf = derive((get) => {
+  const [looked, open] = [get(owner).address, get(walletNow).address];
+  return (lensNow() === null ? open : looked)?.toLowerCase() ?? null;
+});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
       createFromWallet({
         api: () => api.read(),
         userId,
-        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        address: ordersOf,
         sign,
         node: nodeFor,
         async reach(address, chainId) {
@@ -1136,13 +1173,16 @@ const copied = {
 /** What is told of everything they have is kept only with every place in it: the next visit draws it before it knows any gap. */
 function whole<T>(now: T): T | null {
   const all = money.have.read();
-  return 'value' in all && lacksPlace(all.value) ? null : now;
+  const missing = together.missing.read();
+  return 'value' in all && (lacksPlace(all.value) || ('value' in missing && lacksPlace({ gaps: missing.value }))) ? null : now;
 }
-const seenAccount = remembered('account', money.drawnAccount, {
+const seenAccount = remembered('account', together.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
-    now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
+    now.everything === undefined &&
+    last.everything !== undefined &&
+    (get(money.have).is === 'loading' || get(together.total).is === 'loading')
       ? { ...now, everything: last.everything }
       : null,
   keep: (now) => (now.everything === undefined ? null : whole(now)),
@@ -1160,10 +1200,10 @@ const seen: Plug['seen'] = {
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
+  day: remembered('day', together.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
-const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
+const line = perKey((range) => remembered(`worth ${range}`, together.worth(range as Range, 'everything'), { keep: whole }));
 
 const slippageNow = derive((get): Known<Slippage> => {
   get(orders.looks);
@@ -1442,13 +1482,13 @@ const plug: Plug = {
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,
   dates: bigDates,
-  account: money.ownAccount,
+  account: together.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
-  change: then.change,
-  changeUntil: then.changeUntil,
-  changeSince: then.changeSince,
-  fees: then.fees,
-  began: then.began,
+  change: together.change,
+  changeUntil: together.changeUntil,
+  changeSince: together.changeSince,
+  fees: together.fees,
+  began: together.began,
   holdings: then.holdings,
   owned,
   seen: { ...seen, said },
@@ -1589,7 +1629,7 @@ const plug: Plug = {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
       const isCoin = coins.isMine(draft);
-      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const then = opensFirst(isCoin ? coins.preview(draft) : withoutAccount(draft, orders.reckoned(draft)));
       const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
       return isCoin ? whole : orders.asRead(draft, whole);
     },

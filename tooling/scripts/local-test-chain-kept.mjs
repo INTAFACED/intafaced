@@ -11,6 +11,11 @@ export const CHAIN_KEEP_BUDGET_MS = 60_000;
 const KEEP_EVERY_MS = 120_000;
 /** The chain answers nobody while it writes itself out: that never takes more than one part in this many of its time. */
 const KEEP_AT_MOST = 200;
+/** But never longer than this between two: on a full machine one copy took 23 seconds, the next came 78 minutes later, and a restart loses what lies between. */
+const KEEP_AT_LEAST_EVERY_MS = 600_000;
+/** A chain that writes itself out is silent too, for as long as CHAIN_KEEP_BUDGET_MS. Twice that is no copy any more. */
+export const CHAIN_SILENT_MS = 120_000;
+const LOOK_EVERY_MS = 10_000;
 
 export const chainKeptPath = (state = localStackState()) => path.join(state, 'test-chain-kept.json');
 
@@ -42,9 +47,46 @@ export function keepChainEvery({ ask, file, seeded, warn = console.error, now = 
     } catch (err) {
       warn(`the TEST chain was not kept: ${err.message}`);
     }
-    nextIn(Math.max(KEEP_EVERY_MS, (now() - from) * KEEP_AT_MOST));
+    nextIn(Math.min(KEEP_AT_LEAST_EVERY_MS, Math.max(KEEP_EVERY_MS, (now() - from) * KEEP_AT_MOST)));
   };
   nextIn(KEEP_EVERY_MS);
+  return () => {
+    over = true;
+    clearTimeout(timer);
+  };
+}
+
+/**
+ * A chain can stand still while its process runs: it takes a connection and never answers (#23244). Whoever counts processes sees nothing, so it is
+ * asked for its block number, and `frozen` is called once when it has been silent for `silentMs`. At least three questions have to go unanswered:
+ * after the machine itself slept, the clock alone says nothing about the chain. `ask` gives up by itself.
+ */
+export function watchChain({ ask, frozen, silentMs = CHAIN_SILENT_MS, everyMs = LOOK_EVERY_MS, now = Date.now, later = setTimeout }) {
+  let timer = null;
+  let over = false;
+  let answeredAt = now();
+  let unanswered = 0;
+  const next = () => {
+    if (over) return;
+    timer = later(() => void look(), everyMs);
+    timer?.unref?.();
+  };
+  const look = async () => {
+    try {
+      await ask('eth_blockNumber', []);
+      answeredAt = now();
+      unanswered = 0;
+    } catch {
+      unanswered += 1;
+    }
+    if (over) return;
+    const silent = now() - answeredAt;
+    if (unanswered >= 3 && silent >= silentMs) {
+      over = true;
+      frozen(silent);
+    } else next();
+  };
+  next();
   return () => {
     over = true;
     clearTimeout(timer);

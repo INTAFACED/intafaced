@@ -311,6 +311,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   dollars: { do: 'dollars' },
   data: { do: 'my data' },
   freeze: { do: 'freeze' },
+  break: { do: 'freeze', id: 'a break' },
   others: { do: 'sign out the others' },
 };
 /** The sentence for an address that leads nowhere. */

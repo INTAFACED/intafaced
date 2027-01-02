@@ -1,7 +1,18 @@
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { en } from '@intafaced/i18n';
 import { expect, it } from 'vitest';
-import { isPushAllowedKind, isPushAlwaysKind } from './channels/channel.js';
+import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
+import {
+  isPushAllowedKind,
+  isPushAlwaysKind,
+  OUT_OF_APP_CHANNELS,
+  type NotificationChannel,
+  type OutboundMessage,
+  type OutOfAppChannel,
+} from './channels/channel.js';
+import { InAppChannel } from './channels/gateway.js';
+import { ChannelRegistry } from './channels/registry.js';
+import { NotificationDispatcher } from './dispatch.js';
 import { renderInboxCopy, renderQuiet } from './channels/render.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
@@ -44,12 +55,82 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(items.every(({ titleKey }) => titleKey in en)).toBe(true);
   const got = items.find(({ kind }) => kind === 'money.got');
   expect(got && renderQuiet(got, 'en')?.title).toBe('You got $••••');
-  // Which notices may reach a phone is a decision of its own, and these aren't among them.
-  expect(items.some(({ kind }) => isPushAllowedKind(kind))).toBe(false);
+  // Which notices may reach a phone is a decision of its own. Of these it is the one that can still be stopped, and no setting silences it.
+  expect([...new Set(items.filter(({ kind }) => isPushAllowedKind(kind)).map(({ kind }) => kind))]).toEqual(['money.guard.higher_limit']);
+  const limit = items.find(({ kind, params }) => kind === 'money.guard.higher_limit' && params.amount === '500.00');
+  expect(isPushAlwaysKind('money.guard.higher_limit')).toBe(true);
+  // The device puts its own time where these words name one.
+  expect(limit && renderInboxCopy(limit, 'en').body).toContain(String(limit?.params.from));
+  expect(limit?.params.fromAt).toBe('2027-01-01T14:05:00.000Z');
+  expect(limit && renderQuiet(limit, 'en')?.body).toContain('up to $•••• a day');
   const guards = items.filter(({ kind }) => kind.startsWith('money.guard.'));
   expect(guards.map(({ href, severity }) => [href, severity])).toEqual(Array(3).fill(['/my/limits', 'action']));
   expect(guards.every(({ kind }) => categoryFromKind(kind) === 'security')).toBe(true);
   expect(categoryFromKind('money.got')).toBe('orders');
+});
+
+// Catches: whoever has the phone and mutes the word that the limit goes up, and one that reaches a device that was removed or signed out, or somebody else.
+it('tells of a higher limit on every way that stands, whatever was muted, and on none that was removed, replaced or signed out', async () => {
+  const sent: OutboundMessage[] = [];
+  const out = OUT_OF_APP_CHANNELS.map((channel): NotificationChannel => ({
+    channel,
+    unavailableReason: null,
+    deliver: async (message) => (sent.push(message), { reference: null }),
+  }));
+  const [targets, deliveries] = [new MemoryTargetStore(), new MemoryDeliveryStore()];
+  const device = (name: string) =>
+    JSON.stringify({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'p', auth: 'a' } });
+  const add = async (userId: string, channel: OutOfAppChannel, address: string, signIn: string | null = null) => {
+    const [verifyTokenHash, now] = [crypto.randomUUID(), new Date()];
+    const verifyExpiresAt = new Date(now.getTime() + 60_000);
+    await targets.upsert({ userId, channel, address, locale: 'en', verifyTokenHash, verifyExpiresAt, signIn });
+    await targets.markVerified(userId, channel, verifyTokenHash, now);
+  };
+  const channels = new ChannelRegistry([new InAppChannel(), ...out]);
+  const live = new Set(['phone', 'laptop', 'tablet', 'new', 'theirs']);
+  const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+    maxAttempts: 1,
+    outOfAppEnabled: true,
+    liveSignIns: async () => live,
+    mutePrefsOf: () => ({ muted: new Set(['push', 'email', 'sms'] as const) }),
+    planOutOfApp: async () => 'muted',
+    recipientHealth: { quarantineOf: async () => ({ reason: 'held' }), record: async () => undefined },
+  });
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-money')];
+  await subscribeNotificationEvents(bus, new NotifyService(store, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher }));
+
+  await add(ALICE, 'push', device('phone'), 'phone');
+  await add(ALICE, 'push', device('laptop'), 'laptop');
+  await add(ALICE, 'push', device('tablet'), 'tablet');
+  await add(ALICE, 'push', device('sold'), 'laptop');
+  await add(ALICE, 'email', 'old@example.com');
+  await add(BOB, 'push', device('bob'), 'theirs');
+  // Removed by hand, signed out, replaced, and one whose device is somebody else's by now.
+  await targets.remove(ALICE, 'push', 'https://fcm.googleapis.com/fcm/send/phone');
+  live.delete('laptop');
+  await add(ALICE, 'email', 'new@example.com');
+  await add(BOB, 'push', device('sold'), 'theirs');
+  await add(ALICE, 'push', device('new'), 'new');
+
+  const say = (kind: 'higher_limit' | 'payments_on', noticeKey: string) =>
+    bus.publish(
+      'moneyNotice',
+      { noticeKey, userId: ALICE, kind, amount: kind === 'higher_limit' ? '5000' : null, holdsFrom: '2027-01-03T14:05:00.000Z', at: AT },
+      { idempotencyKey: crypto.randomUUID() },
+    );
+  await say('higher_limit', 'limit:1');
+  const nameOf = ({ address }: OutboundMessage) => /send\/([a-z]+)/.exec(address)?.[1] ?? address;
+  expect(sent.map(nameOf).sort()).toEqual(['new', 'new@example.com', 'tablet']);
+  for (const one of sent) expect(one).toMatchObject({ userId: ALICE, href: '/my/limits', body: expect.stringContaining('$5,000.00') });
+  expect(sent.find((one) => nameOf(one) === 'tablet')?.moment).toEqual({
+    text: '2027-01-03 14:05 (UTC)',
+    at: Date.parse('2027-01-03T14:05:00Z'),
+  });
+  expect(sent.find((one) => nameOf(one) === 'tablet')?.quiet?.body).toContain('$••••');
+  // Every other notice still does what the settings say.
+  sent.length = 0;
+  await say('payments_on', 'on:1');
+  expect(sent).toEqual([]);
 });
 
 // Catches: a seller who isn't told that their sales go elsewhere, or reads it where they can't stop it, or whoever holds their phone switching it off.

@@ -275,7 +275,7 @@ export class Network {
     });
     return { ...its, paidBy: lowerHex(owner) };
   }
-  /** What one shared card may take out of its owner's wallet in a day as of this block, and whether it is over for good. Null: nobody has made it. */
+  /** What one shared card may take out of its owner's wallet in any 24 hours as of this block, and whether it is over for good. Null: nobody has made it. */
   async cardAt(id: Hex, at: Block): Promise<{ readonly units: bigint | null; readonly over: boolean }> {
     const there = { address: this.cards, blockHash: at.hash, requireCanonical: true } as const;
     try {

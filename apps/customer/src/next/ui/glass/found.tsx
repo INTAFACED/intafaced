@@ -3,6 +3,8 @@
  * goes there; whatever moves money goes to its review first. This comes in a file of its own, a moment after the page stands.
  */
 import { ownedOf } from '../../base/owned-of.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { manual } from '../../base/manual.ts';
@@ -1143,8 +1145,9 @@ function CoinLook({
     f = useKnown(plug.daily?.board)?.rows[id],
     ofDays = useOfDays(),
     p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
-    has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
-  useLive<unknown>(plug.money?.gaps ?? NOT_YET);
+    has = ownedOf(useSomeRead(plug.holdings), a?.symbol),
+    there = useCoinThere(a?.symbol);
+  useLive<unknown>(missingOf(plug) ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;
   return (
@@ -1169,11 +1172,18 @@ function CoinLook({
         </Pair>
         <Pair name="Median daily move">{ofDays(f?.usual ? `±${pct(f.usual, 1, false)}` : '–')}</Pair>
       </dl>
-      {has.all.length ? (
+      {has.all.length || there.length ? (
         <dl className="mine">
-          <Pair name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(has.amount, 5)}`}>
-            {has.worth === null ? 'Not known' : cash(has.worth)}
-          </Pair>
+          {has.all.length ? (
+            <Pair name={`${unreadHere(plug, a.symbol, missingOf(plug)).length ? `${SOME}:` : 'You own'} ${many(has.amount, 5)}`}>
+              {has.worth === null ? 'Not known' : cash(has.worth)}
+            </Pair>
+          ) : null}
+          {there.map((x) => (
+            <Pair key={x.id} name={`${x.name}: ${many(x.amount, 5)}`}>
+              {cash(x.cents)}
+            </Pair>
+          ))}
         </dl>
       ) : null}
       {p ? (

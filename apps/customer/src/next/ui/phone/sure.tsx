@@ -79,6 +79,7 @@ import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy }
 import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
+import { InReplay } from './forms.tsx';
 import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
@@ -191,6 +192,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         put('sent');
         const here = scope === scopeOf(plug);
         if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
+        // In a replay it stands on the chart behind this, and nothing went anywhere that a receipt could tell of.
+        if (plug.replayAt !== undefined && out.result === 'accepted') {
+          afterLift(() => open(null, -1));
+          return;
+        }
         // Only to the account that sent it: in another one its page says so.
         const quiet = moved || (scope !== '' && here && goesSmall(plug, d, out));
         if (here) countHand(plug, d, out);
@@ -357,7 +363,10 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{easy?.title ?? entry?.title ?? title}</b>
-          <small>{state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}</small>
+          <small>
+            <InReplay />
+            {state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}
+          </small>
         </span>
       </div>
       {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
@@ -402,8 +411,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         <>
           <div className="facts">
             {v.value ? fact('Order value', cash(v.value)) : null}
-            {v.fee ? fact('Est. fee', costs(v.fee)) : null}
-            {v.worst ? fact('Worst price', [priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')) : null}
+            {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
           </div>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />

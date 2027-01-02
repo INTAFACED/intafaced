@@ -18,7 +18,7 @@ export default {
   ],
   about: ['Shared card'],
   opens:
-    'Somebody you choose pays shops out of your wallet, up to a limit for each day. Above that you are asked every time, and one press ends it.',
+    'Somebody you choose pays shops out of your wallet, up to a limit for any 24 hours. Above that you are asked every time, and one press ends it.',
   parts: [
     {
       title: 'Share one',
@@ -37,8 +37,9 @@ export default {
     {
       title: 'They pay with it',
       has: [
-        'They scan the code of a shop that sells with INTAFACED, and choose your card under **Pay with**. The day starts again at midnight UTC.',
-        'If it costs more than what is left today, you are asked first. The question stands on Home and in **Card**: hold to pay it, or press **No**. Without an answer within 5 minutes nothing is paid. What you allow this way doesn’t use up the day.',
+        'They scan the code of a shop that sells with INTAFACED, and choose your card under **Pay with**. A day is any 24 hours, so what they pay counts until the same time tomorrow.',
+        'After $50 or 5 payments in all they confirm the next one a second time, as with a card of their own.',
+        'If it costs more than what is left, you are asked first. The question stands on Home and in **Card**: hold to pay it, or press **No**. Without an answer within 5 minutes nothing is paid. What you allow this way doesn’t use up the day.',
       ],
     },
     {
@@ -46,7 +47,7 @@ export default {
       has: [
         {
           ways: [
-            ['They see', 'Your name, the limit, what is left today, and what they paid with this card.'],
+            ['They see', 'Your name, the limit, what is left, and what they paid with this card.'],
             ['They don’t see', 'Your balance, your trades, or your other cards. The app shows them nothing else of yours.'],
             ['You see', 'Every purchase: the shop, the amount and the time. Press the card in **Card**.'],
           ],
