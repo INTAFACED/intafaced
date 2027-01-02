@@ -1,4 +1,4 @@
 const o = await kit.another('laptop', 'payer');
-await o.page.getByRole('button', { name: 'Your account' }).click(); await o.page.waitForTimeout(2000);
+await o.page.getByRole('button', { name: 'Account', exact: true }).click(); await o.page.waitForTimeout(2000);
 await o.snap('payer-account');
-return (await o.page.evaluate(() => document.body.innerText)).slice(0, 1200) + '\n' + JSON.stringify(await kit.pressable(o.page)).slice(0, 1200);
+return (await o.page.evaluate(() => document.body.innerText)).slice(-900) + '\n' + JSON.stringify(await kit.pressable(o.page)).slice(0, 900);
