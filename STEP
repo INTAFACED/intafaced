@@ -1,17 +1,39 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox', { name: 'To' }).fill('@trader_418da45b1fc6');
-await page.getByRole('textbox', { name: 'They get $' }).fill('100');
-await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /^Hold/ }).last(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(40000);
-await page.reload(); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(8000);
-const s = page.locator('details.pd-win summary');
-const n = await s.count();
-if (!n) { await t.snap('receipt-missing'); return 'NOT THERE'; }
-await s.first().click(); await page.waitForTimeout(2000);
-await t.snap('receipt');
-return (await page.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | ');
+return await page.evaluate(async () => {
+  const el = [...document.querySelectorAll('*')].find(e => Object.keys(e).some(k => k.startsWith('__reactContainer')));
+  const key = Object.keys(el).find(k => k.startsWith('__reactContainer'));
+  let plug = null; const stack = [el[key]]; let n = 0;
+  while (stack.length && !plug && n < 200000) {
+    const f = stack.pop(); n++;
+    if (!f) continue;
+    for (const v of [f.memoizedProps?.value, f.memoizedProps?.plug]) if (v && v.money && v.payPlan && v.spend) plug = v;
+    if (f.child) stack.push(f.child); if (f.sibling) stack.push(f.sibling);
+  }
+  if (!plug) return 'no plug ' + n;
+  const subs = [];
+  const read = async (l) => { let off = l.watch(() => {}); subs.push(off); for (let i = 0; i < 40; i++) { const r = l.read(); if (r.is !== 'loading') return r; await new Promise(r => setTimeout(r, 250)); } return l.read(); };
+  const planK = await read(plug.payPlan);
+  const plan = planK.value;
+  const sent = plan?.moves.find(m => m.source === 'rule');
+  const out = { mode: plug.mode, borrowed: !!plug.borrowed, planIs: planK.is, paydayUnread: plan?.paydayUnread, sent: sent && { ...sent, owner: sent.owner ? 'yes' : null, moveKey: sent.moveKey.slice(0, 26), venueNonce: !!sent.venueNonce } };
+  if (sent) {
+    const to = Date.parse(sent.windowTo), from = Math.max(to - 7*86400000, Date.parse(sent.windowFrom));
+    const receipt = await read(plug.money.move('withdrawal:' + sent.venueNonce));
+    const places = await read(plug.money.places);
+    const moves = await read(plug.money.moves);
+    const history = await read(plug.money.activity({ from, to }));
+    const gaps = await read(plug.money.gaps);
+    const since = await read(plug.money.activity({ from: to, what: 'money' }));
+    const now = await read(plug.spend.now);
+    Object.assign(out, {
+      window: [new Date(from).toISOString(), new Date(to).toISOString()], clock: new Date().toISOString(),
+      receipt: { is: receipt.is, v: receipt.value && { ...receipt.value, proof: !!receipt.value.proof } },
+      places: { is: places.is, v: places.value?.filter(p => p.where === 'wallet').map(p => ({ value: p.value, read: p.read, mayLeave: p.mayLeave, aside: p.aside, hasAddress: !!p.address, sameOwner: p.address?.toLowerCase() === sent.owner?.toLowerCase() })) },
+      moves: { is: moves.is, v: moves.value?.map(m => ({ id: m.id.slice(0, 22), asset: m.asset, amount: m.amount, from: m.from.where, to: m.to.where, state: m.state, paid: m.paid, startedAt: new Date(m.startedAt).toISOString(), endedAt: m.endedAt && new Date(m.endedAt).toISOString(), fee: m.fee, arrives: m.arrives, left: m.left, atMost: m.atMost, waits: m.waits, unread: m.unread })) },
+      history: { is: history.is, coming: history.value?.coming, sums: history.value?.sums }, gaps: { is: gaps.is, v: gaps.value },
+      since: { is: since.is, more: since.value?.more, coming: since.value?.coming, lines: since.value?.lines.map(l => ({ asset: l.asset, where: l.where, state: l.state, move: l.move !== undefined, amount: l.amount, title: l.title })) },
+      now: { is: now.is, v: now.value },
+    });
+  }
+  subs.forEach(off => off());
+  return JSON.stringify(out).replace(/0x[0-9a-fA-F]{6,}/g, '0x…');
+});
