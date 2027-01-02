@@ -1038,7 +1038,7 @@ function marginSheet() {
           ownMargin: {
             asset: 'USDC',
             most,
-            keeps: '100',
+            keeps: '99.2912',
             before: { margin: '400', free: '600' },
             after: !above && cmp(amount, '0') > 0 ? { margin: sub('400', amount), free: add('600', amount) } : null,
           },
@@ -1110,6 +1110,17 @@ test('a pick of margin stands in the amount and stays marked while the price mov
     act(() => button('Add margin').click());
     expect(box.querySelector<HTMLInputElement>('input[aria-label="Put into this trade"]')!.value).toBe('');
     expect(marked()).toEqual([]);
+  } finally {
+    close();
+  }
+});
+
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const { close, box } = marginSheet();
+  try {
+    const row = [...box.querySelectorAll('.facts > *')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+    expect(row.textContent).toBe('Minimum margin$99.30');
   } finally {
     close();
   }

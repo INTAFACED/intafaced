@@ -18,6 +18,7 @@ const SCREENS: Screens = {
   savings: screen(() => import('./savings/phone.tsx').then((m) => m.SavingsPhone)),
   card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),
   'get-paid': screen(() => import('./get-paid/phone.tsx').then((m) => m.GetPaidPhone)),
+  payouts: screen(() => import('./payouts/phone.tsx').then((m) => m.PayoutsPhone)),
   ai: screen(() => import('./your-ai/phone.tsx').then((m) => m.YourAIPhone)),
   borrow: screen(() => import('./borrow/phone.tsx').then((m) => m.BorrowPhone)),
   group: screen(() => import('./group/phone.tsx').then((m) => m.GroupPhone)),

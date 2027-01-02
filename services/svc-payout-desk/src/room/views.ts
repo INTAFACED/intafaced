@@ -1,4 +1,4 @@
-import type { DeskRoom, ReceivedFromDesk, RoomPayout, RoomSummary } from '@intafaced/payout-desk-contract';
+import type { DeskRoom, PaidByDesk, ReceivedFromDesk, RoomPayout, RoomSummary } from '@intafaced/payout-desk-contract';
 import { roomLineSchema } from '@intafaced/payout-desk-contract';
 import { formatAmount } from '@intafaced/money-math';
 import type { Address, Hex } from 'viem';
@@ -106,6 +106,7 @@ export async function roomPayout(app: App, account: string, id: string | undefin
       approvers: view.approval.approvers.map(({ role, approvedAt }) => ({ role, approvedAt })),
     },
     toSign: isOpen && inTime ? toSign(app, { firm, payout: row, version, role: row.role === 'owner' ? 'firm' : 'second' }) : null,
+    terms: isOpen && inTime ? { payout: row.chain_payout_id, firm: firm.wallet, second: version.second_approver } : null,
     newer: isOpen ? await alsoInNewer(app.sql, row, version) : [],
     stoppedBy: stoppedFor(row),
     transaction: view.transaction?.hash ?? null,
@@ -127,4 +128,13 @@ export async function receivedBy(db: Db, wallet: Address): Promise<ReceivedFromD
     amount: wire(amount),
     at: iso(at),
   }));
+}
+
+/** What this account's own desk paid, whichever list of it that was. */
+export async function paidBy(db: Db, account: string): Promise<PaidByDesk[]> {
+  return db<PaidByDesk[]>`
+    SELECT p.id, g.tx_hash AS transaction, p.title, v.people
+    FROM room_desks d JOIN payouts p ON p.firm_id = d.firm_id JOIN landings g ON g.payout_id = p.id
+    JOIN payout_versions v ON v.payout_id = p.id AND v.version = g.version
+    WHERE d.account_id = ${account} ORDER BY g.block_time DESC, p.id LIMIT 200`;
 }

@@ -636,13 +636,13 @@ export async function withdraw(app: App, holder: Holder, id: string): Promise<vo
   if (!stopped) throw alreadySent('It can no longer be stopped.');
 }
 /**
- * Goes on with a withdrawn payout: the same list as a new version, which nobody has approved. What was signed for it before may still be used, and
+ * Goes on with a payout that was withdrawn, or whose approval ran out: the same list as a new version, which nobody has approved. What was signed for it before may still be used, and
  * the contract pays a payout once, whichever of its lists comes. So it needs no wait, where a new payout for the same thing does.
  */
 export async function takeUp(app: App, holder: Holder, id: string): Promise<void> {
   const seen = await own(app.sql, { holder, id });
   await notStopped(app.sql);
-  await notPaidMeanwhile(app, seen, ['withdrawn']);
+  await notPaidMeanwhile(app, seen, ['withdrawn', 'expired']);
   const lines = (await linesOf(app.sql, id, seen.version)).map(asRead);
   const firm = await firmById(app.sql, holder.firmId);
   const chain = await askChain(app, firm, lines);
@@ -652,7 +652,8 @@ export async function takeUp(app: App, holder: Holder, id: string): Promise<void
     // Pressed twice, or in two tabs.
     if (payout.state === 'draft' && payout.version > 1) return;
     if (payout.state === 'closed') throw notNow('This payout is over for good. Make a new one.');
-    if (payout.state !== 'withdrawn' || payout.version !== seen.version) throw notNow('This payout is not withdrawn.');
+    if ((payout.state !== 'withdrawn' && payout.state !== 'expired') || payout.version !== seen.version)
+      throw notNow('This payout is still going on, or paid.');
     if (payout.version >= MOST_VERSIONS) throw notNow(`This list was changed ${MOST_VERSIONS} times. Make a new payout.`);
     const version = payout.version + 1;
     await storeVersion(tx, { payoutId: id, version, lines, checked: await check(app, { tx, firm, payoutId: id, lines, chain }) });

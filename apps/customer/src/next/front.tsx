@@ -10,6 +10,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useInsertionEffect,
   useMemo,
   useRef,
@@ -47,7 +48,8 @@ import { outcomeWaits } from './base/recorded';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
-import { onceSeen } from './base/windows';
+import { beside, onceSeen } from './base/windows';
+import { renewsItself } from './base/renews';
 import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
@@ -653,6 +655,22 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
+  // Nothing that only this page holds: the door, a way around, an account they look at, a window of a chart, an order or a payment without its answer.
+  const quiet = useEffectEvent((): boolean => {
+    if (atDoor || shown || guided || borrowed || beside.size || manual.read() || plug.mode === 'watching') return false;
+    const who = plug.who.read();
+    if (!('value' in who)) return false;
+    if (who.value.as === 'visitor') return true;
+    const holds = plug.holds.read(),
+      moves = plug.money?.moves.read();
+    return (
+      holds.is === 'known' &&
+      !holds.value.length &&
+      // Where no page has asked for them, none was sent from here.
+      !(moves && 'value' in moves && moves.value.some((move) => move.state === 'asking'))
+    );
+  });
+  useEffect(() => renewsItself(() => quiet()), []);
   const out = useCallback(() => leaveAccount(plug), [plug]);
   // A freeze signed this device out. An open sheet would still name whom they were paying, so the page starts again at the door, which says why. Of where
   // they were only the room goes along.

@@ -22,6 +22,8 @@ const GOES = [
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  // An order that was refused or filled in part: a market, a size and a price.
+  'desk:unseen:*',
   'follow-asks',
   // The order that their own limit held back: a market, a size and a price.
   'held-back',
@@ -85,6 +87,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/go-on.ts': 'this tab only, and goes with the first look at it',
   'base/invited.ts': 'goes: a leader’s link, nobody’s until somebody signs in and then with their name',
   'base/recorded.ts': 'nobody’s',
+  'base/renews.ts': 'this tab only, and goes with the first look at it: how charts and lists stood',
   'base/size.ts': 'nobody’s',
   'base/ended-by-freeze.ts': 'nobody’s',
   'enter/film-behind.ts': 'nobody’s',

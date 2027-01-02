@@ -558,3 +558,76 @@ test('a payment by name without an answer leads to what asks before it sends aga
   }))
     assert.equal(reached(asked)[0].name, name, asked);
 });
+
+test('editing a protective stop during a partial fill leads to the stop, and editing an order, an entry or a spread keeps its own record', () => {
+  const near = (asked) => nearest(world, asked)[0].f.name;
+  for (const asked of [
+    'edit a stop loss during a partial fill',
+    'editing a protective stop in a partial fill',
+    'can I edit my stop while the order is partly filled',
+    'can the stop be edited during a partial fill',
+    'I edited my BTC stop loss during a partial fill',
+  ]) {
+    assert.equal(near(asked), 'Stop and target', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    assert.match(first, /decision: .*\/orders\/rules\.ts#judgeProtect \(line \d+\)/, asked);
+    assert.match(first, /decision: .*\/orders\/still-trades\.ts#besideStop \(line \d+\)/, asked);
+    assert.match(first, /proof: .*\/orders\/still-trades\.test\.ts\n/, asked);
+  }
+  for (const [asked, name] of Object.entries({
+    'edit an open order': 'Open orders',
+    'edit an order during a partial fill': 'Open orders',
+    'edit my order while my stop stands': 'Open orders',
+    'edit a stop entry order': 'Stop entry',
+    'edit my stop entry during a partial fill': 'Stop entry',
+    'edit my trailing stop during a partial fill': 'Trailing stop',
+    'edit a spread order during a partial fill': 'Spread orders',
+    'edit the stop of a spread': 'Spread orders',
+    'protection while a scheduled order': 'Stop and target',
+  }))
+    assert.equal(near(asked), name, asked);
+  for (const [asked, name] of Object.entries({
+    'edit a stop': 'Stop and target',
+    'edit an order': 'Open orders',
+    'edit orders': 'Open orders',
+  }))
+    assert.equal(find(world, asked)[0]?.name, name, asked);
+  for (const asked of ['edit a scheduled order', 'edit my scheduled orders', 'edit a scheduled order that is partly filled'])
+    assert.equal(reached(asked)[0].name, 'TWAP orders from another app', asked);
+});
+
+test('what a question does to a thing goes before the words around it, and a longer name is a thing of its own', () => {
+  const near = (asked) => nearest(world, asked).map(({ f }) => f.name);
+  for (const asked of [
+    'Move my stop while the rest of the order is filling',
+    'what happens to the rest of my order when I move my stop',
+    'can I change my stop loss while the remainder of the order is still filling',
+    'can the stop be moved while the rest of the order is filling',
+    'I moved the stop but the rest of the entry is not filled yet',
+    'move my target while the rest of the order is filling',
+    'lower my BTC stop while the remainder is filling',
+    'change my protection while a TWAP is partly filled',
+  ]) {
+    assert.equal(near(asked)[0], 'Stop and target', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    assert.match(first, /decision: .*\/orders\/rules\.ts#judgeProtect \(line \d+\)/, asked);
+    assert.match(first, /decision: .*\/orders\/still-trades\.ts#besideStop \(line \d+\)/, asked);
+    assert.match(first, /proof: .*\/orders\/still-trades\.test\.ts\n/, asked);
+  }
+  // What it does to the rest stays in sight as the next choice.
+  assert.equal(near('Move my stop while the rest of the order is filling')[1], 'What an order does to the rest');
+  for (const [asked, name] of Object.entries({
+    'move my stop entry while the rest of the order is filling': 'Stop entry',
+    'move my stop to entry while the rest of the order is filling': 'Stop to entry with fees',
+    'move my trailing stop while the rest of the order is filling': 'Trailing stop',
+    'move my order while my stop stands': 'Open orders',
+    'change the order that is partly filled': 'Open orders',
+    'change the stop of a spread': 'Spread orders',
+    'spread: remove stop loss and cancel the rest': 'Spread orders',
+    'what does changing my order do to the rest': 'What an order does to the rest',
+    'preview the impact of an order on the rest': 'What an order does to the rest',
+    'my wallet closed before it answered': 'Send to an address',
+    'pay a friend while an order is filling': 'Pay a person',
+  }))
+    assert.equal(near(asked)[0], name, asked);
+});

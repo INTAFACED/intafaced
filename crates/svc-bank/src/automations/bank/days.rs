@@ -173,7 +173,16 @@ WITH ours AS (
   SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
     CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
     WHERE o.stage IN ('accepted','on_way') AND x.kind='paid'
-      OR o.stage='returned' AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
+      OR o.stage='returned' AND NOT s.straight AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
+  UNION ALL
+  -- A guest's own dollars that the shop never got anything for, and what came back of them or of a payment that was paid first. They are back only once the
+  -- network shows it: until then a line that says so explains nothing.
+  SELECT CASE WHEN o.stage='kept' THEN 'kept' WHEN o.arrived_ms IS NULL THEN 'taken' ELSE 'paid' END,o.id::text,-p.minor,COALESCE(o.arrived_ms,s.taken_ms)
+    FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    WHERE s.straight AND o.stage IN ('returning','returned','kept')
+  UNION ALL
+  SELECT 'returned',o.id::text,p.minor,s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    WHERE s.straight AND o.stage='returned'
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
@@ -226,6 +235,8 @@ fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> Strin
         "paid" => format!("Payment {number}"),
         "refund" => format!("Refund {number}"),
         "returned" => format!("Return of payment {number}"),
+        "taken" => format!("Payment {number}, which the shop never got"),
+        "kept" => format!("Payment {number}, kept in the guest’s name"),
         _ => format!("Move {number}"),
     };
     let off = rail::rupiah((ours - theirs).abs());

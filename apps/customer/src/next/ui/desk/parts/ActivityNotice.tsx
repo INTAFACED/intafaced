@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { newRings, rangSays, ringOf } from '../../../base/alerts';
 import { still } from '../../../base/known';
+import { staysFor } from '../../../base/renews';
 import { useUnseen } from '../../../base/use-live';
 import type { Live } from '../../../plug';
 import type { Alerts } from '../../../plug/markets.ts';
 import { base, price, useFeed, usePlug, useShell } from '../core';
-import { NEEDS_A_PRESS, ringAlerts, useAlertSound, useAlertSoundOpens } from './AlertSound';
+import { mayBeHeard, NEEDS_A_PRESS, ringAlerts, useAlertSound, useAlertSoundOpens } from './AlertSound';
 import { useTicketOptions, chime } from './Preferences';
 import type { WatchedScan } from '../../../plug/scans';
 
@@ -51,6 +52,8 @@ export function ActivityNotice() {
       ((alerts.is === 'known' && alerts.value.list.some((a) => a.state === 'watching')) ||
         (scans.is === 'known' && scans.value.some((s) => !s.paused)));
   useEffect(() => (waits ? p.daily?.alerts.listens?.() : undefined), [waits, p]);
+  // A page that renewed itself is silent until the next press, and somebody waits to hear this one. A fill is heard only in sight.
+  useEffect(() => staysFor(() => (waits && mayBeHeard()) || (options.sounds && !document.hidden)), [waits, options.sounds]);
   /** Says it, and makes it heard once: in one tab, and never twice for the same ring. */
   const ring = useEffectEvent((words: string, names: readonly string[]) => {
     tell(words);

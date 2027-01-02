@@ -181,6 +181,9 @@ importers:
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract
+      '@intafaced/payout-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/payout-desk-contract
       '@intafaced/personal-pay-contract':
         specifier: workspace:*
         version: link:../../packages/personal-pay-contract

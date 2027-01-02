@@ -1,7 +1,7 @@
 import { dec, str } from '../../../data/decimal';
 import { centsDown } from '../../base/cents.ts';
 import { refusalCopy } from '../../../data/refusals';
-import type { VenueEndReason } from '@intafaced/venue-contracts';
+import { isVenueBusyWords, type VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { when } from '../../base/locale';
@@ -242,7 +242,8 @@ function ownWords(code: string | null | undefined): string | undefined {
 
 /** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
 export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
+  const isAway = answer.code === 'trade.venue.venue_down' && !isVenueBusyWords(answer.message);
+  const words = isAway ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
   return { refused: answer.code ?? `next.${answer.reason}`, words, ...unheard(answer) };
 }
 

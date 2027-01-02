@@ -42,7 +42,7 @@ import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
 import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
-import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
+import { booked, costs as estimatedCost, gets, knownSubtotal, madeIn, missingFees, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import {
   cash,
@@ -287,8 +287,14 @@ const pastOf = (plug: Plug) => plug.money?.days?.('ALL');
 type Booked = Extract<ReturnType<NonNullable<ReturnType<typeof pastOf>>['read']>, { value: unknown }>['value'];
 /** In place of a "none" that is said of some of them. Null: they were read just now. */
 const notPast = (plug: Plug): Asked | null => notSure('past trades', pastOf(plug));
+/** The same as `listed`. Where nothing can be added up, it names what is missing: the engine says it in a sentence. */
+function pastIn(of: ReturnType<typeof pastOf>, is?: (d: Booked[number]) => unknown): { no: Asked } | { no: null; all: Booked } {
+  const got = listed('past trades', of, is),
+    k = of?.read();
+  return got.no && k?.is === 'unknown' ? { no: { ...got.no, foot: `${k.why} No result is shown without it.` } } : got;
+}
 const past = (plug: Plug, s: Span | null): { no: Asked } | { no: null; all: Booked } =>
-  listed('past trades', pastOf(plug), (d) => !s || (d.at >= s.from && d.at < s.to));
+  pastIn(pastOf(plug), (d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
 const leverageTitle = (v: Dec, held: Dec): string => {
   // Compare before dividing. For small trades only the final two-place display rounds up.
@@ -316,15 +322,19 @@ const linesOf = (of: Booked): Line[] => {
     [funding, fees] = [tot(of.map((d) => d.funding)), tot(of.map((d) => d.fees))],
     parts = [closed, sold, funding, fees],
     digits = sumDigits(parts, tot(parts)),
-    blind = blindIn(of);
+    blind = blindIn(of),
+    missing = missingFees(of);
   return [
     ...endedOf(n, won, closed, digits),
     ...(Number(sold) ? [made('Coins you sold', sold, digits)] : []),
     ...(blind.length ? [says(`What you made on the ${blind.join(', ')} you sold`, 'not known')] : []),
     made('Funding', funding, digits),
     made('Fees', fees, digits),
+    ...(missing ? [says('Network fees not known', String(missing))] : []),
   ];
 };
+/** A sum that a fee is missing from, in the digits of Activity. */
+const subtotal = (v: Dec): string => booked(v, true);
 /** What has no price now is in no sum, so it is named beside it. */
 const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not counted, no price now', [...new Set(of)].join(', '))] : []);
 /** Their own money beside a copied account. */
@@ -900,19 +910,29 @@ function days(plug: Plug, t: string): Asked | null {
     if (s === 'unknown') return null;
     const bad = which[1] === 'worst' || /losing|red/.test(which[2] ?? '') || /\bloss\b/.test(t),
       by = which[3] as 'day' | 'week' | 'month',
-      gone = listed(
-        'past trades',
+      gone = pastIn(
         by === 'day' ? booked : plug.money?.days?.('ALL', by),
-        (d) => (!s || (d.at >= s.from && d.at < s.to)) && Number(d.booked),
+        (d) => (!s || (d.at >= s.from && d.at < s.to)) && (Number(d.booked) || d.missingFees),
       );
     if (gone.no) return gone.no;
-    const f = [...gone.all].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
-    if (!f) return null;
+    // What a day came to without one of its fees can't be put in order with the others.
+    const sure = gone.all.filter((d) => !d.missingFees),
+      unsure = gone.all.length - sure.length,
+      f = [...sure].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
+    if (!f)
+      return unsure
+        ? say(
+            `Your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''} isn’t known`,
+            [says('Network fees not known', String(missingFees(gone.all)))],
+            ACTIVITY,
+            BOOKED,
+          )
+        : null;
     const name =
       by === 'day' ? dayName(f.at) : by === 'week' ? `The week from ${day(f.at)}` : dateWords(f.at, { month: 'long', year: 'numeric' });
     return say(
       `${name} was your ${bad ? 'worst' : 'best'} ${by}${s ? ` ${s.words}` : ''}, ${usd(f.cents)}`,
-      linesOf([f]),
+      [...linesOf([f]), ...(unsure ? [says('Not compared, a network fee isn’t known', some(unsure, by))] : [])],
       ACTIVITY,
       BOOKED,
     );
@@ -926,11 +946,21 @@ function days(plug: Plug, t: string): Asked | null {
   )
     return null;
   // Unread, it says so: "I can't answer that yet" would be about the question, which is a good one (#22412).
-  const read = listed('past trades', booked);
+  const read = pastIn(booked);
   if (read.no) return read.no;
   if (!read.all.length) return null;
   const of = read.all.filter((d) => d.at >= s.from && d.at < s.to);
   if (!of.length) return notPast(plug) ?? say(`Nothing was booked ${s.words}`, [], ACTIVITY, BOOKED);
+  // As on Activity: without one of the fees it is a subtotal, and never written as what the time came to.
+  if (missingFees(of)) {
+    const part = knownSubtotal(madeIn(of));
+    return say(
+      part === null ? `Your result ${s.words} isn’t known` : `Known subtotal ${s.words}: ${subtotal(part)}`,
+      linesOf(of),
+      ACTIVITY,
+      BOOKED,
+    );
+  }
   const v = tot(of.map((d) => d.cents)),
     n = of.length;
   return {

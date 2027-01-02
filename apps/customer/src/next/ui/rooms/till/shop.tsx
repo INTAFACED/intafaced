@@ -9,6 +9,7 @@ import type { ScreenProps } from '../screen.ts';
 import { InDollars } from '../shop/money.tsx';
 import { isShopPage, ShopRoom } from '../shop/shop.tsx';
 import { WORK } from '../shop/staff.tsx';
+import { Leaves } from '../leaves.tsx';
 import { TakenBack } from './sale.tsx';
 import { Today, useEarlier, useToday } from './today.tsx';
 
@@ -47,23 +48,28 @@ function useEnds({ engine: { sales }, at, plug }: Room): (staff: string | null) 
 }
 function Opened({ shop, ...props }: Room & { shop: NonNullable<TillPart['shop']> }): JSX.Element {
   const { engine, to } = props,
-    { sales } = engine,
+    { sales, owner } = engine,
+    user = owner.read(),
     end = useEnds(props),
     earlier = useEarlier(engine);
   return (
-    <ShopRoom
-      {...props}
-      engine={shop}
-      link={(code, staff) => sales.urlOf({ code }) + end(staff)}
-      hands={end(null)}
-      besides={earlier ? <Today day={earlier} to={to} /> : undefined}
-      first={
-        <>
-          <TakenBack sales={sales} />
-          <NoSale engine={engine} to={to} />
-        </>
-      }
-    />
+    <>
+      {/* They were told that it leaves by itself, and after a reload this is the page they stand on. */}
+      {user ? <Leaves key={user} sales={sales} /> : null}
+      <ShopRoom
+        {...props}
+        engine={shop}
+        link={(code, staff) => sales.urlOf({ code }) + end(staff)}
+        hands={end(null)}
+        besides={earlier ? <Today day={earlier} to={to} /> : undefined}
+        first={
+          <>
+            <TakenBack sales={sales} />
+            <NoSale engine={engine} to={to} />
+          </>
+        }
+      />
+    </>
   );
 }
 /** Money that came to a code without paying for it. It is in no day of the shop, and the owner gives it back. */
