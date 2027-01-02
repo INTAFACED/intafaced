@@ -2447,6 +2447,7 @@ live/money/rooms.ts
   =isCopied → value
   =main → up
   =moved → open
+  =ours → value
   =out → value ×5
   =price → value.moved | value
   =ready → value
@@ -16160,6 +16161,7 @@ ui/you/kept/money.tsx
   =waits → waits
   A stolen everyday wallet could take # today → canTake
   Amount, # left today → left
+  Change() twoAlone#1 → waits
   It would move to # → key
   New daily limit, now # → aDay
   Use # → theirs
@@ -16172,6 +16174,8 @@ ui/you/kept/money.tsx
   waits=<NotCovered → waits
   …Some of this account’s data couldn’t be read. A coin or a pe → inside
   …agreed to it, so it can be confirmed sooner. → agreed
+ui/you/kept/older.tsx
+  =friends → need | waits
 ui/you/kept/order.tsx
   , or # if one of your friends a → agreed
   =after → after | waits
@@ -16194,6 +16198,7 @@ ui/you/kept/protect.tsx
   =others → here
   =typing → dollarsADay
   A stolen everyday wallet can withdraw → cash·0 | dollarsADay
+  Friends # named, at least 3## of # if you lose your key# → need | waits
   Let withdraw up to a day → cash·0 | dollarsADay
   Let → named
   No name → address
@@ -16205,6 +16210,7 @@ ui/you/kept/protect.tsx
   onChange=<input → target
   onChange=Name for your heir Name for them → target.value | target
   once your main key and everyday wallet haven’t been used for → waits
+  our phone. If you lose it, your friends recover the account. → need | waits
   say=Daily limit → cash·0 ×2 | x ×2
   waits=<Ends → waits ×2
   waits=<NotCovered → waits ×3
@@ -16522,7 +16528,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas-moves.ts → 1 | 0
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 49 | 15
+live/money/lists.ts → 50 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -16541,7 +16547,7 @@ live/money/place-memory.ts → 1 | 0
 live/money/protected.ts → 18 | 5
 live/money/reads.ts → 41 | 18
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 68 | 20
+live/money/rooms.ts → 68 | 21
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5

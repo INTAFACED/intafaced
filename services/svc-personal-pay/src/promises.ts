@@ -118,6 +118,8 @@ export class Promises {
   told = false;
   /** A question got no answer. It may have lost what we told it, and telling it again changes nothing where it hasn't. */
   private tellsAgain = false;
+  /** The last one that `tellBack` came to. The next round goes on behind it, so what nobody can answer for keeps nobody else waiting. */
+  private toldTo = '00000000-0000-0000-0000-000000000000';
   constructor(private readonly parts: Parts) {}
 
   /** The number of the next question. */
@@ -288,7 +290,8 @@ export class Promises {
             UNION SELECT r.seen_tx, r.outcome IS NOT NULL FROM spend_refunds r
               WHERE r.spend = s.id AND COALESCE(r.outcome, r.seen) = 'arrived' AND r.seen_tx IS NOT NULL) x) b
         WHERE s.promised_at IS NOT NULL AND s.from_wallet IS NOT NULL AND s.card_owner IS NULL AND b.txs IS NOT NULL) its
-      WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
+      WHERE telling IS DISTINCT FROM back_told ORDER BY id <= ${this.toldTo}, id LIMIT ${PAGE}`;
+    this.toldTo = all.at(-1)?.id ?? this.toldTo;
     for (const s of all)
       try {
         const { sure } = await door.cameBack({

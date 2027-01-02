@@ -6,15 +6,15 @@
 pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
     ("post", &["svc-bank", "svc-trade"]),
     ("postRecipe", &["svc-bank", "svc-trade"]),
-    ("balance", &["svc-bank", "svc-trade", "svc-tax"]),
-    ("balances", &["svc-bank", "svc-trade", "svc-tax"]),
-    ("txByKey", &["svc-bank", "svc-trade", "svc-tax", "svc-ops"]),
-    ("txById", &["svc-bank", "svc-trade", "svc-tax"]),
-    ("history", &["svc-bank", "svc-trade", "svc-tax"]),
-    ("historyPage", &["svc-trade", "svc-bank", "svc-tax"]),
+    ("balance", &["svc-bank", "svc-trade"]),
+    ("balances", &["svc-bank", "svc-trade"]),
+    ("txByKey", &["svc-bank", "svc-trade", "svc-ops"]),
+    ("txById", &["svc-bank", "svc-trade"]),
+    ("history", &["svc-bank", "svc-trade"]),
+    ("historyPage", &["svc-trade", "svc-bank"]),
     ("holdingsHistory", &["svc-bank"]),
-    ("assetsList", &["svc-bank", "svc-trade", "svc-tax"]),
-    ("assetsGet", &["svc-bank", "svc-trade", "svc-tax"]),
+    ("assetsList", &["svc-bank", "svc-trade"]),
+    ("assetsGet", &["svc-bank", "svc-trade"]),
     ("restoreWatermark", &["svc-ops"]),
     ("reconciliationEvaluations", &["svc-ops"]),
     ("transactionsExist", &["svc-ops"]),
@@ -22,7 +22,7 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
 ];
 
 /// `(reader, whose balances and entries)` (`LEDGER_READ_OWNERS`): an owner type, or one with the first word of the owner's name.
-pub const READ_OWNERS: [(&str, &[&str]); 3] = [
+pub const READ_OWNERS: [(&str, &[&str]); 2] = [
     (
         "svc-bank",
         &["user", "subaccount", "treasury:partner-fee-receivable"],
@@ -37,5 +37,4 @@ pub const READ_OWNERS: [(&str, &[&str]); 3] = [
             "treasury:treasury-wallet",
         ],
     ),
-    ("svc-tax", &["user", "subaccount"]),
 ];
