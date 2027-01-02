@@ -7,12 +7,12 @@ const line=()=>pg.evaluate(()=>{const big=[...document.querySelectorAll('.chart'
  return hit;});
 const card=()=>pg.evaluate(()=>{const e=[...document.querySelectorAll('.chart *')].filter(x=>/^(Stop|Take|Limit)[^]*\d/.test(x.innerText||'')&&x.getClientRects().length).map(x=>x.innerText.replace(/\s+/g,' ').slice(0,90)); return e[0]});
 const rest=(await line()).at(-1); print('rest',rest);
-for(const d of [15,28,45,60,90,-25]){
+for(const d of [15,28,45,60,90,-25,-8]){
  const y=(await line()).at(-1)??rest; const tr=[];
  await pg.mouse.move(X,y); await pg.waitForTimeout(150); await pg.mouse.down();
  for(let i=1;i<=6;i++){await pg.mouse.move(X,y+d*i/6); await pg.waitForTimeout(60); tr.push((await card())?.match(/[\d,]{5,}/)?.[0]);}
- const h=(await line()).at(-1); await t.snap('m'+d+'h'); await pg.mouse.up(); await pg.waitForTimeout(1300); const a=(await line()).at(-1); await t.snap('m'+d+'a');
- const open=await pg.evaluate(()=>/Confirm/.test(document.body.innerText));
+ const h=(await line()).at(-1); await pg.mouse.up(); await pg.waitForTimeout(1300); const a=(await line()).at(-1); await t.snap('m'+d+'a');
+ const open=await pg.evaluate(()=>(document.body.innerText.match(/(New stop|Stop loss|Move)[^\n]*\n?[^\n]*/g)||[]).slice(0,2).join(' ').replace(/\s+/g,' ').slice(0,80)+(/Confirm/i.test(document.body.innerText)?' +Confirm':''));
  await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500); const n=(await line()).at(-1);
  print('pull',d,'mouse',y+d,'hand',h,'asked',a,'review',open,'after no',n,'prices',tr.join(' '));
 }
