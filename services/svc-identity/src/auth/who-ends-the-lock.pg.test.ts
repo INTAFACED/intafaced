@@ -58,6 +58,11 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
   const mailed: string[] = [];
 
   let n = 0;
+  const handleOf = async (userId: string): Promise<string> => {
+    const [row] = await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${userId}`;
+    if (!row) throw new Error('nobody has this id');
+    return row.handle;
+  };
   const person = async () => {
     const handle = `wel${process.pid}x${++n}`;
     const { userId } = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple' });
@@ -203,7 +208,7 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
   /** Somebody whose second step is a passkey, with a wallet they can sign in with, for whom two of the staff sent the link, and who opened it. */
   const openedTheLink = async () => {
     const [userId, a, b] = [await person(), await staff(), await staff()];
-    const identifier = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${userId}`)[0]!.handle;
+    const identifier = await handleOf(userId);
     const passkey = softPasskey();
     await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([passkey.stored] as never)} WHERE id = ${userId}`;
     await db.sql`INSERT INTO wallet_identities (address, user_id) VALUES (${`0x${'ab'.repeat(20)}`}, ${userId})`;
@@ -268,8 +273,8 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
     await db.sql`UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ${userId}`;
     await db.sql`UPDATE account_self_freezes SET since = now() - interval '1 hour' WHERE user_id = ${userId}`;
     await waitToClearSecondSteps(db.sql, { userId, waitSeconds: 0, now: new Date() });
-    const [{ handle }] = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${userId}`) as [{ handle: string }];
-    expect((await auth.login({ identifier: handle, password })).userId).toBe(userId);
+    const identifier = await handleOf(userId);
+    expect((await auth.login({ identifier, password })).userId).toBe(userId);
   });
 
   // Catches: the second step that somebody set up in the meantime, gone a day after they did.
@@ -284,7 +289,7 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
       now: new Date(),
       mail: false,
     });
-    const [{ handle }] = (await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${userId}`) as [{ handle: string }];
-    await expect(auth.login({ identifier: handle, password })).rejects.toMatchObject(asked);
+    const identifier = await handleOf(userId);
+    await expect(auth.login({ identifier, password })).rejects.toMatchObject(asked);
   });
 });

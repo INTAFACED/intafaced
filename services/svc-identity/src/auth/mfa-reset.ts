@@ -444,9 +444,10 @@ export async function completeDueSupportReset(deps: MfaResetDeps, userId: string
           SELECT 1 FROM account_self_freezes f WHERE f.user_id = r.user_id AND f.state = 'frozen' AND f.since >= r.waiting_since)
       FOR UPDATE OF r`;
     if (!row) return false;
+    // The change is dated by this service and the wait by the database, and the two clocks may differ a little.
     const [added] = await tx`
       SELECT 1 FROM security_factor_events e JOIN mfa_resets r ON r.user_id = e.user_id
-      WHERE r.id = ${row.id} AND e.changed_at >= r.waiting_since
+      WHERE r.id = ${row.id} AND e.changed_at >= r.waiting_since - interval '1 second'
         AND e.change IN ('totp_added', 'totp_replaced', 'passkey_added', 'signin_method_added')`;
     if (added) {
       // They got in without it, and what they set up since is theirs.
