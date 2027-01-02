@@ -1,6 +1,10 @@
 t = await open('phone');
 const pg = t.page.context().pages().at(-1);
-await pg.getByRole('button', { name: /^Daily limit/ }).click();
+await pg.getByLabel(/New daily limit/).fill('2000');
+await pg.getByRole('button', { name: 'Review' }).click();
 await pg.waitForTimeout(3000);
+const review = (await pg.locator('body').innerText()).slice(-500);
+await pg.getByRole('button', { name: /^Hold/ }).first().click({ delay: 2500 });
+await pg.waitForTimeout(15000);
 await pg.screenshot({path:'/tmp/look-6af39/gh/phone-limit.png'});
-return { btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-12), inputs: await pg.locator('input,textarea').evaluateAll(e=>e.filter(x=>x.offsetParent).map(x=>x.placeholder||x.getAttribute('aria-label')||x.closest('label')?.innerText)) };
+return { review, text: (await pg.locator('body').innerText()).slice(-1500) };
