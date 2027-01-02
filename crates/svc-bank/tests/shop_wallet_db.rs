@@ -1199,6 +1199,59 @@ fn a_bill_that_isnt_paid_or_comes_back_ends_in_the_wallet_to_the_cent() {
     );
 }
 
+// Catches: a bill that the bank sent back in the last of its 30 days, whose dollars never come back because the partner was silent until they were over.
+#[test]
+fn a_bill_sent_back_on_its_last_day_comes_back_once_the_partner_answers_again() {
+    // It doesn't sign the dollars back, or doesn't even say that the bill came back.
+    for deaf in ["dollars", "lookup"] {
+        let bank = PretendBank::start();
+        let Some((k, wallet)) = start(&bank) else {
+            return;
+        };
+        let id = uuid();
+        holds_to(&k, HOLDER, &id, &invoice(&k, "Test Return", "00000002", "1001")).ok();
+        wallet.is(&id, "held");
+        tick(&k);
+        goes_on(&k, &bank, "31000");
+        assert_eq!(text(&order(&k, &id), "stage"), "arrived");
+        let later = |hours: i64| {
+            k.db.client()
+                .execute(
+                    "UPDATE bank.bank_orders SET arrived_ms=arrived_ms-$1*3600000::int8",
+                    &[&hours],
+                )
+                .unwrap();
+        };
+        later(30 * 24 - 1);
+        bank.rehearse(&["deaf", deaf, "999"]);
+        goes_on(&k, &bank, "345600000");
+        later(2);
+        for _ in 0..2 {
+            goes_on(&k, &bank, "0");
+        }
+        assert_eq!(text(&order(&k, &id), "stage"), "arrived", "{deaf}");
+        assert_eq!(wallet.gone(&id), 1252, "{deaf}");
+        bank.rehearse(&["over"]);
+        // By itself, when its time comes: nobody here sets it back in line.
+        let waits = count(
+            &k,
+            "SELECT count(*) FROM bank.bank_orders WHERE retry_ms<9223372036854775807",
+        );
+        assert_eq!(waits, 1, "{deaf}");
+        for _ in 0..3 {
+            goes_on(&k, &bank, "0");
+        }
+        assert_eq!(text(&order(&k, &id), "stage"), "returned", "{deaf}");
+        assert_eq!(wallet.gone(&id), 0, "{deaf}");
+        let back = wallet.0.lock().unwrap().all.get(&id).unwrap().back.clone();
+        assert_eq!(
+            back.iter().filter(|one| one.2 == "arrived").count(),
+            1,
+            "{deaf}"
+        );
+    }
+}
+
 // Catches: bills that were paid long ago stand first in line for ever, and nobody's new payment goes on.
 #[test]
 fn old_bills_never_hold_up_a_new_one() {
