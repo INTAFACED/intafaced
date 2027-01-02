@@ -1,3 +1,2 @@
-const p = c.page; await p.getByRole('button',{name:'Permitir trading Enter'}).click(); await p.waitForTimeout(8000); print(JSON.stringify(await kit.pressable(p)).slice(-400));
-const r = p.getByRole('button',{name:/Revisar/}); if (await r.count()) { await r.last().click(); await p.waitForTimeout(3000); }
-print(JSON.stringify(await kit.pressable(p)).slice(-300));
+const p = c.page; await ohold(p, /Mantén pulsado para comprar/); await p.waitForTimeout(8000);
+await p.setViewportSize({width:390,height:844}); await p.goto('https://app.local-test.invalid/my/borrow'); await p.waitForTimeout(5000); await c.snap('h-borrow-es'); let all = await p.locator('body').innerText(); print(all.slice(0,1500)); print(JSON.stringify(await kit.pressable(p)).slice(0,700));
