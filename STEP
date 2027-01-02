@@ -1,1 +1,2 @@
-const mm=globalThis.mm; await mm.t.go('/money'); await mm.t.page.waitForTimeout(3000); await mm.t.snap('m-money'); print((await kit.pressable(mm.t.page)).slice(0,1500));
+const mm=globalThis.mm; await mm.t.page.getByRole('button',{name:'Your account',exact:true}).click(); await mm.t.page.waitForTimeout(3000);
+const p = await kit.pressable(mm.t.page); print(p.slice(0,2500));
