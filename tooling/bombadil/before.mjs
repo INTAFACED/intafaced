@@ -27,8 +27,15 @@ export async function picks(files, world = null) {
 
 /** One sight of it can be the weather. It counts when it was played again, or met in two games. */
 export const counts = (fault) => fault.again || fault.games > 1;
-const metIn = (folder) =>
-  globSync('**/faults.json', { cwd: folder }).flatMap((file) => JSON.parse(readFileSync(path.join(folder, file), 'utf8')).faults);
+/** What a folder's games say, or an end: games that never began are no proof for or against anybody. */
+function metIn(folder) {
+  const all = existsSync(folder)
+    ? globSync('**/faults.json', { cwd: folder }).map((file) => JSON.parse(readFileSync(path.join(folder, file), 'utf8')))
+    : [];
+  if (!all.length || all.some((one) => one.games < 2))
+    throw new Error('fewer than two games were played, so this says nothing about your change: run the job again');
+  return all.flatMap((one) => one.faults);
+}
 
 /** What this change brought: met in its games and not in those of main. */
 export const brought = (here, onMain) => here.filter((fault) => counts(fault) && !onMain.some((one) => one.rule === fault.rule));
@@ -44,8 +51,6 @@ if (process.argv[1] === import.meta.filename) {
     const rows = await picks(files.split('\n').filter(Boolean));
     put('bombadil', rows.length ? JSON.stringify(rows) : '');
   } else if (what === 'met') {
-    if (!existsSync(rest[0]) || !globSync('**/faults.json', { cwd: rest[0] }).length)
-      throw new Error('no game ended, so this says nothing: run the job again');
     put('met', metIn(rest[0]).some(counts));
   } else if (what === 'judge') {
     const [here, onMain] = rest.map(metIn);
