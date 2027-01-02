@@ -18,6 +18,7 @@ import {
   type SecurityRecord,
 } from '../../../features/account/security-guards';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here';
 import type { Answer } from '../../plug/person';
 import { noAnswer } from '../orders/words';
 import { failed, refused, UNANSWERED } from './parts';
@@ -73,7 +74,12 @@ export function settle(owner: string, passkeys: ReadonlySet<string>, authenticat
 
 export async function addPasskey(api: ApiClient, owner: string, label: string, proof: Approved | null): Promise<OrProof> {
   if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.create)
-    return refused('no_passkeys', 'This browser can’t create a passkey here.');
+    return refused(
+      'no_passkeys',
+      isAppWithoutPasskeys()
+        ? 'This app can’t use passkeys. Open INTAFACED in your browser to add one.'
+        : 'This browser can’t create a passkey here.',
+    );
   const before = readSecurity(owner);
   if (before.failed) return STORAGE;
   if (actionBlocked(before, 'register')) return STILL_OPEN;
