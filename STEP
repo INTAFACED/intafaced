@@ -1,2 +1,11 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA2CG0cKggS9+PR1FF3XpM\n2FSr4xV5hoOR/0RQQp1kFWUptJp9+SZYopQL6Y10hAfH8J1YWzmV5HDsEJZaffIG\nhYQjrsb8pl+BGafoAsTIFQ/qsFVJjdPclj0sfug7TgF5yJsY3OAFpiVsXS4Sc6QT\n+T0n5MzqKMhdY5YWlp/Ew0XJPZIL1PAQeQLidokuwtYwwgadh/KcHnnC8DQUYtSO\nI5mwjvK41X/hC3C9IEE9dIprlkfPmUoIlHvOxIOVsOrUVF+JeJgBzQ+OxQwJqqYp\nWndw8zJgMvgCO+2lcmYrNLWy7Fq5qHkg0/5Ac+qnbXyu6PY3U8UiR4jE6V76dueX\n+KYSlugTfrTAxxVVhQ/HNf5zFUhw4l1EuKBjLBD8d2cR7OL9Nv9yYpBu4lFqRt/j\n+5+FgD3KfII3Sc0mwen4QsTnWbdvDiRyw0GHxAqUrQ6wESfbzt0Jb7uiZuS0liH1\nng+UBlyZmGvDFYcUc+K7jdObNU0aExhbNig+8FvmTgQHa0AZcJj1G7+mOScv8gkz\nCa4itVSV+JHHr4mZ1pToaj8B/7//+K91fAZZUf4iOxRGQFFS8NdF7CW5ys2bvj6R\ncw7CRh+gW4cjC85l+5hnvqKDYdXimMVx+QXiWHkEQqkqNn/F2ZovYFH9r5V/Egmh\nkqhUoNt8kicGIgyirAaA87MCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const p = await home('phone');
+const q = p.page;
+const look = () => q.evaluate(() => {
+  const text = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
+  return { wouldBe: shown('.price-notice').some((e) => /^(?:This account, i|I)f .+ (?:falls|rises) [\d.]+%/.test(text(e))), notices: shown('.price-notice').length, total: shown('strong.total, .total').map(text)[0] };
+});
+const press = async (name) => { await q.getByRole('button', { name, exact: true }).filter({ visible: true }).first().tap({ timeout: 8000 }); await new Promise((r) => setTimeout(r, 2000)); };
+await p.ask('What if everything falls 10%?');
+await press('Keep it so'); print('KEPT', JSON.stringify(await look()));
+await press('Back to now'); print('BACK', JSON.stringify(await look()));
