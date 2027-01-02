@@ -7530,7 +7530,6 @@ ui/desk/chart/Draw.tsx
   useDrawAsked() forAll#1 → ask
   useDrawAsked() hold#0 → ask
 ui/desk/chart/Drawn.tsx
-  =i → max·0
   =id → picked
   d=# ## Unlock Lock → open
   d=Unlock Lock → open
@@ -7586,6 +7585,8 @@ ui/desk/chart/drawings.ts
   =x → max#0:right | min#0:left
   did() → ahead
   grips() y#0 → low ×2 | size
+ui/desk/chart/drawn-words.ts
+  =i → max·0
 ui/desk/chart/feed.ts
   () → stop | whole ×4 | raw
   =old → raw
@@ -12737,6 +12738,10 @@ ui/phone/slider.tsx
   =shown → max·0 | max#1:min·100 | round#0:at
   =to → target.value | target
   onKeyDown=<input → max·0 | max#1:min·100
+ui/phone/study-draw.tsx
+  d=<Glyph → open ×2
+  onChange=Words on the chart → target.value | target
+  onClick=<button → picked
 ui/phone/study-said.ts
   =MANY → raw
   =key → plain#0:word
@@ -12810,8 +12815,6 @@ ui/phone/study.tsx
   Study() useLayoutEffect#0 → whole | picked
   Study() → plain#0:refused
   aria-pressed=<button → volume
-  onChange=Words on the chart → target.value | target
-  onClick=<button → picked
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
