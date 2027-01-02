@@ -1,9 +1,11 @@
+const p = await open('phone'); const pg = p.page;
 const out = {};
-const base = new URL(page.url()).origin;
+const base = new URL(pg.url()).origin;
 for (const id of ['money', 'pay', 'shop-pass']) {
-  await page.goto(base + '/manual/' + id); await page.waitForTimeout(3000);
-  const b = await page.locator('body').innerText();
-  await t.snap('help-' + id);
-  out[id] = { n: b.length, spending: (b.match(/[^\n]*(Spending|bank)[^\n]*/gi) || []).slice(0,6), wallet: (b.match(/[^\n]*wallet[^\n]*/gi) || []).slice(0,8), sum: (b.match(/[^\n]*\$(500|450|50)\b[^\n]*/g) || []).slice(0,8) };
+  await pg.goto(base + '/manual/' + id); await pg.waitForTimeout(3000);
+  const b = await pg.locator('body').innerText();
+  await p.snap('help-' + id);
+  out[id] = { n: b.length, spending: (b.match(/Spending|\bbank\b/gi) || []), over: await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) };
 }
+await pg.goto(base + '/money'); await pg.waitForTimeout(3000);
 return out;
