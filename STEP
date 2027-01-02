@@ -1,1 +1,3 @@
-print(await IN(M)); const i=M.getByLabel(/^You pay/).first(); await i.scrollIntoViewIfNeeded(); await i.fill('100'); await M.waitForTimeout(3000); const s=await S(M,12000); const k=s.search(/Order from your own wallet/); print(s.slice(Math.max(0,k-200),k+1400)); print((await BT(M)).slice(-900)); await mm.t.snap('own-order').catch(()=>{});
+globalThis.pane=async()=>{const s=await S(M,14000); const k=s.search(/Goes to your own wallet|From trading From my wallet/); return s.slice(Math.max(0,k-40),k+1100);};
+await M.getByRole('button',{name:/^Verify your wallet/}).last().click(); await M.waitForTimeout(5000); print(await pane()); print((await BT(M)).slice(-500)); 
+const l=M.getByRole('button',{name:/^Limit$/}).or(M.getByRole('tab',{name:/^Limit$/})).or(M.getByRole('radio',{name:/^Limit$/})).last(); if(await l.count()){await l.click(); await M.waitForTimeout(2000); print('LIMIT',await pane());} print(await IN(M)); await mm.t.snap('own-order2').catch(()=>{});
