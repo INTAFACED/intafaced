@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Move $5.50 from Trading'}).click(); await page.waitForTimeout(5000);
-await t.snap('77-move-review');
-return { press: (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,900), text: (await page.locator('body').innerText()).slice(60,800) };
+await page.getByRole('button',{name:'Hold to withdraw $5.50'}).click({delay:2500}); await page.waitForTimeout(25000);
+await t.snap('78-back-to-sale');
+const text = (await page.locator('body').innerText()).slice(60,700);
+const press = (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,600);
+return { press, text };
