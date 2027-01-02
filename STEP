@@ -1,19 +1,15 @@
-const L = globalThis.L, p = page, q = L.two.page; q.setDefaultTimeout(8000); L.lap();
-// the second person opens the link in their own browser, the owner in theirs
-await q.goto(L.url + '/approve/' + L.code); const yes2 = q.getByRole('button', { name: /as the second approver/ }); await yes2.waitFor();
-print('second person sees it after', L.lap()); await L.two.snap('06-approve');
-await q.screenshot({ path: '/tmp/06-approve-full.png', fullPage: true });
-print(await L.text(q, '.hero .h-head')); print(await L.text(q, '.now'));
-await p.goto(L.url + '/approve/' + L.code); await p.getByRole('button', { name: /as the firm.s owner/ }).click();
-await p.getByText('1 of 2', { exact: true }).waitFor(); print('first yes', L.lap());
-await p.goto(L.url + '/desk#/' + L.id); await p.locator('.the-list .row').first().waitFor(); L.lap();
-await yes2.click(); const at = Date.now();
-const states = []; let last = '';
-await kit.within(90000, (async () => { for (;;) { const s = (await L.api('GET', '/v1/payouts/' + L.id)).body; if (s.state + s.final !== last) { last = s.state + s.final; states.push(`${s.state}${s.final ? ' final' : ''} ${((Date.now() - at) / 1000).toFixed(1)}s`); if (s.state === 'paid' && states.length && !L.shot) { L.shot = 1; await kit.wait(1500); await t.snap('07-paid'); } } if (s.state === 'paid') { L.p = s; if (s.final) break; } await kit.wait(200); } })(), 'not final in 90 s').catch((e) => print(e.message));
-print(states.join(' > ')); print('note', L.p?.note, JSON.stringify(L.p?.networkCost), JSON.stringify(L.p?.result));
+const L = globalThis.L, p = page; L.lap();
 const r = await L.client.getTransactionReceipt({ hash: L.p.transaction.hash }); const tx = await L.client.getTransaction({ hash: L.p.transaction.hash });
-print('gas used', r.gasUsed, 'gas limit sent', tx.gas, 'calldata bytes', (tx.input.length - 2) / 2, 'price wei', r.effectiveGasPrice);
-const zero = (tx.input.match(/../g).slice(1).filter((x) => x === '00').length); print('zero bytes', zero);
-const got = new Map(); for (const x of await L.transfers()) if (x.tx === L.p.transaction.hash) got.set(x.to, [...(got.get(x.to) ?? []), L.usd(x.value)]);
-print('people on the chain', got.size - 1, 'wrong', L.p.lines.filter((l) => !(got.get(l.address.toLowerCase())?.length === 1 && Number(got.get(l.address.toLowerCase())[0]) === Number(l.amount))).length);
+print('gas used', String(r.gasUsed), 'limit sent', String(tx.gas), 'calldata bytes', (tx.input.length - 2) / 2, 'price wei', String(r.effectiveGasPrice), 'zero bytes', tx.input.match(/../g).slice(1).filter((x) => x === '00').length);
+const got = new Map(); for (const x of await L.transfers()) if (x.tx === L.p.transaction.hash) got.set(x.to, [...(got.get(x.to) ?? []), x.value]);
+const want = (a) => { const [w, d = ''] = a.split('.'); return BigInt(w) * 1000000n + BigInt(d.padEnd(6, '0')); };
+print('receivers', got.size - 1, 'not exactly once and to the cent:', L.p.lines.filter((l) => { const g = got.get(l.address.toLowerCase()); return !(g?.length === 1 && g[0] === want(l.amount)); }).length);
 await t.snap('08-final'); print(await L.text(p, '.now'));
+const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download the statement' }).click()]);
+await d.saveAs('/tmp/statement.csv'); const csv = L.fs.readFileSync('/tmp/statement.csv', 'utf8').split('\r\n'); print('file', d.suggestedFilename(), csv.length, 'rows'); print(csv.slice(0, 3).join('\n'));
+const ph = (L.ph = await kit.openTester({ size: 'phone' })); const k = await p.evaluate(() => [Object.entries(localStorage), Object.entries(sessionStorage)]);
+await ph.page.goto(L.url + '/desk'); await ph.page.evaluate(([a, b]) => { for (const [x, y] of a) localStorage.setItem(x, y); for (const [x, y] of b) sessionStorage.setItem(x, y); }, k);
+await ph.page.goto(L.url + '/desk#/' + L.id); await ph.page.reload(); await ph.page.locator('.the-list .row').first().waitFor(); print('phone', L.lap()); await ph.snap('09-paid');
+print('phone page height', await ph.page.evaluate(() => [document.getElementById('app').scrollHeight, document.querySelector('.the-list .list').clientHeight, document.querySelector('.the-list .list').scrollHeight].join(' ')));
+// every row, on the desk: how long one redraw takes
+print('redraw ms', await p.evaluate(async () => { const s = performance.now(); document.querySelector('[data-room=new]').click(); await new Promise((r) => setTimeout(r, 400)); const a = performance.now(); history.back(); while (!document.querySelector('.the-list .row')) await new Promise((r) => setTimeout(r, 5)); return Math.round(performance.now() - a); }));
