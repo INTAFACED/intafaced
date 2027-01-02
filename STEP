@@ -1,1 +1,2 @@
-print(typeof who, typeof who!=='undefined' ? Object.keys(who).join(',') : '', Object.keys(kit).filter(k=>/who|signIn|signUp|openTester|freshTester|addPasskey|passkey/i.test(k)).join(','));
+const l = await open('laptop');
+print(!!t.who, !!l.who, !!t.who?.password, !!l.who?.password);
