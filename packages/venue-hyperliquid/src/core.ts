@@ -117,6 +117,19 @@ const PER_ITEM_READS = new Set([
 const FUNDING_LISTS = new Set(['fundingHistory', 'userFunding']);
 const mostWeight = (type: string): number | null =>
   PER_ITEM_READS.has(type) && type !== 'recentTrades' ? baseWeight(type) + (FUNDING_LISTS.has(type) ? 25 : 100) : null;
+/**
+ * An account's lists that begin at a time and go up to now, oldest first: where a row has its time. Each costs 20 and 1 more per 20 rows, so for a
+ * list this long or shorter the longest one that is read anyway answers for every later beginning, at less than a read of its own.
+ */
+const LISTS_SINCE: Readonly<Record<string, (row: Json) => Json | undefined>> = {
+  userFillsByTime: (row) => obj(row, 'fill').time,
+  userFunding: (row) => obj(row, 'funding entry').time,
+  userTwapSliceFillsByTime: (row) => obj(obj(row, 'twap slice fill').fill, 'twap slice fill.fill').time,
+};
+const LONGEST_SHARED = 400;
+/** So long after somebody asked for the longest one it is still read for the others. */
+const LONGEST_WANTED_MS = 10 * 60_000;
+const LONGEST_KEPT = 2_000;
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -323,6 +336,8 @@ export abstract class HyperliquidCore {
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
+  /** By account and list, without its beginning: the earliest one that was asked for lately and is short enough to share. */
+  private readonly longest = new Map<string, { readonly startTime: number; readonly wantedMs: number }>();
   private readonly reading = new Map<
     string,
     { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean; callers: Set<AbortSignal | null> }
@@ -504,8 +519,9 @@ export abstract class HyperliquidCore {
   /** The answer as it came, for a caller that needs to know whether it is still the same one. */
   protected async infoText(
     body: Record<string, Json>,
-    { fresh = false, withinMs, forAll = false }: { fresh?: boolean; withinMs?: number; forAll?: boolean } = {},
+    how: { fresh?: boolean; withinMs?: number; forAll?: boolean; forShorter?: boolean } = {},
   ): Promise<string> {
+    const { fresh = false, withinMs, forAll = false, forShorter = false } = how;
     const caller = forAll ? null : this.callerOf();
     const callerWaits = () => caller?.aborted !== true;
     if (!this.shareReads) return await this.readOnce(body, { wanted: callerWaits });
@@ -529,6 +545,16 @@ export abstract class HyperliquidCore {
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
+    const sinceOf = LISTS_SINCE[type];
+    if (sinceOf && !fresh) {
+      const longer = this.longerThan(body, now);
+      if (longer !== null) {
+        const rows = arr(parseJson(await this.infoText({ ...body, startTime: longer }, { ...how, forShorter: true })), type);
+        // One that has grown past it may be cut at its end: then this caller reads its own.
+        if (rows.length <= LONGEST_SHARED)
+          return JSON.stringify(rows.filter((row) => int(sinceOf(row), `${type} time`) >= Number(body.startTime)));
+      }
+    }
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
@@ -555,6 +581,7 @@ export abstract class HyperliquidCore {
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type }, startedMs);
+          if (sinceOf) this.noteLongest(body, text, forShorter);
           return text;
         })
         .finally(() => {
@@ -574,6 +601,35 @@ export abstract class HyperliquidCore {
       }
       throw error;
     }
+  }
+
+  private longestKey(body: Record<string, Json>): string {
+    return JSON.stringify({ ...body, startTime: null });
+  }
+
+  /** Where the longest list begins that is read anyway and holds this one. Null: this one is read by itself. */
+  private longerThan(body: Record<string, Json>, now: number): number | null {
+    const one = this.longest.get(this.longestKey(body));
+    if (!one || typeof body.startTime !== 'number' || now - one.wantedMs >= LONGEST_WANTED_MS) return null;
+    return one.startTime < body.startTime ? one.startTime : null;
+  }
+
+  private noteLongest(body: Record<string, Json>, text: string, forShorter: boolean): void {
+    if (typeof body.startTime !== 'number') return;
+    const key = this.longestKey(body);
+    const now = this.clock().getTime();
+    const known = this.longest.get(key);
+    if (known && known.startTime < body.startTime && now - known.wantedMs < LONGEST_WANTED_MS) return;
+    const answer = parseJson(text);
+    // A longer one than that serves nobody else, and the next longest takes its place.
+    if (!Array.isArray(answer) || answer.length > LONGEST_SHARED) {
+      if (known?.startTime === body.startTime) this.longest.delete(key);
+      return;
+    }
+    this.longest.delete(key);
+    const [oldest] = this.longest.keys();
+    if (oldest !== undefined && this.longest.size >= LONGEST_KEPT) this.longest.delete(oldest);
+    this.longest.set(key, { startTime: body.startTime, wantedMs: forShorter && known ? known.wantedMs : now });
   }
 
   protected forgetReads(users: readonly string[], actionType?: string): void {
