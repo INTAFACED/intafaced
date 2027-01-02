@@ -1,18 +1,2 @@
 const { execSync } = await import('node:child_process');
-const port = new URL(page.url()).port || '443';
-await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(6000);
-globalThis.cut = async (pg, size, secs) => {
-  const rule = `-p tcp --dport ${port} -j DROP`;
-  const head = async () => (await pg.locator('body').innerText()).split('\n').find(l=>/^(Live|Reconnecting|Offline|Connecting|Prices|Delayed|No connection)/i.test(l)) ?? '?';
-  print(size, 'before', await head());
-  let back = 0, first = 0; const on = (r) => { if (back && !first && /\/api\//.test(r.url()) && r.status() < 400) first = Date.now() - back; };
-  pg.on('response', on);
-  execSync(`sudo iptables -I INPUT ${rule} && sudo ip6tables -I INPUT ${rule}`);
-  const seen = [];
-  try { for (let s=0;s<secs;s+=15) { await pg.waitForTimeout(15000); seen.push((s+15)+'s '+await head()); if (s===30) await pg.screenshot({ path: `/tmp/cut-${size}.png` }).catch(()=>{}); } await t.snap('32-cut-'+size); }
-  finally { execSync(`sudo iptables -D INPUT ${rule}; sudo ip6tables -D INPUT ${rule}`); }
-  back = Date.now(); print('silent:', seen.join(' | '));
-  let live = 0; for (let i=0;i<90 && !live;i++){ await pg.waitForTimeout(1000); if (first && /^Live/.test(await head())) live = Date.now()-back; }
-  print(size, 'first answer after', first, 'ms; says Live after', live, 'ms'); pg.off('response', on);
-};
-await cut(page, 'laptop', 90);
+print(execSync(`sudo ss -tnp state established | grep -i -E "chrome|headless" | awk '{print $3" "$4}' | awk '{split($2,a,":"); print a[length(a)]}' | sort | uniq -c; ps aux | grep -o -E "host-resolver-rules=[^ ]*( [^- ][^ ]*)*" | head -2`).toString());
