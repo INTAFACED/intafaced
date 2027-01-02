@@ -1,3 +1,5 @@
-await page.getByRole('tab', {name:'Stop Entry'}).or(page.getByRole('button', {name:'Stop Entry'})).first().click(); await page.waitForTimeout(3000);
-print((await page.locator('input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,30)+'='+e.value))).join(' | '));
-await t.snap('stop-entry');
+const inputs = page.locator('input:visible');
+await inputs.nth(1).fill('9000'); await page.waitForTimeout(1500);
+await page.getByRole('button', {name:/^Review/}).first().click(); await page.waitForTimeout(4000);
+await t.snap('stop-review');
+print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/confirm|place|hold|review|change/i.test(x)).join(' | '));
