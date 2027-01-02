@@ -1,16 +1,26 @@
-await page.getByRole('button',{name:/Answer|Give it back or decline/}).first().click(); await page.waitForTimeout(4000);
-const m=page.locator('main.rm');
-await t.snap('owner-answer');
-const out=[(await m.innerText()).slice(0,600)];
-await m.getByRole('button',{name:'Tolak'}).click(); await page.waitForTimeout(3500);
-await t.snap('owner-declined');
-out.push((await m.innerText()).slice(0,600));
-const c=globalThis.c; await c.page.waitForTimeout(5000); await c.snap('cashier-declined');
-out.push((await c.page.locator('main.rm').innerText()).slice(0,500));
-const p=globalThis.mg.page;
-await p.goto(new URL(new URL(globalThis.links['Manajer Uji']).pathname,p.url()).href); await p.waitForTimeout(5000);
-await p.locator('main.rm button').filter({hasText:/Meja 1/}).first().click(); await p.waitForTimeout(3000);
-await globalThis.mg.snap('manager-after-no');
-out.push((await p.locator('main.rm').innerText()).slice(0,600));
-out.push(await p.locator('main.rm button:visible').allInnerTexts());
-return out;
+globalThis.newCode = async (amount, note) => {
+  const c=globalThis.c, cm=c.page.locator('main.rm');
+  await cm.getByRole('button',{name:'Transaksi baru'}).click({timeout:5000}).catch(()=>{});
+  await c.page.waitForTimeout(1000);
+  await cm.getByRole('textbox').first().fill(amount);
+  await cm.getByRole('textbox').nth(1).fill(note);
+  await cm.getByRole('button',{name:'Tampilkan QRIS'}).click(); await c.page.waitForTimeout(4000);
+  await c.page.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
+  await cm.getByRole('button',{name:'Salin kode'}).click(); await c.page.waitForTimeout(400);
+  return await c.page.evaluate(()=>window.__c.at(-1));
+};
+globalThis.toPrice = async (code) => {
+  const p=globalThis.g.page;
+  await p.locator('main:visible').last().getByRole('button',{name:'Done',exact:true}).click({timeout:5000}).catch(()=>{});
+  await p.waitForTimeout(800);
+  if(!(await p.getByPlaceholder('000201…').isVisible().catch(()=>false))){ await p.getByRole('button',{name:/Scan/}).first().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(1500); }
+  await p.getByPlaceholder('000201…').fill(code); await p.keyboard.press('Enter');
+  await p.getByRole('button',{name:/Hold to pay/}).waitFor({timeout:20000});
+};
+globalThis.hold = async () => {
+  const p=globalThis.g.page, b=p.getByRole('button',{name:/Hold to pay/});
+  await b.hover(); await p.mouse.down(); await p.waitForTimeout(1600);
+};
+globalThis.gtext = async () => (await globalThis.g.page.locator('main:visible').last().innerText()).replace(/\n+/g,' | ').slice(0,420);
+globalThis.ctext = async () => (await globalThis.c.page.locator('main.rm').innerText()).replace(/\n+/g,' | ').slice(0,200);
+return 'ok';
