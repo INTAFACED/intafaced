@@ -59,6 +59,7 @@ import type { Paid } from '../moves/sending/send';
 import { keeper } from '../kept';
 import { storySeeds } from '../../../../../../tooling/vitest/seeds.mjs';
 import { sweep } from '../left-behind';
+import { leaveAsked } from '../pay/asked';
 import { watchPayLinks } from '../pay/link';
 import type { Reading } from '../services';
 import { derive, type Store } from '../store';
@@ -283,6 +284,7 @@ function stand(
     quiet = false,
     sends = true,
     user = box<string | null>('sam'),
+    brought = null,
     reach,
     silent,
     deaf = false,
@@ -316,6 +318,8 @@ function stand(
     /** The wallet sends transactions, and doesn't only sign. */
     sends?: boolean;
     user?: ReturnType<typeof box<string | null>>;
+    /** The name of the wallet, where they brought it: going back takes a press back there. */
+    brought?: string | null;
     /** What comes of asking the wallet to go to that network. */
     reach?: FromWalletDeps['reach'];
     /** One question that the network leaves without an answer, so often. */
@@ -492,6 +496,7 @@ function stand(
       }),
     userId: user,
     address,
+    brought: box(brought),
     sign,
     node: () => ((asked += 1) > opens ? node : null),
     reach: async (...of) => ((went += 1), (at = reach ? await reach(...of) : node)),
@@ -567,6 +572,63 @@ const reviewed = async (s: ReturnType<typeof stand>, ask = swap()): Promise<Wall
 const orders = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path === '/v1/orders');
 const later = (s: ReturnType<typeof stand>): void =>
   void s.goings.set(known(s.goings.read()).map((g) => ({ ...g, sentAt: g.sentAt === null ? null : g.sentAt - 60_000 })));
+
+// Catches: an order that goes out because of a yes in MetaMask to a question that somebody had gone back from.
+describe('somebody goes back while the wallet they brought still asks', () => {
+  const theirs = () => stand({ brought: 'MetaMask' }),
+    card = (s: ReturnType<typeof stand>) => known(s.it.items.read()),
+    /** They go back, and then say yes in the wallet after all. */
+    late = (s: ReturnType<typeof stand>, what: 'sign' | 'pay') => {
+      const real = s[what].getMockImplementation() as (...args: unknown[]) => Promise<never>;
+      (s[what] as unknown as typeof s.sign).mockImplementationOnce(async (...args: unknown[]) => (leaveAsked(), real(...args)));
+    };
+  it.each([
+    ['a swap', swap()],
+    ['one at a price', dip],
+  ])('%s signed after that is never ordered, costs no permission, and goes once when pressed again', async (_what, ask) => {
+    const s = theirs();
+    late(s, 'sign');
+    expect(await s.it.send(await reviewed(s, ask), [])).toMatchObject({ result: 'refused', code: 'next.left' });
+    expect([s.sign.mock.calls.length, s.pay.mock.calls.length, orders(s), card(s)]).toEqual([1, 0, [], []]);
+    expect(await s.it.send(await reviewed(s, ask), [])).toMatchObject({ result: 'accepted' });
+    expect(orders(s)).toHaveLength(1);
+  });
+  it('a permission confirmed after that stays, and no order follows it before they go on with it', async () => {
+    const s = theirs(),
+      r = await reviewed(s, dip);
+    late(s, 'pay');
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'refused', code: 'next.left', item: r.id });
+    expect([s.pay.mock.calls.length, orders(s)]).toEqual([1, []]);
+    expect(card(s)).toMatchObject([{ id: r.id, state: 'half way', may: ['go on', 'drop'] }]);
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ ok: true });
+    expect([s.pay.mock.calls.length, orders(s).length]).toEqual([1, 1]);
+  });
+  it('of a weekly buy the transaction that places it is never asked for', async () => {
+    const s = theirs();
+    late(s, 'pay');
+    expect(await s.it.send(await reviewed(s, weekly), [])).toMatchObject({ result: 'refused', code: 'next.left' });
+    expect(s.pay).toHaveBeenCalledTimes(1);
+    // The one that does place it can't be taken back once the wallet shows it: after a yes there it is an order like any other.
+    const other = theirs(),
+      real = other.pay.getMockImplementation()!;
+    other.pay.mockImplementation(async (...tx) => {
+      if (other.pay.mock.calls.length === 2) leaveAsked();
+      return real(...tx);
+    });
+    expect(await other.it.send(await reviewed(other, weekly), [])).toMatchObject({ result: 'accepted' });
+  });
+  it('a stop only protects, so a late yes to it still counts', async () => {
+    const s = theirs(),
+      real = s.pay.getMockImplementation()!;
+    s.pay.mockImplementation(async (...tx) => (leaveAsked(), real(...tx)));
+    expect(await s.it.send(await reviewed(s, guard), [])).toMatchObject({ result: 'accepted' });
+  });
+  it('what the wallet had answered before they went back is ordered, once', async () => {
+    const s = stand({ brought: 'MetaMask', answer: ({ path }) => (path === '/v1/orders' && leaveAsked(), null) });
+    expect(await s.it.send(await reviewed(s, dip), [])).toMatchObject({ result: 'accepted' });
+    expect(orders(s)).toHaveLength(1);
+  });
+});
 
 describe('before anybody signs', () => {
   // Catches: terms on the screen that are not the ones that get signed.

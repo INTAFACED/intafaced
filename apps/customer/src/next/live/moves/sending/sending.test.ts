@@ -3,11 +3,12 @@ import { withDepositAccount } from '@intafaced/venue-contracts';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import { transferCalldata } from '../../../../features/protocol/wallet/transfer';
 import type { MoneyDraft } from '../../../plug/money';
+import { leaveAsked } from '../../pay/asked';
 import { accountHeard } from '../../../../shared/account-stands';
 import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { LOADING } from '../../store';
 import { depositIn, rowOf } from './rows';
-import { FAST, FRIEND, into, out, OWNER, reviewed, T0, toFriend, world, type Tab, type World } from './sending.testkit';
+import { FAST, FRIEND, into, KNOWS, out, OWNER, reviewed, T0, toFriend, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
 beforeEach(() => {
@@ -816,6 +817,46 @@ describe('one confirmation puts money in once', () => {
 });
 
 // Catches: "Switch it to Base Sepolia" to a wallet that was on Base Sepolia and only didn't answer (the beta, 25 Dec 2026).
+// Catches: money that leaves because of a yes in MetaMask to a question that somebody had gone back from.
+describe('somebody goes back while the wallet they brought still asks', () => {
+  const leaves = (w: World) => (w.state.onWallet = leaveAsked);
+  it.each([
+    ['to their wallet', out()],
+    ['to somebody else', toFriend('trading')],
+  ])('nothing leaves trading %s, and pressed again it goes once', async (_what, draft) => {
+    const w = world();
+    w.state.asksWho = false;
+    const tab = w.broughtTab();
+    leaves(w);
+    expect(await tab.send(await reviewed(tab, draft), KNOWS)).toMatchObject({ result: 'refused', code: 'next.left' });
+    expect([w.state.prompts, w.state.submits, w.paid.length, w.kept()[0]!.is]).toEqual([1, 0, 0, 'over']);
+    // Taken back at our service as well, so no other page can still hand it in.
+    expect([...w.prepared.values()][0]?.withdrawn).toBe(true);
+    w.state.onWallet = null;
+    expect(await tab.send(await reviewed(tab, draft), KNOWS)).toMatchObject({ result: 'accepted' });
+    expect([w.state.submits, w.paid.length]).toEqual([1, 1]);
+  });
+  it('what the wallet had signed before that goes on', async () => {
+    const w = world();
+    w.state.asksWho = false;
+    w.state.onSubmit = leaveAsked;
+    const tab = w.broughtTab();
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'accepted' });
+    expect(w.paid).toHaveLength(1);
+  });
+  it('over Circle neither the permission nor the payment after it counts', async () => {
+    const w = world({ wallet: '100' });
+    w.state.circle = '0.2';
+    w.state.onPermit = leaveAsked;
+    const tab = w.broughtTab();
+    expect(await tab.send(await reviewed(tab, into('50')))).toMatchObject({ result: 'refused', code: 'next.left' });
+    expect([w.state.prompts, w.chain.sent, w.kept()[0]!.is]).toEqual([1, [], 'over']);
+    w.state.onPermit = null;
+    expect(await tab.send(await reviewed(tab, into('50')))).toMatchObject({ result: 'accepted' });
+    expect([w.chain.sent.length, w.state.wallet]).toEqual([1, dec('50')]);
+  });
+});
+
 describe('money goes in over Circle', () => {
   const over = (start = '100') => {
     const w = world({ wallet: start });

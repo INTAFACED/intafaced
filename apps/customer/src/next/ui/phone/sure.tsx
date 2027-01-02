@@ -72,6 +72,7 @@ import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
 import { useRaise } from '../pay/limit-words.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 
 const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
   value === null ? null : (
@@ -522,6 +523,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     asks = useAsked(money, draft, r);
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   useKnown(plug.holdings);
+  useAsking();
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   const v = r?.preview,
@@ -667,6 +669,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
         </div>
       ) : null}
       <div className="hold-box nodrag">
+        <WalletAsking />
         {isDip && state === 'read' ? (
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>

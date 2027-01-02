@@ -9,6 +9,7 @@ export default {
     'Borrowed money is never counted as theirs.',
     'The wallet signs only the sum and the coin that were read.',
     'An unanswered press is looked up, never made twice.',
+    'A yes after they went back changes nothing.',
     'Borrowing takes a hold, as payments do.',
     'No payment offers one until switched on with a limit.',
     'Each liquidation step and sale is told once.',

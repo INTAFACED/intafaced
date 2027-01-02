@@ -20,6 +20,7 @@ export default {
     'A made wallet signs no fee above its review’s.',
     '“Paid” only once its block is final.',
     'A raised fee keeps the number: one payment goes through.',
+    'A signature after they went back sends nothing.',
   ],
   reads: ['balance', 'account', 'price'],
   changes: ['transfer', 'balance'],

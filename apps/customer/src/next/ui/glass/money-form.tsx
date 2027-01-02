@@ -54,6 +54,7 @@ import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
@@ -1177,6 +1178,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
+  useAsking();
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
@@ -1329,6 +1331,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       ) : null}
       {/* It stands there from the first picture on, and everything else comes in above it. */}
       <div className="r-foot">
+        <WalletAsking />
         {isDip && state === 'read' ? (
           <div className="m-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
