@@ -29,7 +29,12 @@ it('asks about own money with the size it makes, and never takes it for the trad
   expect(said.next).toEqual(['long eth $600 5x no stop']);
   expect(say(said.next[0]!).draft).toMatchObject({ do: 'open', market: 'ETH-PERP', size: { in: 'quote', amount: '600' }, leverage: '5' });
   expect(say('120 of my own on ether long, leverage five, no stop').draft).toBeNull();
-  expect(say('my stake is 70 dollars, leverage ten, eth long, no stop').draft).toBeNull();
+  for (const line of [
+    'my stake is 70 dollars, leverage ten, eth long, no stop',
+    'eigenkapital 65 dollar, hebel acht, eth long, kein stop',
+    'eth long, I’m bringing 55 dollars, leverage 6, no stop',
+  ])
+    expect(say(line).draft, line).toBeNull();
 });
 
 // Catches: what somebody is ready to lose became the size of the trade.
