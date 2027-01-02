@@ -1,2 +1,1 @@
-const p = b.page; await p.setViewportSize({width:390,height:844}); await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(5000); await b.snap('j-prot-phone'); let all = await p.locator('body').innerText(); print(all.slice(all.indexOf('Your account\nKeep'), all.length).slice(-700)); print(JSON.stringify(await kit.pressable(p)).slice(-500));
-const k = p.getByRole('button',{name:'Connect main key'}); if (await k.count()) { await k.click(); await p.waitForTimeout(6000); all = await p.locator('body').innerText(); print('AFTER:', all.slice(-1200)); print(JSON.stringify(await kit.pressable(p)).slice(-700)); }
+const p = b.page; print(p.url()); await b.snap('j-prot-phone2'); print(JSON.stringify(await kit.pressable(p)).slice(0,600));
