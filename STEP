@@ -1,8 +1,6 @@
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(10000);
-await t.snap('es-desk');
-const a = [...new Set((await page.locator('body').innerText()).split(/\n|\t/).map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300))];
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(9000);
 await page.getByRole('button', { name: /Añadir (un )?(cuadro|recuadro|panel|caja)|Añadir una caja/ }).first().click({timeout:8000}).catch(()=>{});
-await page.waitForTimeout(2000);
-await t.snap('es-desk-boxes');
-const b = [...new Set((await page.locator('body').innerText()).split(/\n|\t/).map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300))];
-return { a: a.slice(0,30), b: b.filter(x=>!a.includes(x)).slice(0,30), press: (await kit.pressable(page)).slice(0,600) };
+const names = (await kit.pressable(page)).slice(0,900);
+if (!/Libro Bids/.test(names)) { await page.mouse.click(353,19); await page.waitForTimeout(2000); }
+await t.snap('es-desk-boxes-again');
+return (await page.locator('body').innerText()).match(/(Bids and asks|Latest trades|Your markets|Not filled yet|Holding cost|Strength and flows|Candles, indicators)/g);
