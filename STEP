@@ -1,6 +1,6 @@
-const p = page;
-await p.getByText('Open this fund').first().click({timeout:8000}).catch(()=>{});
-await p.waitForTimeout(5000);
-await t.snap('walk-fund');
-const body = (await p.locator('body').innerText()).replace(/0x[0-9a-fA-F]{6,}/g,'0x…');
-return { url: p.url().replace(/^https?:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/,'0x…'), l: body.split('\n').filter(Boolean).slice(0,200).join(' | ').slice(0,3800) };
+const ph = globalThis.cl;
+const p = ph.page;
+const origin = new URL(page.url()).origin;
+await p.goto(origin + '/walk-away'); await p.waitForTimeout(9000);
+await ph.snap('walk-away');
+return (await p.locator('body').innerText()).split('\n').filter(Boolean).join(' | ').slice(0,1400);
