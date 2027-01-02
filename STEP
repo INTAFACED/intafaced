@@ -1,10 +1,2 @@
-t = await home('phone');
-const pg = t.page;
-await pg.waitForTimeout(4000);
-await t.snap('p-tp-home');
-const home_ = (await pg.locator('body').innerText()).match(/[^\n]*[Tt]ake profit[^\n]*\n?[^\n]*/g);
-await t.ask('am i protected');
-await pg.waitForTimeout(3000);
-await t.snap('p-tp-ask');
-const ask = (await pg.locator('body').innerText()).match(/[^\n]*[Tt]ake profit[^\n]*/g);
-return { home: home_, ask };
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a stop that is gone after the fill"],"from":4}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAoDbiIwX9PFbjNfc0tEB+\nc5iAKTWXWEnvWOnpArDyllVY8l7j1UWdtF+xLza6Bg39zes35dfVOcl8rydURoxk\nGqOmfQTM2/DUhmUsqPoBzUCxxALVg1TGtH3Q+Lpgk5cwNWjFbsw9s+AxFLtJ7mMz\nh93eKk81zWvI+LCDYxoorX5GeXQ/KExgB2xygzKa8alrW41eGpvrA0vVc5S2vfjn\nZUX09rn8S25e+CKckqkzB2tkq4HGnx8U3UKDGK5zysda3TPlSh84kjhrY6NfF05O\nMgNzjaJD7dgjoPs6gME1lYHhu5tSqW62c4x63LI5UaA50lSgDlk+i7b61ZfkrPZ1\noGa7V3DQiekQhWieQ6Yp4YDNIe5KGQuW9rHStVHBtakm02dfucypUVgt+zHyOd53\nY+U/1D/37db5g/2w4hMD+NBpDvjPGFKZZG/vZ8fkbolMgy/5gPlcpAPnGtFmmCmL\ncXLxj+HeBzUAbfN92xin+XmcGMx+I/NkKajsbUe7J1eUxkZej+G3vgvush2eH4ow\nlNtQ/kqC5LGXpk8ab+30eqYErDGOT83oQCfeIQ3dQ7rtrU9cOe9MPNOAfR8UKIZf\nl1urIaaUcjTpT53urjomZNoVLqKn13n3FLkiksN1UjTFq5Y3mP4wrwWcE5/ni7Mu\nC2uYrPveBViO6XA25j9oaDcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
