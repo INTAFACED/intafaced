@@ -1,0 +1,22 @@
+await page.setViewportSize({width:1710,height:980});
+await t.go('/trade'); await kit.wait(1500);
+await page.getByRole('button',{name:'Open the desk'}).first().click();
+await kit.wait(4500);
+await page.getByRole('button',{name:'15m',exact:true}).first().click(); await kit.wait(1000);
+await page.getByRole('button',{name:'Indicators'}).first().click(); await kit.wait(600);
+await page.getByRole('button',{name:/Asia, London, New York/}).first().click({timeout:5000}); await page.keyboard.press('Escape');
+await kit.wait(8000);
+const leg=()=>page.evaluate(()=>[...document.querySelectorAll('.legend')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || '));
+print('before',await leg());
+const b=page.getByRole('button',{name:/Volume profile settings|POC/}).first(); const r=await b.boundingBox();
+await page.mouse.move(r.x+40,r.y+6,{steps:4}); await page.mouse.down(); await page.mouse.up(); await kit.wait(500);
+await t.snap('20-menu');
+const v=page.getByRole('button',{name:/Alert at VAL/}), q=await v.boundingBox(); print('says',await v.innerText());
+await page.mouse.move(q.x+60,q.y+8,{steps:12}); await kit.wait(300); print('then',await v.innerText(), await leg());
+await page.mouse.down(); await page.mouse.up(); await kit.wait(2000);
+await t.snap('21-alert');
+// Search
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
+await page.getByRole('button',{name:'Remove the volume profile'}).first().click({timeout:4000});
+await page.keyboard.press('Control+k'); await kit.wait(500); await page.keyboard.type('london volume profile'); await kit.wait(900); await t.snap('22-search'); await page.keyboard.press('Enter'); await kit.wait(1500);
+print('after search', await leg());
