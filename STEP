@@ -1,4 +1,6 @@
-await t.snap('stop-now');
-await page.getByRole('tab',{name:'Activity'}).click().catch(()=>{}); await page.waitForTimeout(4000);
-let b=await page.evaluate(()=>document.body.innerText); print('ACT', b.replace(/\n+/g,' | ').slice(0,1200));
-print('still', (b.match(/.{0,100}(still closing|not closed|keep trying|gave up|no second order).{0,160}/gi)||[]).join(' / '));
+await page.getByRole('button',{name:'Close',exact:true}).last().click().catch(()=>{});
+await t.go('/home'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Your account',exact:true}).click(); await page.waitForTimeout(5000);
+let b=await page.evaluate(()=>document.body.innerText); print('ACC', (b.match(/What happened[\s\S]{0,700}/)?.[0]||b.slice(0,700)).replace(/\n+/g,' | '));
+print('still', (b.match(/.{0,120}(still closing|not closed|keep trying|gave up|no second order|not set yet).{0,200}/gi)||[]).join(' / '));
+print('phone', JSON.stringify(kit.phone().slice(-6).map(x=>[x.kind,x.title,x.body]))); print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('stop-account');
