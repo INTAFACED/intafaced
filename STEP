@@ -1,15 +1,26 @@
 globalThis.say = print;
-await wal(/MetaMask/); await yesAll('back', 90);
-await p.goto(kit.PUBLIC + '/my/get-paid'); await kit.wait(4000);
-await p.getByRole('button', { name: /Paid into/ }).first().click().catch((e) => say(kit.why(e))); await kit.wait(1500);
-await p.getByRole('button', { name: /^Use 0x.* instead/ }).click().catch((e) => say(kit.why(e))); await kit.wait(1000);
-await p.getByRole('button', { name: /^Use 0x/ }).last().click().catch((e) => say(kit.why(e))); await kit.wait(2500); await yesAll('into', 120);
-const g = t.page;
-await p.goto(kit.PUBLIC + '/my/till'); await kit.wait(3500); await p.getByRole('button', { name: 'Not now' }).click({ timeout: 4000 }).catch(() => {}); await kit.wait(1000);
-await p.getByRole('textbox').first().fill('6.40'); await p.getByRole('textbox').nth(1).fill('Lunch').catch(() => {}); await kit.wait(500);
-await p.getByRole('button', { name: 'Show code' }).click(); await kit.wait(3500); say('ASK code', ((await mm.asks()) || 'none').slice(0, 100));
-globalThis.code = p.url().split('/').pop(); say(p.url());
-await g.goto(kit.PUBLIC + '/my/till/pay/' + code); await kit.wait(4500);
-await g.getByRole('textbox').last().fill(addr.slice(-6)); await kit.wait(800);
-await hold(g, /Hold to pay/).catch((e) => say(kit.why(e))); await kit.wait(9000); await text(g, 300); say('shop', await usdc(addr));
-await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(5000); await text(p, 600); await mm.t.snap('till-paid');
+await p.addInitScript((code) => {
+  const was = window.fetch, own = JSON.parse(localStorage.getItem('__own') || '{"signed":false}'), keep = () => localStorage.setItem('__own', JSON.stringify(own)), J = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+  window.fetch = async (input, init) => {
+    const u = typeof input === 'string' ? input : input.url ?? String(input), m = (init?.method ?? input.method ?? 'GET').toUpperCase();
+    if (!/get-paid\/v1\//.test(u)) return was(input, init);
+    const body = async () => JSON.parse(init?.body ?? (await input.clone().text()));
+    if (m === 'POST' && /backs\/[^/]+\/sign$/.test(u)) { own.sig = (await body()).signatures[0].signature; own.signed = true; keep(); return J(own.back); }
+    if (m === 'POST' && /\/send$/.test(u)) { const t = own.sign.typedData.message, w = (x) => (String(x).startsWith('0x') ? String(x).slice(2) : BigInt(x).toString(16)).padStart(64, '0').toLowerCase(), sig = own.sig.slice(2);
+      const data = '0xcf092995' + [t.from, t.to, t.value, t.validAfter, t.validBefore, t.nonce, 224, sig.length / 2].map(w).join('') + sig.padEnd(Math.ceil(sig.length / 64) * 64, '0');
+      return J({ back: own.back, send: { payment: own.sign.id, chainId: 84532, to: own.sign.typedData.domain.verifyingContract, data } }); }
+    const a = await was(input, init); let b; try { b = await a.clone().json(); } catch { return a; }
+    if (m === 'POST' && b.toSign) { own.back = b.back; own.sign = b.toSign[0]; own.until = Number(b.toSign[0].typedData.message.validBefore); keep(); return a; }
+    if (!Array.isArray(b.came)) return a;
+    for (const c of b.came) if (c.code === code) { c.ownBack = true; c.final = true; if (own.signed) { c.left = '0'; c.toSend = { back: own.back.id, amount: '6.4', until: new Date(own.until * 1000).toISOString(), over: false }; } }
+    return J(b);
+  };
+}, code);
+await p.addInitScript(() => { window.addEventListener('eip6963:announceProvider', (e) => { const q = e.detail?.provider; if (!q || e.detail.info.rdns !== 'io.metamask' || q.__gas) return; const was = q.request.bind(q); q.request = async (x) => x.method === 'eth_getBalance' ? '0x4563918244f40000' : x.method === 'eth_estimateGas' ? '0xc350' : x.method === 'eth_getCode' ? '0x6001' : was(x); q.__gas = true; }, true); });
+globalThis.till = async (tag) => say(tag, (await kit.squash(p.locator('.till').first())).slice(0, 420));
+await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(6000); await till('before');
+await hold(p, /Hold to refund/); await kit.wait(5000); say('signed', !!(await mm.yes())); await kit.wait(8000);
+say('1 ASK', ((await mm.asks()) || 'none').slice(0, 120)); await till('MetaMask asks');
+await p.reload(); await kit.wait(7000); await till('loaded anew'); await mm.t.snap('refund-anew');
+say('2 ASK still', ((await mm.asks()) || 'none').slice(0, 80)); say('no', String(await mm.no().catch((e) => kit.why(e))).slice(0, 80)); await kit.wait(3000);
+await hold(p, /Hold to send/).catch((e) => say(kit.why(e))); await kit.wait(7000); say('3 ASK', ((await mm.asks()) || 'none').slice(0, 120)); say('no', String(await mm.no().catch((e) => kit.why(e))).slice(0, 80)); await kit.wait(5000); await till('second one rejected'); await mm.t.snap('refund-no'); say('shop', await usdc(addr));
