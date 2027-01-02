@@ -106,6 +106,15 @@ it('keeps the answers of somebody who closed the form, but never their password,
   expect([field('legal name').value, field('nationality').value]).toEqual(['', '']);
 });
 
+// Catches: somebody taken for a citizen of the country they live in because it stands first, without having chosen it.
+it('puts the country somebody lives in first among the nationalities, and still waits until they choose', async () => {
+  await show(about('a@example.com'));
+  const list = () => [...(field('nationality') as HTMLSelectElement).options].map((one) => one.value).filter(Boolean);
+  expect([field('country').value, field('nationality').value, list()]).toEqual(['ID', '', ['ID', 'DE']]);
+  await type('country', 'DE');
+  expect([field('nationality').value, list()]).toEqual(['', ['DE', 'ID']]);
+});
+
 // Catches: an address typed under "Sign in" had to be typed again under "Create an account", or stood there for the next person after they were in.
 it('takes the address along from signing in to a new account, and forgets it once they are in', async () => {
   const name: Door = { at: 'name', invite: null, back: null };
