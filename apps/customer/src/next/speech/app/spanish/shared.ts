@@ -3620,6 +3620,7 @@ export default {
   'This order is no longer here. If your wallet still has a permission for it, revoke it below.':
     'Esta orden ya no está aquí. Si tu billetera aún tiene un permiso para ella, revócalo abajo.',
   'Up to': 'Hasta',
+  'Up to {sum}': 'Hasta {sum}',
   Started: 'Empezada',
   Skipped: 'Omitida',
   '“{nameOf}” from {moment} is unconfirmed. It may still fill until {moment2}.':
