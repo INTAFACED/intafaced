@@ -1,9 +1,12 @@
-const form = t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('button', { name: 'Allow stops', exact: true }).click();
-const review = form.getByRole('button', { name: /^Review/ });
-await review.waitFor({ timeout: 30000 });
-await t.page.waitForTimeout(2000);
-await review.click();
-await t.page.waitForTimeout(3000);
-await t.snap('l-spread-review');
-print((await t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,300}Confirm.{0,300}/)?.[0]);
+const confirm = t.page.getByRole('button', { name: /^Confirm buy BTC futures/ });
+if (!(await confirm.isEnabled().catch(()=>false))) { await t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).getByRole('button', { name: /^Review/ }).click(); await t.page.waitForTimeout(2000); }
+await confirm.click();
+await t.page.waitForTimeout(5000);
+await t.page.keyboard.press('Escape');
+const close = t.page.getByRole('button', { name: 'Close', exact: true }); if (await close.count()) await close.last().click().catch(()=>{});
+await t.page.waitForTimeout(65000);
+await t.page.getByRole('button', { name: /^Open orders/ }).first().click().catch(e=>print('tab',e.message.slice(0,80)));
+await t.page.getByRole('tab', { name: /^Open orders/ }).first().click().catch(()=>{});
+await t.page.waitForTimeout(1500);
+await t.snap('l-orders-running');
+print((await t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Open orders.{0,1200}/)?.[0]);
