@@ -1,3 +1,7 @@
 const o = globalThis.__b;
-await o.snap('p-resume');
-print((await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,300));
+await o.page.getByRole('button', { name: 'Close this page' }).click({timeout:3000}).catch(()=>{});
+await o.page.goto(new URL(o.page.url()).origin + '/money'); await o.settle(); await kit.wait(5000);
+await o.snap('p-after-pay');
+const s = await kit.squash(o.page.locator('body'));
+print(s.match(/.{0,100}(5\.55|6\.66).{0,60}/g)?.slice(0,6).join(' || '));
+print(s.slice(0,160)); print(s.match(/Your wallet Only you \$[0-9,.]+/)?.[0]);
