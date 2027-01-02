@@ -1,2 +1,9 @@
 globalThis.say = print;
-say(JSON.stringify(await p.evaluate(async () => { const q = async (m, a) => ethereum.request({ method: m, params: a }).then((x) => String(x).slice(0, 60), (e) => 'no ' + e.message); return [await q('eth_chainId'), await q('eth_blockNumber'), await q('eth_getCode', ['0x000000000000000000000000000000000000d011', 'latest'])]; })), await rpc('eth_blockNumber'));
+say('block', await p.evaluate(() => ethereum.request({ method: 'eth_blockNumber' })));
+// Only its look for the dollar's contract is answered here: its node is the public one. It is asked with the real question, and gets a No.
+await p.addInitScript(() => { window.addEventListener('eip6963:announceProvider', (e) => { const q = e.detail?.provider; if (!q || e.detail.info.rdns !== 'io.metamask' || q.__code) return; const was = q.request.bind(q); q.request = async (x) => (x.method === 'eth_getCode' ? '0x60' : was(x)); q.__code = true; }, true); });
+await opens(); await ask('1.10'); say('yes to signing', !!(await mm.yes())); await kit.wait(7000);
+say('2 ASKS', (await mm.asks())?.slice(0, 700)); say('line', await line()); await text(p, 700); await mm.t.snap('7-own-wallet-asks');
+await p.getByRole('button', { name: 'Get paid' }).last().click(); await kit.wait(2000); say('home', await line());
+await p.getByRole('button', { name: /Lunch/ }).first().click(); await kit.wait(3000); say('back at the sale', await line()); await mm.t.snap('8-own-wallet-back');
+say('NO', !!(await mm.no())); await kit.wait(4000); say('after no', await line()); await text(p, 700); await mm.t.snap('9-own-wallet-no'); say('shop', await usdc(addr));
