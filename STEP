@@ -1,2 +1,2 @@
-await g.bringToFront(); await g.getByRole('button',{name:'Use a new wallet with $500'}).click({force:true}); await g.waitForTimeout(15000);
-let all = await g.locator('body').innerText(); print(all.slice(all.indexOf('Invoice INV'), all.indexOf('How it works'))); print(JSON.stringify(await kit.pressable(g)).slice(-500));
+await g.getByRole('button',{name:'Pay $31.65'}).last().click({force:true}); await g.waitForTimeout(20000);
+let all = await g.locator('body').innerText(); print(all.slice(0,1200)); print(JSON.stringify(await kit.pressable(g)).slice(-400));
