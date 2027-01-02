@@ -1,5 +1,8 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await t.ask('long 0.06 btc stop 45000 over 180 minutes');
+await page.waitForTimeout(1500);
 await page.keyboard.press('Enter');
-await page.waitForTimeout(4000);
+await page.getByRole('dialog').filter({ hasText: /Review|spread/i }).last().waitFor({ timeout: 20000 }).catch(() => {});
+await page.waitForTimeout(3000);
 await t.snap('spread-review');
-return { text: (await page.getByRole('dialog').last().innerText().catch(async () => (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()))).slice(0, 2000), pressable: kit.pressable ? (await kit.pressable(page)).toString().slice(-800) : '' };
+return { body: (await page.locator('body').innerText()).slice(-2500), p: String(await kit.pressable(page)).slice(-900) };
