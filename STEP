@@ -1,11 +1,17 @@
-const room = async (w, n) => {
-  await w.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
-  await w.page.goto('/money'); await w.settle();
-  const at = w.page.getByText(/· Taxi/).filter({ visible: true }).first();
-  for (let i = 0; i < 25 && !(await at.isVisible()); i++) await w.page.waitForTimeout(1000);
-  print(n, await w.page.getByText(/Taxi/).allInnerTexts());
-  if (await at.isVisible()) await at.scrollIntoViewIfNeeded();
-  print(await w.snap(n));
-};
-await room(t, '5-es');
-await room(await home('phone'), '6-es');
+const ph = await home('phone');
+const line = (w) => w.page.getByText(/· Taxi$/).filter({ visible: true }).first();
+let said = '';
+for (let i = 0; i < 9 && !/Pagado/.test(said); i++) {
+  await ph.page.goto('/money'); await ph.settle();
+  said = await line(ph).innerText({ timeout: 8000 }).catch(() => '');
+  if (!/Pagado/.test(said)) await ph.page.waitForTimeout(6000);
+}
+print('phone', said);
+if (/Pagado/.test(said)) {
+  print(await ph.snap('7-final'));
+  await page.goto('/money'); await t.settle();
+  await page.getByRole('button', { name: /^Pagar a alguien/ }).first().click();
+  print('laptop', await line(t).innerText({ timeout: 10000 }));
+  await line(t).scrollIntoViewIfNeeded();
+  print(await t.snap('8-final'));
+}
