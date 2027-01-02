@@ -1,6 +1,7 @@
+const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-const n = globalThis.n; const p = n.page; const txt = async (pg) => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
-await p.getByRole('button', { name: 'Español' }).first().click(); await p.waitForTimeout(3000); await n.draws(15); await n.snap('closed-es'); out.es = (await txt(p)).slice(0,900);
-await p.getByRole('button', { name: 'English' }).first().click().catch(()=>{}); await p.waitForTimeout(1000);
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000); await t.draws(30); const a = await txt(page); out.w = a.match(/Dollars \| \$[\d,.]+ \| Ethereum/)?.[0]; out.tl = a.slice(a.indexOf('Recent transfers'), a.indexOf('Recent transfers')+200);
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'To an address' }).first().click(); await page.waitForTimeout(1500);
+const to = page.getByRole('textbox', { name: 'To' }); await to.click(); await page.evaluate(x => navigator.clipboard.writeText(x), 'GB82 WEST 1234 5698 7654 32'); await page.keyboard.press('Control+V'); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-addr-iban'); const a = await txt(); out.a = a.slice(0,600); out.f=(await kit.pressable(page)).toString().match(/textbox "[^"]*"/g);
 return JSON.stringify(out);
