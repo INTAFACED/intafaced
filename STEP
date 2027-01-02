@@ -1,9 +1,6 @@
 const o = globalThis.__b; 
-await o.page.getByRole('textbox', { name: 'They get' }).fill('3.03');
-await o.page.getByRole('textbox', { name: 'For' }).last().fill('TEST rent');
-await o.page.getByRole('button', { name: 'Every week' }).last().click(); await kit.wait(1500);
-print(JSON.stringify(await kit.pressable(o.page)).slice(-200));
-await o.page.getByRole('button', { name: /^(Review|Hold|Every|Set)/ }).last().click(); await kit.wait(6000);
-await o.snap('weekly-review');
+const b = o.page.getByRole('button', { name: 'Hold to pay' }); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox();
+await o.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await o.page.mouse.down(); await kit.wait(2500); await o.page.mouse.up(); await kit.wait(20000);
+await o.snap('weekly-first');
 print((await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,700));
-print(JSON.stringify(await kit.pressable(o.page)).slice(-200));
+print(JSON.stringify(await kit.pressable(o.page)).slice(-300));
