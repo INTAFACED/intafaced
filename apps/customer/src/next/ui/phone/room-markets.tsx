@@ -4,10 +4,10 @@ import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExt
 import { cmp, median, toPixel } from '../../base/dec.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { short } from '../../base/format.ts';
-import { usePart } from '../../base/use-live.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Asset, Back, PathPoint } from '../../plug/markets.ts';
-import { Face, Moved, Price, biggest, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, Moved, NEVER, Price, biggest, useKnown, usePlug } from '../columns/kit.tsx';
 import { pct, tone } from '../columns/figure.ts';
 import { Why, useGap, useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
@@ -78,7 +78,8 @@ export function MarketsRoom(): JSX.Element {
     ),
     odd = oddOf(board),
     middle = useMemo(() => median(went), [went]);
-  const today = back === '1D',
+  const comes = useLive(plug.daily?.board ?? NEVER).is === 'loading' && !!plug.daily,
+    today = back === '1D',
     rose = today ? (moved?.rose ?? 0) : went.filter((v) => cmp(v, '0') > 0).length,
     fell = today ? (moved?.fell ?? 0) : went.filter((v) => cmp(v, '0') < 0).length,
     told = today ? !!moved : went.length > 0;
@@ -114,12 +115,14 @@ export function MarketsRoom(): JSX.Element {
           ' '
         )}
       </Lead>
-      {!told ? null : (
+      {told ? (
         <div className="breadth" aria-hidden>
           <i className="up" style={{ flexGrow: rose || 1 }} />
           <i className="down" style={{ flexGrow: fell || 1 }} />
         </div>
-      )}
+      ) : comes ? (
+        <div className="breadth" aria-hidden />
+      ) : null}
       {far.length ? (
         <section className="tiles three" aria-label={`Furthest ${WHEN[back]}`}>
           {far.map((id) => (
@@ -132,6 +135,9 @@ export function MarketsRoom(): JSX.Element {
             />
           ))}
         </section>
+      ) : comes ? (
+        // The list under it is what a thumb is on its way to: it keeps its place while the three are read.
+        <div className="tiles three waits" aria-hidden />
       ) : null}
       <MarketsList at={-1} back={back} />
       <div className="home-end" />

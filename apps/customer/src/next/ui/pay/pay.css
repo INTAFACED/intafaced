@@ -383,6 +383,10 @@
 }
 
 /* ---- in the Money room */
+/* Their own name is read a moment later than the three ways to pay. Its two lines have their room from the beginning. */
+.ph .people:has(> .pay-three):not(:has(.pay-faces)) {
+  min-height: 152px;
+}
 .ph .pay-three {
   display: flex;
   gap: 6px;

@@ -433,6 +433,11 @@
   width: 100%;
   padding: 14px 14px 13px;
   text-align: left;
+  @media (hover: hover) {
+    &:hover {
+      background: rgba(var(--t3), 0.04);
+    }
+  }
   & > .cm {
     grid-column: 1 / -1;
   }

@@ -2,6 +2,8 @@
 import { useRef, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { FollowPart } from '../../plug/follow.ts';
+import { NOT_YET } from '../../base/known.ts';
+import { useLive } from '../../base/use-live.ts';
 import { Feedback } from '../../base/feedback.tsx';
 import { FOLLOW_TITLE } from '../../base/follow-of.ts';
 import { Pane } from '../phone/pool.tsx';
@@ -81,6 +83,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
     anyway = s?.is === 'ready' ? s.anyway : null,
     c = useCopy(part, f),
     drawn = useDrawn(part),
+    comes = useLive(part.drawn ?? NOT_YET).is === 'loading' && !!part.drawn,
     list = useRef<HTMLDivElement>(null),
     top = useTop(f.at ?? f.example);
   return (
@@ -88,7 +91,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Way back={back} />
       <Pane className="fo-top">
         <Ask follow={f} phone />
-        <NoAddress follow={f} picks drawn={drawn} toAll={() => list.current?.scrollIntoView?.({ block: 'start' })} />
+        <NoAddress follow={f} picks drawn={drawn} comes={comes} toAll={() => list.current?.scrollIntoView?.({ block: 'start' })} />
       </Pane>
       {/* What trades for them now comes before the days that are over. */}
       {c?.view === 'copy' && c.copy ? (

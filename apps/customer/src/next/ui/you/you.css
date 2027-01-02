@@ -157,6 +157,12 @@
 }
 
 /* ---- how safe */
+/* As tall while it is read as it is then, so that every list under it keeps its place. */
+@media (min-width: 1161px) {
+  .you.room:not(.out) .y-hero {
+    min-height: 254px;
+  }
+}
 .you.room .y-hero {
   flex-direction: row;
   align-items: stretch;
@@ -1324,6 +1330,9 @@
     }
     & .y-acting {
       grid-area: acting;
+    }
+    &:not(.out) .y-hero {
+      min-height: 584px;
     }
     & .y-hero {
       flex-direction: column;

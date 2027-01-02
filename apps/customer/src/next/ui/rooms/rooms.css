@@ -50,7 +50,7 @@
     font-size: 13px;
     line-height: 18px;
     &:hover:not(:disabled) {
-      background: rgb(var(--t3) / 0.06);
+      background: rgba(var(--t3), 0.06);
     }
     & small {
       font-size: 11.5px;

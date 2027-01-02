@@ -2433,6 +2433,10 @@
   }
 }
 /* Under the last line, so the button never lies over a figure. */
+.money .mo-foot > button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .money .mo-foot {
   flex: none;
   display: flex;

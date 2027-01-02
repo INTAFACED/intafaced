@@ -1356,6 +1356,9 @@ body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+.ph .tiles.waits {
+  min-height: 100px;
+}
 .ph .tile {
   height: 100px;
   display: flex;

@@ -5,7 +5,7 @@
   overflow: auto;
   overflow-wrap: anywhere;
   text-align: left;
-  border-radius: 14px;
+  border-radius: calc(5px * var(--k, 1));
   background: var(--wash);
   color: var(--w1);
   font-size: 12px;
@@ -25,6 +25,11 @@
   cursor: pointer;
   list-style: none;
   font-weight: 600;
+  @media (hover: hover) {
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+  }
 }
 .cash-day summary::-webkit-details-marker {
   display: none;

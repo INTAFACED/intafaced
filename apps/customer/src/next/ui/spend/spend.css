@@ -1,8 +1,8 @@
 /* The one figure Money opens with. What everything comes to stands beside it, smaller. */
 .money .m-spend {
-  flex: 0 1 auto;
+  /* So that what trading can add and its button share a line in low windows, where every line counts. As wide before that is read, or the sums beside it move. */
+  flex: 0 1 340px;
   min-width: 250px;
-  /* So that what trading can add and its button share a line in low windows, where every line counts. */
   max-width: 340px;
   & .from {
     color: var(--w3);
