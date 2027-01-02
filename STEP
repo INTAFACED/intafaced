@@ -1,0 +1,7 @@
+const QS = ['is this real money','how do i start','how do i buy bitcoin','what does long mean','how much can i lose','why was my trade closed','how do i get my money out','how do i set a stop loss','why am i down right after i bought','can i close the app','how do i send money to a friend','i forgot my code','how do i sell','how do i buy stocks','can i lose more than i put in','what is this','what should i buy','wie kaufe ich etwas','how do i get alerts on my phone','what is funding','is my money safe','how do i practice on old prices','when is the next fed meeting','who can see my trades','how do i invite a friend','how do i put money aside for rent'];
+const ph = await home('phone');
+const lap = t;
+const seen = async (p) => (await p.locator('[role=dialog], [role=listbox], [role=combobox]').allInnerTexts()).join(' ~ ').replace(/\s*\n\s*/g, ' | ').slice(0, 520);
+const run = async (one, name) => { const out = []; for (const q of QS) { try { const a = await one.ask(q); await kit.wait(700); const s = await seen(one.page ?? page); out.push(`${name} ${q}\n   ASK ${String(typeof a === 'string' ? a : JSON.stringify(a)).replace(/\s*\n\s*/g,' | ').slice(0,420)}\n   SEE ${s}`); } catch (e) { out.push(`${name} ${q}\n   ERR ${String(e.message).slice(0,200)}`); } } return out; };
+const [a, b] = await Promise.all([run(lap, 'L'), run(ph, 'P')]);
+print(a.join('\n')); print(b.join('\n'));
