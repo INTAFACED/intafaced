@@ -5,10 +5,12 @@ const plainly = (error: unknown) => {
   for (let one = fieldOf(error, 'cause'); one !== undefined && one !== null && causes.length < 5; one = fieldOf(one, 'cause'))
     causes.push(messageOf(one));
   const code = fieldOf(error, 'code');
+  // Some services hand over the parts of an error that may be read, as an object of its own.
+  const [name, message, stack] = ['name', 'message', 'stack'].map((part) => fieldOf(error, part));
   return {
-    type: error instanceof Error ? error.name : typeof error,
-    message: [messageOf(error), ...causes].join(': '),
-    stack: error instanceof Error ? hostOnly(error.stack ?? '') : '',
+    type: typeof name === 'string' ? name : typeof error,
+    message: [typeof message === 'string' ? hostOnly(message) : messageOf(error), ...causes].join(': '),
+    stack: typeof stack === 'string' ? hostOnly(stack) : '',
     ...((typeof code === 'string' || typeof code === 'number') && { code }),
   };
 };
@@ -27,9 +29,14 @@ export const logged = {
  * it says no more than the log would, and still ends with 1.
  */
 export const endsPlainly = (): void => {
-  process.on('uncaughtException', (error: unknown) => {
-    const { message, stack } = plainly(error);
-    process.stderr.write(stack.includes(message) ? `${stack}\n` : `${message}\n${stack}\n`);
-    process.exit(1);
-  });
+  if (!process.listeners('uncaughtException').includes(ends)) process.on('uncaughtException', ends);
 };
+const ends = (error: unknown): void => {
+  const { message, stack } = plainly(error);
+  process.stderr.write(stack.includes(message) ? `${stack}\n` : `${message}\n${stack}\n`);
+  process.exit(1);
+};
+
+/** One line for whoever writes past the service's log. Every text in it names an address by its host alone. */
+export const logLine = (fields: object): string =>
+  `${JSON.stringify(fields, (_key, value: unknown) => (typeof value === 'string' ? hostOnly(value) : value))}\n`;
