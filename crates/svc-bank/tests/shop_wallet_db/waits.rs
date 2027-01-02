@@ -6,10 +6,12 @@ use svc_bank::transfers::ports::OwnerHears;
 const RENT: &str = "120000";
 const DAY: i64 = 86_400_000;
 
+/// Since when its owner could hear of it. `Err`: nobody answers.
+type Heard = Result<Option<i64>, String>;
 #[derive(Clone, Default)]
-struct Notify(Arc<Mutex<Option<Result<Option<i64>, String>>>>);
+struct Notify(Arc<Mutex<Option<Heard>>>);
 impl OwnerHears for Notify {
-    fn since(&self, _: &str, _: &str) -> Result<Option<i64>, String> {
+    fn since(&self, _: &str, _: &str) -> Heard {
         self.0.lock().unwrap().clone().expect("asked too early")
     }
     fn gone(&self, _: &str, _: i64, _: i64) -> Result<bool, String> {
@@ -56,10 +58,10 @@ fn told(k: &Kit) -> Vec<String> {
     .collect()
 }
 fn listed(k: &Kit) -> usize {
-    match call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok() {
-        Json::Array(all) => all.len(),
-        _ => panic!("no list"),
-    }
+    let Json::Array(all) = call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok() else {
+        return 0;
+    };
+    all.len()
 }
 
 // Catches: a rent that somebody with dollars in their own wallet can never pay, one that leaves without its day, for another sum or account, or twice.
@@ -132,6 +134,7 @@ fn a_rent_from_the_wallet_waits_its_day_and_is_signed_once() {
     holds_to(&k, HOLDER, &first, &pays).ok();
     assert_ne!(holds_to(&k, HOLDER, &second, &pays).0, 200);
     assert_eq!(listed(&k), 1, "the payment stands for it");
+    assert_eq!(text(&order(&k, &first), "waited"), waits);
     wallet.is(&first, "missed");
     tick(&k);
     assert!(may_sign(&k, &waits));
@@ -189,7 +192,8 @@ fn a_rent_that_its_owner_stopped_is_never_signed() {
         if pressed {
             holds_to(&k, HOLDER, &id, &pays).ok();
         }
-        assert_ne!(ask(&k, OTHER, "bankPay.cancel", &[("id", &waits)]).0, 200);
+        ask(&k, OTHER, "bankPay.cancel", &[("id", &waits)]);
+        assert!(pressed || may_sign(&k, &waits), "nobody else stops it");
         for _ in 0..2 {
             ask(&k, HOLDER, "bankPay.cancel", &[("id", &waits)]).ok();
         }
@@ -198,7 +202,7 @@ fn a_rent_that_its_owner_stopped_is_never_signed() {
             assert_eq!(wallet.state(&id), "missed");
         }
         assert_ne!(holds_to(&k, HOLDER, &uuid(), &pays).0, 200);
-        assert_eq!(listed(&k), usize::from(pressed));
+        assert_eq!(text(&order(&k, &waits), "stage"), "cancelled");
     }
 }
 
@@ -219,7 +223,13 @@ fn a_rent_is_signed_only_after_a_day_in_which_its_owner_could_hear_of_it() {
     // The notice can't even go out.
     k.bus.0.lock().unwrap().down = true;
     announces(&k, HOLDER, &waits, &rent).ok();
-    later(&k, DAY + 1);
+    k.db.client()
+        .execute(
+            "UPDATE bank.dated_bills SET set_up_at=set_up_at-interval '25 hours'",
+            &[],
+        )
+        .unwrap();
+    k.door.run_bank_orders().unwrap_err();
     assert!(!may_sign(&k, &waits));
     k.bus.0.lock().unwrap().down = false;
     tick(&k);

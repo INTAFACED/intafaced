@@ -30,6 +30,7 @@ import {
   silenceSays,
   type InvoiceFields,
 } from './received-invoice.ts';
+import { PayWaited } from './waited.tsx';
 import { BACK_TO_WALLET, FromBoth, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
 import './invoice.css';
 
@@ -73,7 +74,7 @@ function Missing({ cents, due }: { cents: string; due: string }) {
 }
 
 /** Where the dollars of a payment came from. Until savings have answered, only the sum is said, never that the wallet paid it all. */
-function PaidFrom({ bank, order: { plan, debit, fromWallet } }: { bank: Bank; order: BankOrder }): JSX.Element {
+function PaidFrom({ bank, order: { plan, debit, fromWallet, toSign } }: { bank: Bank; order: BankOrder }): JSX.Element {
   const [every, set] = useState<number | null>(3_000),
     { is } = useAsked(
       useCallback(async () => {
@@ -84,7 +85,12 @@ function PaidFrom({ bank, order: { plan, debit, fromWallet } }: { bank: Bank; or
       every,
     ),
     all = fromMinor(debit);
-  if (!fromWallet) return <p>From Spending · ${all}</p>;
+  if (!fromWallet)
+    return (
+      <p>
+        {toSign ? 'From your wallet' : 'From Spending'} · ${all}
+      </p>
+    );
   if (is === undefined) return <p>Total · ${all}</p>;
   if (is === null) return <p>From your wallet · ${all}</p>;
   return (
@@ -100,12 +106,16 @@ function Receipt({
   order,
   home,
   cancel,
+  paid,
+  bring,
   activity,
 }: {
   bank: Bank;
   order: BankOrder;
   home: BankHome;
   cancel: () => Promise<void>;
+  paid: () => Promise<void>;
+  bring: ((page: Page) => void) | undefined;
   activity: (() => void) | undefined;
 }) {
   const [confirming, confirm] = useState(false),
@@ -137,6 +147,7 @@ function Receipt({
         <PaidFrom bank={bank} order={order} />
       )}
       {order.stage === 'waiting' && order.missing && !order.fromWallet ? <Missing cents={order.missing} due={order.dueMs} /> : null}
+      {order.toSign?.now ? <PayWaited bank={bank} order={order} home={home} paid={paid} bring={bring} /> : null}
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
         <button
           type="button"
@@ -269,6 +280,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const again = reading?.existing?.fromWallet && reading.existing.plan === checked?.terms.id;
   const costs = checked ? fromMinor(checked.terms.debit) : null,
     partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
+    /** Too large to go from their wallet at once: its owner hears of it now and signs it a day later. */
+    waits = (home?.onlyWallet && when === 'now' && checked?.preview.wallet && checked.preview.leavesMs) || null,
     ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
     split = costs && ownNo === null ? own.parts(costs) : null,
     // The wallet, as long as it can pay this, and where nothing is in Spending. Spending where only that can without savings. What they chose themselves stays.
@@ -281,7 +294,19 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
             'wallet')),
     both = isOwn ? split : null,
     // Paused for everybody: Spending can't pay it either, nor set it aside.
-    stops = own.halted ? HALTED : isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    stops = own.halted
+      ? HALTED
+      : waits && costs
+        ? frozen
+          ? FROZEN
+          : own.tooMuch(costs)
+            ? ownNo
+            : null
+        : isOwn
+          ? partner
+            ? ownNo
+            : (ownNo ?? 'This bill can’t be paid from your wallet right now.')
+          : null,
     // Said with both ways on, where the button that pays would stand.
     cut = isOwn && !own.halted && !frozen ? own.shut : null,
     lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
@@ -291,7 +316,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     });
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   // A message about a bill that didn’t go out opens the one month it is about.
-  const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
+  const receipt =
+    // A payment of a bill that waited its day stands where that bill stood.
+    home?.orders.find((o) => (o.reference ? [o.plan, o.waited].includes(pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
   const isGoing = isUnderWay(receipt ?? last);
   const lastGoes = (!!last && isGoing) || silent.length > 0;
   const isQuick = isGoing && !home?.unavailable;
@@ -338,6 +365,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         (checked.changed && !confirmed)
       )
         return;
+      if (waits) return announce();
       if (isOwn) return payOwn();
       if (when === 'now' && checked.preview.missing) return;
       if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
@@ -374,6 +402,20 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         await latest.again();
       }
     });
+  const announce = async (): Promise<void> => {
+    if (!checked || stops) return;
+    const plan = { ...checked.terms, firstMs: 'now' };
+    try {
+      tell(await bank.announce(plan));
+      save(plan);
+    } catch (error) {
+      // Only a clear no leaves this bill open here. After any other answer it may be set up, so it is looked up.
+      if (!(error instanceof Error && error.name === 'BankRefusal')) save(plan);
+      throw error;
+    } finally {
+      await latest.again();
+    }
+  };
   const payOwn = async (): Promise<void> => {
     if (!checked || !partner || stops) return;
     const { name, country, account } = checked.destination,
@@ -422,6 +464,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       order={order}
       home={book}
       activity={activity}
+      bring={bring}
+      paid={latest.again}
       cancel={async () => {
         try {
           const rows = await bank.cancel(order.plan);
@@ -684,12 +728,19 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                 <p className="rk-warn" role="status">
                   {stops}
                 </p>
+              ) : waits ? (
+                <>
+                  <strong>You can pay it from {dateOf(waits)}</strong>
+                  <p className="rk-note">
+                    New recipient or larger amount. We tell you on every device now, and nothing leaves before you sign.
+                  </p>
+                </>
               ) : isOwn ? (
                 <strong>Leaves now</strong>
               ) : (
                 <Timing checked={checked} when={when} />
               )}
-              {isOwn && partner && !frozen && !warning ? <RaiseLimit costs={costs} /> : null}
+              {isOwn && (partner || waits) && !frozen && !warning ? <RaiseLimit costs={costs} /> : null}
               {step && !warning ? (
                 <button type="button" className="press" disabled={busy} onClick={() => void step.start()}>
                   {step.words}
@@ -728,7 +779,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                     }
                     go={send}
                   >
-                    {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
+                    {waits
+                      ? 'Hold to set up'
+                      : when === 'due'
+                        ? checked.preview.missing
+                          ? 'Hold to schedule'
+                          : 'Hold to set aside'
+                        : 'Hold to pay'}
                   </Hold>
                 </>
               )}

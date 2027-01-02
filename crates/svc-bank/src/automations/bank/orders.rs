@@ -1043,6 +1043,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     };
     let room = bill_wait::Room::default();
     let waits = wait::list(d, user)?;
+    let of = wait::paid(d, user)?;
     Ok(Json::Array(
         waits
             .into_iter()
@@ -1054,6 +1055,11 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
                     (r.get::<_, Option<i64>>(48), &mut view)
                 {
                     fields.push(("heardMs".to_owned(), Json::str(heard.to_string())));
+                }
+                if let (Some(waited), Json::Object(fields)) =
+                    (of.get(&r.get::<_, String>(0)), &mut view)
+                {
+                    fields.push(("waited".to_owned(), Json::str(waited)));
                 }
                 Ok(view)
             }))

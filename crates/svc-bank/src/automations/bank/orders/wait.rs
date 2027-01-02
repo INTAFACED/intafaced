@@ -6,6 +6,7 @@ use crate::automations::{dated, new_payee};
 use crate::spaces::space::in_tx;
 use crate::transfers::ports::Pauses;
 use service_kit::{money::Amount, money::format_amount};
+use std::collections::HashMap;
 
 /// So long after its day it may be paid. Then it waits anew.
 const OPEN_MS: i64 = 7 * super::DAY;
@@ -83,6 +84,7 @@ impl Waits {
         (self.paying.as_deref()).is_none_or(|stage| matches!(stage, "cancelled" | "returned"))
     }
     fn view(&self, open: &Open, now: i64) -> Json {
+        let is_off = self.stage == "cancelled";
         let mut fields = vec![
             ("id", Json::str(&self.id)),
             ("plan", Json::str(&self.id)),
@@ -93,12 +95,15 @@ impl Waits {
             ("fee", Json::str("0")),
             ("dueMs", Json::str(open.from.to_string())),
             ("leavesMs", Json::str(open.from.to_string())),
-            ("stage", Json::str("waiting")),
+            (
+                "stage",
+                Json::str(if is_off { "cancelled" } else { "waiting" }),
+            ),
             ("cadence", Json::str("once")),
             ("number", Json::str("1")),
             ("times", Json::str("1")),
         ];
-        if !open.now {
+        if !open.now && !is_off {
             let (reason, from) = if open.from > now {
                 ("firstDay", Some(open.from))
             } else {
@@ -115,26 +120,29 @@ impl Waits {
         if let Some(day) = &self.due_day {
             fields.push(("invoiceDueDay", Json::str(day)));
         }
-        fields.push((
-            "toSign",
-            Json::obj([
-                ("untilMs", Json::str(open.until.to_string())),
-                ("now", Json::Bool(open.now)),
-            ]),
-        ));
+        if !is_off {
+            fields.push((
+                "toSign",
+                Json::obj([
+                    ("untilMs", Json::str(open.until.to_string())),
+                    ("now", Json::Bool(open.now)),
+                ]),
+            ));
+        }
         super::wallet::named(fields)
     }
 }
 
-/// What waits, and what may be paid now. One that is being paid has its payment in the list instead.
+/// What waits, what may be paid now, and for a month what its owner stopped. One that is being paid has its payment in the list instead.
 pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Vec<Json>, Refusal> {
     let all: Vec<Waits> = with(d.store(), |c| {
         c.query(
             &format!(
-                "{} WHERE b.user_id=$1 AND b.stage='announced' ORDER BY b.set_up_at DESC,w.id",
+                "{} WHERE b.user_id=$1 AND (b.stage='announced' OR b.stage='cancelled' AND b.sent_at IS NULL
+                   AND b.set_up_at>timestamptz 'epoch'+$2::bigint*interval '1 millisecond') ORDER BY b.set_up_at DESC,w.id LIMIT 100",
                 select()
             ),
-            &[&user],
+            &[&user, &(d.now().0 - 30 * super::DAY)],
         )
         .map(|rows| rows.iter().map(Waits::row).collect())
         .map_err(|e| pg(&e))
@@ -149,9 +157,21 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Vec<Json>, Refusal> {
         .filter(|one| one.is_free())
         .map(|one| (one, one.open(&pauses, now)))
         // Unsure, it has no end yet.
-        .filter(|(_, open)| !open.sure || now < open.until)
+        .filter(|(one, open)| one.stage == "cancelled" || !open.sure || now < open.until)
         .map(|(one, open)| one.view(&open, now))
         .collect())
+}
+
+/// Which of these payments is of a bill that waited, and of which one.
+pub(super) fn paid(d: &Deps<'_>, user: &str) -> Result<HashMap<String, String>, Refusal> {
+    with(d.store(), |c| {
+        c.query(
+            "SELECT w.paid_by::text,w.id::text FROM bank.wallet_bills w JOIN bank.dated_bills b ON b.id=w.id WHERE b.user_id=$1 AND w.paid_by IS NOT NULL",
+            &[&user],
+        )
+        .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+        .map_err(|e| pg(&e))
+    })
 }
 
 /// Its owner is told of it. The same call again says how it stands.
@@ -161,7 +181,7 @@ pub(super) fn announce(
     name: &str,
     day: &str,
 ) -> Result<Json, Refusal> {
-    let others = list(d, terms.user)?;
+    let mut others = list(d, terms.user)?;
     let is = |one: &Json, key: &str, value: &str| one.get(key) == Some(&Json::str(value));
     if let Some(same) = others.iter().find(|one| is(one, "id", terms.id)) {
         let fits = is(same, "payee", terms.payee) && is(same, "minor", &terms.minor.to_string());
@@ -171,6 +191,7 @@ pub(super) fn announce(
             Err(invalid())
         };
     }
+    others.retain(|one| is(one, "stage", "waiting"));
     if others.len() >= MOST
         || others.iter().any(|one| {
             is(one, "payee", terms.payee)
