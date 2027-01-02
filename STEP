@@ -1,19 +1,10 @@
-await page.setViewportSize({width:5120,height:1440});
-await t.go('/trade'); await kit.wait(1500);
-await page.getByRole('button',{name:'Open the desk'}).first().click();
-await kit.wait(5000);
-await page.getByRole('button',{name:'15m',exact:true}).first().click(); await kit.wait(1000);
-await page.getByRole('button',{name:'Indicators'}).first().click(); await kit.wait(600);
-await page.getByRole('button',{name:/Asia, London, New York/}).first().click({timeout:5000}); await page.keyboard.press('Escape');
-await page.mouse.move(1400,900);
-await kit.wait(9000);
-await t.snap('10-wide');
-await page.getByRole('button',{name:/Volume profile settings|POC/}).first().click({timeout:5000}); await kit.wait(600);
-await t.snap('11-menu');
-await page.keyboard.press('Escape');
-const run=()=>page.evaluate(async()=>{const c=[...document.querySelectorAll('canvas')][0].parentElement;const r=c.getBoundingClientRect();const f=[];let spent=0;const raf=window.requestAnimationFrame;window.requestAnimationFrame=(g)=>raf((n)=>{const a=performance.now();g(n);spent+=performance.now()-a});
-for(let i=0;i<150;i++){spent=0;const el=document.elementFromPoint(r.x+250,r.y+250);el.dispatchEvent(new WheelEvent('wheel',{deltaX:i%60<30?40:-40,deltaY:0,bubbles:true,cancelable:true,clientX:r.x+250,clientY:r.y+250}));await new Promise(k=>raf(()=>setTimeout(k,0)));if(i>20)f.push(spent)}
-window.requestAnimationFrame=raf;f.sort((a,b)=>a-b);return {median:+f[f.length>>1].toFixed(2),p95:+f[Math.floor(f.length*.95)].toFixed(2)}});
-print('sessions',JSON.stringify([await run(),await run()]));
-await page.getByRole('button',{name:'Remove the volume profile'}).first().click({timeout:4000}); await kit.wait(800);
-print('none',JSON.stringify([await run(),await run()]));
+const P = t.page; const errors = []; P.on('pageerror', (e) => errors.push(e.message.slice(0, 120)));
+await t.long('SOL', 600, { stop: 140 }); await P.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
+const form = P.locator('form[aria-label^="Order for"]:visible').first();
+await form.locator('label', { hasText: /^Stop loss/ }).first().locator('input').check({ force: true }).catch((e) => print(String(e).slice(0, 100)));
+await form.locator('label', { hasText: /^Trailing/ }).first().click(); await t.settle();
+await form.locator('[aria-label="Distance in"]').click(); await t.settle();
+await P.locator('[role=option]:visible', { hasText: /USDC|USD/ }).first().click(); await t.settle();
+const box = form.locator('.field[data-label$="distance"] input').first(); print('field', await box.count());
+for (const v of ['', 'h', '12,5.3', '150']) { await box.fill(v); await kit.wait(500); print(JSON.stringify(v), 'form there:', await form.isVisible(), (await form.innerText().catch(() => 'GONE')).replace(/\s+/g, ' ').match(/[^.]{0,40}price since[^.]*/)?.[0], 'errors', errors.length); if (v === '') await t.snap('empty'); }
+await P.locator('button:visible', { hasText: /^Edit/ }).first().click().catch(() => {}); await t.settle(); const w = P.locator('dialog[open] .field input, [role=dialog] .field input').first(); if (await w.count()) for (const v of ['h', '12,5168.3', '']) { await w.fill(v); await kit.wait(400); print('exits', JSON.stringify(v), 'window there:', await w.isVisible(), 'errors', errors.length); } await t.snap('exits'); print(errors);
