@@ -1,0 +1,6 @@
+await page.setViewportSize({ width: 5120, height: 1440 });
+await t.go('/trade');
+await page.getByRole('button', { name: 'Open the desk' }).first().click();
+await page.waitForTimeout(3500);
+print(page.url());
+await t.snap('w01-desk-wide');
