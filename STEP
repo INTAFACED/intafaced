@@ -1,8 +1,8 @@
-const { g } = globalThis;
-const hype = async () => (await g.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Value of your copy \S+|HYPE (?:10× long|−\S+) \S+/g)?.join(' | ');
-print(await hype()); await kit.wait(15000); print('15 s later', await hype());
-const u = g.madeWallet().address.toLowerCase(); globalThis.me = u;
-print('exchange', JSON.stringify(await kit.venueBook(u)).slice(0, 900), 'money', String(await kit.venueMoney(u)));
-await g.page.getByRole('button', { name: 'Open the desk', exact: true }).first().click(); await g.settle(); await kit.wait(3000);
-print(g.page.url()); print('DESK', (await txt()).slice(0, 4000)); await mask(); await g.snap('08-desk');
-print('press', red(JSON.stringify(await kit.pressable(g.page))).slice(0, 3000));
+const { g } = globalThis; const p = g.page; 
+await p.getByRole('button', { name: /^SOL / }).first().click(); await g.settle(); await kit.wait(2500);
+print(p.url());
+const form = p.getByRole('form', { name: /^Order for / }); print('form', (await kit.squash(form)).slice(0, 900));
+const box = p.locator('[data-box="chart1"]'); print('chart', (await kit.squash(box)).slice(0, 400));
+await box.getByRole('button', { name: 'Draw', exact: true }).click(); await kit.wait(600);
+print('draw', (await kit.squash(box)).slice(0, 900)); await g.snap('09-draw');
+print('boxes', JSON.stringify(await box.locator('canvas').evaluateAll((a) => a.map((c) => [c.getAttribute('role'), c.getAttribute('aria-label'), Object.values(c.getBoundingClientRect().toJSON()).slice(0, 4)]))));
