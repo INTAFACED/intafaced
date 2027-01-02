@@ -17,5 +17,6 @@ if (!days[goes]?.includes(bad)) {
 const [file, name, more] =
   goes === 'savings' ? ['life', goes, {}] : ['rush', 'limit'].includes(goes) ? [goes, goes, {}] : ['life', 'live', { goes, bad }];
 console.log(`const { ${name} } = await import(\`\${process.cwd()}/tooling/life/${file}.mjs\`);
-const { faults } = await ${name}({ t, kit, print, ...${JSON.stringify(more)} });
-if (faults.length) throw new Error(\`\${faults.length} things don't hold\`);`);
+const { faults, missing = [] } = await ${name}({ t, kit, print, ...${JSON.stringify(more)} });
+const not = [faults.length && \`\${faults.length} things don't hold\`, missing.length && \`incomplete: \${missing.length} not seen\`].filter(Boolean);
+if (not.length) throw new Error(not.join(', '));`);
