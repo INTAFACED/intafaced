@@ -1,4 +1,8 @@
 const out={};
-await page.goto(new URL('/uc/account', page.url()).href); for(let k=0;k<10;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
-let s=await page.locator('body').innerText(); out.s=s.slice(0,600); await t.snap('p-frozen-account');
+await page.getByRole('button',{name:'Your account'}).click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
+let s=await page.locator('body').innerText(); const i=s.indexOf('Your account is frozen'); out.s=s.slice(i,i+700);
+out.clock=String(await kit.clock('2027-01-16T03:00:00Z')); await new Promise(r=>setTimeout(r,30000));
+await page.goto(new URL('/home', page.url()).href); for(let k=0;k<10;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
+await page.getByRole('button',{name:'Your account'}).click({timeout:10000}); for(let k=0;k<10;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
+s=await page.locator('body').innerText(); const j=s.indexOf('Your account is frozen'); out.after=s.slice(j,j+800); await t.snap('p-frozen-due');
 return out;
