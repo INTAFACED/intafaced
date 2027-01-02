@@ -9,6 +9,12 @@ pub const LOCAL_TEST_FIXTURE_REFUSE_CODE: &str = "config.local_test_fixture_outs
 
 const BETA_POSTURE_ENV: &str = "INTAFACED_BETA_POSTURE";
 const BETA_POSTURE_VALUE: &str = "test-networks";
+const MAINNET_HOSTS: [&str; 4] = [
+    "api.hyperliquid.xyz",
+    "cloudflare-eth.com",
+    "eth.llamarpc.com",
+    "base.llamarpc.com",
+];
 
 const KNOWN_DEV_PRIVATE_KEYS: [&str; 20] = [
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
@@ -422,17 +428,13 @@ fn set(env: &BTreeMap<String, String>, key: &str) -> bool {
 }
 
 pub fn production_posture_edge_issues(env: &BTreeMap<String, String>) -> Vec<String> {
-    if !is_production_posture(env)
-        || !set(env, "EDGE_PRINCIPAL_SECRET")
-        || set(env, "EDGE_PRINCIPAL_PUBLIC_KEY")
-        || set(env, "EDGE_PRINCIPAL_PRIVATE_KEY")
-    {
+    if !is_production_posture(env) || !set(env, "EDGE_PRINCIPAL_SECRET") {
         return Vec::new();
     }
     vec![
-        "EDGE_PRINCIPAL_SECRET is set without EDGE_PRINCIPAL_PUBLIC_KEY (or svc-edge's EDGE_PRINCIPAL_PRIVATE_KEY): \
+        "EDGE_PRINCIPAL_SECRET is set, and here a signature made with it would count beside the edge's own key: \
          the shared-secret user signature carries no issue time, and every holder can mint any user's principal. \
-         Fix: verify with EDGE_PRINCIPAL_PUBLIC_KEY, EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS and EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS \
+         Fix: leave it out, and verify with EDGE_PRINCIPAL_PUBLIC_KEY, EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS and EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS \
          (svc-edge signs with EDGE_PRINCIPAL_PRIVATE_KEY)"
             .to_owned(),
     ]
@@ -488,11 +490,62 @@ fn is_beta_posture(env: &BTreeMap<String, String>) -> bool {
         && env.get(BETA_POSTURE_ENV).map(String::as_str) == Some(BETA_POSTURE_VALUE)
 }
 
+/// The beta runs on test networks with stand-ins for banks and cards, and nowhere else. What its Node services refuse
+/// (packages/config/src/beta-posture.ts), the services here refuse too.
+pub fn beta_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> {
+    let value = env.get(BETA_POSTURE_ENV).map_or("", |v| js_trim(v));
+    if value.is_empty() {
+        return Vec::new();
+    }
+    if !is_beta_posture(env) {
+        return vec![format!(
+            "{BETA_POSTURE_ENV} is set, which only APP_ENV=staging with {BETA_POSTURE_VALUE} may have"
+        )];
+    }
+    let mainnet = |text: &str| {
+        let host = url::Url::parse(js_trim(text)).ok().and_then(|url| {
+            url.host_str()
+                .map(|host| host.trim_end_matches('.').to_lowercase())
+        });
+        host.is_some_and(|host| {
+            MAINNET_HOSTS.contains(&host.as_str())
+                || host.split('.').any(|label| {
+                    label == "mainnet"
+                        || label.starts_with("mainnet-")
+                        || label.ends_with("-mainnet")
+                })
+        })
+    };
+    env.iter()
+        .filter_map(|(key, value)| {
+            let bank_route = key.starts_with("BANK_")
+                && ["PARTNER", "ISSUER", "SCHEME"]
+                    .iter()
+                    .any(|end| key.ends_with(end));
+            let value = js_trim(value);
+            if value.is_empty() {
+                None
+            } else if bank_route
+                && !["none", "off", "test"].contains(&value)
+                && !value.ends_with("-sim")
+            {
+                Some(format!(
+                    "{key} names a bank or card partner that is not a TEST stand-in"
+                ))
+            } else if value.split(',').any(mainnet) {
+                Some(format!("{key} points at a mainnet endpoint"))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 pub fn local_test_fixture_issues(env: &BTreeMap<String, String>) -> Result<Vec<String>, EnvError> {
     if explicit_dev_or_test(env.get("APP_ENV").map(String::as_str)) {
         return Ok(Vec::new());
     }
-    let mut issues = Vec::new();
+    let mut issues = beta_posture_issues(env);
     if crate::access::screening_fail_closed_is_explicitly_off(env) {
         issues.push(format!(
             "{} is set to an explicit off value (screening would let unscreened regions through)",
@@ -553,9 +606,9 @@ mod tests {
             .collect()
     }
 
-    // Catches: a prod or staging Rust service booting on the shared-secret user signature alone; posture reads the environment at boot, nothing earlier sees it
+    // Catches: a prod or staging Rust service that takes the shared-secret user signature; posture reads the environment at boot, nothing earlier sees it
     #[test]
-    fn a_real_server_refuses_shared_secret_principals_without_the_edge_key() {
+    fn a_real_server_refuses_shared_secret_principals() {
         let secret = (
             "EDGE_PRINCIPAL_SECRET",
             "a-real-looking-edge-secret-0123456789abcdef",
@@ -567,27 +620,17 @@ mod tests {
                 "{app_env}: {}",
                 e.message
             );
-            assert!(
-                e.issues[0]
-                    .starts_with("EDGE_PRINCIPAL_SECRET is set without EDGE_PRINCIPAL_PUBLIC_KEY")
-            );
+            assert!(e.issues[0].starts_with("EDGE_PRINCIPAL_SECRET is set"));
         }
         let key = "A".repeat(43);
+        // Beside the edge's key it would still count, and it carries no issue time.
         assert!(
             assert_production_posture(&env(&[
                 ("APP_ENV", "prod"),
                 secret,
                 ("EDGE_PRINCIPAL_PUBLIC_KEY", &key)
             ]))
-            .is_ok()
-        );
-        assert!(
-            assert_production_posture(&env(&[
-                ("APP_ENV", "prod"),
-                secret,
-                ("EDGE_PRINCIPAL_PRIVATE_KEY", &key)
-            ]))
-            .is_ok()
+            .is_err()
         );
         assert!(
             assert_production_posture(&env(&[
@@ -597,6 +640,39 @@ mod tests {
             .is_ok()
         );
         assert!(assert_production_posture(&env(&[("APP_ENV", "test"), secret])).is_ok());
+    }
+
+    // Catches: the beta's Rust services on a road to real money, which its Node services refuse.
+    #[test]
+    fn the_beta_keeps_to_test_networks_and_its_mark_runs_nowhere_else() {
+        let issues = |more: &[(&str, &str)]| {
+            let mut pairs = vec![
+                ("APP_ENV", "staging"),
+                ("INTAFACED_BETA_POSTURE", "test-networks"),
+            ];
+            pairs.extend_from_slice(more);
+            local_test_fixture_issues(&env(&pairs)).unwrap()
+        };
+        assert!(
+            issues(&[
+                ("A_URL", "https://api.hyperliquid-testnet.xyz"),
+                ("BANK_CARD_ISSUER", "card-sim"),
+                ("BANK_ONRAMP_PARTNER", "none"),
+            ])
+            .is_empty()
+        );
+        for (key, value) in [
+            ("LEDGER_RAIL_URL", "https://mainnet.example.com/statement"),
+            ("A_URL", "http://127.0.0.1:1, https://api.hyperliquid.xyz"),
+            ("BANK_CARD_ISSUER", "a-real-bank"),
+        ] {
+            assert_eq!(issues(&[(key, value)]).len(), 1, "{key}");
+        }
+        let elsewhere = env(&[
+            ("APP_ENV", "prod"),
+            ("INTAFACED_BETA_POSTURE", "test-networks"),
+        ]);
+        assert_eq!(local_test_fixture_issues(&elsewhere).unwrap().len(), 1);
     }
 
     #[test]
