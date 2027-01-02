@@ -1,2 +1,3 @@
+globalThis.say = print;
 for (const u of ['/money','/my/borrow','/trade/spot']) { await p.goto(kit.PUBLIC+u); await kit.wait(5000); say('==',u); await text(p,1500); }
 await p.goto(kit.PUBLIC+'/money'); await kit.wait(4000); await mm.t.snap('money');
