@@ -1,1 +1,2 @@
-say(await p.evaluate(async () => { const q = async (m, a) => ethereum.request({ method: m, params: a }).then((x) => String(x).slice(0, 60), (e) => 'no ' + e.message); return [await q('eth_chainId'), await q('eth_blockNumber'), await q('eth_getCode', ['0x000000000000000000000000000000000000d011', 'latest'])]; }), await rpc('eth_blockNumber'));
+globalThis.say = print;
+say(JSON.stringify(await p.evaluate(async () => { const q = async (m, a) => ethereum.request({ method: m, params: a }).then((x) => String(x).slice(0, 60), (e) => 'no ' + e.message); return [await q('eth_chainId'), await q('eth_blockNumber'), await q('eth_getCode', ['0x000000000000000000000000000000000000d011', 'latest'])]; })), await rpc('eth_blockNumber'));
