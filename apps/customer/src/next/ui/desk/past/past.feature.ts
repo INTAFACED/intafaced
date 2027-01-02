@@ -3,14 +3,14 @@ import type { Feature } from '../../../feature';
 export default {
   name: 'Replay from a candle',
   called: ['bar replay', 'replay from here', 'practise on the past', 'practice on the past', 'backtest by hand', 'paper trade the past'],
-  for: 'Puts the whole desk back to a candle the person picked, to step or play on from there and practise trades on what really happened.',
+  for: 'Puts the whole desk back to a picked candle, to step or play on and practise trades.',
   never: [
-    'Nothing that came after the moment is shown: no price, no indicator, no drawing, no total.',
-    'A practice order never reaches the exchange or the account.',
-    'When one candle met both the stop and the target, the stop counts.',
-    'What the exchange didn’t keep is said, not made up.',
+    'Nothing later than the moment shows: no price, indicator, drawing or total.',
+    'No practice order reaches the exchange or the account.',
+    'One candle that met stop and target counts as the stop.',
+    'What nobody kept is said, not made up.',
   ],
-  note: 'Every candle of the past desk comes through one place, `tape.ts`. Whoever works something out from `plug.candles` is right there without doing anything.',
+  note: 'All its candles come through `tape.ts`, so whatever reads `plug.candles` is right by itself.',
   reads: ['price'],
   on: { desktop: 'apps/customer/src/next/ui/desk/past/Past.tsx', phone: 'not on the phone' },
   code: [

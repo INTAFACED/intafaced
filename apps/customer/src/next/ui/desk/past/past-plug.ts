@@ -2,7 +2,7 @@
  * The desk of a past moment. Everything a box can ask for answers as of that moment: prices out of the `Tape`, money out of a practice account in this
  * page. Nothing in here can reach an account, and what the past doesn't tell (the book, the trades, funding) is absent or says so.
  */
-import { cmp, div, isZero, mul, round, sub, toStep } from '../../../base/dec.ts';
+import { cmp, div, isZero, mul, sub, toStep } from '../../../base/dec.ts';
 import type {
   Account,
   Dec,
@@ -19,6 +19,7 @@ import type {
   Time,
   WhatIf,
 } from '../../../plug.ts';
+import { someRead } from '../../../base/known.ts';
 import type { PastPart } from '../../../plug/past.ts';
 import type { ReplayMarketInfo, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { createReplayPlug } from '../../replay/replay-plug.ts';
@@ -53,7 +54,7 @@ function costsOf(real: Plug, market: MarketId): Terms['costs'] | null {
     // The ticket counts the fee at the worst price that the order may get.
     const at = worst ?? price;
     return fee && size && at && !isZero(size) && !isZero(at)
-      ? round(div(mul(fee, '10000', 'half-up'), mul(size, at, 'half-up'), 'half-up'), 2, 'half-up')
+      ? toStep(div(mul(fee, '10000', 'half-up'), mul(size, at, 'half-up'), 'half-up'), '0.01', 'half-up')
       : null;
   };
   const [taker, maker] = [rate('market'), rate('limit')];
@@ -96,15 +97,11 @@ class Now<T> implements Live<T> {
 /** Whose prices a desk shows before anybody picks a market: what they watch and what is traded most. */
 function atHand(real: Plug): readonly MarketId[] {
   const quotes = real.quotes.read(),
-    list = real.watchlist.read(),
-    traded =
-      'value' in quotes
-        ? Object.entries(quotes.value)
-            .filter(([id, one]) => id.endsWith('-PERP') && !id.includes(':') && one.volume24h)
-            .sort(([, a], [, b]) => Number(b.volume24h) - Number(a.volume24h))
-            .map(([id]) => id)
-        : [];
-  return [...new Set([...traded.slice(0, 4), ...('value' in list ? list.value : [])])];
+    traded = Object.entries('value' in quotes ? quotes.value : {})
+      .filter(([id, one]) => id.endsWith('-PERP') && !id.includes(':') && one.volume24h)
+      .sort(([, a], [, b]) => Number(b.volume24h) - Number(a.volume24h))
+      .map(([id]) => id);
+  return [...new Set([...traded.slice(0, 4), ...someRead(real.watchlist.read())])];
 }
 const fixed = <T>(value: T): Live<T> => {
   const said: Known<T> = { is: 'known', value, at: Date.now() };
@@ -136,12 +133,8 @@ export function createPastDesk(
   at: Time,
   clock: () => Time = Date.now,
 ): PastDesk {
-  const theirs = ((): readonly Market[] => {
-      const list = real.markets.read();
-      return 'value' in list ? list.value : [];
-    })(),
-    // Nobody can say which of them were closed then. Here they all take a practice order.
-    markets = theirs.map((m): Market => ({ ...m, open: true, closed: null })),
+  // Nobody can say which of them were closed then. Here they all take a practice order.
+  const markets = [...someRead(real.markets.read())].map((m): Market => ({ ...m, open: true, closed: null })),
     byId = new Map(markets.map((m) => [m.id, m])),
     tape = new Tape(source, market, step, at, clock),
     costs = new Map<MarketId, Terms['costs']>(),
@@ -405,7 +398,7 @@ export function createPastDesk(
   /** At another price a trade has ended at the stop that stands before it. */
   function withStops(prices: Readonly<Record<MarketId, Dec>>): WhatIf {
     const ended = new Map<MarketId, Dec>();
-    for (const one of valueOf(inner().positions) ?? []) {
+    for (const one of someRead(inner().positions.read())) {
       const to = prices[one.market],
         stop = one.stop?.trigger,
         past = (end: Dec | null): boolean => !!to && !!end && (one.side === 'long' ? cmp(to, end) <= 0 : cmp(to, end) >= 0),

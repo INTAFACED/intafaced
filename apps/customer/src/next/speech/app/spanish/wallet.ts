@@ -402,8 +402,7 @@ export default {
     'En la repetición de diez minutos, los cambios de stop y objetivo solo valen para cierres a mercado. Usa Editar salidas aparte.',
   'Trigger entries are not offered in a replay. Use a market or limit order.':
     'Las entradas con disparador no están en la repetición de diez minutos. Usa una orden a mercado o límite.',
-  'Only standard resting limit orders are offered in a replay.':
-    'En la repetición de diez minutos solo hay órdenes límite normales.',
+  'Only standard resting limit orders are offered in a replay.': 'En la repetición de diez minutos solo hay órdenes límite normales.',
   'This market runs in {expectedMode} margin during this replay. Keep {expectedMode2} to open here.':
     'Este mercado usa margen {expectedMode} durante esta repetición. Mantén {expectedMode2} para abrir aquí.',
   'Replay can close one position or all positions in full. Choose one of those.':

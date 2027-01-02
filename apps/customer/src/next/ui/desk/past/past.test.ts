@@ -25,7 +25,10 @@ const source = (over: Partial<PastPart> = {}): PastPart => ({
   },
   ...over,
 });
-const soon = (): Promise<void> => vi.waitFor(() => undefined).then(() => new Promise((r) => setTimeout(r, 5)));
+/** Answers that stand ready are taken in turns of their own. */
+const soon = async (): Promise<void> => {
+  for (let i = 0; i < 60; i++) await Promise.resolve();
+};
 const rows = (live: Live<readonly Candle[]>): readonly Candle[] => {
   const now = live.read();
   return 'value' in now ? now.value : [];
