@@ -245,15 +245,19 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
     // Paying by name comes first, and its button to an address only when it has been read.
     const byAddress = '.m-people, .m-whom, .m-line input[placeholder^="0x"]';
     for (let i = 0; i < 25 && find(TABS) && !find(byAddress); i++) await press('button', /^To an address$/);
-    const known = find(`.m-people button[title="${to}" i]`);
-    if (known) known.click();
-    else if (!find('.m-whom')?.textContent?.toLowerCase().includes(to)) {
+    // Whom they know is read while somebody writes, and then the field for an address stands elsewhere: so look again until it is taken.
+    const known = () => find(`.m-people button[title="${to}" i]`);
+    const taken = () => known()?.ariaPressed === 'true' || !!find('.m-whom')?.textContent?.toLowerCase().includes(to);
+    for (let i = 0; i < 25 && find(TABS) && !taken(); i++) {
+      const field = '.m-line input[placeholder^="0x"]';
       // The last one is for a new address, and carries the one that was written before. Where nobody was ever paid it is a button beside that address.
       const other = find('.m-people > button:last-child') ?? find('.m-whom button');
-      if (!find('.m-line input[placeholder^="0x"]')) other?.click();
+      if (known()) known().click();
+      else if (find(field)) await write(field, to);
+      else other?.click();
       await frame();
-      if (!need(await write('.m-line input[placeholder^="0x"]', to), 'no field for an address')) return;
     }
+    if (!need(taken(), 'no field for an address')) return;
     await frame();
   } else {
     if (!need(await press(TABS, /^(Withdraw|Move)$/), 'no tab to move dollars')) return;
