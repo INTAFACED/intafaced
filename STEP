@@ -1,4 +1,4 @@
-t = open('laptop');
-await t.page.getByText('Your account').first().click(); await t.settle(); await t.snap('l-account');
-print((await t.page.innerText('body')).replace(/\n+/g,' | ').slice(-1500));
-print(await t.page.evaluate(()=>[...document.querySelectorAll('button,input,a')].filter(e=>e.checkVisibility()).map(e=>(e.innerText||e.placeholder||e.ariaLabel||'').replace(/\s+/g,' ').trim()).filter(s=>/borrow|public|address|copy|look/i.test(s))));
+const a = await kit.another('laptop', 'fresh');
+print(Object.keys(a));
+await a.settle?.(); await a.snap('l-fresh-home');
+print((await a.page.innerText('body')).replace(/\n+/g,' | ').slice(0,1500));
