@@ -279,23 +279,44 @@ export function useFigures(
     asWritten = useMemo(() => (waits ? plug.preview(JSON.parse(key) as Draft) : undefined), [plug, waits, key]);
   return r?.preview ?? (counts && no && step ? plug.preview(draft) : asWritten);
 }
-/** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
-export const notYet = (d: Draft): string | null => {
-  if (d.do !== 'protect') return null;
-  const puts = (['stop', 'target'] as const).filter((what) => d[what] !== 'keep' && d[what] !== 'none');
+type Shifts = Preview['shifts'];
+/**
+ * What this change of a stop or a target moves. Until its review is there, and where that can't be read, as the form before it knew it: nobody who has a
+ * stop is told for that moment that none is set.
+ */
+export function useShifts(plug: Plug, draft: Draft): (r: Reviewed | null | undefined) => Shifts {
+  const key = JSON.stringify(draft),
+    first = useMemo(() => (draft.do === 'protect' ? plug.preview(draft).shifts : undefined), [plug, key]);
+  return (r) => (r ? r.preview.shifts : first);
+}
+const putBy = (d: Draft) =>
+  d.do === 'protect' ? (['stop', 'target'] as const).filter((what) => d[what] !== 'keep' && d[what] !== 'none') : [];
+/** What a review of a stop or a target has to say first: the exchange hasn't done it yet. Null: it takes one away, or is about something else. */
+export function pending(d: Draft, shifts: Shifts): 'Not set yet' | 'Not moved yet' | 'Not changed yet' | null {
+  const puts = putBy(d),
+    moved = puts.filter((what) => shifts?.includes(what)).length;
+  return !puts.length ? null : !moved ? 'Not set yet' : moved === puts.length ? 'Not moved yet' : 'Not changed yet';
+}
+/** The same with its name, for where no heading stands over it. */
+export const notYet = (d: Draft, shifts?: Shifts): string | null => {
+  const puts = putBy(d),
+    yet = pending(d, shifts);
   const names = puts.map((what) => (what === 'stop' ? 'Stop loss' : puts.length > 1 ? 'take profit' : 'Take profit'));
-  return puts.length ? `${names.join(' and ')} not set yet.` : null;
+  return yet && `${names.join(' and ')} ${yet.toLowerCase()}.`;
 };
 /** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
-export function guarded({ stop, target, targets }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
-  if (targets && stop === 'keep') return { does: 'Set take profits', done: 'Take profits placed' };
+export function guarded(d: Extract<Draft, { do: 'protect' }>, shifts?: Shifts): { does: string; done: string } {
+  const { stop, target, targets } = d,
+    yet = pending(d, shifts),
+    puts = yet === 'Not moved yet' ? 'Move' : yet === 'Not changed yet' ? 'Change' : 'Set';
+  if (targets && stop === 'keep') return { does: `${puts} take profits`, done: 'Take profits placed' };
   const both = stop !== 'keep' && target !== 'keep',
     what = both ? 'stop loss and take profit' : stop !== 'keep' ? 'stop loss' : 'take profit',
     What = `${what[0]!.toUpperCase()}${what.slice(1)}`;
   if (both && (stop === 'none') !== (target === 'none')) return { does: `Change ${what}`, done: `${What} changed` };
   return (stop !== 'keep' ? stop : target) === 'none'
     ? { does: `Remove ${what}`, done: `${What} removed` }
-    : { does: `Set ${what}`, done: `${What} placed` };
+    : { does: `${puts} ${what}`, done: `${What} placed` };
 }
 /** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
 export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
@@ -315,7 +336,7 @@ export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close 
       : `Close ${part}everything`;
 }
 /** `spot`: it is bought or sold to own, never a long or a short. */
-export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string {
+export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: MarketId) => string, shifts?: Shifts): string {
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
@@ -330,7 +351,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
             ? `Close half of ${b}`
             : `Close part of ${b}`;
     case 'protect':
-      return guarded(d).does;
+      return guarded(d, shifts).does;
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
@@ -351,7 +372,7 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return 'Send it';
   }
 }
-const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string =>
+const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string, shifts: Shifts): string =>
   d.do === 'open' || d.do === 'ladder'
     ? `${d.side === 'long' ? 'Buy' : 'Short'} ${b}${d.do === 'ladder' ? ` with ${d.count} orders` : ''}`
     : d.do === 'close'
@@ -360,7 +381,7 @@ const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => s
         : d.share === '0.5'
           ? `Close half of ${b}`
           : `Sell ${b}`
-      : draftTitle(d, b, spot, name);
+      : draftTitle(d, b, spot, name, shifts);
 
 /** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
 export type Going = 'read' | 'checking' | 'sending' | 'sent';
@@ -472,7 +493,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     about = useDraftMarket(draft),
     m = useMarket(about),
     b = about ? baseOf(plug, about) : '',
-    none = notYet(draft),
+    shifts = useShifts(plug, draft),
     {
       r,
       old,
@@ -481,7 +502,14 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', undefined, none ?? undefined);
+    } = useReview<Draft, Reviewed>(
+      draft,
+      (d) => openReview(plug, d),
+      state !== 'read',
+      undefined,
+      notYet(draft, shifts(null)) ?? undefined,
+    ),
+    yet = pending(draft, shifts(r));
   const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
@@ -518,14 +546,14 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     entry = entryReview(draft, m, b),
-    title = TITLE(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = TITLE(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         name={entry?.title ?? title}
-        sub={state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, press once` : GOING[state]}
+        sub={state === 'read' ? `${yet ? `${yet}. ` : ''}Look once, press once` : GOING[state]}
       />
       <div className="body">
         {entry?.lead ? <Words>{entry.lead}</Words> : null}

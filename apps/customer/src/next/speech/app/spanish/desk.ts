@@ -183,6 +183,14 @@ export default {
     'Todavía sin poner · Esperando un precio actualizado. Comprueba tu conexión y la hora del dispositivo.',
   'Not set yet · Waiting for fresh data': 'Todavía sin poner · Esperando datos actualizados',
   'Not set yet · Checking the price again…': 'Todavía sin poner · Comprobando el precio de nuevo…',
+  'Not moved yet · Waiting for a fresh price. Check your connection and device time.':
+    'Todavía sin mover · Esperando un precio actualizado. Comprueba tu conexión y la hora del dispositivo.',
+  'Not moved yet · Waiting for fresh data': 'Todavía sin mover · Esperando datos actualizados',
+  'Not moved yet · Checking the price again…': 'Todavía sin mover · Comprobando el precio de nuevo…',
+  'Not changed yet · Waiting for a fresh price. Check your connection and device time.':
+    'Todavía sin cambiar · Esperando un precio actualizado. Comprueba tu conexión y la hora del dispositivo.',
+  'Not changed yet · Waiting for fresh data': 'Todavía sin cambiar · Esperando datos actualizados',
+  'Not changed yet · Checking the price again…': 'Todavía sin cambiar · Comprobando el precio de nuevo…',
   'Waiting for a fresh price. Check your connection and device time.':
     'Esperando un precio actualizado. Comprueba tu conexión y la hora del dispositivo.',
   'Waiting for fresh data': 'Esperando datos actualizados',
@@ -1674,6 +1682,7 @@ export default {
   'Move orders': 'Mover órdenes',
   'Cancel order': 'Cancelar orden',
   'Set {coin} {name} to {at}': 'Poner {name} de {coin} en {at}',
+  'Move {coin} {name} to {at}': 'Mover {name} de {coin} a {at}',
   'Remove {coin} stop and target': 'Quitar stop y objetivo de {coin}',
   'Remove {coin} stop, set target': 'Quitar stop de {coin}, poner objetivo',
   'Remove {coin} target, set stop': 'Quitar objetivo de {coin}, poner stop',

@@ -56,6 +56,8 @@ import {
   arrives,
   draftTitle,
   notYet,
+  pending,
+  useShifts,
   entryReview,
   priceIs,
   sendReviewed,
@@ -128,7 +130,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null),
-    none = notYet(draft),
+    shifts = useShifts(plug, draft),
     {
       r,
       old,
@@ -137,7 +139,8 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft, shifts(null)) ?? undefined),
+    yet = pending(draft, shifts(r)),
     danger = useDanger(plug, draft, m, state !== 'read');
   const size = useResized(r, b);
   useWatchBook(market);
@@ -177,7 +180,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <div className="sure">
@@ -185,7 +188,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{entry?.title ?? title}</b>
-          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Review order` : SAYS[state]}</small>
+          <small>{state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}</small>
         </span>
       </div>
       {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
