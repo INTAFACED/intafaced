@@ -245,6 +245,7 @@ const look = extract((state) => {
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
     crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
     waits: waits.length,
+    apart: waiting ? (window.__apart ?? null) : null,
     waiting,
     wrongFor,
     broken: window.__brokenStep ?? null,

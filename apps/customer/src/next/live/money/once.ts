@@ -450,6 +450,11 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
     const againMs = (where: Where) => places.find((one) => one.where === where)?.againMs ?? AGAIN_MS[where];
     let [apart, asks] = [false, false];
+    const why: string[] = [];
+    const say = (k: string, one: Known) =>
+      void why.push(
+        `${k} ${one.way.from}>${one.way.to} ${one.way.amount} ${JSON.stringify({ there: one.way.there, unsaid: one.way.unsaid, met: one.met, left: one.left, landed: one.landed, block: one.way.block, debit: one.way.debit?.block, arr: one.way.arrival, dep: one.way.departs, first: now - one.first, uns: one.unsureAt && now - one.unsureAt, leftAt: one.way.leftAt && now - one.way.leftAt, heard: one.way.heardAt && now - one.way.heardAt, fb: [...firsts].map(([k, f]) => `${k}:${f.block}`), pb: places.map((p) => `${p.id}:${p.block ?? p.read?.block}:${p.at && now - p.at}:${p.coins === null ? 'null' : ''}`) })}`,
+      );
     /** From when on the answers can tell each move that is asked for. Null: nobody knows, so perhaps the next one does. */
     const froms: (Time | null)[] = [];
     const [flying, landed, unknown]: [string[], string[], Way[]] = [[], [], []];
@@ -457,7 +462,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const { from, to, takes, amount } = one.way;
       const told = byBlock(one, places, now);
       if (told !== null) {
-        if (told === 'unsure') apart = true;
+        if (told === 'unsure') (say('A', one), (apart = true));
         // the one that is behind tells it, so nobody waits for its turn
         if (told === 'unsure' && one.way.block !== undefined) {
           asks = true;
@@ -481,7 +486,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         // The wallet still includes it, even if trading has already credited it. A timeout cannot settle that disagreement.
         if (source.block < debit.block) {
           one.landed ||= moved(one, to, true, dec(amount) ?? ZERO);
-          if (isApart(one, worth, now) || one.landed || one.way.there) apart = true;
+          if (isApart(one, worth, now) || one.landed || one.way.there) (say('B', one), (apart = true));
           if (!one.landed && !one.way.there) flying.push(one.way.id);
           return false;
         }
@@ -508,10 +513,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         one.twiceAt = now;
       }
       if (one.left) one.twiceAt = null;
-      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) apart = true;
+      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) (say('C', one), (apart = true));
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
-      if (isApart(one, worth, now)) apart = true;
+      if (isApart(one, worth, now)) (say('D', one), (apart = true));
       const listed = byList(one.way, places);
       if (listed === 'here') {
         // what explains this one explains no other
@@ -519,6 +524,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         one.landed = true;
         // the wallet has it, and its old place wasn't read again yet
         if (!one.left && now - (one.unsureAt ??= now) < againMs(from)) {
+          say('E', one);
           apart = asks = true;
           froms.push(null);
         }
@@ -530,6 +536,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         if (unsure || until !== null) {
           one.unsureAt ??= now;
           if (now - one.unsureAt < ASKS_MS) {
+            say(first === 'unsure' ? 'F' : unsure ? 'G' : 'H', one);
             apart = asks = true;
             froms.push(unsure ? null : until);
             flying.push(one.way.id);
@@ -549,10 +556,18 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       else if (one.landed && !one.way.there) landed.push(one.way.id);
       return one.left && flies;
     });
-    if (mayBeTheirs(places, now)) apart = true;
+    if (mayBeTheirs(places, now)) (why.push('T'), (apart = true));
     if (mayBeProtected(places, now)) {
+      why.push('P');
       apart = asks = true;
       froms.push(null);
+    }
+    const w = globalThis as unknown as { __apart?: { since: number | null; log: string[] } };
+    w.__apart ??= { since: null, log: [] };
+    if (!apart) w.__apart.since = null;
+    else {
+      w.__apart.since ??= now;
+      w.__apart.log = [...w.__apart.log, `${now % 1000000} ${now - w.__apart.since} ${why.join(' | ')}`].slice(-14);
     }
     // The sum waits for all of them, so the last one counts.
     const asksFrom = froms.reduce((last, one) => (last === null || one === null ? null : Math.max(last, one)), 0);

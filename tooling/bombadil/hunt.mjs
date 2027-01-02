@@ -112,6 +112,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       waiting: look.waiting,
       wrongFor: look.wrongFor,
       truth: look.truth,
+      apart: look.apart,
     };
     faults.push({
       rule,
