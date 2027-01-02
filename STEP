@@ -1,10 +1,9 @@
-await page.keyboard.press('Escape');
-globalThis.older = await kit.another('laptop','older',{older:true});
-const q = globalThis.older.page;
+const o = globalThis.older, q = o.page;
+await q.setViewportSize({width:390,height:844}); await q.waitForTimeout(3000);
 await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(12000);
-await globalThis.older.snap('130-older-money');
-const txt = (await q.locator('body').innerText()).slice(60,700);
-await globalThis.older.ask?.('pay a bill'); await q.waitForTimeout(2000);
-const opts = (await q.getByRole('option').allInnerTexts()).filter(Boolean).slice(0,8);
-await q.keyboard.press('Escape');
-return { txt, opts };
+await q.getByRole('button',{name:'Pay',exact:true}).first().click(); await q.waitForTimeout(6000);
+await o.snap('131-older-pay');
+const inv = (await kit.pressable(q)).match(/button "Pay an invoice[^"]*"/)?.[0];
+await q.getByRole('button',{name:/Pay an invoice/}).click(); await q.waitForTimeout(4000);
+await o.snap('132-older-invoice');
+return { inv, press: (await kit.pressable(q)).slice(-700), text: (await q.locator('body').innerText()).slice(-700) };
