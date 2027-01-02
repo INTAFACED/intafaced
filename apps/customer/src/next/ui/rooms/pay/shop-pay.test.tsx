@@ -316,16 +316,19 @@ it('asks nobody to move money for a bill that couldn’t be paid with it either'
     page.end();
   }
 });
-it('says before the hold that the shop can’t be paid right now', async () => {
+it.each([
+  [{}, 'Shops can’t be paid right now. Nothing was sent. Pay another way.'],
+  [{ why: 'rate' as const }, 'There’s no fair rate for rupiah right now. Nothing was sent. Pay another way.'],
+])('says with the price why the shop can’t be paid right now', async (why, words) => {
   scan('a third code');
   const page = await draw({
     shop: async () => shop,
     quote: async (payee, minor) => {
       const price = await quote(payee, minor);
-      return { ...price, preview: { ...price.preview!, notNow: true } };
+      return { ...price, preview: { ...price.preview!, notNow: true, ...why } };
     },
   });
-  expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
+  expect(page.text().split(words)).toHaveLength(2);
   expect(page.holds()!.disabled).toBe(true);
   page.end();
 });

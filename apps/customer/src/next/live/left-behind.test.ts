@@ -82,6 +82,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/around.ts': 'nobody’s',
   'base/command/mine.ts': 'only without a plug that keeps',
   'base/command/voice.ts': 'nobody’s',
+  'base/go-on.ts': 'this tab only, and goes with the first look at it',
   'base/invited.ts': 'goes: a leader’s link, nobody’s until somebody signs in and then with their name',
   'base/recorded.ts': 'nobody’s',
   'base/size.ts': 'nobody’s',

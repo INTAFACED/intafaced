@@ -23,6 +23,7 @@ import { moveTitle } from '../../base/command/words.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
+import { isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, Market, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -853,6 +854,16 @@ export function Lost({
     </>
   );
 }
+/** A file of the app didn't come, so the order stayed here. */
+function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
+  const { words, label, press } = useGoingOn(usePlug(), draft);
+  return (
+    <>
+      <Words warn>{words}</Words>
+      <Row id="again" press={press} face={<Sign of="check" />} name={label} />
+    </>
+  );
+}
 type DoneAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
 export const Done = (p: DoneAsk): JSX.Element =>
   p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkDone out={p.out} /> : <DoneIs {...p} />;
@@ -890,8 +901,14 @@ function DoneIs({ draft, out, words, since, heard }: DoneAsk): JSX.Element {
       <>
         <Head face={<Sign of="warn" />} name="It didn’t go out" sub="Nothing changed" />
         <div className="body">
-          <Words warn>{plain(out.words)}</Words>
-          <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
+          {isNotLoaded(out.code) ? (
+            <LoadsAgain draft={draft} />
+          ) : (
+            <>
+              <Words warn>{plain(out.words)}</Words>
+              <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
+            </>
+          )}
           {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${b}`} /> : null}
         </div>
       </>

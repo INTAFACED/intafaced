@@ -330,6 +330,7 @@ it.each<[string, string, Partial<ShopPart>?, Step?]>([
     (p) => p.press('Ask the owner for a refund'),
   ],
   ['a cashier who has asked', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [asked] }) }],
+  ['a cashier whose owner said yes', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [{ ...asked, agreed: true }] }) }],
   ['a cashier who hears no', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [{ ...asked, no: true }] }) }],
   ['an owner who is asked', id(3), { day: async () => ({ ...day, asks: [asked] }) }],
   ['a refund that nobody has answered', id(7)],

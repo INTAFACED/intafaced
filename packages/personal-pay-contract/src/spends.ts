@@ -57,6 +57,12 @@ export const spendSchema = z.object({
   moved: z.array(z.object({ hash: z.string(), way: z.enum(['out', 'back']) })).optional(),
   /** Paid with a card that somebody shared with them, by that one's name: none of it left their own wallet. Left out: it did. */
   sharedBy: z.string().optional(),
+  /**
+   * Its dollars go straight to an address of the partner's, for this payment alone, and no contract of ours keeps them. At `held` they are there: `there` and
+   * nobody has said more, `returning` and it isn't paid, or `kept` and it isn't paid either, but what whoever is paid should have had lies there in the payer's
+   * name. `backBy`: until when the partner says that they are back. They are back only at `returned`. Left out: they wait in our contract.
+   */
+  straight: z.object({ dollars: z.enum(['there', 'returning', 'kept']), backBy: instantSchema.nullable() }).optional(),
   /** That person was asked for this one, because the card doesn't pay it by itself. */
   asked: z.literal(true).optional(),
   createdAt: instantSchema,
@@ -71,6 +77,8 @@ export const spendTermsSchema = z.object({
   ours: amountSchema,
   /** In unix seconds, as it is signed. `0`: nothing waits. */
   until: z.string().regex(/^\d{1,12}$/),
+  /** `partner` is an address for this payment alone, and this is the partner's signature under it (`packages/personal-pay-vault/src/straight.ts`). */
+  straight: signatureSchema.optional(),
 });
 export type SpendTermsSaid = z.infer<typeof spendTermsSchema>;
 /** The same for the service that offered it, with what its partner needs. */
@@ -148,6 +156,8 @@ export const SPEND_OFFER = defineProcedure({
     'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
     /** Its `signBefore` is over, so it can never go. */
     'personal_pay.over': 'CONFLICT',
+    /** The address isn't signed by a partner that we know, for this payment, wallet, amount and end. */
+    'personal_pay.address_unknown': 'BAD_REQUEST',
     ...CARD,
     ...NETWORK,
   },
@@ -175,12 +185,23 @@ export const SPEND_OFFER = defineProcedure({
       /** How long they can sign it after they first looked at it, and how long the dollars then may wait, in seconds. Left out: as the way says. `0`: nothing waits. */
       signWithin: z.number().int().min(10).max(3_600).optional(),
       openFor: z.number().int().min(0).max(2_678_400).optional(),
+      /** The dollars go straight to `partner`, an address that was given for this payment alone. It needs the `payer`, and nothing of it can be ours. */
+      straight: z.object({ until: z.number().int().positive(), signature: signatureSchema }).strict().optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (it) => !it.straight || (it.payer !== undefined && it.openFor === undefined && it.guard === undefined && it.card === undefined),
+      {
+        message: 'an address for one payment goes with its payer, and with no contract of ours',
+      },
+    ),
+  checks: { straight_goes_alone: { at: 'input', says: 'an address for one payment goes with its payer, and with no contract of ours' } },
   output: offeredSchema,
   samples: [
     { verdict: 'accept', input: offer },
     { verdict: 'accept', input: { ...offer, way: 'card', payer: PARTNER, guard: PARTNER, openFor: 0 } },
+    { verdict: 'accept', input: { ...offer, ours: '0', payer: PARTNER, straight: { until: 1_800_000_000, signature: SIGNED } } },
+    { verdict: 'refuse', by: 'straight_goes_alone', input: { ...offer, ours: '0', straight: { until: 1_800_000_000, signature: SIGNED } } },
     { verdict: 'refuse', input: { ...offer, amount: 2.47 } },
     { verdict: 'refuse', input: { ...offer, way: 'somewhere' } },
     { verdict: 'refuse', input: { ...offer, agreed: '' } },
@@ -237,6 +258,37 @@ export const SPEND_SAID = defineProcedure({
   samples: [
     { verdict: 'accept', input: { id: ID, said: 'made', signature: SIGNED } },
     { verdict: 'refuse', input: { id: ID, said: 'perhaps', signature: SIGNED } },
+  ],
+});
+/**
+ * What a partner says of dollars that went straight to it. `paid` needs its proof, which is with whoever asks. `returned` names the transaction, and counts only
+ * once the network shows there that exactly this much came back to the same wallet. After `paid` it can still come back. Said again, it is the same.
+ */
+export const SPEND_TOLD = defineProcedure({
+  ...base,
+  name: 'personal_pay.spends.told',
+  method: 'POST',
+  path: '/s2s/v1/spends/told',
+  access: { caller: 'service', callers: ['svc-bank'] },
+  refusals: {
+    ...SERVICE,
+    ...NOT_FOUND,
+    /** Its dollars aren't there, or something else was said before that this can't follow. */
+    'personal_pay.not_waiting': 'CONFLICT',
+    /** That transaction brought the dollars of another payment back. */
+    'personal_pay.id_used': 'CONFLICT',
+  },
+  input: z.union([
+    z.object({ id: idSchema, told: z.enum(['paid', 'kept']) }).strict(),
+    z.object({ id: idSchema, told: z.literal('returning'), backBy: instantSchema.optional() }).strict(),
+    z.object({ id: idSchema, told: z.literal('returned'), transaction: numberSchema }).strict(),
+  ]),
+  output: offeredSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, told: 'paid' } },
+    { verdict: 'accept', input: { id: ID, told: 'returning', backBy: '2027-01-04T09:00:00.000Z' } },
+    { verdict: 'accept', input: { id: ID, told: 'returned', transaction: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'refuse', input: { id: ID, told: 'returned' } },
   ],
 });
 /**

@@ -2,6 +2,7 @@ import { noBetter, usd } from '../../base/cents.ts';
 import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
+import { AGAIN, isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { answersTo, answerTo } from '../../base/answer-to.ts';
 import { coverAll, coversRest, currentPosition, heldByUs } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
@@ -1181,6 +1182,7 @@ function Receipt({
     action = stepped && step ? step.words : '',
     press = useMeant(action, false, () => (stepped && step ? void step.start() : again?.())),
     late = out.result === 'refused' && !!again && LATE.has(out.code);
+  if (out.result === 'refused' && isNotLoaded(out.code)) return <LoadsAgain draft={sealed.draft} />;
   if (out.result !== 'accepted')
     return (
       <div className="receipt" role="alert">
@@ -1836,6 +1838,8 @@ const LATE: ReadonlySet<string> = new Set([
   'next.account_unread',
   'next.turn_passed',
   'next.busy',
+  'next.not_loaded',
+  'next.broke_part_way',
 ]);
 /** So long after a review was read again in its place, a press still means the one before it: that is what was read. */
 const READ_MS = 400;
@@ -2281,6 +2285,8 @@ export function Review({
       ) : 'refused' in sealed ? (
         visits && sealed.refused === 'next.no_wallet' ? (
           <Looks draft={draft} />
+        ) : isNotLoaded(sealed.refused) ? (
+          <LoadsAgain draft={draft} />
         ) : (
           <NotYet draft={draft} why={sealed} close={close} again={refresh} />
         )
@@ -2336,6 +2342,42 @@ function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; clo
         Done
       </button>
     </div>
+  );
+}
+/** A file of the app didn't come, so the order stayed here. */
+function LoadsAgain({ draft }: { draft: Draft }) {
+  const { words, label, busy, press } = useGoingOn(usePlug(), draft);
+  return (
+    <div className="receipt" role="alert">
+      <p className="statement">{words}</p>
+      <button className="primary" disabled={busy} onClick={press}>
+        {label}
+      </button>
+    </div>
+  );
+}
+/** The same without its review: after one press without a review, and once the page has loaded again. */
+export function GoOn({ goOn: draft, back, close }: { goOn: Draft; back: boolean; close: () => void }) {
+  const { review } = useShell();
+  return (
+    <Window title="Not sent" kind="review" close={close}>
+      {back ? (
+        <div className="receipt" role="status">
+          <p className="statement">{AGAIN.words}</p>
+          <button
+            className="primary"
+            onClick={() => {
+              close();
+              review(draft);
+            }}
+          >
+            Review again
+          </button>
+        </div>
+      ) : (
+        <LoadsAgain draft={draft} />
+      )}
+    </Window>
   );
 }
 /** The receipt of before the reload, as it stood. */

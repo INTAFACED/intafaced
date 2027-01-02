@@ -19,6 +19,7 @@ import { manual } from '../../base/manual.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { AGAIN, useWentOn } from '../../base/go-on.ts';
 import { bringWayOut } from '../../base/way-out.ts';
 import { timedHere } from '../columns/spread.tsx';
 import { ProForm } from './pro-way.ts';
@@ -554,6 +555,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     cameAt.current = performance.now();
   }, [room]);
   useEffect(() => bringWayOut(WAY_OUT), []);
+  useWentOn(plug, under, (draft) => open({ k: 'done', draft, out: AGAIN, words: '' }, live.length - 1));
   // The sheet and the rooms beside this one are made ready before anybody presses, as on the desktop. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (bare(room) || under) return;
