@@ -1,0 +1,30 @@
+const laptop = await open('laptop');
+const lp = laptop.page;
+await laptop.go('/trade');
+const line = lp.getByRole('combobox', { name: 'Search or say what to do', exact: true });
+const hold = lp.getByRole('button', { name: 'Hold to change the leverage', exact: true, disabled: false });
+for (let i = 0; i < 8 && !(await kit.vis(hold)); i++) {
+  await line.fill('ETH isolated');
+  await kit.wait(1500);
+  await line.press('Enter');
+  await kit.wait(2500);
+}
+await hold.click({ delay: 1300 });
+await kit.wait(4000);
+await laptop.snap('1-isolated-chosen');
+print(await laptop.long('ETH', 200));
+const phone = await open('phone');
+const pp = phone.page;
+await phone.go('/coin/ETH');
+await pp.getByRole('button', { name: 'More', exact: true }).tap({ timeout: 20000 });
+await kit.wait(700);
+print('More holds: ' + (await pp.locator('.c-more button').allInnerTexts()).join(' | '));
+await phone.snap('2-more');
+const margin = pp.locator('.c-more').getByRole('button', { name: 'Margin', exact: true });
+if (!(await kit.vis(margin))) print('NO MARGIN IN MORE');
+else {
+  await margin.tap();
+  await kit.wait(1500);
+  print('Sheet: ' + (await kit.squash(pp.getByRole('dialog').last())));
+  await phone.snap('3-margin');
+}
