@@ -1,13 +1,8 @@
-for (const size of ['laptop','phone']) {
-  t = await home('laptop'); if (size === 'phone') { t = await open('phone'); }
-  const pg = t.page || page;
-  await t.go('/money');
-  if (!await pg.getByRole('textbox', { name: 'Product and price' }).count()) await pg.getByRole('button', { name: /Get paid/ }).first().click();
-  const box = pg.getByRole('textbox', { name: 'Product and price' });
-  for (const [i, line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly'].entries()) {
-    await box.fill(line); await t.draws(30);
-    await t.snap(size[0]+'-line'+i);
-    console.log(size, line, '::', (await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
-  }
-  await box.fill('');
-}
+t = await home('laptop');
+const pg = t.page || page;
+await t.go('/trade').catch(()=>{});
+const out = [];
+out.push(await t.long('BTC', 1000));
+await t.draws(20); await t.snap('l-pos');
+out.push(await pg.$$eval('button, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(Boolean).join(' | ')));
+return JSON.stringify(out).slice(0,5000);
