@@ -1,11 +1,12 @@
 const dk = await home('laptop'); const q = dk.page;
-const needs = async (pg) => { const s = await pg.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await kit.price('CRV', 0.9); await q.waitForTimeout(8000);
-print(await dk.close('CRV', { hold: true })); print(await dk.close('SOL', { hold: true }));
-print(await dk.safe(8000));
+await q.waitForTimeout(3000);
+await q.getByRole('button', { name: 'Move $7,001' }).first().click(); await q.waitForTimeout(5000);
+await dk.snap('28-safe-review');
+const h = q.getByRole('button', { name: /Hold to withdraw/ }).first(); await h.hover(); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up();
+await q.waitForTimeout(25000);
+await dk.snap('29-safe-sent');
+print((await q.locator('body').innerText()).slice(0,900).replace(/\n/g,' | '));
 await dk.go('/'); await q.waitForTimeout(9000);
-print('laptop:', await needs(q)); await dk.snap('26-safe');
-const ph = await home('phone'); await ph.go('/'); await ph.page.waitForTimeout(9000);
-print('phone:', await needs(ph.page)); await ph.snap('26-safe');
-const b = ph.page.getByRole('button', { name: /^Move/ }).first();
-if (await b.count()) { await b.click(); await ph.page.waitForTimeout(5000); await ph.snap('27-safe-review'); print((await ph.page.locator('body').innerText()).slice(-500).replace(/\n/g,' | ')); }
+const s = await q.locator('body').innerText();
+print('home card:', (s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:In the last|Where to begin|Upcoming)/)?.[1] ?? 'none').replace(/\n/g,' | '));
+print('dollars:', s.match(/Dollars in trading\s*\n([^\n]*)/)?.[1], s.match(/Dollars in your wallet\s*\n([^\n]*)/)?.[1]);
