@@ -1,9 +1,4 @@
-const clean = s=>s.replace(/0x[0-9a-fA-F]{4,}[….]*[0-9a-fA-F]*/g,'0x…');
-for (const n of [/^Done/, /^Dismiss$/]) { const b = page.getByRole('button',{name:n}); if (await b.count()) await b.first().click().catch(()=>{}); await page.waitForTimeout(1500); }
-await page.getByRole('button',{name:'Home',exact:true}).first().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Clear',exact:true}).first().click(); await page.waitForTimeout(4000);
-print(clean(await kit.pressable(page)).match(/button "[^"]*(Restore|Clear|Keep|Put)[^"]*"/g));
-const r = page.getByRole('button',{name:/Restore account/}); if (await r.count()) { await r.first().click(); await page.waitForTimeout(9000); }
+const t0=Date.now();
+while (Date.now()-t0 < 330000 && !kit.phone().some(x=>x.kind.startsWith('trade.urgent'))) await page.waitForTimeout(5000);
+print(Math.round((Date.now()-t0)/1000)+' s waited', kit.phone().map(x=>x.kind+' | '+x.title));
 print(kit.bookLine(await kit.venueBook(user)));
-print(await t.snap('c5-restored'));
-print(new Date().toISOString(), kit.phone().map(x=>x.kind+' | '+x.title));
