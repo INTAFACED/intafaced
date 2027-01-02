@@ -3,7 +3,7 @@ const body = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g
 const els = (pg) => pg.$$eval('button, input, a', es => es.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||e.value||'').trim().replace(/\s+/g,' ').slice(0,60)).slice(-8));
 const hold = async (pg, loc) => { const box = await loc.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await pg.mouse.up(); };
 try {
-t = await home('laptop'); const pg = t.page;
+t = await home('laptop'); const pg = t.page; await pg.reload(); await t.draws(30); await new Promise(r=>setTimeout(r,4000));
 await t.go('/money'); await t.draws(30);
 await pg.getByRole('tab', { name: 'People' }).click(); await pg.getByRole('tab', { name: 'Pay', exact: true }).click(); await t.draws(20);
 await pg.getByRole('button', { name: 'By link' }).click(); await t.draws(20);
