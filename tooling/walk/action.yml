@@ -1,0 +1,7 @@
+name: Walk step by step
+description: >-
+  Opens a signed-in TEST person in the app that runs on this machine and takes the steps of its walks/ branch
+  (tooling/walk/machine.mjs). A JavaScript action, because only an action may send a run's artifacts while it runs.
+runs:
+  using: node24
+  main: machine.mjs
