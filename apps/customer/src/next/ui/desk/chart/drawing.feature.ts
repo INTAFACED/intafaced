@@ -20,7 +20,7 @@ export default {
     'A drawing opens as it was after every update, and yesterday’s app can still read it.',
     'A drawing belongs to one person and one market.',
   ],
-  note: 'A newer tool is kept as an older shape, its own name beside it (`as`); a brush line as its box and one string (`run`).',
+  note: 'A newer tool is kept as an older shape, with its own name in `as`.',
   reads: ['selection'],
   changes: ['setup'],
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx' },
