@@ -1,7 +1,8 @@
-const p = g.page, phone = g.size === 'phone', press = (b) => (phone ? b.tap() : b.click());
-const say = async () => kit.squash(phone ? p.getByRole('dialog').last() : p.locator('body'));
-await press(p.getByRole('button', { name: /^Allow trading/ }).last()); const a = Date.now();
-const hold = p.getByRole('button', { name: /^Hold to/ }).last();
-await hold.waitFor({ timeout: 25000 }); print(at(), 'allowed after', (Date.now() - a) / 1000); await g.snap('06-hold'); print(await kit.pressable(p));
-const b = Date.now(); await hold.click({ delay: 1200 }); print('held');
-await kit.wait(1500); await g.snap('07-just-held'); await kit.wait(4000); print(at(), 'after'); await g.snap('08-receipt'); print((await say()).slice(0, 1800)); print('PRESS', (await kit.pressable(p)).slice(0, 1500));
+const p = g.page; const b = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
+await p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().click().catch(() => p.keyboard.press('Escape')); await kit.wait(1500);
+print(at(), 'home'); await g.snap('10-home'); print('PRESS', (await kit.pressable(p)).slice(0, 2500));
+await p.getByRole('button', { name: /^(BTC|Bitcoin).*Long/ }).filter({ visible: true }).first().click().catch((e) => print('no row ' + e.message.slice(0, 200))); await kit.wait(2000);
+print(at(), 'trade page'); await g.snap('11-trade'); print('PRESS', (await kit.pressable(p)).slice(0, 2500));
+const half = b(/^(Close half|Half)/); if (!(await kit.vis(half))) { print('no half'); return; }
+await half.click(); await kit.wait(2500); print(at(), 'half review'); await g.snap('12-half-review');
+const h = b(/^Hold to/); await h.click({ delay: 1200 }); await kit.wait(5000); print(at(), 'half done'); await g.snap('13-half-done'); print((await kit.squash(p.locator('body'))).slice(-1500)); print('PRESS', (await kit.pressable(p)).slice(0, 1500));
