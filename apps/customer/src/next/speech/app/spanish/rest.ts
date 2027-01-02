@@ -210,7 +210,7 @@ export default {
   'Setting a take profit on {c} at {px}': 'Poner un take profit en {c} a {px}',
   'Removing the {c} take profit': 'Quitar el take profit de {c}',
   'Stop loss and take profit edits apply to market closes only in a replay. Use Edit exits separately.':
-    'Los cambios de stop loss y take profit valen solo para cierres a mercado en la repetición de diez minutos. Usa Editar salidas por separado.',
+    'Los cambios de stop loss y take profit valen solo para cierres a mercado en la repetición. Usa Editar salidas por separado.',
   'Give back': 'Devolver',
   'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
   'Giving back…': 'Devolviendo…',

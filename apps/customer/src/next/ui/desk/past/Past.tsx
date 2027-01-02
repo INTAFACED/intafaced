@@ -5,7 +5,7 @@ import { useLive } from '../../../base/use-live.ts';
 import type { MarketId, Plug, Step } from '../../../plug.ts';
 import { cash, Icon, tone, Tool, useFeed, val } from '../core';
 import { Glyph } from '../chart/Chart';
-import { lasts, madeOf } from '../chart/steps.ts';
+import { lasts, madeOf, type Interval } from '../chart/steps.ts';
 import { backToNow, PastContext, type FromHere, type PastShown } from './now.ts';
 import { createPastDesk, type PastDesk } from './past-plug.ts';
 import './past.css';
@@ -13,6 +13,11 @@ import './past.css';
 const STEPS: readonly Step[] = ['1m', '5m', '15m', '1h', '4h', '1d'],
   /** Candles a second. */
   SPEEDS = [1, 3, 10, 30] as const;
+/** What one step can be: a day is too far on a chart of minutes, and a chart of weeks steps by weeks. */
+const stepsOf = (iv: Interval): readonly Step[] => [
+  ...STEPS.filter((one) => one !== '1d' || lasts(iv) >= lasts('1h')),
+  ...(madeOf(iv) === '1w' ? (['1w'] as const) : []),
+];
 
 /** One practice stands at a time. It waits as it was left while somebody looks at now, and never goes to another person. */
 let stood: { readonly from: FromHere; readonly whose: string; readonly desk: PastDesk } | null = null;
@@ -138,7 +143,7 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
             });
           }}
         >
-          {STEPS.filter((one) => one !== '1d' || lasts(from.iv) >= lasts('1h')).map((one) => (
+          {stepsOf(from.iv).map((one) => (
             <option key={one} value={one}>
               {one === '1d' ? '1D' : one}
             </option>
