@@ -19,6 +19,7 @@ import type {
   Time,
   WhatIf,
 } from '../../../plug.ts';
+import { hundredths } from '../../../base/cents.ts';
 import { someRead } from '../../../base/known.ts';
 import type { PastPart } from '../../../plug/past.ts';
 import type { ReplayMarketInfo, ReplayScenarioPublic } from '../../../plug/replay.ts';
@@ -54,7 +55,7 @@ function costsOf(real: Plug, market: MarketId): Terms['costs'] | null {
     // The ticket counts the fee at the worst price that the order may get.
     const at = worst ?? price;
     return fee && size && at && !isZero(size) && !isZero(at)
-      ? toStep(div(mul(fee, '10000', 'half-up'), mul(size, at, 'half-up'), 'half-up'), '0.01', 'half-up')
+      ? hundredths(div(mul(fee, '10000', 'half-up'), mul(size, at, 'half-up'), 'half-up'), 'half-up')
       : null;
   };
   const [taker, maker] = [rate('market'), rate('limit')];

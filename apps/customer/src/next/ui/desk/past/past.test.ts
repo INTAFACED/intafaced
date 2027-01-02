@@ -65,6 +65,21 @@ describe('what may be seen', () => {
     tape.on(T0 + 48 * H, () => {});
     expect(rows(days).at(-1)).toMatchObject({ t: T0 + 24 * H, c: priceAt(T0 + 48 * H) });
   });
+  it('waits for the closed candles of a wide chart before it shows the open one', async () => {
+    // Catches: a chart with one single candle, as if the market had begun just now.
+    const pages = source(),
+      tape = new Tape(
+        source({ page: async (m, step, before) => (step === '1d' ? null : pages.page(m, step, before)) }),
+        'BTC-PERP',
+        '1h',
+        T0 + 30 * H,
+        () => NOW,
+      ),
+      days = tape.candles('BTC-PERP', '1d');
+    await soon();
+    expect(tape.price('BTC-PERP')).not.toBeNull();
+    expect(days.read()).toMatchObject({ is: 'loading' });
+  });
   it('ends at the last candle that has closed and never shows the one that runs now', async () => {
     // Catches: playing on into a candle that changes while it is looked at.
     const now = T0 + 40.5 * H,

@@ -16,7 +16,7 @@ const AHEAD = 240;
 const PAGE = 720;
 /** So many pages are read at most so that a wide candle has its beginning: three days of hours in a week, a day of minutes in a day. */
 const DEEP = 3;
-/** So many questions stand before the exchange at once. The market that is replayed waits for nobody. */
+/** So many questions stand before the exchange at once. The chart they pressed waits for nobody, and its other intervals go next. */
 const SIDE_BY_SIDE = 2;
 /** A page nobody asked for lately takes the exchange a moment. So the first times are soon, then every two and a half seconds. */
 const AGAIN_MS = [400, 800, 1_500, 2_500] as const;
@@ -139,8 +139,10 @@ export class Tape {
   }
   private asking = 0;
   private readonly waiting: (() => void)[] = [];
-  private async turn<T>(market: MarketId, ask: () => Promise<T>): Promise<T> {
-    if (market !== this.lead && this.asking >= SIDE_BY_SIDE) await new Promise<void>((go) => this.waiting.push(go));
+  private async turn<T>(market: MarketId, step: Step, ask: () => Promise<T>): Promise<T> {
+    const mine = market === this.lead;
+    if (!(mine && step === this.finest) && this.asking >= SIDE_BY_SIDE)
+      await new Promise<void>((go) => (mine ? this.waiting.unshift(go) : this.waiting.push(go)));
     this.asking++;
     try {
       return await ask();
@@ -151,7 +153,7 @@ export class Tape {
   }
   /** One page that ends at `before`. */
   private async take(market: MarketId, step: Step, one: Strip, before: Time, on: boolean): Promise<boolean> {
-    const page = await this.turn(market, () => this.source.page(market, step, before).catch(() => null));
+    const page = await this.turn(market, step, () => this.source.page(market, step, before).catch(() => null));
     if (!page) {
       // Said only once it takes long: until then it is still loading.
       const wait = AGAIN_MS[Math.min(one.late++, AGAIN_MS.length - 1)];
@@ -196,7 +198,8 @@ export class Tape {
     const read = (): Known<readonly Candle[]> => {
       const n = firstAfter(one.rows, this.moment),
         finer = fine(),
-        open = finer && this.open(step, one, finer);
+        // Alone it would look like a market that began just now.
+        open = finer && (one.rows.length || one.begins) ? this.open(step, one, finer) : null;
       if (
         was &&
         was.rows === one.rows &&
