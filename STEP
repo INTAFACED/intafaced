@@ -1,0 +1,5 @@
+try { await kit.price('SOL', 150); console.log('own prices ok') } catch (e) { console.log('price:', e.message.slice(0,200)) }
+await t.go('/money'); await page.waitForTimeout(2500)
+console.log((await page.locator('body').innerText()).slice(0,2500))
+await t.snap('01-money')
+console.log(await kit.squash(page.locator('body')).then?.(x=>'') ?? '')
