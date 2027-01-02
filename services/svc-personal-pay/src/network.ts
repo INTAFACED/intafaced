@@ -10,9 +10,9 @@ import {
   payTogetherAddress,
   payTogetherDeployment,
   walletCardAddress,
-  walletCardDeployment,
   moreCardsAddress,
-  moreCardsDeployment,
+  isNewest,
+  putNewest,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -31,6 +31,7 @@ import {
   parseAbi,
   parseEther,
   parseEventLogs,
+  TransactionReceiptNotFoundError,
   verifyTypedData,
   type Address,
   type Hex,
@@ -172,24 +173,19 @@ export class Network {
 
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
   readonly contracts = (
-    practice = false,
     together = false,
   ): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
     ...(this.at.house === null
       ? []
       : [
-          ...(practice && this.at.house === PRACTICE_HOUSE
-            ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
-            : []),
           { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
           ...(together ? [{ at: this.together, making: { to: DEPLOYER, data: payTogetherDeployment(this.pay) } }] : []),
-          // After the one that it asks for its dollars when it is made.
-          ...(practice && this.at.house === PRACTICE_HOUSE
-            ? [{ at: this.moreCards, making: { to: DEPLOYER, data: moreCardsDeployment(this.pay) } }]
-            : []),
         ]),
   ];
+  /** Only a practice network has cards, and always the newest contract for them. */
+  hasCards = (which: 'card' | 'moreCards'): Promise<boolean> => isNewest(this.client, this.pay, which);
+  putCards = (which: 'card' | 'moreCards'): Promise<void> => putNewest(this.client, this.pay, which);
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
   async isThere(address: Address): Promise<boolean> {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
@@ -288,6 +284,23 @@ export class Network {
     // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
     if (next === undefined) throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
     return { is: lowerHex(next.args.to) === terms.to && next.args.value === terms.units ? 'paid' : 'stopped', trace };
+  }
+
+  /** Whether this transaction brought exactly so much to this wallet, from somebody else. `null`: no, or not by this block. */
+  async cameIn(tx: Hex, { to, units }: { to: Address; units: bigint }, head: Head): Promise<Trace | null> {
+    const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+      if (err instanceof TransactionReceiptNotFoundError) return null;
+      throw err;
+    });
+    if (receipt === null || receipt.status !== 'success' || receipt.blockNumber > head.block) return null;
+    const moved = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs }).some(
+      (one) =>
+        lowerHex(one.address) === this.at.token &&
+        lowerHex(one.args.to) === to &&
+        lowerHex(one.args.from) !== to &&
+        one.args.value === units,
+    );
+    return moved ? { tx, block: receipt.blockNumber, blockHash: receipt.blockHash } : null;
   }
 
   async linkAt(

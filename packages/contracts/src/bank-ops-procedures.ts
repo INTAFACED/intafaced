@@ -241,7 +241,8 @@ export const BANK_OPS_PARTNER_PAY_IN_RECON = defineProcedure({
 });
 
 const rupiahString = z.string().regex(/^\d{1,15}$/);
-/** The rupiah that lie ready for shops at the partner that pays them. Null: it has never said, which isn't none. */
+const rateString = z.string().regex(/^\d{1,9}\.\d\d$/);
+/** The rupiah that lie ready for shops at the partner that pays them, and what a dollar is worth on a market it has no part in. Null: nobody has said, which isn't none. */
 export const BANK_OPS_SHOP_RAIL = defineProcedure({
   ...base,
   name: 'bank.ops.shopRail',
@@ -253,21 +254,29 @@ export const BANK_OPS_SHOP_RAIL = defineProcedure({
     free: rupiahString.nullable(),
     low: z.boolean().nullable(),
     readAt: z.string().nullable(),
+    marketBid: rateString.nullable(),
+    marketAsk: rateString.nullable(),
+    marketAt: z.string().nullable(),
   }),
 });
 /**
  * `settledBy` and `settledWhy`: who of the staff said that it is sorted out, and why. `againBy` and `againWhy`: who said that an earlier one like it
- * wasn't, which raised this one. `ends`: `settle` while somebody has to say so, `open` where they can take it back, `none` where it ends by itself.
+ * wasn't, which raised this one; their names are null while identity doesn't answer. `says` names the payment by its shop, its amounts and its time, and
+ * `payment` is its number. `todo`: null once it is over. `ends`: `settle` while somebody has to say so, `open` where they can take it back, `none` where it ends by itself.
  */
 const shopAlarm = z.object({
   id: z.string(),
   kind: z.string(),
   says: z.string(),
+  payment: z.string().nullable(),
+  todo: z.string().nullable(),
   at: z.string(),
   endedAt: z.string().nullable(),
   settledBy: z.string().nullable(),
+  settledByName: z.string().nullable(),
   settledWhy: z.string().nullable(),
   againBy: z.string().nullable(),
+  againByName: z.string().nullable(),
   againWhy: z.string().nullable(),
   ends: z.enum(['settle', 'open', 'none']),
 });

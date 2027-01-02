@@ -358,6 +358,7 @@ services:
       PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
       GET_PAID_URL: ${GET_PAID_URL:-}
       MONEY_URL: ${MONEY_URL:-}
+      PAYOUTS_URL: ${PAYOUTS_URL:-}
       SAVINGS_URL: ${SAVINGS_URL:-}
       ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
       EDGE_PAGE_ROOMS: ${EDGE_PAGE_ROOMS:-}
@@ -547,6 +548,8 @@ services:
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
       # Daily rates for the tax file: blank refuses by name; `ecb` reads the European Central Bank's public reference rates (no key).
       TRADE_DAY_RATES_SOURCE: ${TRADE_DAY_RATES_SOURCE:-}
+      # Dates of rate decisions, inflation and jobs: blank refuses by name; `publishers` reads the publishers' public calendars (no key).
+      TRADE_BIG_DATES_SOURCE: ${TRADE_BIG_DATES_SOURCE:-}
       # Quant live deploy (R-quant / PX-S15). Empty = named refuse
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.

@@ -29,7 +29,7 @@ import {
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { renewKeeper } from '../src/chain/keeper-in-place.js';
-import { ensureSignedPayments } from '../src/chain/test-dollars.js';
+import { ensureNewestDollars } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 // LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
@@ -175,8 +175,8 @@ async function seed(out: string) {
         const claimEscrow = await seedClaimLinkParts(clients());
         writeFileSync(out, `${JSON.stringify({ ...record, tokens: TEST_TOKENS, claimEscrow }, null, 2)}\n`);
       }
-      for (const symbol of await ensureSignedPayments(clients(), artifact('TestToken'), [TEST_TOKENS.USD, TEST_TOKENS.USDC]))
-        console.log(`${symbol}: takes signed payments now`);
+      for (const symbol of await ensureNewestDollars(publicClient, artifact('TestToken'), [TEST_TOKENS.USD, TEST_TOKENS.USDC]))
+        console.log(`${symbol}: has the newest code now`);
       const accounts = await ensureAccountParts(clients(), out);
       if (accounts) console.log(`smart accounts: factory ${accounts.accountFactory}`);
       const venue = await ensureVenueParts(clients(), out);
@@ -444,8 +444,16 @@ async function ensurePqFactory({ publicClient, walletClient }: Clients, out: str
   return pqFactory;
 }
 
-/** LOCAL TEST waits of the protected account, in seconds, short enough to sit through. The rules between them are the contract's. */
-export const TEST_KEEPER_WAITS = { slow: 60n, recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n } as const;
+/** LOCAL TEST waits of the protected account, in seconds, short enough to sit through: what waits a week waits seven minutes. The rules between them are the contract's. */
+export const TEST_KEEPER_WAITS = {
+  slow: 420n,
+  agreed: 60n,
+  recovery: 90n,
+  appeal: 60n,
+  overrule: 150n,
+  silence: 120n,
+  notice: 100n,
+} as const;
 
 async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
   const record = JSON.parse(readFileSync(out, 'utf8')) as { accountKeeper?: Address; accountKeeperCode?: Hex };

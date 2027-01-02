@@ -8,6 +8,7 @@ import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { opens } from '../../base/opens.ts';
 import { metNoun, stopAction, stopCap } from '../../base/stop-words.ts';
+import { FIRST_TRADE, TwoDoors, useDoorsOn } from '../first/doors.tsx';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
@@ -58,7 +59,17 @@ import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { ToEntry } from '../columns/to-entry.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
+import {
+  aheadOf,
+  aloneBut,
+  aloneTitle,
+  staysWords,
+  useAlone,
+  useAsked,
+  useSafeNote,
+  useUnconfirmed,
+  type SafeNote,
+} from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -120,7 +131,7 @@ import { Small, useSinceTone } from '../glass/small.tsx';
 import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { BehindSheet, Pane } from './pool.tsx';
-import { Scrub } from './scrub.tsx';
+import { Scrub, TotalAlone } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
 import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
@@ -397,6 +408,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   }, [isRead]);
   const plug = usePlug(),
     open = useOpens(),
+    isNew = useDoorsOn(first),
     [all, show] = useState(false),
     draft = useFresh(),
     fresh = reading ? null : draft;
@@ -454,7 +466,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     /** Only what an order they typed would open stands in the list of trades. */
     notSent = !!fresh?.fresh && !trades.length,
     /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
-    quiet = !need.length && !first.visible && !reading && (trades.length > 0 || coins.length > 0 || expected);
+    quiet = !need.length && !first.visible && !isNew && !reading && (trades.length > 0 || coins.length > 0 || expected);
   const ended = reading ? null : <EndedIdeas key="ended" Pane={Pane} Title={Title} />,
     /** An all-clear stands under the idea that ended, because it says that nothing else needs them. With a name of its own neither begins anew when they change places. */
     asks = (
@@ -467,7 +479,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : null
         ) : quiet && trades.length && !who?.next?.wallet ? (
           <Quiet trades calm={calm} />
-        ) : need.length || (!first.visible && (calm || calmBefore)) ? (
+        ) : need.length || (!first.visible && !isNew && (calm || calmBefore)) ? (
           <Needs all={need} trades={trades.length > 0} />
         ) : null}
       </Fragment>
@@ -530,6 +542,15 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Balance />
           </Pane>
         </>
+      ) : isNew && !scenario ? (
+        <>
+          <TotalAlone />
+          <Pane label="Where to begin" className="ft-begin">
+            <TwoDoors phone first={first} go={open} />
+          </Pane>
+          <Presses />
+          <PhoneAsks />
+        </>
       ) : (
         <>
           <Scrub />
@@ -589,7 +610,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <p className="words">Loading positions…</p>
           ) : null}
           {!reading && !scenario && trades.length ? <ToEntry review={(draft) => open({ k: 'sure', draft })} /> : null}
-          {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
+          {!reading && !scenario && (trades.length || fresh) ? (
+            <AllEnds close={(draft) => open({ k: 'sure', draft })} leave={() => open({ k: 'leave' })} />
+          ) : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>
       ) : null}
@@ -616,7 +639,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <reading.parts.Tonight />
         </Pane>
       ) : null}
-      {visits || first.previewing || reading || first.visible ? null : firstCoins}
+      {visits || first.previewing || reading || first.visible || isNew ? null : firstCoins}
       {noCoins ? (
         <Pane label={holdingsTitle}>
           <Title>{holdingsTitle}</Title>
@@ -867,7 +890,9 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
     leaving = useKnown(plug.leaving),
     asked = useAsked(plug);
   return (
-    <p className="words">{safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk)}</p>
+    <p className="words">
+      {safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk) + aheadOf(walk)}
+    </p>
   );
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
@@ -1038,7 +1063,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
             t.id === 'money'
               ? { k: 'add' }
               : t.id === 'trade'
-                ? { k: 'markets', buy: true }
+                ? FIRST_TRADE
                 : t.id === 'alert'
                   ? { k: 'alert', id: 'BTC', market: 'BTC-PERP' }
                   : { k: 'coin', id: 'BTC' }

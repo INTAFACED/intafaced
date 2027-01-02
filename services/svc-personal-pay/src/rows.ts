@@ -6,6 +6,7 @@ import type { Terms } from './network.js';
 
 /** As a `problem`: it waits on the network, because the fee rose after it went out, its own or that of one in front of it. */
 export const FEE = 'fee';
+export type HeldFor = 'wallet' | null;
 type Outcome = 'paid' | 'stopped' | 'missed' | 'declined' | 'withdrawn';
 export interface PaymentRow {
   readonly id: string;
@@ -61,6 +62,14 @@ export interface PaymentRow {
   readonly is_signed: boolean;
   /** When it was kept back because its owner had frozen their account. Its signature was dropped then. */
   readonly held_at: Date | null;
+  /** Why, where it wasn't a freeze: not that wallet, or not that connection, any more. Then no new yes sends it either. */
+  readonly kept_back_why: HeldFor;
+  /** It leaves a wallet that they brought, and not the one the app made for them. */
+  readonly brought: boolean;
+  /** Under which connection they got its words. Under another one it never goes. Null: not known, or the wallet isn't a brought one. */
+  readonly brought_since: Date | null;
+  /** Somebody signed it at some time, whatever became of that. From then on it stays with that wallet. */
+  readonly signed_once: boolean;
   /** The question that svc-money had said yes to before it was kept back. It still keeps the money free under it, so a new yes is asked for by the same. */
   readonly kept_no: bigint | null;
   readonly created_at: Date;
@@ -147,9 +156,13 @@ export const linkTermsOf = (l: LinkRow) => ({
 export const isStill = <T extends PaymentRow | LinkRow>(now: T | undefined, then: T, termsFor: (one: T) => unknown): now is T =>
   now !== undefined && now.request_hash === then.request_hash && isDeepStrictEqual(termsFor(now), termsFor(then));
 
-/** Kept back in a freeze, and nobody has said a new yes to it since. */
+/** Kept back, in a freeze or because of its wallet, and nobody has said a new yes to it since. */
 export const isHeld = (row: Pick<PaymentRow | LinkRow, 'held_at' | 'is_signed' | 'seen'>): boolean =>
   row.held_at !== null && !row.is_signed && row.seen === null;
+
+/** Another connection than the one they got its words under. */
+export const isAnew = (row: Pick<PaymentRow, 'brought_since'>, since: Date | null): boolean =>
+  row.brought_since !== null && row.brought_since.getTime() !== since?.getTime();
 
 /** What this person calls it: their own id where they made it, and ours otherwise. */
 export const paymentId = (p: Pick<PaymentRow, 'id' | 'given' | 'creator'>, me: string): string =>

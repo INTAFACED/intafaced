@@ -20,6 +20,8 @@ describe('every function with an address input in the compiled contracts is clas
   const EXEMPT: Record<string, string> = {
     'AccountFactory.createAccount(address,bytes32)': 'permissionless deploy; no asset of the calling account moves',
     'AccountKeeper.accept(address)': 'only the new key that the owner named; moves no asset',
+    'AccountKeeper.agree(address,bytes32,bytes,address,uint256,bytes)':
+      'only a guardian of that account, or their signature for this one request; what waits there can be done sooner by its own key; moves no asset',
     'AccountKeeper.alive(address)':
       "only the protected account's owner; what gives more away waits a day. A session reaches it only where the owner names the keeper as a target",
     'AccountKeeper.allow(address,address,(address,uint128,uint128,uint48,address[]))':

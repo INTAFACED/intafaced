@@ -366,6 +366,16 @@ describe('an order of ours that traded nothing', () => {
     expect(await list(s)).toEqual({ oids: [], asked: [] });
   });
 
+  // Catches: a list that was worked out from a press counting as read, for whoever watches over the stops in it.
+  it('gives its list to a page only', async () => {
+    const s = setup();
+    await s.settle();
+    await s.pass(13_000);
+    s.venue.quiet({ added: STOP });
+    s.caller.lane = 'watch';
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+  });
+
   // Catches: the money of everybody who moves a stop being read four times over, and a limit order that reserves money nobody sees leave.
   it.each([
     ['a stop that only closes', { ...STOP, reduceOnly: true }, []],

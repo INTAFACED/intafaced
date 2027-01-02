@@ -491,9 +491,16 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   </>
                 )}
                 {!watching && !!ps?.length && (
-                  <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
-                    Close all
-                  </button>
+                  <>
+                    {p.walkAway && (
+                      <button data-goes="leave" onClick={() => popup('leave')}>
+                        Walk away
+                      </button>
+                    )}
+                    <button className="dangerAction" onClick={() => review({ do: 'close all' })}>
+                      Close all
+                    </button>
+                  </>
                 )}
               </>
             ))}

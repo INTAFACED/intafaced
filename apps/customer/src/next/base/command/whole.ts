@@ -1,8 +1,7 @@
 /** Everything they have, as Home writes it: the total, what "What you own" lists of it, and what nobody could read. Nothing is worked out anew. */
 import type { Dec, Holding, Known, Live, Plug } from '../../plug.ts';
 import { add } from '../dec.ts';
-import { elsewhereSays } from '../elsewhere.ts';
-import { money } from '../format.ts';
+import { missingOf } from '../elsewhere.ts';
 import { clockTime, dayDate, shownZone } from '../shared.ts';
 import { countedIn, liesThere, totalOf, unreadOf } from '../total.ts';
 import type { WholeMoney } from './questions.ts';
@@ -38,7 +37,7 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
     account = valueOf(read),
     total: Dec | null = account?.everything === undefined ? null : totalOf(account);
   if (total === null) return null;
-  const gaps = p.money?.gaps.read(),
+  const gaps = missingOf(p)?.read(),
     list = valueOf(gaps),
     copy = current(p.copy?.seen ?? p.copy?.now),
     holdings = current(p.holdings),
@@ -62,7 +61,7 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
         : [],
     lines: holdings ? linesOf(holdings) : [],
     ...(borrowed ? { borrowed } : {}),
-    ...(others ? { beside: others.map((one) => elsewhereSays(one, money)) } : {}),
+    ...(others ? { beside: others } : {}),
     copied: copy?.at === 'copied',
   };
 }
@@ -70,7 +69,5 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
 /** Whether the total is still on its way. A place that stays silent is not: then the last one stands, or that nobody knows it. */
 export const wholeComes = (p: Plug): boolean => {
   const waits = (source?: Live<unknown>): boolean => source?.read().is === 'loading';
-  return (
-    waits(p.money?.gaps) || (valueOf((p.seen ?? p).account.read())?.everything === undefined && (waits(p.holdings) || waits(p.quotes)))
-  );
+  return waits(missingOf(p)) || (valueOf((p.seen ?? p).account.read())?.everything === undefined && (waits(p.holdings) || waits(p.quotes)));
 };

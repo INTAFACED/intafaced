@@ -1,0 +1,256 @@
+// What must always hold while Bombadil uses the desk in ways nobody would think of: `node tooling/bombadil/bombadil.mjs --help`.
+// Each rule compares what a person reads with what the exchange holds at the same moment (world.mjs). A rule that looks at something rare has a
+// count beside it of how often it really looked (tested.mjs), because a rule that never looked at anything also never fails.
+import { always } from '@antithesishq/bombadil';
+import { extract } from '@antithesishq/bombadil/browser';
+
+export { actions } from './moves.ts';
+
+/** One look at the page and the exchange together. Runs in the browser, so it holds everything it needs. */
+const look = extract((state) => {
+  const { document, window } = state;
+  const text = (e) => (e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const number = (words) => (/-?[\d,]+(?:\.\d+)?/.exec((words ?? '').replace('−', '-'))?.[0] ?? '').replace(/,/g, '') || null;
+  const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
+  const truth = window.__truth ?? null;
+  const table = (name, row) => {
+    // A trade or an order can have a second row under it, which says more about it.
+    const now = shown(`table.${name}:not([data-last]) > tbody > tr`).filter(
+      (tr) => name !== 'openPositions' || tr.querySelector('.marketLink'),
+    );
+    return now.length ? now.map(row) : null;
+  };
+  const tab = (name) => shown('[role="tab"]').find((e) => text(e).startsWith(name));
+  const count = (name) => number(text(tab(name)?.querySelector('small')));
+  const tally = (name) => (tab(name)?.ariaSelected === 'true' ? count(name) : null);
+  const positions = table('openPositions', (tr) => {
+    const exits = text(tr.cells[8]).split('/');
+    return {
+      market: `${text(tr.querySelector('.marketLink b'))}-PERP`,
+      side: /Long/.test(text(tr.cells[0])) ? 'long' : 'short',
+      size: number(text(tr.cells[1])),
+      entry: tr.querySelector('.entryPrice data')?.value ?? null,
+      stop: exits[0].trim(),
+    };
+  });
+  const orders = table('openOrders', (tr) => ({
+    ref: tr.dataset.orderRef ?? null,
+    price: number(text(tr.cells[3])),
+    size: number(text(tr.cells[4])),
+  }));
+  const pair = (name) =>
+    shown('section.wallet .pair')
+      .find((e) => text(e).startsWith(name))
+      ?.querySelector('data')?.value ?? null;
+  // The phone: its trades stand on Home, one line each, and the page of a coin says the size of the trade in it.
+  const small = window.innerWidth < 700;
+  const sheets = small ? shown('.sh.on') : [];
+  const atHome = small && window.location.pathname === '/home' && shown('[data-goes="worth"]').length > 0;
+  const lines = !atHome
+    ? null
+    : shown('.trades .ln-row.trade').map((e) => ({
+        market: `${(e.querySelector('.ln b')?.firstChild?.textContent ?? '').trim()}-PERP`,
+        side: e.querySelector('.ln .short') ? 'short' : 'long',
+        worth: number(text(e.querySelector('.ln small'))),
+        stop: text(e.querySelector('.track small')),
+      }));
+  const sheet = /Position ?(long|short) [\d.]+× Size · Value ([\d.,]+) ([A-Z0-9]+)/.exec(
+    text(sheets.find((e) => /Size · Value/.test(text(e)))),
+  );
+  const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
+  const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? null;
+  const body = text(document.body);
+  const wide = document.documentElement.scrollWidth - window.innerWidth;
+  // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
+  const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
+  const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
+  window.__waited = waited;
+  const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
+  const calmSince = truth ? truth.at - truth.calmFor : Date.now();
+  const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
+  const free = pair('Available');
+  const tallies = { positions: count('Positions'), orders: count('Open orders') };
+
+  // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
+  const plain = (n) => (n === null ? null : String(Number(n)));
+  const same = (one, other) => JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
+  const trade = (p) => `${p.market} ${p.side} ${plain(p.size)}`;
+  const hidden = shown('[aria-pressed="true"]').some((e) => /my amounts/i.test(e.ariaLabel ?? '')) || /\$?••+ ?(?:\$|USDC)|\$••/.test(body);
+  const seen = hidden ? null : (positions ?? (tally('Positions') === '0' ? [] : null));
+  const listed = orders ?? (tally('Open orders') === '0' ? [] : null);
+  // Home and Money, where each place a person keeps money in says what lies there. Their own wallet, and what all of it comes to.
+  const figure = (s, from = document) => number(text([...from.querySelectorAll(s)].filter((e) => e.checkVisibility())[0]));
+  const place = (name) => shown(`[data-goes="place ${name}"]`).map((e) => figure('.n, .lb b', e))[0] ?? null;
+  const vessel = (name) => shown('.vessel').find((e) => e.ariaLabel === name) ?? null;
+  const walletDollars = small
+    ? window.location.pathname === '/home'
+      ? place('wallet')
+      : null
+    : vessel('Your wallet')
+      ? number(
+          (/^Dollars (\$[\d,.]+)/.exec(
+            text([...vessel('Your wallet').querySelectorAll('.v-coin')].find((e) => /^Dollars/.test(text(e)))),
+          ) ?? [])[1],
+        )
+      : place('wallet');
+  const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
+  const canSpend = figure('.m-spend strong, .ph-spend strong');
+  const equity =
+    shown('section.wallet strong data')[0]?.value ??
+    inTrading ??
+    (vessel('Trading') ? figure('.v-head strong', vessel('Trading')) : place('trading'));
+  const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
+  const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
+  const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
+  const onPhone =
+    lines &&
+    lines.length === truth?.positions.length &&
+    lines.every((l) =>
+      truth.positions.some((p) => p.market === l.market && p.side === l.side && near(l.worth, Number(p.size) * Number(p.mark), 0.02)),
+    );
+  const inSheet =
+    sheet && truth?.positions.some((p) => p.market === `${sheet[3]}-PERP`)
+      ? same(
+          [trade({ market: `${sheet[3]}-PERP`, side: sheet[1], size: sheet[2].replace(/,/g, '') })],
+          truth.positions.filter((p) => p.market === `${sheet[3]}-PERP`).map(trade),
+        )
+      : null;
+  const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
+  const trades = seen ?? lines;
+  const agrees = {
+    positions: small
+      ? truth && !hidden && (lines || inSheet !== null)
+        ? onPhone !== false && inSheet !== false
+        : null
+      : seen && truth && same(seen.map(trade), truth.positions.map(trade)),
+    tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
+    orders: small
+      ? truth && resting.length
+        ? resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
+        : null
+      : listed &&
+        truth &&
+        same(
+          listed.map((o) => o.ref),
+          truth.orders.map((o) => o.ref),
+        ),
+    // A stop on a part, or several, stands there without a price of its own: then it counts that one is named at all.
+    stops:
+      trades?.length && truth
+        ? trades.every((p) => {
+            const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
+            const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
+            if (!real.length) return !said.length;
+            return real.some((one) => said.includes(one)) || /part|level|of|%/i.test(p.stop);
+          })
+        : null,
+    // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
+    free:
+      !hidden && free !== null && truth?.free
+        ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
+        : null,
+    // What the account is worth, with what the open trades would make now.
+    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    wallet:
+      !hidden && walletDollars !== null && truth?.wallet ? Math.abs(Number(walletDollars) - Number(truth.wallet.dollars)) <= 0.011 : null,
+    everything:
+      !hidden && everything !== null && truth?.wallet
+        ? near(
+            everything,
+            Number(truth.total) + profit + Number(truth.wallet.dollars) + Number(truth.wallet.eth) * truth.prices.ETH,
+            0.0005,
+          )
+        : null,
+    spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
+    exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
+    filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
+    width: wide <= 2,
+  };
+  // For how long each was seen wrong, in milliseconds, since it was last seen right. Out of sight is no proof that it came right and no time that it was
+  // wrong, and bad weather begins it anew. It outlives a reload.
+  const kept = JSON.parse(window.sessionStorage.getItem('bombadil') ?? '{}');
+  const wrongFor = {};
+  for (const [name, holds] of Object.entries(agrees)) {
+    const was = kept[name] ?? { ms: 0, at: null };
+    const stormy = !!truth && name !== 'width' && truth.calmFor < 1000;
+    const more = holds === false && was.at !== null ? Math.min(Date.now() - was.at, 5000) : 0;
+    kept[name] = { ms: holds === true || stormy ? 0 : was.ms + more, at: holds === false && !stormy ? Date.now() : null };
+    wrongFor[name] = holds === false ? kept[name].ms : 0;
+  }
+  window.sessionStorage.setItem('bombadil', JSON.stringify(kept));
+  return {
+    at: Date.now(),
+    path: window.location.pathname,
+    truth,
+    positions: seen ?? (lines ? lines : inSheet !== null ? [sheet[0]] : null),
+    orders: listed ?? (resting.length ? resting : null),
+    tallies,
+    equity,
+    walletDollars,
+    everything,
+    canSpend,
+    // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second.
+    falseZero:
+      truth?.wallet && !hidden
+        ? ([
+            ['the wallet', walletDollars, truth.wallet.dollars],
+            ['trading', equity, truth.total],
+            ['everything', everything, truth.total],
+          ].find(([, said, is]) => said !== null && Number(said) === 0 && Number(is) > 1)?.[0] ?? null)
+        : null,
+    free,
+    review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
+    nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
+    crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
+    waits: waits.length,
+    waiting,
+    wrongFor,
+    broken: window.__brokenStep ?? null,
+    rejected: window.__rejected ?? null,
+    signedOut: /^\/(login|register)/.test(window.location.pathname),
+  };
+});
+
+/** In good weather the desk may be behind for so many seconds, and no longer. */
+const within = (seconds, name) => always(() => look.current.wrongFor[name] <= seconds * 1000);
+/** The trades on the desk are the trades at the exchange. */
+export const positionsAreReal = within(12, 'positions');
+/** The number beside "Positions" is how many trades are open, whichever list is in front. */
+export const talliesAreReal = within(12, 'tallies');
+/** The waiting orders on the desk are the ones at the exchange. */
+export const ordersAreReal = within(12, 'orders');
+/** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
+export const stopsAreReal = within(12, 'stops');
+/** "Available" is what the exchange lets them use. */
+export const availableIsReal = within(15, 'free');
+/** What the account is worth, on the desk and on the phone's Home. */
+export const worthIsReal = within(15, 'worth');
+
+/** The dollars in their own wallet are those on the chain. The app reads them every ten seconds. */
+export const walletIsReal = within(16, 'wallet');
+/** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
+export const everythingIsReal = within(16, 'everything');
+/** "You can spend" is never more than is there. */
+export const spendIsThere = within(16, 'spend');
+/** What can't be read is never shown as nothing. */
+export const unknownIsNoZero = always(() => look.current.falseZero === null);
+
+const judged = (rule) => () => !(look.current.truth?.wrong ?? []).some((one) => one.rule === rule);
+/** No order leaves without a press of its own, in any weather. */
+export const sentOnlyAfterYes = always(judged('sentOnlyAfterYes'));
+/** Side, market and amount of an order are those of the review a person confirmed. */
+export const reviewedIsSent = always(judged('reviewedIsSent'));
+export const exitsPointOut = always(judged('exitsPointOut'));
+export const noExitWithoutTrade = within(15, 'exits');
+export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));
+
+/** A step of our own that finds its button gone says so, or a renamed button would leave every night green. */
+export const ourStepsWork = always(() => look.current.broken === null);
+export const nothingReadsNonsense = always(() => look.current.nonsense === null);
+export const nothingCrashes = always(() => look.current.crashed === null);
+export const neverEmpty = within(10, 'filled');
+export const noSideways = within(2, 'width');
+export const staysSignedIn = always(() => !look.current.signedOut);
+/** "Checking…" ends: with an answer, or by saying that there is none. */
+export const waitingEnds = always(() => look.current.waiting === null);
+export { noUncaughtExceptions, noUnhandledPromiseRejections } from '@antithesishq/bombadil/browser/defaults/properties';

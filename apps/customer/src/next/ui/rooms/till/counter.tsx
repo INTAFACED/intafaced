@@ -6,7 +6,8 @@ import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useSpeech, type Lang } from '../../../speech/speech.ts';
 import { cash, HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
-import { useOne } from '../family.tsx';
+import { fromMinor, useOne } from '../family.tsx';
+import { Leaves } from '../leaves.tsx';
 import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller, TakenBack, type BuyerProps } from './sale.tsx';
@@ -27,8 +28,9 @@ const unnamed = new Set<string>();
 export function Counter({ engine, at, to, door, plug, typing, opens = false, bring }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
-    code = path?.[2],
+  // Behind a sale, the cents that a cashier asked to have given back of it.
+  const path = /^(?:(sale|pay)\/([A-Za-z0-9_-]{12,40})|(sale)\/([A-Za-z0-9_-]{12,40})\/([1-9]\d{0,13}))$/.exec(at),
+    code = path?.[2] ?? path?.[4],
     me = useKnown(plug.person?.me),
     { say } = useSpeech(),
     later = useMemo(() => plug.kept?.<boolean>('till-unnamed', false), [plug]),
@@ -40,6 +42,7 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
   return (
     <div className="till" key={JSON.stringify([user, at])}>
       <SpeechSwitch />
+      {user ? <Leaves key={user} sales={sales} /> : null}
       {user && path?.[1] !== 'pay' ? <TakenBack sales={sales} but={code} /> : null}
       {!user ? (
         <>
@@ -64,7 +67,7 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
       ) : path?.[1] === 'pay' ? (
         <Buyer sales={sales} code={code} plug={plug} bring={bring} />
       ) : (
-        <Seller sales={sales} code={code} to={to} />
+        <Seller sales={sales} code={code} to={to} asked={path?.[5] && fromMinor(path[5])} />
       )}
     </div>
   );

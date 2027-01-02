@@ -694,7 +694,9 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const outside = (env) =>
-    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_DAY_RATES_SOURCE', 'TRADE_BIG_DATES_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);

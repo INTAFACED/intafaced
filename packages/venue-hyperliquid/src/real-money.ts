@@ -8,8 +8,9 @@ import { amt, arr, obj, str, type Json } from './wire-json.js';
  * Read from the very action that is signed, never from what was asked for: which part of it puts real money to work.
  *
  * An order that only closes, a spot sale of what somebody holds, a cancel, a leverage or margin change, an approval and every way home
- * (a withdrawal, a move between the person's own accounts) put nothing new to work. They never ask the lock, so that somebody can
- * always get out, also after the release has ended. A kind this list doesn't know is refused.
+ * (a withdrawal to the wallet whose account it is, a move between the person's own accounts) put nothing new to work. They never ask the lock,
+ * so that somebody can always get out, also after the release has ended. Money that goes to any other address is a payment, whatever the exchange
+ * calls it, and asks. A kind nothing here knows is refused.
  */
 const NEVER_ASKS: ReadonlySet<string> = new Set([
   'cancel',
@@ -17,8 +18,6 @@ const NEVER_ASKS: ReadonlySet<string> = new Set([
   'scheduleCancel',
   'updateLeverage',
   'updateIsolatedMargin',
-  'withdraw3',
-  'sendToEvmWithData',
   'usdClassTransfer',
   'subAccountTransfer',
   'createSubAccount',
@@ -59,10 +58,23 @@ export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): 
   }
   // A stop that follows the price only ever closes: nothing else goes out under this name (`trailWire`).
   if (type === 'trailingStop' && action.reduceOnly === true) return [];
-  const to = typeof action.destination === 'string' ? action.destination.toLowerCase() : null;
-  if (type === 'sendAsset' && to === account) return [];
-  return [{ purpose: 'send', key: `${type}:${account}:${nonce}`, account, usd: type === 'usdSend' ? amt(action.amount, 'amount') : null }];
+  if (goesHome(type, action, account)) return [];
+  return [
+    { purpose: 'send', key: `${type}:${account}:${nonce}`, account, usd: isInDollars(type, action) ? amt(action.amount, 'amount') : null },
+  ];
 }
+
+/** Whether it ends at the very wallet whose account this is. */
+function goesHome(type: string, action: Readonly<Record<string, Json>>, account: string): boolean {
+  const isOwn = (to: Json | undefined) => typeof to === 'string' && to.toLowerCase() === account;
+  if (type === 'withdraw3' || type === 'sendAsset') return isOwn(action.destination);
+  // External: with data the money goes to a contract's call, and the address can be written in another way than a wallet's.
+  return type === 'sendToEvmWithData' && isOwn(action.destinationRecipient) && action.addressEncoding === 'hex' && action.data === '0x';
+}
+
+/** Whether its amount is US dollars. */
+const isInDollars = (type: string, action: Readonly<Record<string, Json>>): boolean =>
+  type === 'usdSend' || type === 'withdraw3' || (type === 'sendToEvmWithData' && action.token === 'USDC');
 
 async function orderMove(
   raw: Json,

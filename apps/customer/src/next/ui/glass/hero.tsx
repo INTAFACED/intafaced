@@ -13,7 +13,7 @@ import { useBlank } from '../../base/blank.ts';
 import { add, sign, sub, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
-import { totalOf } from '../../base/total.ts';
+import { hasApart, totalOf } from '../../base/total.ts';
 import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { SOME, Unread, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
@@ -59,7 +59,8 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 /** Beside the right half stand the dollars it goes by. */
 const END = 60;
 
-export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
+/** `instead`: what stands in the place of the line, for somebody who has no past yet. */
+export function Hero({ children, instead }: { children?: React.ReactNode; instead?: React.ReactNode }): JSX.Element {
   const s = useScenario();
   const times = useContext(HouseIs).times!,
     span = useSyncExternalStore(times.line.watch, () => times.line.span),
@@ -70,11 +71,13 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
         {s ? <PriceTotal /> : <Total span={span} />}
         {s ? null : children}
         {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
-        <div className="reach-room">
-          <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
-        </div>
+        {instead && !s ? null : (
+          <div className="reach-room">
+            <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+          </div>
+        )}
       </header>
-      <Line times={times} span={span} />
+      {instead && !s ? instead : <Line times={times} span={span} />}
     </>
   );
 }
@@ -206,7 +209,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       const v = toPixel(amount);
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
-    total = 'value' in k ? k.value : null;
+    total = 'value' in k ? k.value : null,
+    /** What a move makes is worked out for the open wallet alone. */ apart = known(usePart(seenOf(plug).account, hasApart)) === true;
   // What a move of every price would make is worked out again when something was traded, or when prices went a twentieth of a percent.
   const own = usePart(plug.positions, (p) =>
       p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
@@ -438,6 +442,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           ) : null}
           <span className="line-word line-if" style={{ left: x0 }}>
             {only ? `If only ${only.symbol} moves, before fees` : 'If every price moves, before fees'}
+            {apart ? ' · open wallet only' : null}
           </span>
           {/* A typed question without an answer has no point on the line: at "no change" it would say that it costs nothing. */}
           {scenario && !scenario.result ? null : (

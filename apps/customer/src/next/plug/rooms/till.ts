@@ -2,7 +2,7 @@ import type { GetPaidPart, Page } from './get-paid';
 import type { ShopPart } from './shop';
 
 /** The till has no separate record of a payment. Both phones watch the same sale. */
-export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:'This costs more than your limit per purchase.'|'This would take you over your daily card limit.'|null;confirm?:boolean;/** What its owner calls it. */name?:string;/** For one purchase. */once?:boolean;/** The most that one purchase may cost, in dollars. */upTo?:string;/** Somebody else's, which pays so much more today by itself. Above it that person is asked. */shared?:{readonly by:string;readonly left:string}}
+export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;limit?:'This costs more than your limit per purchase.'|'This would take you over your daily card limit.'|null;confirm?:boolean;/** What its owner calls it. */name?:string;/** For one purchase. */once?:boolean;/** The most that one purchase may cost, in dollars. */upTo?:string;/** Somebody else's, which pays so much more now by itself. Above it that person is asked. */shared?:{readonly by:string;readonly left:string}}
 /** `none`: nobody was asked, or they said yes. */
 export type OwnerSays={readonly is:'none'}|{readonly is:'waits'|'declined';readonly by:string};
 export interface TillCards {
@@ -19,7 +19,7 @@ export interface TillPart {
   readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
   /** The same till with cashiers, a drawer and days, for whoever opens one. Missing: its service doesn't run. */
   readonly shop?: ShopPart | undefined;
-  readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'sendBack' | 'change' | 'doing'> & {
+  readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'sendBack' | 'byHand' | 'cancelBack' | 'follow' | 'leaving' | 'leavesByItself' | 'change' | 'doing'> & {
     cards?: TillCards;
   };
 }

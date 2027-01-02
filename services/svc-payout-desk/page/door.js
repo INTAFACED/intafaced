@@ -15,6 +15,7 @@ import {
   memory,
   NO_VALUE,
   Pane,
+  plain,
   Press,
   S,
   Said,
@@ -131,7 +132,7 @@ export function SignIn() {
         null,
         Pane(
           '.door',
-          back ? 'Welcome back' : 'Open or manage your desk',
+          back ? 'Welcome back' : c.accountsOnly ? 'Your desk' : 'Open or manage your desk',
           null,
           // A phone has one column, and there the way in comes first.
           back ? null : h('div.ask-head.phone-only', null, PROMISE()),
@@ -144,10 +145,15 @@ export function SignIn() {
                   Said('Its payouts and its settings are as you left them. Sign in with the same wallet, and it opens.'),
                 ]
               : null,
-            back
+            back || c.accountsOnly
               ? null
               : h('label.set', null, h('span', null, h('b', null, 'Name of the firm'), 'the first time'), h('span.field.tall', null, name)),
-            c.accountsOnly ? Said('A new desk is opened from inside INTAFACED. If you have one, sign in here with its wallet.') : null,
+            c.accountsOnly && !back
+              ? [
+                  Said('You open a new desk in INTAFACED, under Money. Is yours from before? Sign in here with its wallet.'),
+                  c.appUrl ? h('p', null, h('a.text', { href: `${c.appUrl}/my/payouts` }, 'Open a desk in INTAFACED')) : null,
+                ]
+              : null,
             back || c.practice
               ? null
               : h(
@@ -158,12 +164,12 @@ export function SignIn() {
                 ),
             c.practice && own
               ? [
-                  back
+                  back || (c.accountsOnly && !window.standIn.isOld)
                     ? null
                     : Said(
                         window.standIn.isOld
                           ? 'This wallet was made for you in this browser before. If it has a desk already, that one opens, under the name it has.'
-                          : 'This wallet is made for you in this browser. It gets 10,000 USDC that aren’t real when you sign in.',
+                          : `This wallet is made for you in this browser. It gets ${plain(c.practicePurse)} USDC that aren’t real when you sign in.`,
                       ),
                   h(
                     'button.addr-line',

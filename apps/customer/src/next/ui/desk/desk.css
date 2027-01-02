@@ -1382,6 +1382,24 @@
   & .window .spread {
     white-space: nowrap;
   }
+  /* A line of the review that can be taken out: its tick, its words, its figure. */
+  & .window .goes {
+    min-height: 24px;
+    & > input {
+      flex: none;
+      margin: 0;
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    &[data-off] > :not(input) {
+      color: var(--dim);
+      text-decoration: line-through;
+    }
+  }
   /* A panel can be as narrow as the order box: the words take a second line, the switch keeps its shape. */
   & .window label.spread:has(> input[role='switch']) {
     white-space: normal;
@@ -1592,6 +1610,10 @@
   }
   & .capitalize button {
     text-transform: capitalize;
+  }
+  /* Only English writes every word of a label large. */
+  & .capitalize button:not(:lang(en)) {
+    text-transform: none;
   }
   & .ticket .side button:nth-child(2) svg {
     transform: scaleY(-1);

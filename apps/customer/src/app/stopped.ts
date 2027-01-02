@@ -2,13 +2,13 @@ export const OPENED_AGAIN = 'intafaced.front.opened-again';
 export const ONCE_IN_MS = 60_000;
 
 /** Whether our server gives this browser a page now. A load without that would leave the browser's own error page there. */
-const answers = (): Promise<boolean> =>
+export const answers = (): Promise<boolean> =>
   fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(5_000) }).then(
     (page) => page.ok,
     () => false,
   );
 /** True once a minute: what stops again right after that would load the page for ever. */
-function mayStartAgain(): boolean {
+export function mayStartAgain(): boolean {
   try {
     if (Date.now() - Number(sessionStorage.getItem(OPENED_AGAIN) ?? 0) < ONCE_IN_MS) return false;
     sessionStorage.setItem(OPENED_AGAIN, String(Date.now()));

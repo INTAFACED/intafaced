@@ -521,6 +521,14 @@ const EVERYDAY: readonly (readonly [RegExp, string])[] = [
     /\b(?:is|its|it is|has been|been|was|stays|remains|trades|closes|goes|gets|falls|drops|rises|sits) ((?:above|below|over|under) [^.,;|]{1,40}?) for (?:more than|at least|over|longer than|a minimum of) (?=\d+ (?:candle|hour|day|minute)\b)/g,
     'stays $1 for ',
   ],
+  // "Every day at 9 Berlin time" is so each day anyway, as "every day at 9 utc" is.
+  [
+    new RegExp(
+      `\\b(?:daily|everyday|(?:every|each) (?:single )?day)(?: at)? (?=\\d\\d?(?::\\d\\d)? (?:in )?(?:${PLACES})(?: time)?(?= |$))`,
+      'g',
+    ),
+    'at ',
+  ],
   // "At 9 London time". A 4 without more could be the afternoon.
   [new RegExp(`\\bat ([01]\\d|2[0-3]|8|9) (?=(?:in )?(?:${PLACES})(?: time)?(?= |$))`, 'g'), 'at $1:00 '],
   // "At 7am Bali time on Mondays".

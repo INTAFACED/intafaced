@@ -134,6 +134,10 @@ export const SECURITY_FACTOR_CHANGES = [
   'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
+  'signin_method_added',
+  'signin_method_removed',
+  'passkey_step_on',
+  'passkey_step_off',
   'password_changed',
   'new_device',
   'api_key_revoked',
@@ -850,6 +854,30 @@ export const venueUnwatched = defineEvent(
   'The exchange hasn’t let svc-trade read an account with an open trade or a loan for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
 );
 
+export const venueWalkAwayBroken = defineEvent(
+  'trade',
+  'venue_walk_away',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    what: z.enum(['opened', 'stop_gone', 'stuck', 'larger', 'several']),
+    symbol: z.string().min(1).max(64),
+    coin: z.string().min(1).max(64),
+    side: z.enum(['long', 'short']),
+    /** Every trade it is about: more than one only with `several`. */
+    coins: z.array(z.string().min(1).max(64)).min(1),
+    /** How much of the trade its stops still cover ("66%"). Null: nothing of it, or it is no news. */
+    coveredShare: z.string().max(16).nullable(),
+    /** With `larger`: how much more the stops can lose than when they left, in dollars without the sign. */
+    more: z.string().max(40).nullable(),
+    leftAt: z.string().datetime({ offset: true }),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'Somebody walked away while every trade had a stop for all of it, and that isn’t true any more: a stop is gone or couldn’t close all of its trade, something opened that no stop covers whole, or the stops can lose much more. Once for each time they walk away. svc-trade publishes before it forgets that they are away, republishing until then; svc-notify dedupes on (noticeKey).',
+);
+
 export const venueLoanNear = defineEvent(
   'trade',
   'venue_loan_near',
@@ -962,6 +990,25 @@ export const otherShopNumber = defineEvent(
   'Somebody scanned a code with the name of this person’s shop and another number behind it. svc-notify tells the owner to look at the code at their till.',
 );
 
+export const shopRefundAsked = defineEvent(
+  'bank',
+  'shop_refund',
+  'requested',
+  1,
+  z.object({
+    askId: z.string().guid(),
+    /** The shop's owner, who alone gives money back. */
+    userId: userIdSchema,
+    saleId: z.string().guid(),
+    cashier: z.string().min(1).max(128),
+    /** In the shop's own money, as it is read: "Rp 405,000". */
+    amount: z.string().min(1).max(32),
+    /** The shop in dollars, which has pages of its own. */
+    dollars: z.boolean(),
+  }),
+  'A cashier asks for money of one sale to go back. svc-notify tells the shop’s owner, who gives it back or says no.',
+);
+
 export const billExpired = defineEvent(
   'bank',
   'bill',
@@ -991,8 +1038,10 @@ export const moneyNotice = defineEvent(
     /**
      * `got`: somebody paid them. `came_back`: something they paid came back. Both only once nobody can take it back. `higher_limit`: a higher one was asked
      * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again. `card_asks`: a payment with a card they shared waits for their yes.
+     * `paid_into_asked`: what they sell is to be paid into another wallet, which counts from `holdsFrom`. `paid_into_counts`: it counts now. `links_paused`: none
+     * of their links takes a payment until they say so.
      */
-    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks']),
+    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks', 'paid_into_asked', 'paid_into_counts', 'links_paused']),
     /** What came, how much may then leave in 24 hours, or what they are asked for. Null: there is none to say, and it is never written as 0. */
     amount: amountSchema.nullable(),
     holdsFrom: z.string().datetime({ offset: true }).nullable(),
@@ -1226,6 +1275,7 @@ export const EVENT_CATALOG = {
   personalTransferPosted,
   billToNewPayee,
   otherShopNumber,
+  shopRefundAsked,
   billExpired,
   moneyNotice,
   orderFilled,
@@ -1248,6 +1298,7 @@ export const EVENT_CATALOG = {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueWalkAwayBroken,
   venueLoanNear,
   venueLoanSold,
   venueOrderStays,

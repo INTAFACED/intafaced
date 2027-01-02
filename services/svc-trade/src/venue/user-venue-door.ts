@@ -200,7 +200,7 @@ import {
   type MarketClaim,
   type MarketHolder,
 } from './market-claim.js';
-import { assertNotSentAlready, SameOrderSent } from './same-order.js';
+import { assertNotSentAlready, lastAlike, SameOrderSent, SameOrderUnseen } from './same-order.js';
 import { takesStopOff } from './stops-by-key.js';
 import { inExitLane, requestLane } from './venue-lane.js';
 
@@ -392,6 +392,8 @@ export interface DoorCaller {
   readonly requestDeadline?: string | null;
   readonly beforeFirstSend?: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
   readonly preloadedRow?: StoredVenueAction | null;
+  /** It came in through the door that the app itself sends to. Our engines, ideas and agents never say so. */
+  readonly pressed?: true;
   /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
   readonly sentBy?: SentBy;
   /** For a stop that goes on in a frozen account: whether this very action is its sale. Asked at every step, and only where a freeze is in the way. */
@@ -402,6 +404,9 @@ export interface DoorCaller {
 
 const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
   caller?.sentBy === undefined || caller.sentBy === 'hand' ? null : caller.sentBy;
+
+/** Somebody sits there and pressed it. A program's key comes the same way, and is nobody who came back. */
+export const isOwnPress = (principal: Principal, caller?: DoorCaller): boolean => caller?.pressed === true && isInteractive(principal);
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
 
@@ -945,6 +950,8 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
+  /** They sent something themselves, so they aren't away any more (`walk-away.ts`). */
+  readonly cameBack?: (who: UserVenueAccount & { readonly userId: string }, at: Date) => Promise<void>;
   readonly stopSpreads?:
     | ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date; whole: () => Promise<boolean> }) => Promise<void>)
     | undefined;
@@ -1137,14 +1144,23 @@ function reviewTime(at: string | null | undefined): Date | null {
   return new Date(at);
 }
 
+/** So long the same order waits for the last one to show at the exchange. */
+const SHOWS_WITHIN_MS = 60_000;
+
 const saidOnce = (error: unknown) =>
-  error instanceof SameOrderSent
+  error instanceof SameOrderUnseen
     ? new UserVenueDoorError(
-        'this same order was already sent after you opened this review, so it is not sent twice. To place it once more, review it again. Nothing was sent',
+        'this same order was sent less than a minute ago and the exchange does not show it yet. Check your positions and open orders first. Nothing was sent',
         'trade.venue_same_order_sent',
         409,
       )
-    : error;
+    : error instanceof SameOrderSent
+      ? new UserVenueDoorError(
+          'this same order was already sent after you opened this review, so it is not sent twice. To place it once more, review it again. Nothing was sent',
+          'trade.venue_same_order_sent',
+          409,
+        )
+      : error;
 
 function assertRequestDeadline(requestDeadline: string | null | undefined, now: Date): void {
   const at = parseRequestDeadline(requestDeadline);
@@ -3013,6 +3029,11 @@ export class UserVenueDoor {
   async preview(principal: Principal, owner: string, intent: VenueIntent) {
     if (intent?.kind !== 'place_order') invalid('preview takes an order intent (kind place_order)');
     assertPlaceIntent(intent);
+    if (getsOut(intent) && requestLane() !== 'exit') return inExitLane(() => this.previewed(principal, owner, intent));
+    return this.previewed(principal, owner, intent);
+  }
+
+  private async previewed(principal: Principal, owner: string, intent: PlaceUserOrderIntent) {
     const desk = this.deps.leaderParts?.of(owner, SHOWN_TERMS_MS) ?? null;
     const venue = await this.venue();
     const withFee = await this.withBuilderFee(venue, intent);
@@ -4082,10 +4103,9 @@ export class UserVenueDoor {
       finalIntent = forLeader.intent;
       await this.assertConfirmed(confirmed(finalIntent), key);
       if (reviewedAt) {
-        assertNotSentAlready(
-          { businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } },
-          await this.deps.store.signedSince(principal.userId, reviewedAt),
-        );
+        const mine = { businessKey: key, prepared: { intent: finalIntent, account, venueId: venue.venue.id } };
+        assertNotSentAlready(mine, await this.deps.store.signedSince(principal.userId, reviewedAt));
+        await this.assertLastOneShows(venue, principal.userId, mine);
       }
       prepared = await venue.prepare(account, signer, finalIntent, landBy);
       // Behind it, because only what will be signed can show that this is a way out. Nothing is kept or shown before it is allowed.
@@ -4284,6 +4304,18 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * The exchange can take an order and show it only later. Until it does, another device of the same person sees no trade and asks for it again, so the
+   * same order waits for the first one to show. Everything else goes out: another order, a close, a stop.
+   */
+  private async assertLastOneShows(venue: UserVenue, userId: string, mine: Parameters<typeof assertNotSentAlready>[0]): Promise<void> {
+    const last = lastAlike(mine, await this.deps.store.signedSince(userId, new Date(this.deps.now().getTime() - SHOWS_WITHIN_MS)));
+    if (!last) return;
+    const { account, venueId } = last.row.prepared;
+    const shown = await venue.orderByClientId(account, venueClientOrderId(venueId, last.order.clientOrderKey)).catch(() => null);
+    if (!shown?.value) throw new SameOrderUnseen(last.row.businessKey);
+  }
+
   private async marketClaim(venue: UserVenue, action: ClaimedAction, caller: DoorCaller | undefined): Promise<MarketClaim | null> {
     const { userId, businessKey, prepared } = action;
     const { account, intent } = prepared;
@@ -4348,6 +4380,7 @@ export class UserVenueDoor {
   }
 
   private async answered(row: StoredVenueAction): Promise<boolean> {
+    if (await this.neverLeft(row)) return true;
     if (row.prepared.intent.kind === 'place_order') {
       const { state } = await this.orderState(row.userId, row);
       return state === 'accepted' || state === 'refused';
@@ -4629,6 +4662,33 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * Trading stopped between signing and sending. Whoever sends writes that down first (`maySend`), so without that note nothing ever left. It is said
+   * under the claim that a send needs: who still has one may be about to send, and who comes back late has none any more and sends nothing.
+   * Only of what a person pressed: our engines send the same signed bytes again by themselves. Null: nobody can say that.
+   */
+  private async neverLeft(row: StoredVenueAction): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const { userId, businessKey } = row;
+    const { store, cameBackAt } = this.deps;
+    if (!row.neverLeft || row.lastOutcome?.definite) return null;
+    // A database brought back from its backup may have forgotten the note.
+    if (cameBackAt && row.createdAt <= cameBackAt) return null;
+    if (!(await this.signedByThePerson({ userId }, row.prepared))) return null;
+    const at = this.deps.now();
+    const until = new Date(at.getTime() + SEND_CLAIM_MS);
+    if (!(await store.claimSend(userId, businessKey, { at, until }))) return null;
+    let claimCleared = false;
+    try {
+      const now = await store.find(userId, businessKey);
+      if (!now?.neverLeft || now.lastOutcome?.definite) return null;
+      const said = await this.refuseUnsent(now, 'trading stopped before it was sent: nothing reached the venue', until);
+      claimCleared = said.claimCleared;
+      return said.recorded && said.outcome.definite && !said.outcome.accepted ? said.outcome : null;
+    } finally {
+      if (!claimCleared) await store.releaseSend(userId, businessKey, until);
+    }
+  }
+
   private async refuseUnsent(row: StoredVenueAction, detail: string, releaseClaimUntil?: Date): Promise<RecordedOutcome> {
     const asOf = this.deps.now();
     const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'never_sent', detail };
@@ -4659,7 +4719,7 @@ export class UserVenueDoor {
     const at = this.deps.now();
     if (row.signature === null) return neverWent(row, at.getTime());
     if (row.lastOutcome?.definite === true) return !row.lastOutcome.accepted;
-    return this.cannotLand(row.prepared, at);
+    return (await this.neverLeft(row)) !== null || this.cannotLand(row.prepared, at);
   }
 
   /** Every try of one action, the first one first. */
@@ -4760,7 +4820,7 @@ export class UserVenueDoor {
   }
 
   /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
-  private async signedByThePerson(principal: Principal, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
+  private async signedByThePerson(principal: Pick<Principal, 'userId'>, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
     if (signer.role === 'owner') return true;
     const address = signer.address.toLowerCase();
     const cacheKey = `${principal.userId}\0${address}`;
@@ -4793,12 +4853,15 @@ export class UserVenueDoor {
     const unsent = await this.withdrawUnsent(principal, key);
     if (unsent === 'withdrawn' || unsent === 'refused') return { state: 'never_sent', detail: null };
     if (unsent !== 'signed') return { state: 'waiting', detail: null };
+    const signed = await this.lastSignedTry((await this.deps.store.find(principal.userId, key)) ?? row);
+    const known = signed.lastOutcome;
+    if (known?.definite ? !known.accepted && known.refusal.code === 'never_sent' : await this.neverLeft(signed))
+      return { state: 'never_sent', detail: null };
     if (row.prepared.intent.kind === 'place_order' && !ofFormerVenue) {
       const { state, refusal } = await this.orderByKey(principal, key);
       if (state === 'refused') return refusal?.code === 'nonce_rejected' ? LAPSED : { state, detail: refusal?.detail ?? null };
       return { state: state === 'accepted' ? state : 'waiting', detail: null };
     }
-    const signed = (await this.deps.store.find(principal.userId, key)) ?? row;
     if (signed.prepared.intent.kind === 'withdraw' && !ofFormerVenue) {
       const late = await this.cannotLand(signed.prepared, this.deps.now());
       const book = await this.withdrawalBook(signed.prepared);
@@ -4989,6 +5052,13 @@ export class UserVenueDoor {
     }
   }
 
+  /** An order never waits for it. If it gets lost, they hear one message too many. */
+  private backAtTheDesk(userId: string, account: UserVenueAccount): void {
+    this.deps.cameBack?.({ ...account, userId }, this.deps.now()).catch((error: unknown) => {
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+    });
+  }
+
   async submit(principal: Principal, actionKey: string, signature: VenueSignature, caller?: DoorCaller): Promise<SubmitAnswer> {
     const deadlineAt = parseRequestDeadline(caller?.requestDeadline);
     const key = (actionKey ?? '').trim();
@@ -5003,6 +5073,7 @@ export class UserVenueDoor {
     assertInteractive(principal, row.prepared.intent.kind);
     const here = this.connectedVenueId;
     this.forgetOrderHistory(principal.userId, row.prepared.account);
+    if (isOwnPress(principal, caller)) this.backAtTheDesk(principal.userId, row.prepared.account);
     if (here !== null && row.prepared.venueId !== here) {
       throw new UserVenueDoorError(
         `${key} was prepared for ${row.prepared.venueId}, not ${here}; it is sent only to the venue it was prepared for`,
@@ -6147,6 +6218,8 @@ export class UserVenueDoor {
     row: StoredVenueAction,
     at: Date,
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const unsent = await this.neverLeft(row);
+    if (unsent) return unsent;
     const { expiresAtMs, signedExpiryMs } = row.prepared;
     if (expiresAtMs === undefined || !(await this.cannotLand(row.prepared, at))) return null;
     const claimUntil = new Date(at.getTime() + SEND_CLAIM_MS);

@@ -101,6 +101,8 @@ export interface DayLeft {
   readonly frees: { from: string; amount: string }[];
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
   readonly off?: boolean | undefined;
+  /** How far they can raise the limit, which then counts a day after they ask, and the one that waits already. Left out: they can't. */
+  readonly raise?: { to: string; next: { day: string | null; from: string } | null } | undefined;
 }
 export interface DayAnswer {
   readonly ok: boolean;

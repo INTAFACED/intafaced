@@ -42,6 +42,30 @@ function makeSim(clock: () => Date = () => new Date('2026-12-24T10:00:00.000Z'))
   });
 }
 
+describe('what the app may read in a minute', () => {
+  // Catches: charts and lists that use the whole minute up, so that the next close is declined and its review can't read the position (intafaced#23141).
+  it('keeps a part for a close, one for an order and one for what their review reads, and says when it answers again', async () => {
+    const sim = makeSim(() => new Date('2026-12-24T10:00:26.000Z'));
+    sim.switches.weightBudgetPerMinute = 1_000;
+    const url = await startHandler(testVenueHandler(sim));
+    const ask = async (path: string, lane?: string) =>
+      fetch(`${url}${path}`, { method: 'POST', headers: lane === undefined ? {} : { 'x-venue-lane': lane }, body: '{}' });
+    const most = async (path: string, lane?: string) => {
+      for (let asked = 0; asked < 200; asked += 1) if ((await ask(path, lane)).status === 429) return asked;
+      return Infinity;
+    };
+    expect(sim.weightMinute('app')).toMatchObject({ spent: 0, limit: 1_000, left: 720 });
+    expect(await most('/candles', 'person')).toBe(36);
+    expect(sim.weightMinute('app')).toMatchObject({ spent: 720, left: 0 });
+    expect(await most('/markets', 'person')).toBe(5);
+    expect(await most('/markets', 'order')).toBe(2);
+    expect(await most('/markets', 'exit')).toBe(7);
+    const refused = await ask('/markets', 'exit');
+    expect([refused.status, refused.headers.get('retry-after')]).toEqual([429, '34']);
+    expect(sim.weightMinute('app').spent).toBe(1_000);
+  });
+});
+
 describe('testVenueHandler stream checks and frozen-wire ETag 304', () => {
   // Catches: read-only POST traffic re-running books.check() and trades.check() on every request while streams are open.
   it('skips books.check() and trades.check() on read-only routes, and still runs them on /submit and /test/*', async () => {

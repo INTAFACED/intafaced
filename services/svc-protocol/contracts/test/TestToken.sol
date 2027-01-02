@@ -12,7 +12,7 @@ pragma solidity ^0.8.24;
  * EIP-2612 `permit` and EIP-5267 `eip712Domain`, so a wallet can sign a permit for it the way it would for a real
  * token. The domain is rebuilt from `block.chainid` on every call: the same code answers for whatever chain runs it.
  *
- * EIP-3009 as Circle's USDC has it, with one signature as bytes: a payment that its payer signed is submitted by anybody, goes only where it was
+ * EIP-3009 as Circle's USDC has it, with one signature as bytes, also of a contract: a payment that its payer signed is submitted by anybody, goes only where it was
  * signed for, and is taken once. `authorizationState` stands last in the storage, so new code on an old token leaves every balance where it is.
  */
 contract TestToken {
@@ -180,9 +180,15 @@ contract TestToken {
         emit AuthorizationUsed(from, nonce);
     }
 
+    /** A contract says itself whether it signed (ERC-1271), as Circle's USDC asks it. */
     function _requireSigner(address signer, bytes32 what, bytes calldata signature) private view {
-        require(signature.length == 65, "ECRecover: invalid signature length");
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR(), what));
+        if (signer.code.length != 0) {
+            (bool ok, bytes memory answer) = signer.staticcall(abi.encodeWithSelector(0x1626ba7e, digest, signature));
+            require(ok && answer.length >= 32 && abi.decode(answer, (bytes32)) == bytes32(bytes4(0x1626ba7e)), "FiatTokenV2: invalid signature");
+            return;
+        }
+        require(signature.length == 65, "ECRecover: invalid signature length");
         address by = ecrecover(digest, uint8(signature[64]), bytes32(signature[0:32]), bytes32(signature[32:64]));
         require(by != address(0) && by == signer, "FiatTokenV2: invalid signature");
     }

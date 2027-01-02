@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
+import {AnyDay} from "./AnyDay.sol";
 import {IERC1271} from "./LinkVault.sol";
 
 /// The parts of Circle's USDC (FiatTokenV2_2) that a shared card uses.
@@ -8,6 +9,7 @@ interface IAllowedDollars {
     function allowance(address owner, address spender) external view returns (uint256);
     function permit(address owner, address spender, uint256 value, uint256 deadline, bytes calldata signature) external;
     function transferFrom(address from, address to, uint256 value) external returns (bool);
+    function transfer(address to, uint256 value) external returns (bool);
 }
 
 /// The parts of `PayOnce` that a shared card uses.
@@ -25,6 +27,20 @@ interface IPayments {
     function token() external view returns (address);
     function idOf(Terms calldata t) external view returns (bytes32);
     function open(Terms calldata t, uint256 validBefore, bytes calldata signature, bytes calldata proof) external returns (bytes32);
+    function payments(bytes32 id)
+        external
+        view
+        returns (
+            address payer,
+            uint64 until,
+            uint8 state,
+            address partner,
+            uint64 refundsUntil,
+            uint128 amount,
+            uint128 ours,
+            uint128 refunded,
+            bool collected
+        );
 }
 
 /**
@@ -32,12 +48,19 @@ interface IPayments {
  *
  * - For one purchase: its owner holds it. The first payment ends it, whatever it cost, and the payment contract takes the dollars with the owner's
  *   own signature, as always.
- * - Shared: somebody else holds it. Up to `limit` a day they pay out of the owner's wallet by themselves. Above that, the owner signs for that one payment.
+ * - Shared: somebody else holds it. Up to `limit` in any 24 hours they pay out of the owner's wallet without asking. Above that, the owner signs for that
+ *   one payment. And once `withoutPinAmount` or `withoutPinCount` is used up, whoever holds it confirms the payment on their own device, as the owner of an
+ *   everyday card does: the owner isn't there when somebody else has that phone.
  *   The owner has allowed this contract, in USDC itself, to take dollars. It takes them in `pay` alone, and in the same transaction they are at the shop.
  *
- * An ended card never opens again. No dollars stay here, and nobody can change, pause or upgrade this.
+ * In a payment with a shared card this contract is the payer. So whoever hands a refund of it to the payment contract, and whenever, it comes here, and from
+ * here it goes to the owner of that card and to nobody else (`sendBack`). No other dollars ever stay here.
+ *
+ * An ended card never opens again, and nobody can change, pause or upgrade this.
  */
-contract MoreCards {
+contract MoreCards is IERC1271 {
+    using AnyDay for AnyDay.Paid;
+
     error InvalidTerms();
     error WrongVersion();
     error WrongSignature();
@@ -47,13 +70,17 @@ contract MoreCards {
     error NotAllowed();
     error PaymentContractOnly();
     error OneAtATime();
+    error ConfirmationNeeded();
+    error NothingBack();
+    /// Nobody from outside has checked this contract, so it can't be made where dollars are worth something.
+    error OnlyTestNetworks(uint256 chainId);
 
     struct Terms {
         address owner;
         bytes32 slot;
         /// The owner: for one purchase. Anybody else: shared with them.
         address holder;
-        /// The most the one purchase may cost, or the most a day without asking.
+        /// The most the one purchase may cost, or the most in any 24 hours without asking.
         uint128 limit;
         uint64 version;
         uint64 deadline;
@@ -64,16 +91,22 @@ contract MoreCards {
         uint64 version;
         bool over;
         address holder;
-        uint64 day;
+        /// Worked out by `read`, like `spent`: from when on some of it fits again.
+        uint64 frees;
         uint128 limit;
-        /// Without asking, on `day`.
+        /// Without asking, in the last 24 hours. Kept in `paid` alone.
         uint128 spent;
+        /// Since its holder confirmed a payment: how many, and how much. What the owner said yes to isn't in it.
+        uint32 withoutPin;
+        uint128 sinceConfirmation;
     }
 
     struct Proof {
         bytes32 cardId;
         uint64 deadline;
         bytes signature;
+        /// The holder's second word for this one payment. Empty: they weren't asked.
+        bytes confirmation;
         /// The owner's yes to this one payment. Empty: nobody was asked.
         bytes approval;
     }
@@ -86,18 +119,30 @@ contract MoreCards {
     bytes32 private constant APPROVAL =
         keccak256("ApproveCardPayment(bytes32 cardId,bytes32 paymentId,address to,uint256 amount,uint64 deadline)");
 
+    bytes32 private constant CONFIRM = keccak256("ConfirmCardPayment(bytes32 payment)");
+
     IPayments public immutable payments;
     IAllowedDollars public immutable token;
+    uint128 public immutable withoutPinAmount;
+    uint32 public immutable withoutPinCount;
     mapping(bytes32 => Card) private cards;
     /// The payment that `pay` is making right now.
     bytes32 private paying;
+    mapping(bytes32 => AnyDay.Paid) private paid;
+    /// By payment: whose dollars it was, and how much of it went back to them from here.
+    mapping(bytes32 => address) private paidBy;
+    mapping(bytes32 => uint256) private sent;
 
     event Changed(bytes32 indexed cardId, address indexed owner, address indexed holder, uint64 version, uint128 limit);
     event Ended(bytes32 indexed cardId, address indexed owner);
     /// The same as of `WalletCard`.
     event Accepted(bytes32 indexed paymentId, bytes32 indexed cardId, address indexed to, uint256 amount);
+    event SentBack(bytes32 indexed paymentId, address indexed owner, uint256 amount);
 
-    constructor(IPayments payments_) {
+    constructor(IPayments payments_, uint128 amount, uint32 count) {
+        if (block.chainid != 84532 && block.chainid != 31337) revert OnlyTestNetworks(block.chainid);
+        if (amount == 0 || count == 0) revert InvalidTerms();
+        (withoutPinAmount, withoutPinCount) = (amount, count);
         payments = payments_;
         token = IAllowedDollars(payments_.token());
     }
@@ -130,7 +175,7 @@ contract MoreCards {
 
     function read(bytes32 cardId) external view returns (Card memory card) {
         card = cards[cardId];
-        if (card.day != block.timestamp / 1 days) card.spent = 0;
+        (card.spent, card.frees) = paid[cardId].counts();
     }
 
     function termsDigest(Terms calldata terms) public view returns (bytes32) {
@@ -186,17 +231,45 @@ contract MoreCards {
         return _typed(keccak256(abi.encode(APPROVAL, cardId, paymentId, to, amount, deadline)));
     }
 
-    /// A payment with a shared card. The dollars go from the owner through the holder's wallet into the payment contract and to the shop, or none of it
-    /// happens. Nothing may wait there (`until`): what came back would come back to the holder.
-    function pay(IPayments.Terms calldata t, uint256 validBefore, bytes calldata signature, bytes calldata proof) external {
+    function confirmationDigest(bytes32 payment) public view returns (bytes32) {
+        return _typed(keccak256(abi.encode(CONFIRM, payment)));
+    }
+
+    /// A payment with a shared card. The dollars go from the owner through here into the payment contract and to the shop, or none of it happens. Its holder
+    /// signs for the card alone, and never for dollars.
+    function pay(IPayments.Terms calldata t, bytes calldata proof) external {
         if (paying != bytes32(0)) revert OneAtATime();
-        Card storage card = cards[abi.decode(proof, (Proof)).cardId];
-        (address owner, address holder) = (card.owner, card.holder);
-        if (holder == owner || t.payer != holder || t.guard != address(this) || t.until != 0) revert InvalidTerms();
-        paying = payments.idOf(t);
-        if (!token.transferFrom(owner, holder, t.amount)) revert NotAllowed();
-        payments.open(t, validBefore, signature, proof);
+        Proof memory p = abi.decode(proof, (Proof));
+        Card storage card = cards[p.cardId];
+        address owner = card.owner;
+        if (card.holder == owner || t.payer != address(this) || t.guard != address(this) || t.until != 0) revert InvalidTerms();
+        bytes32 id = payments.idOf(t);
+        (paying, paidBy[id]) = (id, owner);
+        if (!token.transferFrom(owner, address(this), t.amount)) revert NotAllowed();
+        payments.open(t, p.deadline, "", proof);
         paying = bytes32(0);
+    }
+
+    /// The dollars ask whether this contract really pays. Only inside `pay`, where they are asked for that one payment and for nothing else.
+    function isValidSignature(bytes32, bytes calldata) external view returns (bytes4) {
+        return msg.sender == address(token) && paying != bytes32(0) ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
+    }
+
+    /// What of a payment has come back to here and is due to the owner of its card.
+    function comesBack(bytes32 paymentId) public view returns (address owner, uint256 amount) {
+        owner = paidBy[paymentId];
+        if (owner == address(0)) return (owner, 0);
+        (,,,,,,, uint128 refunded,) = payments.payments(paymentId);
+        amount = refunded - sent[paymentId];
+    }
+
+    /// Anybody may call it, also long after the card has ended.
+    function sendBack(bytes32 paymentId) external {
+        (address owner, uint256 amount) = comesBack(paymentId);
+        if (amount == 0) revert NothingBack();
+        sent[paymentId] += amount;
+        if (!token.transfer(owner, amount)) revert NotAllowed();
+        emit SentBack(paymentId, owner, amount);
     }
 
     /// Asked by the payment contract in the middle of a payment. A no undoes all of it.
@@ -208,24 +281,29 @@ contract MoreCards {
         if (owner == address(0) || to == address(0) || to == owner || to == holder || amount == 0) revert InvalidTerms();
         if (card.over) revert Over();
         if (block.timestamp >= p.deadline) revert Expired();
-        if (!signedBy(holder, paymentDigest(p.cardId, paymentId, to, amount, p.deadline), p.signature)) revert WrongSignature();
+        bytes32 digest = paymentDigest(p.cardId, paymentId, to, amount, p.deadline);
+        if (!signedBy(holder, digest, p.signature)) revert WrongSignature();
+        emit Accepted(paymentId, p.cardId, to, amount);
         if (holder == owner) {
             if (amount > card.limit) revert OverLimit();
             card.over = true;
             emit Ended(p.cardId, owner);
-        } else {
-            // Any other way in, the holder's own dollars would have paid.
-            if (paying != paymentId) revert NotAllowed();
-            if (p.approval.length != 0) {
-                if (!signedBy(owner, approvalDigest(p.cardId, paymentId, to, amount, p.deadline), p.approval)) revert WrongSignature();
-            } else {
-                uint64 today = uint64(block.timestamp / 1 days);
-                uint256 spent = (card.day == today ? card.spent : 0) + amount;
-                if (spent > card.limit) revert OverLimit();
-                (card.day, card.spent) = (today, uint128(spent));
-            }
+            return owner;
         }
-        emit Accepted(paymentId, p.cardId, to, amount);
-        return holder;
+        if (paying != paymentId) revert NotAllowed();
+        if (p.approval.length != 0) {
+            if (!signedBy(owner, approvalDigest(p.cardId, paymentId, to, amount, p.deadline), p.approval)) revert WrongSignature();
+            return address(this);
+        }
+        if (!paid[p.cardId].add(amount, card.limit)) revert OverLimit();
+        if (p.confirmation.length != 0) {
+            if (!signedBy(holder, confirmationDigest(digest), p.confirmation)) revert WrongSignature();
+            (card.withoutPin, card.sinceConfirmation) = (0, 0);
+        } else {
+            if (amount + card.sinceConfirmation > withoutPinAmount || card.withoutPin >= withoutPinCount) revert ConfirmationNeeded();
+            ++card.withoutPin;
+            card.sinceConfirmation += uint128(amount);
+        }
+        return address(this);
     }
 }

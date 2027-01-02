@@ -22,6 +22,8 @@ const GOES = [
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  // An order that was refused or filled in part: a market, a size and a price.
+  'desk:unseen:*',
   'follow-asks',
   // The order that their own limit held back: a market, a size and a price.
   'held-back',
@@ -69,6 +71,7 @@ const BUILT: Readonly<Record<string, readonly string[]>> = {
   // These pass a name on. Whoever calls them is asked for it.
   'ui/desk/core.tsx': [],
   'live/copy/look-only.ts': [],
+  'ui/desk/past/past-plug.ts': [],
   'base/ticket-terms.ts': ['desk:order-preferences'],
   'base/use-loss-unit.ts': ['desk:order-unit', 'phone:order-unit'],
   'base/command/mine.ts': ['command'],
@@ -81,8 +84,10 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/around.ts': 'nobody’s',
   'base/command/mine.ts': 'only without a plug that keeps',
   'base/command/voice.ts': 'nobody’s',
+  'base/go-on.ts': 'this tab only, and goes with the first look at it',
   'base/invited.ts': 'goes: a leader’s link, nobody’s until somebody signs in and then with their name',
   'base/recorded.ts': 'nobody’s',
+  'base/renews.ts': 'this tab only, and goes with the first look at it: how charts and lists stood',
   'base/size.ts': 'nobody’s',
   'base/ended-by-freeze.ts': 'nobody’s',
   'enter/film-behind.ts': 'nobody’s',
@@ -166,6 +171,15 @@ it('takes away where their money lies, for every place, and leaves a yes only wh
   }
   for (const who of ['sam', null, 'kim', null]) sweep(who);
   expect({ ...localStorage }).toEqual({ [key('orders-at')]: 'true', [key('savings-at')]: 'true' });
+  // for orders each of their wallets has its own, which says more than the yes of before, and none of their addresses stays
+  const at = (wallet: string, who = 'sam') => `${key('orders-at', who)} ${wallet}`;
+  localStorage.setItem(at('0x12ab'), '[]');
+  localStorage.setItem(at('0x34cd', 'kim'), '[]');
+  localStorage.setItem(at('0x56ef', 'kim'), '["Base"]');
+  sweep('sam');
+  expect(localStorage.getItem(at('0x12ab'))).toBe('[]');
+  sweep(null);
+  expect({ ...localStorage }).toEqual({ [key('orders-at', 'kim')]: 'true', [key('savings-at')]: 'true' });
 });
 
 // Catches: typed order lines with their amounts staying behind under a name that stays (#20763), also those an older version kept; to types and to the

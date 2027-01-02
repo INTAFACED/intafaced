@@ -4,7 +4,7 @@ import { clockTime } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
 import type { ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { useOne } from '../family.tsx';
+import { isLateBack, useOne } from '../family.tsx';
 import { MoneyIn, Typed, useShopMoney } from './money.tsx';
 
 /** What can still go back. What nobody has answered for yet counts as gone. */
@@ -21,7 +21,14 @@ export function WentBack({ sale }: { sale: ShopSale }): JSX.Element | null {
         <p key={one.id} role="status">
           {one.state === 'done'
             ? say('{amount} given back', { amount: show(one.minor) }) + (one.atMs ? ' · ' + clockTime(Number(one.atMs)) : '')
-            : say('{amount} on its way back. No response yet, so don’t give it back another way.', { amount: show(one.minor) })}
+            : say(
+                !one.onWayMs
+                  ? 'Giving back {amount}. No response yet, so don’t give it back another way.'
+                  : isLateBack(one.onWayMs)
+                    ? '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.'
+                    : '{amount} is on its way to the guest. Usually there within a minute.',
+                { amount: show(one.minor) },
+              )}
         </p>
       ))}
     </>

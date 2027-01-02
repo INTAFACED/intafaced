@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod asks;
 mod book;
 mod cash;
 mod days;
@@ -10,7 +11,8 @@ mod monthly;
 pub(crate) mod orders;
 mod ours;
 mod rail;
-pub(crate) use rail::switched_off;
+pub(crate) use rail::{rupiah, switched_off};
+mod rate;
 mod refund;
 mod share;
 mod spends;
@@ -295,11 +297,21 @@ impl Bank {
         }
         let cost = positive(field(&charge, "debit")?)?;
         let per_dollar = field(&charge, "perDollar")?;
-        let ours = if row.get(2) {
+        let at_shop: bool = row.get(2);
+        // Their own dollars go straight to this partner, and only from somebody whom it knows.
+        let is_guests = rail::of_guests(&charge);
+        let unknown = is_guests && (d.w.spends.is_none() || rail::known_as(d, user)?.is_none());
+        let mut unfair = false;
+        let ours = if at_shop {
             let rate = positive(per_dollar)?;
+            let market = self.market_rate(d, rate, (cost, local))?;
+            unfair = !market.is_some_and(|(_, agrees)| agrees);
+            // The guest's two percent are counted from the better of the two rates, so a partner can't hide a part in its own.
+            let best = market.map_or(0, |(rate, _)| rate).max(rate * 100);
             // Each partner has to say that we may keep a part. Until it does, a guest pays what it asks.
-            let may = field(&charge, "margin").is_ok_and(|says| says == "allowed");
-            Some(ours::of(d, user, (cost, local, rate), plan, may)?)
+            // Nothing of dollars that never come to us can be ours.
+            let may = !is_guests && field(&charge, "margin").is_ok_and(|says| says == "allowed");
+            Some(ours::of(d, user, (cost, local, best), plan, may)?)
         } else {
             None
         };
@@ -344,6 +356,7 @@ impl Bank {
         {
             fields.push(("ours".to_owned(), Json::str(ours.cents.to_string())));
             if !code.is_empty()
+                && !is_guests
                 && let Some(back) = guests::quote(d, user, (code, local, cost))?
             {
                 fields.push(("back".to_owned(), back));
@@ -359,12 +372,23 @@ impl Bank {
         {
             fields.push(("wallet".to_owned(), Json::str(wallet)));
         }
-        // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others.
-        if (charge.get("enough") == Some(&Json::Bool(false))
+        if is_guests && let Json::Object(fields) = &mut preview {
+            fields.push(("straight".to_owned(), Json::Bool(true)));
+        }
+        // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others. Or nobody can confirm its rate.
+        if (unfair
+            || unknown
+            || charge.get("enough") == Some(&Json::Bool(false))
             || (charge.get("enough").is_some() && rail::stopped(d)?))
             && let Json::Object(fields) = &mut preview
         {
             fields.push(("notNow".to_owned(), Json::Bool(true)));
+            // Said with the price, so that nobody reads it only after they have pressed.
+            if unfair {
+                fields.push(("why".to_owned(), Json::str("rate")));
+            } else if unknown {
+                fields.push(("why".to_owned(), Json::str("guest")));
+            }
         }
         Ok(Json::obj([
             ("preview", preview),
@@ -445,6 +469,14 @@ impl Bank {
             "bankPay.tillShop" => {
                 may_pay(d, user)?;
                 bank()?.till_shop(d, user, ctx)
+            }
+            "bankPay.tillAsk" => Self::till_ask(d, &staff::at(d, p, false)?, ctx),
+            "bankPay.tillAsks" => asks::waiting(d, user),
+            "bankPay.tillAskNo" => {
+                if staff::at(d, p, false)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                Self::till_ask_no(d, user, ctx)
             }
             "bankPay.tillRefund" => {
                 // Only the owner gives back.
@@ -612,16 +644,21 @@ impl Bank {
             }
         }
         let aside = at_shop.as_ref().is_some_and(|shop| !shop.known);
-        if aside {
-            self.set_aside(d, id, v("shopCode"), v("minor"))?;
-        }
+        let doubt = if aside {
+            let rate = price.get("preview").ok_or_else(unavailable)?;
+            self.fair_rate(d, field(rate, "perDollar")?, (debit - ours, minor))?;
+            self.set_aside(d, id, v("shopCode"), v("minor"), None)?
+                .doubt
+        } else {
+            orders::DOUBT_MS
+        };
         let at_shop = at_shop.map(|shop| shop.once);
         let written = in_tx(d.store(), |tx| {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
                     if let Some(once) = at_shop {
-                        shop::record(tx, id, user, (v("shopCode"), once), ours)?;
+                        shop::record(tx, id, user, (v("shopCode"), once), (ours, doubt, false))?;
                         if !v("back").is_empty() {
                             let bill = (v("shopCode"), minor, debit - ours);
                             guests::claim(tx, (id, user), bill, v("back"), now)?;
@@ -767,16 +804,16 @@ fn same_again(
             SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
             WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
             AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
-            AND o.stage NOT IN ('cancelled','returned','stopped')
+            AND NOT bank.never_paid(o.stage)
             ORDER BY o.due_ms DESC,o.id LIMIT 1
         ), chain(id) AS (
             SELECT id FROM nearby UNION
             SELECT r.id FROM bank.bank_orders r JOIN chain c ON r.repeated_from=c.id
-            WHERE r.stage NOT IN ('cancelled','returned','stopped')
+            WHERE NOT bank.never_paid(r.stage)
         )
         SELECT c.id::text FROM chain c WHERE NOT EXISTS (
             SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
-            AND r.stage NOT IN ('cancelled','returned','stopped'))",
+            AND NOT bank.never_paid(r.stage))",
             &[&user, &payee, &minor, &due],
         )
         .map_err(|e| pg(&e))?

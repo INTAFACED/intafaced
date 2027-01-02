@@ -4,9 +4,9 @@ import type { Address } from 'viem';
 import type { Db, Sql } from './db.js';
 import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
-import { notYours } from './people.js';
+import { otherAccount } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
-import { isFixed, payerOfSpend, type Fixed, type SpendRow } from './spends.js';
+import { isFixed, isStraight, payerOfSpend, spendTermsOf, type Fixed, type SpendRow } from './spends.js';
 
 const PAGE = 100;
 
@@ -51,14 +51,14 @@ const termsOfLink = (l: LinkRow, vault: Address): Terms => ({
 const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
   key: spendKey(s),
   amount: toAmount(BigInt(s.units)),
-  to: hexOf(pay.toLowerCase()),
+  to: isStraight(s) ? s.partner : hexOf(pay.toLowerCase()),
   toUser: null,
   nonce: s.spend_id,
   validFrom: null,
   diesAt: toInstant(s.put_in_before),
   what: { kind: 'purchase', title: oneLine(s.title), payee: oneLine(s.payee).slice(0, 80) || null },
   refunds: null,
-  ...(s.card_wallet !== null && { by: s.from_wallet }),
+  ...(s.card_wallet !== null && { by: hexOf(spendTermsOf(s).payer.toLowerCase()) }),
   ...(s.from_savings !== null && { beside: toAmount(BigInt(s.from_savings)) }),
 });
 
@@ -83,7 +83,7 @@ export const saidNo = (code: TakeNo): Error => {
     case 'money.frozen':
       return frozen();
     case 'money.other_owner':
-      return notYours();
+      return otherAccount();
     case 'money.wallet_held':
       return unseen();
     default:
@@ -208,7 +208,7 @@ export class Promises {
     try {
       return await this.sure(() => this.parts.door.purse({ userId: id, wallet }));
     } catch (err) {
-      if (messageOf(err) === 'money.other_owner') throw notYours();
+      if (messageOf(err) === 'money.other_owner') throw otherAccount();
       throw err instanceof MoneyUnanswered ? unseen() : err;
     }
   }
@@ -291,7 +291,13 @@ export class Promises {
       WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
     for (const s of all)
       try {
-        const { sure } = await door.cameBack({ userId: s.owner, wallet: s.from_wallet ?? '', key: spendKey(s), transactions: s.txs });
+        const { sure } = await door.cameBack({
+          userId: s.owner,
+          wallet: s.from_wallet ?? '',
+          key: spendKey(s),
+          transactions: s.txs,
+          ...(isStraight(s) && { straight: true }),
+        });
         // It may not have seen yet that this is for good. Then it is told again.
         if (s.sure && !sure) continue;
         await sql`UPDATE spends SET back_told = ${s.txs.join(' ') + (s.sure ? ' sure' : '')} WHERE id = ${s.id}`;

@@ -110,7 +110,8 @@ const STOP_TAKES = SCALE / 10n;
 const of = (value: string): Scaled => dec(value) ?? ZERO;
 
 /** The exchange's own name of a market, which the judge knows them by: "BTC", "xyz:NVDA", and a coin bought outright as "PURR/USDC". */
-const nameOf = ({ kind, baseAsset, quoteAsset }: MarketRules): string => (kind === 'perpetual' ? baseAsset : `${baseAsset}/${quoteAsset}`);
+export const nameOf = ({ kind, baseAsset, quoteAsset }: MarketRules): string =>
+  kind === 'perpetual' ? baseAsset : `${baseAsset}/${quoteAsset}`;
 const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
 
 /** Null: a part of its rules isn't known, and then no sum about it holds. */
@@ -193,7 +194,7 @@ const unbacked = (own: Own, coins: ReadonlyMap<MarketId, string>): VenuePosition
       );
 
 /** The account as the judge reads any other. */
-function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccount {
+export function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccount {
   const coin = (market: MarketId): string => coins.get(market) ?? market;
   // Those of an entry that hasn't filled go with it, and protect nothing yet.
   const orders = own.orders.filter((one) => one.waitsForEntry !== true);
@@ -275,7 +276,7 @@ function sightOf(own: Own, account: PublicAccount): Sight {
   return { until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) };
 }
 /** The night's judge on it. Nothing stands in for a stop. */
-const judged = (own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged =>
+export const judged = (own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged =>
   judge(factsOf(sightOf(own, account)), {
     worstDay: worstDay ?? null,
     bare: (trades) => {

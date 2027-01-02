@@ -33,6 +33,7 @@ import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { costOf, keeperOf, stays } from '../moves/sending/ways';
+import { asKnown } from '../market';
 import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
@@ -52,16 +53,18 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, elsewhere, flying, gaps, holdings, landed, mayLeave, places } from './index';
+import { becauseOf, flying, gaps, holdings, landed, mayLeave, places } from './index';
 import { feeCoinFrom, listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
-import { cameIn, isDollar, within } from './past';
+import { neverThere } from './never-there';
+import { cameIn, isDollar, type Moment } from './past';
 import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce } from './together';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -206,6 +209,83 @@ const told = derive((get): Answer<Told> => {
   };
 });
 
+const heldNow = derive((get): Answer<readonly VenuePosition[]> => neverThere(get)?.held ?? account.heldPositions(get));
+/** Their wallets beside the open one each tell what happened in them. Every line says which one it was in, and has a name that no line of another one has. */
+const toldElsewhere = perObject((now: Told) =>
+  perKey((key): Told => {
+    const [address, name] = [key.slice(0, 42), key.slice(43)];
+    const idOf = (id: string) => `${id}@${address}`;
+    return {
+      ...now,
+      rows: now.rows.map((row): Row => {
+        const { trade: _, ...one } = row;
+        return {
+          ...one,
+          id: idOf(one.id),
+          more: one.more === null ? name : `${one.more} · ${name}`,
+          ...(one.move === undefined ? {} : { move: idOf(one.move) }),
+          ...(one.order === undefined ? {} : { order: idOf(one.order) }),
+          ...(one.parts === undefined ? {} : { parts: one.parts.map(idOf) }),
+        };
+      }),
+      trades: now.trades.map((one) => ({ ...one, id: idOf(one.id) })),
+    };
+  }),
+);
+/** The moves between two of their own wallets stand in both lists, and are one line. */
+const allTold = kept(({ key, ...all }: { key: string } & { [at: number]: Told }): Told => {
+  const names = JSON.parse(key) as readonly (string | null)[];
+  const lists = Object.values<Told>(all);
+  const crossed = toldOnce(lists.map(({ moved }) => moved));
+  const each = lists.map((one, i) => {
+    const again = crossed[i]!;
+    const once = again.size === 0 ? one : { ...one, rows: one.rows.filter(({ id }) => !again.has(id)) };
+    return names[i] == null ? once : toldElsewhere(once)(names[i]!);
+  });
+  const flat = <T>(of: (one: Told) => readonly T[]): readonly T[] => each.flatMap(of);
+  const ends = (one: { readonly trade: Trade }) => one.trade.closedAt;
+  return {
+    rows: flat((one) => one.rows).toSorted((a, b) => b.at - a.at),
+    trades: flat((one) => one.trades).toSorted((a, b) => b.closedAt - a.closedAt),
+    ended: flat((one) => one.ended).toSorted((a, b) => ends(b) - ends(a)),
+    untold: flat((one) => one.untold),
+    unshared: flat((one) => one.unshared),
+    gaps: [...new Set(flat((one) => one.gaps))],
+    coming: [...new Set(flat((one) => one.coming))],
+    silent: flat((one) => one.silent),
+    late: each.some((one) => one.late),
+    likely: each.some((one) => one.likely),
+    fills: Math.max(...each.map((one) => one.fills)),
+    moved: flat((one) => one.moved),
+  };
+});
+/** What happened in all their wallets, which is what the change of everything is made of. The trades that their habits are read from stay the open one's (`told`). */
+const toldAll = derive((get): Answer<Told> => {
+  const all = theirs(get);
+  if (all === null) return get(told);
+  const names: (string | null)[] = [];
+  const read: Told[] = [];
+  let [at, late] = [Infinity, false];
+  for (const one of all) {
+    const now = get(seenBy(one, told));
+    if (!has(now)) return now;
+    names.push(
+      one.open ? null : `${one.address} ${one.ours ? 'INTAFACED wallet' : `Wallet ${one.address.slice(0, 6)}…${one.address.slice(-4)}`}`,
+    );
+    read.push(now.value);
+    [at, late] = [Math.min(at, now.at), late || now.late === true];
+  }
+  return { value: allTold({ key: JSON.stringify(names), ...read }), at, ...(late ? { late } : {}) };
+});
+const heldAll = (get: Get): Answer<readonly VenuePosition[]> => {
+  const all_ = theirs(get);
+  if (all_ === null) return account.heldPositions(get);
+  return all(
+    all_.map((one) => get(seenBy(one, heldNow))),
+    (...rows) => rows.flat(),
+  );
+};
+
 /** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
 const MOST_FILLS = 10_000;
 /** From the first day on. While a list of the exchange is missing nobody can say which trades there were. */
@@ -234,7 +314,7 @@ const [WEEK_AGO, feesSince] = [Date.parse(account.since), kept(feesIn)];
 /** Every fee of the last days, of the same lines that Activity and `results` add up. While a list is missing that can hold one, nobody knows them. */
 export const weekFees = part((get): Answer<readonly Paid[]> => {
   if (!isHere(get, WEEK_AGO)) return LOADING;
-  const now = get(told);
+  const now = get(toldAll);
   const out = has(now) ? unbooked(now.value) : null;
   return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
 });
@@ -267,7 +347,7 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   );
   const lines = part((get) => {
     const count = get(shown);
-    return map(get(told), (now) => {
+    return map(get(toldAll), (now) => {
       const { rows, gaps, late } = now;
       const just = !only && isJustNow(get, now);
       const coming = just ? [...now.coming, JUST_NOW] : now.coming;
@@ -295,7 +375,8 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
 });
 const activity = ({ from, to, what, market, id, text }: ActivityAsk = {}) => asked(JSON.stringify({ from, to, what, market, id, text }));
 
-const everything = (range: Range) => pastFor(`${range} everything`);
+/** The two ends of a range, as the change of everything has them. */
+const everything = (range: Range) => pastOver(range);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
 const resultsFor = perKey((range) => {
@@ -309,8 +390,8 @@ const resultsFor = perKey((range) => {
       base,
       held,
     }: {
-      first: ReturnType<typeof within>[number];
-      last: ReturnType<typeof within>[number];
+      first: Moment;
+      last: Moment;
       base: ReturnType<typeof resultsBaseOf>;
       held: readonly { symbol: string; unrealisedPnl: string }[];
     }) =>
@@ -323,24 +404,27 @@ const resultsFor = perKey((range) => {
   );
   return part((get) => {
     if (!isHere(get, beganBy(range as Range))) return LOADING;
-    const now = get(told);
+    const now = get(toldAll);
     const out = has(now) ? unbooked(now.value) : null;
     if (out !== null) return unread(out);
-    return all([answer(get(everything(range as Range))), now, account.heldPositions(get)], (past, now, held) => {
-      const moments = within(past, range as Range);
-      const first = moments[0]!;
+    return all([answer(get(everything(range as Range))), now, heldAll(get)], ({ first, last }, now, held) => {
       const base = baseFor({ since: first.t, rows: now.rows, trades: now.trades });
-      return computed({ first, last: moments.at(-1)!, base, held });
+      return computed({ first, last, base, held });
     });
   });
 });
+/**
+ * Why no calendar can be made of these lines. An unknown wallet charge affects only its own period (`Day.missingFees`); every other missing input still blocks
+ * it. One place for Activity and for Search: one old charge emptied Search for good while Activity went on (#23192).
+ */
+const uncountable = (rows: readonly Row[]): string | null => uncounted(rows.filter((one) => !one.missingFee));
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
   const days = kept(({ rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { since: Time; today: Time }) =>
     daysOf(rows, trades, since, today, by),
   );
   return part((get) => {
-    const [now, past] = [get(told), answer(get(everything(range)))];
+    const [now, past] = [get(toldAll), answer(get(everything(range)))];
     if (!has(now)) return now;
     if (now.value.late || (!has(past) && past.missing === 'loading')) return LOADING;
     const out = unbooked(now.value);
@@ -352,10 +436,10 @@ const daysFor = perKey((key) => {
     for (const at of bookedOf(now.value.rows)) if (at < earliest) earliest = at;
     const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
-    const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
-    const why = uncounted(now.value.rows.filter((one) => one.at >= since));
-    if (why !== null) return { missing: 'unread', why };
+    const since = begins(has(past) ? Math.min(first, past.value.first.t) : first, by);
     const { rows, trades } = now.value;
+    const why = uncountable(rows.filter((one) => one.at >= since));
+    if (why !== null) return { missing: 'unread', why };
     return { ...now, value: days({ rows, trades, since, today: begins(time, 'day') }) };
   });
 });
@@ -367,9 +451,8 @@ const daysFor = perKey((key) => {
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
-    // An unknown wallet charge affects only its period. Other missing inputs still block a complete reading.
-    const why = rows.find((row) => row.uncounted && !row.missingFee)?.uncounted;
-    if (why) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
+    const why = uncountable(rows);
+    if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
     const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);
@@ -377,7 +460,7 @@ const drawnOf = kept(
   },
 );
 export const drawn = part((get): Answer<Drawn> => {
-  const now = get(told);
+  const now = get(toldAll);
   if (!has(now)) return now;
   if (now.value.late) return LOADING;
   const out = unbooked(now.value);
@@ -415,7 +498,7 @@ const statements: typeof months = {
 
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {
-  const now = get(told);
+  const now = get(toldAll);
   if (!has(now)) return now;
   const { rows, trades, silent, late, fills } = now.value;
   if (late) return LOADING;
@@ -438,9 +521,13 @@ const moves = part((get): Answer<readonly Move[]> =>
 const crossed = part((get): Answer<readonly Move[]> =>
   map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
 );
-const moveOn = perKey((id): Live<Move | null> =>
-  part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
-);
+const moveOn = perKey((key): Live<Move | null> => {
+  const [id, at] = key.split('@0x') as [string, string | undefined];
+  return part((get) => {
+    const one = at === undefined ? undefined : theirs(get)?.find((each) => each.address === `0x${at}`);
+    return map(answer(get(one ? seenBy(one, moves) : moves)), (rows) => rows.find((each) => each.id === (one ? id : key)) ?? null);
+  });
+});
 const people = part((get): Answer<readonly Somebody[]> => map(get(listed), ({ moved }) => peopleOf(moved, names(get))));
 
 const ways = part((get): Answer<readonly Way[]> => {
@@ -595,11 +682,18 @@ const fees = part((get): Answer<Fees> => {
   });
 });
 
-/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+/** So many trades they closed before we ask: who never traded can't know what an exchange's fee is, and this answer stands for good. */
+const TRADED = 10;
+/** Nobody is asked before they have traded for a while, without money to trade with, or once the exchange knows who brought them. */
 const referral = part((get): Answer<Referral | null> => {
-  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
-  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
-    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  const none = { value: null, at: 0 };
+  if (!get(venueStatus).up?.referralCode) return none;
+  // Beside a copied account the trades in the lists are somebody else's.
+  const copied = copyStands(get);
+  if (!has(copied)) return copied;
+  if (copied.value) return none;
+  return all([account.summary(get), account.referral(get), asKnown(get(everyTrade))], (now, { referredBy, takesOff, pays }, { length }) =>
+    !referredBy && length >= TRADED && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
   );
 });
 
@@ -709,6 +803,7 @@ export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Mo
   places,
   mayLeave,
   gaps,
+  missing: missingAnywhere,
   elsewhere,
   ways,
   feeCoinFrom,

@@ -21,10 +21,12 @@ interface Whose {
 }
 /** Signed, and the last word on it isn't spoken, or only in a block above this one. */
 const mayBeThere = (db: Db, block: bigint) =>
-  db`is_signed AND (outcome IS NULL OR (outcome IN ('paid', 'collected', 'returned') AND seen_block > ${block}))`;
+  db`is_signed AND (outcome IS NULL OR (outcome IN ('paid', 'collected', 'returned', 'kept') AND seen_block > ${block}))`;
 /** With a shared card somebody else signed, and its owner's dollars pay. */
 const itsPayer = (db: Db, { id, wallet }: Whose) =>
   db`COALESCE(card_owner, owner) = ${id} AND COALESCE(card_wallet, from_wallet) = ${wallet}`;
+/** Under whom the token has its number: with a shared card its contract pays (`spendTermsOf`). */
+const itsNumber = (db: Db) => db`CASE WHEN card_owner IS NULL THEN from_wallet ELSE guard END`;
 /** What lies there by this block. `time`: what can only be taken later needs no look. */
 export async function lies(
   { sql, network }: App,
@@ -36,7 +38,7 @@ export async function lies(
   const open = await sql<{ id: string; nonce: string; by: Address }[]>`
     SELECT id, nonce, from_wallet AS by FROM payments WHERE from_user = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)} AND valid_after < ${time}
     UNION ALL SELECT id, link_id AS nonce, from_wallet AS by FROM links WHERE owner = ${me} AND from_wallet = ${wallet} AND ${mayBeThere(sql, block)}
-    UNION ALL SELECT id, spend_id AS nonce, from_wallet AS by FROM spends WHERE ${itsPayer(sql, { id: me, wallet })} AND ${mayBeThere(sql, block)}`;
+    UNION ALL SELECT id, spend_id AS nonce, ${itsNumber(sql)} AS by FROM spends WHERE ${itsPayer(sql, { id: me, wallet })} AND ${mayBeThere(sql, block)}`;
   const unused = await Promise.all(open.map(({ nonce, by }) => network.isUnused({ from: by, nonce: hexOf(nonce) }, hash)));
   return { has, block, gone: open.flatMap(({ id }, i) => (unused[i] ? [] : [id])) };
 }

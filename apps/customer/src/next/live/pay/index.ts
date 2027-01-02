@@ -37,7 +37,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
 import { dollars, freesOf, limitSays } from './limit-says';
 import { STOPPED } from '../../base/stopped.ts';
-import { otherOpen } from '../../base/brought.ts';
+import { cantOf, cutWords, onceFrom, onlyOurs } from '../../base/brought.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -75,7 +75,7 @@ import {
   wrongWithLink,
 } from './may-sign';
 import { addressOfSecret, cameLink, forgetLink, letLinkGo, makeSecret, signClaim, urlOf, type Secrets } from './link';
-import { AWAY, refusalOf } from './words';
+import { AWAY, otherWallet, refusalOf } from './words';
 
 const PATH = 'people-pay';
 const ASK_DAYS = 7;
@@ -100,6 +100,10 @@ export interface PayDeps {
   readonly asksThem: () => boolean;
   /** Its name, while that one is open. */
   readonly brought?: Store<string | null>;
+  /** The one they chose lets nobody in, and none is open. `asks`: it is being asked right now. */
+  readonly shut?: Store<{ readonly name: string; readonly asks: boolean } | null>;
+  /** Connects that one to their account: it signs one message, and then it can pay. `detail`: why it didn't, where somebody said so. */
+  readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
   /** Money of theirs arrived somewhere or left, so what shows the wallet reads it now and not at its next turn. */
@@ -138,6 +142,8 @@ export interface Waiting {
   readonly every?: Every;
   /** What went out, so that trying again is the same request. Each one allows this one payment and nothing else, and the token takes it once. */
   readonly signatures: readonly Signed[];
+  /** The wallet they brought that signed it. Left out: the one we made. */
+  readonly from?: string;
   /** The front door said that it never got there. */
   readonly never?: true;
   /** The service has it and its signature, so what becomes of it stands in its own lists. It is kept until that is final. */
@@ -151,6 +157,8 @@ export interface Waiting {
 }
 interface Sealed {
   readonly user: string;
+  /** The wallet it was read under, and the only one that signs it. */
+  readonly address: string;
   readonly kind: Kind;
   /** Where it is signed: the id, or the code of a link. */
   readonly at: string;
@@ -166,6 +174,12 @@ interface Sealed {
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
+/** The wallet isn't connected to their account any more, or is again under another connection. What it signed before counts for nothing. */
+const UNSTANDS = new Set(
+  ['not_your_wallet', 'other_account', 'held_back', 'wallet_is_contract', 'over'].map((one) => `personal_pay.${one}`),
+);
+const GONE_SINCE = 'Not paid: the wallet was disconnected before it went out. Nothing was sent. Make a new payment.';
+const FROZEN_SINCE = 'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.';
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 
 export function idOf(user: string, ...terms: readonly unknown[]): string {
@@ -192,12 +206,23 @@ export function createPay(deps: PayDeps): Pay {
     r.reason === 'uncertain' || r.reason === 'unreachable' || r.reason === 'invalid_response';
 
   // ---- what there is
-  const keyOf = (user: string): string => `next-people-pay:${user}`;
-  const reading = (user: string) =>
+  /** The wallet they brought, while that one is open: then it pays, and what there is to pay with is its own. Null: the one we made does. */
+  const nameNow = (get: Get): string | null => (deps.brought ? get(deps.brought) : null);
+  const fromNow = (get: Get): string | null => (nameNow(get) === null ? null : get(deps.address));
+  const shutNow = (get: Get) => (deps.shut ? get(deps.shut) : null);
+  /** Why what was read under one wallet isn't signed now. */
+  const isOther = (): Refused => otherWallet(shutNow((one) => one.read()));
+  const fromHere = (): { from?: string } => {
+    const from = fromNow((one) => one.read());
+    return from === null ? {} : { from };
+  };
+  const pathOf = (from: string | null): string => `/v1/overview${from === null ? '' : `?from=${from}`}`;
+  const keyOf = (user: string, from: string | null): string => `next-people-pay:${user}${from === null ? '' : ` ${from}`}`;
+  const reading = (user: string, from: string | null) =>
     deps.read(
-      keyOf(user),
+      keyOf(user, from),
       async (signal) => {
-        const o = await call(overviewSchema, 'GET', '/v1/overview', undefined, signal);
+        const o = await call(overviewSchema, 'GET', pathOf(from), undefined, signal);
         if (o.ok && userId.read() === user) {
           if (tellBetween(user, o.data)) deps.moved?.();
           settle(itemsOf(o.data, () => null));
@@ -208,22 +233,26 @@ export function createPay(deps: PayDeps): Pay {
       OVERVIEW_MS,
     );
   const whose = (get: Get): string => get(userId) ?? '';
+  /** What there is to pay with belongs to one wallet as well, and is never shown under another one. */
+  const whoseWallet = (get: Get): string => `${whose(get)} ${fromNow(get) ?? shutNow(get)?.name ?? ''}`;
   const overview = (get: Get): Answer<Overview> => {
     const user = get(userId);
     if (user === null) return { missing: 'unread', why: 'Sign in to pay people.', over: true };
-    const one = get(reading(user));
+    const one = get(reading(user, fromNow(get)));
     if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
     return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
   };
   /** One that was here and fell silent stays: somebody's money can be under way there, and that part says that it can't be read. */
   const here = derive((get): Known<boolean> => {
     const user = get(userId);
-    const is = user !== null && (get(deps.runs) || waiting(get).length > 0 || reading(user).read().data !== null);
+    const is = user !== null && (get(deps.runs) || waiting(get).length > 0 || reading(user, fromNow(get)).read().data !== null);
     return { is: 'known', value: is, at: 0 };
   });
   const again = (): void => {
     const user = userId.read();
-    if (user !== null) deps.again(keyOf(user));
+    if (user === null) return;
+    const from = fromNow((one) => one.read());
+    deps.again(keyOf(user, null), ...(from === null ? [] : [keyOf(user, from)]));
   };
   /** What just happened here, until the list has it. It belongs to one person. */
   let fresh: { user: string; items: ReadonlyMap<string, PayItem> } = { user: '', items: new Map() };
@@ -267,7 +296,7 @@ export function createPay(deps: PayDeps): Pay {
     if (still.length < all.length) deps.waits.set(still);
   }
   /** What became of it, by the id it was made with. This only reads. */
-  const readOne = async (kind: Kind, at: string, signal?: AbortSignal): Promise<ApiResult<PayItem | null>> => {
+  const readAny = async (kind: Kind, at: string, signal?: AbortSignal): Promise<ApiResult<PayItem | null>> => {
     const path = `/v1/${kind}/${at}`;
     const now =
       kind === 'links'
@@ -275,9 +304,9 @@ export function createPay(deps: PayDeps): Pay {
         : kind === 'repeats'
           ? mapped(await call(repeatSchema, 'GET', path, undefined, signal), itemOf.repeats)
           : mapped(await call(paymentSchema, 'GET', path, undefined, signal), itemOf.payments);
-    if (now.ok) return { ok: true, data: signedIn(now.data) ? now.data : null };
-    return now.code === GONE ? { ok: true, data: null } : now;
+    return !now.ok && now.code === GONE ? { ok: true, data: null } : now;
   };
+  const readOne = async (...one: Parameters<typeof readAny>) => mapped(await readAny(...one), (x) => (signedIn(x) ? x : null));
   /** What became of the call that carried this id. The service says it itself, for payments, repeats and links alike. */
   const outcomeOf = (id: string, signal?: AbortSignal): Promise<ApiResult<Outcome>> =>
     call(outcomeSchema, 'GET', `/v1/outcomes/${id}`, undefined, signal);
@@ -474,22 +503,28 @@ export function createPay(deps: PayDeps): Pay {
   };
   const savedNow = (get: Get): SavingsOverview | null => {
     const user = get(userId);
-    return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
+    // Savings fill the wallet we made, and no other one.
+    return user !== null && fromNow(get) === null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
   };
   const stateOfSavings = (get: Get): Pick<PayNow, 'savings' | 'refills'> => {
-    if (get(userId) === null || !deps.saves || !get(deps.saves)) return {};
+    if (get(userId) === null || fromNow(get) !== null || !deps.saves || !get(deps.saves)) return {};
     const one = savedNow(get);
     if (!one) return { savings: 'reading' };
     if (one.state !== 'on' && one.state !== 'starting') return {};
     // Frozen, or while nobody can say whether they are, nothing moves by itself.
     return { savings: 'on', ...(one.plan && one.held === null ? { refills: { to: one.plan.keep, least: one.offers.leastMove } } : {}) };
   };
+  /** An older service answers about the wallet we made, whatever it was asked. */
+  const isAbout = (o: Overview, from: string | null): boolean => from === null || o.wallet?.address.toLowerCase() === from;
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
-    const said = dec(o.free ?? null);
-    if (said === null) return null;
+    const said = dec(o.free ?? null),
+      from = fromNow(get);
+    if (said === null || !isAbout(o, from)) return null;
     const there = sumOf([said, dec(savings.cameSince(saved, o))!]);
     const signed = new Set(itemsOf(o, () => null).flatMap((x) => (x.setAside || signedIn(x) ? [x.id] : []))),
-      out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
+      out = waiting(get).filter(
+        (w) => (w.from ?? null) === from && !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state),
+      ),
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
@@ -499,19 +534,37 @@ export function createPay(deps: PayDeps): Pay {
     const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
-  const named = (brought: string | null): Pick<PayNow, 'brought'> => (brought === null ? {} : { brought });
-  const now = live(whose, (get): Answer<PayNow> =>
-    map(overview(get), ({ standing: s, held, day }) => ({
+  /** The wallet they brought, and why it can't pay, or that it has to be connected first. */
+  const named = (o: Overview, get: Get): Pick<PayNow, 'brought' | 'shut' | 'cant' | 'connects'> => {
+    const brought = nameNow(get),
+      shut = shutNow(get);
+    if (shut) return { brought: shut.name, shut: true, cant: cutWords(shut.name, shut.asks) };
+    if (brought === null) return {};
+    const why = isAbout(o, fromNow(get)) ? o.wallet?.cant : 'other';
+    if (why === 'not_connected' && deps.connect) return { brought, connects: true };
+    return { brought, ...(why ? { cant: cantOf(brought, why) } : {}) };
+  };
+  /** What the wallet we made has, while another one is open that pays instead. */
+  const oursNow = (get: Get): Pick<PayNow, 'ours'> => {
+    const user = get(userId),
+      said = user === null || (nameNow(get) === null && !shutNow(get)) ? null : dec(get(reading(user, null)).data?.free ?? null);
+    return said === null ? {} : { ours: str(said) };
+  };
+  /** The wallet we made pays. What fills that one, and what only that one can do, helps no other. */
+  const isOurs = (get: Get): boolean => nameNow(get) === null && !shutNow(get);
+  const now = live(whoseWallet, (get): Answer<PayNow> =>
+    map(overview(get), ({ standing: s, held, day, ...o }) => ({
       ...keepsOf(day),
       most: withSavings(get),
-      ...asSaved(joins(get)),
-      ...(s.fromSavings ? { beside: true as const } : {}),
-      ...stateOfSavings(get),
+      ...(isOurs(get) ? asSaved(joins(get)) : {}),
+      ...(s.fromSavings && isOurs(get) ? { beside: true as const } : {}),
+      ...(isOurs(get) ? stateOfSavings(get) : {}),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
-      ...named(deps.brought ? get(deps.brought) : null),
+      ...named({ standing: s, held, day, ...o }, get),
+      ...oursNow(get),
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
-      ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
+      ...(s.addresses && isOurs(get) && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
       ...(get(deps.runs) && s.stopped ? { halted: true as const } : {}),
       off: !get(deps.runs)
@@ -523,7 +576,8 @@ export function createPay(deps: PayDeps): Pay {
               ? 'Payments are paused for everybody right now. You can still ask for money, and send to an address.'
               : null
             : 'The network can’t be read right now, so nothing can be paid. Asking still works.',
-      links: s.links,
+      // A link is put in and taken back by the wallet we made.
+      links: s.links && isOurs(get),
     })),
   );
   /** What the wallet itself has for a payment, and what can join it from the savings this second. */
@@ -532,7 +586,7 @@ export function createPay(deps: PayDeps): Pay {
     /** Null: they have some, and nobody can say how much of it can come. Whoever has none doesn't hear that it can't be read. */
     joins = (get: Get): Dec | null => {
       const user = get(userId);
-      if (user === null || !deps.saves) return '0';
+      if (user === null || fromNow(get) !== null || !deps.saves) return '0';
       // Their service isn't among those that run now. Whoever may have some hears that nobody can say how much, and never that it is nothing.
       if (!get(deps.saves)) return unread(inSavings(get)) ? null : '0';
       const [said, mine] = [get(savings.reading(user)), free(get)];
@@ -636,6 +690,8 @@ export function createPay(deps: PayDeps): Pay {
     }
     return null;
   };
+  /** Signed for later days, or kept in our contract until somebody takes it. */
+  const isOnlyOurs = (d: PayDraft): d is Extract<PayDraft, { do: 'repeat' | 'link' }> => d.do === 'repeat' || d.do === 'link';
   function look(d: PayDraft): readonly PayProblem[] {
     const all: PayProblem[] = [],
       here = valueOf(now.read()),
@@ -645,15 +701,16 @@ export function createPay(deps: PayDeps): Pay {
     // Before any amount, and alone: no other one goes either.
     if (here?.stopped) return [{ field: 'account', words: STOPPED, weight: 'stops' }];
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
-    else if (here?.brought) all.push({ field: 'account', words: otherOpen(here.brought), weight: 'stops' });
+    else if (here?.cant) all.push({ field: 'account', words: here.cant, weight: 'stops' });
+    else if (here?.brought && isOnlyOurs(d)) all.push({ field: 'account', words: onlyOurs(d.do), weight: 'stops' });
     if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
         field: 'amount',
         words:
           most === '0'
-            ? 'There are no dollars in your wallet.'
+            ? `There are no dollars in ${here?.brought ?? 'your wallet'}.`
             : inWallet.read() === most
-              ? `Your wallet has ${dollars(most)}.`
+              ? `${here?.brought ?? 'Your wallet'} has ${dollars(most)}.`
               : `You can pay with ${dollars(most)} now, your savings included.`,
         weight: 'stops',
       });
@@ -762,7 +819,7 @@ export function createPay(deps: PayDeps): Pay {
     const first = lacks(d) === null ? {} : { savingsFirst: true };
     if (d.do === 'answer')
       return mapped(
-        await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, { ...(saw ? { sawChange: saw } : {}), ...first }),
+        await post(paymentToSignSchema, `/v1/payments/${d.item}/words`, { ...(saw ? { sawChange: saw } : {}), ...first, ...fromHere() }),
         made.payment,
       );
     const id = idFor(user, d),
@@ -777,7 +834,7 @@ export function createPay(deps: PayDeps): Pay {
     }
     const to = { ...base, to: d.to.handle, ...(saw ? { sawChange: saw } : {}) };
     return d.do === 'pay'
-      ? makeAt('/v1/sends', { ...to, ...(d.supplier ? { supplier: true } : {}) })
+      ? makeAt('/v1/sends', { ...to, ...(d.supplier ? { supplier: true } : {}), ...fromHere() })
       : makeAt('/v1/repeats', { ...to, every: d.every, times: d.times });
   }
   /** The same call again gives the same answer. */
@@ -846,8 +903,13 @@ export function createPay(deps: PayDeps): Pay {
       address = deps.address.read(),
       stands = valueOf(standing.read());
     if (user === null) return no('next.signed_out', 'Sign in first.');
-    if (address === null) return no('next.no_wallet', 'Open your wallet first.');
+    if (address === null) return shutNow((one) => one.read()) ? isOther() : no('next.no_wallet', 'Open your wallet first.');
     if (!stands) return no('next.pay_away', AWAY);
+    const name = nameNow((one) => one.read()),
+      from = name === null ? null : address;
+    if (name !== null && isOnlyOurs(d)) return no('next.only_ours', `${onlyOurs(d.do)} Nothing was sent.`);
+    /** Another person, or another wallet of theirs, since they pressed. */
+    const moved = (): Refused | null => (userId.read() !== user ? OTHER : deps.address.read() !== address ? isOther() : null);
     let to = 'to' in d ? d.to : null;
     // What stood in front of them when they pressed.
     const asked = d.do === 'answer' ? find(d.item) : null;
@@ -856,9 +918,33 @@ export function createPay(deps: PayDeps): Pay {
     const takes = totalOf(d),
       aside = isAside(d),
       helps = lacks(d) !== null,
-      reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
-      split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
+      readNow = () => call(overviewSchema, 'GET', pathOf(from));
+    let reads = d.do === 'link' && !helps ? null : readNow();
+    const split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
     let one = await make(user, d, to?.saw);
+    // The first time it signs twice: that this wallet is theirs, and then the payment.
+    if (!one.ok && one.code === 'personal_pay.not_your_wallet' && from !== null && name !== null && deps.connect && !moved()) {
+      const stands = await deps.connect(from);
+      const other = moved();
+      if (other) return other;
+      if (!stands.ok) return no('next.not_connected', `${stands.detail ?? `${name} wasn’t connected.`} Nothing was sent.`);
+      again();
+      reads = readNow();
+      one = await make(user, d, to?.saw);
+    }
+    // The same form was made for another wallet before. Confirmed there, it is that payment and never a second one.
+    if (!one.ok && one.code === 'personal_pay.id_used' && d.do === 'pay') {
+      const id = idFor(user, d),
+        was = await readOne('payments', id);
+      if (userId.read() !== user) return OTHER;
+      if ((was.ok && was.data) || waitingFor(id)) {
+        if (was.ok) note(user, was.data);
+        again();
+        return no('next.signed_before', onceFrom);
+      }
+      // Nobody signed it: the service drops it, unless a signature has come in since, and then it is made for the wallet that is open.
+      if (was.ok && (await post(outcomeSchema, `/v1/reviews/${id}/leave`)).ok && !moved()) one = await make(user, d, to?.saw);
+    }
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
       const is = d.do === 'answer' ? await asker(d.item) : to && (await lookUp(to.handle));
@@ -867,11 +953,13 @@ export function createPay(deps: PayDeps): Pay {
         one = await make(user, to ? ({ ...d, to } as PayDraft) : d, is.saw);
       }
     }
-    if (userId.read() !== user) return OTHER;
+    const since = moved();
+    if (since) return since;
     if (!one.ok) return refusalOf(one);
     const m = one.data,
-      list = await reads;
-    if (userId.read() !== user) return OTHER;
+      list = await reads,
+      later = moved();
+    if (later) return later;
     if (d.do !== 'answer') keepMade({ id: m.id, ends: m.ends });
     const wrong =
       (await m.wrong({ from: address, chainId: stands.chainId, token: stands.token })) ??
@@ -911,7 +999,8 @@ export function createPay(deps: PayDeps): Pay {
       );
     }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
-      free = inWallet.read(),
+      // One that was connected a moment ago stands in no reading yet.
+      free = from === null ? inWallet.read() : list?.ok ? freeOf(list.data, (x) => x.read(), null) : null,
       most = free !== null && aside ? str(sumOf([dec(free)!, dec(m.amount)!])) : free,
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
       after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
@@ -921,6 +1010,7 @@ export function createPay(deps: PayDeps): Pay {
       to: who,
       ...(who === null && m.once ? { once: m.once } : {}),
       amount: m.amount,
+      ...(name === null ? {} : { from: name }),
       note: m.note,
       fee: '0',
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
@@ -934,6 +1024,7 @@ export function createPay(deps: PayDeps): Pay {
     } as PayReviewed;
     sealed.set(result, {
       user,
+      address,
       kind: m.kind,
       at: m.at,
       toSign: m.toSign,
@@ -948,10 +1039,11 @@ export function createPay(deps: PayDeps): Pay {
   const standing = live(whose, (get) => map(overview(get), (o) => o.standing));
 
   // ---- signing, and what comes of it
-  async function signAll(all: readonly ToSign[], user: string): Promise<Signed[] | Refused> {
+  async function signAll(all: readonly ToSign[], user: string, address: string): Promise<Signed[] | Refused> {
     const done: Signed[] = [];
     for (const { id, typedData } of all) {
       if (userId.read() !== user) return OTHER;
+      if (deps.address.read() !== address) return isOther();
       const answer = await deps.sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
@@ -1017,7 +1109,8 @@ export function createPay(deps: PayDeps): Pay {
     if (userId.read() !== s.user) return refuse(OTHER);
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
-    if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return resend(s.user, open);
+    if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return dropsOld(s, await resend(s.user, open));
+    if (deps.address.read() !== s.address) return refuse(isOther());
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'Review expired. Nothing was sent. Review it again.'));
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Accept the change first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))
@@ -1032,8 +1125,8 @@ export function createPay(deps: PayDeps): Pay {
     if (r.to || r.draft.do !== 'answer') {
       const now =
         r.draft.do === 'answer'
-          ? await call(overviewSchema, 'GET', '/v1/overview')
-          : await post(overviewSchema, `/v1/reviews/${r.id}/pressed`);
+          ? await call(overviewSchema, 'GET', pathOf(r.from ? s.address : null))
+          : await post(overviewSchema, `/v1/reviews/${r.id}/pressed`, r.from ? { from: s.address } : {});
       if (userId.read() !== s.user) return refuse(OTHER);
       if (!now.ok)
         return refuse(
@@ -1056,11 +1149,11 @@ export function createPay(deps: PayDeps): Pay {
       if (short) return refuse(short);
     }
     if (!s.signed) {
-      const signed = await signAll(s.toSign, s.user);
+      const signed = await signAll(s.toSign, s.user, s.address);
       if ('refused' in signed) return refuse(signed);
       s.signed = signed;
     }
-    return deliver(s.user, {
+    const outcome = await deliver(s.user, {
       kind: s.kind,
       id: r.id,
       at: s.at,
@@ -1071,10 +1164,16 @@ export function createPay(deps: PayDeps): Pay {
       ends: r.ends,
       ...(r.draft.do === 'repeat' ? { every: r.draft.every } : {}),
       signatures: s.signed,
+      ...(r.from ? { from: s.address } : {}),
       ...(s.heldAt === null ? {} : { payNow: true as const }),
       made: s.made && { ...s.made, words: wordsOf(s.toSign) },
     });
+    return dropsOld(s, outcome);
   }
+  const dropsOld = (s: Sealed, outcome: PayOutcome): PayOutcome => {
+    if (outcome.result === 'refused' && UNSTANDS.has(outcome.code)) s.signed = null;
+    return outcome;
+  };
   const refuse = (x: Refused): PayOutcome => ({ result: 'refused', code: x.refused, words: x.words });
   const wordsOf = (all: readonly ToSign[]): string => keccak256Text(JSON.stringify(all));
   const waitingFor = (id: string): Waiting | undefined => valueOf(deps.waits.read())?.find((w) => w.id === id);
@@ -1129,8 +1228,18 @@ export function createPay(deps: PayDeps): Pay {
     return nobodyKnows(w);
   }
   const found = async (user: string, w: Waiting): Promise<PayOutcome> => {
-    const its = await readOne(w.kind, w.at);
-    return userId.read() === user ? arrived(user, w, its.ok ? its.data : null) : refuse(OTHER);
+    const its = await readAny(w.kind, w.at);
+    if (userId.read() !== user) return refuse(OTHER);
+    const item = its.ok ? its.data : null,
+      isIn: boolean = signedIn(item);
+    // It had the signature and threw it away since: nothing of it goes.
+    if (item?.heldBack && !isIn) {
+      drop(w.id);
+      note(user, item);
+      again();
+      return refuse(no('personal_pay.held_back', item.heldFor ? GONE_SINCE : FROZEN_SINCE));
+    }
+    return arrived(user, w, isIn ? item : null);
   };
   /** The same request as the first time. It goes out only once the service has said that it hasn't got the first one. */
   async function resend(user: string, w: Waiting): Promise<PayOutcome> {
@@ -1255,8 +1364,12 @@ export function createPay(deps: PayDeps): Pay {
         ? await wrongTakeBack(asked.data.toSign, { ...own, number: await numberHere(link, own) })
         : await wrongStop(asked.data.toSign, partsOf(id), { ...own, person: user });
     if (userId.read() !== user) return OTHER;
+    // Only the wallet that pays it can stop it, and everything else of it fits.
+    const payer = link ? undefined : asked.data.toSign[0]?.typedData.message['authorizer'];
+    if (wrong && payer && !(await wrongStop(asked.data.toSign, partsOf(id), { ...own, from: payer, person: user })))
+      return no('next.pay_differs', `${payer.slice(0, 6)}…${payer.slice(-4)} pays this one. Open that wallet to stop it. Nothing changed.`);
     if (wrong) return no('next.pay_differs', wrong);
-    const signatures = await signAll(asked.data.toSign, user);
+    const signatures = await signAll(asked.data.toSign, user, from);
     if ('refused' in signatures)
       return no(
         signatures.refused,

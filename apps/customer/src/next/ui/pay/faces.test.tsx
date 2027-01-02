@@ -1010,7 +1010,9 @@ test.each([
   const why = 'Pay only uses your INTAFACED wallet, and MetaMask is open.',
     times = () => box.textContent!.split(why).length - 1,
     plug = (most: string | null, problems: ReturnType<Pay['look']> = []) =>
-      plugOf(payOf({ now: live({ most, off: null, links: true, brought: 'MetaMask' }), look: () => problems, find: async () => ana }));
+      plugOf(
+        payOf({ now: live({ most, off: null, links: true, brought: 'MetaMask', cant: why }), look: () => problems, find: async () => ana }),
+      );
   for (const most of ['0', null]) {
     await show(plug(most), <Fragment key={String(most)}>{form({})}</Fragment>);
     expect(times()).toBe(1);
@@ -1024,6 +1026,20 @@ test.each([
   await vi.waitFor(() => expect(box.textContent).toContain(why));
   expect(times()).toBe(1);
   expect(box.textContent).not.toContain('Bring $');
+});
+
+// Catches: the wallet we made named over dollars that leave MetaMask, and a repeat offered that MetaMask can't sign.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a wallet they brought that pays says what lies in it, on %s', async (_face, form) => {
+  const plug = (more: object) =>
+    plugOf(payOf({ now: live({ most: '50', off: null, links: false, brought: 'MetaMask', ...more }), find: async () => ana }));
+  await show(plug({}), form({}));
+  expect(box.textContent).toContain('$50.00 in MetaMask');
+  expect(box.textContent).not.toContain('Every week');
+  await show(plug({ connects: true }), <Fragment key="first">{form({})}</Fragment>);
+  expect(box.textContent).toContain('$50.00 in MetaMask. MetaMask asks twice the first time: to connect it, and to pay.');
 });
 
 // Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.

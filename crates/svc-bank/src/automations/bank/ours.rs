@@ -2,7 +2,7 @@
 use super::{DAY, Deps, Refusal, pg, with};
 use service_kit::time::Instant;
 
-/// Everything together costs at most this many percent more than the rupiah do at the partner's rate.
+/// Everything together costs at most this many percent more than the rupiah do at the partner's rate, and at the market's.
 const MOST: i128 = 2;
 /// Cents a calendar month, in Jakarta's time, on which we take nothing from somebody who trades here.
 const FREE: i64 = 30_000;
@@ -16,7 +16,7 @@ const USED: &str = "
 SELECT COALESCE(sum(p.debit-CASE WHEN s.back_ms IS NOT NULL THEN p.debit ELSE
     (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) END),0)::int8
 FROM bank.shop_payments s JOIN bank.bank_plans p ON p.id=s.plan JOIN bank.bank_orders o ON o.plan=p.id
-WHERE s.user_id=$1 AND o.stage NOT IN ('cancelled','returned','stopped') AND o.due_ms>=floor(extract(epoch FROM
+WHERE s.user_id=$1 AND NOT bank.never_paid(o.stage) AND o.due_ms>=floor(extract(epoch FROM
     date_trunc('month',to_timestamp($2::int8/1000.0) AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')*1000)::int8";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,9 +26,13 @@ pub(super) struct Ours {
     pub free: Option<i64>,
 }
 
-/// Rounded down, and nothing where the partner's own rounding has used it up.
-fn most(cost: i64, minor: i64, per_dollar: i64) -> i64 {
-    let cap = i128::from(minor) * (100 + MOST) / i128::from(per_dollar.max(1));
+/// Whether so many cents for so many rupiah are more than that. `rate`: hundredths of a rupiah for a dollar, `times` over.
+pub(super) fn over((cost, minor): (i64, i64), rate: i128, times: i128) -> bool {
+    i128::from(cost) * rate > i128::from(minor) * (100 + MOST) * 100 * times
+}
+/// `rate`: hundredths of a rupiah for a dollar. Rounded down, and nothing where the partner's own rounding has used it up.
+fn most(cost: i64, minor: i64, rate: i64) -> i64 {
+    let cap = i128::from(minor) * (100 + MOST) * 100 / i128::from(rate.max(1));
     i64::try_from(cap - i128::from(cost)).unwrap_or(0).max(0)
 }
 /// Only on what goes beyond the free part, rounded down.
@@ -42,11 +46,11 @@ fn beyond(ours: i64, cost: i64, free: i64) -> i64 {
 pub(super) fn of(
     d: &Deps<'_>,
     user: &str,
-    (cost, minor, per_dollar): (i64, i64, i64),
+    (cost, minor, rate): (i64, i64, i64),
     plan: Option<&str>,
     may: bool,
 ) -> Result<Ours, Refusal> {
-    let most = most(cost, minor, per_dollar);
+    let most = most(cost, minor, rate);
     with(d.store(), |c| {
         if let Some(plan) = plan
             && let Some(row) = c
@@ -136,12 +140,14 @@ mod tests {
     #[test]
     fn the_total_is_never_more_than_two_percent_over_the_rate() {
         // Rp 45,000 at 18,522 are $2.4295…: the partner asks for $2.43, and $2.478… is the most it may be.
-        assert_eq!(most(243, 45_000, 18_522), 4);
+        assert_eq!(most(243, 45_000, 1_852_200), 4);
+        // The market gives more rupiah for a dollar than the partner says, so less is left for us.
+        assert_eq!(most(243, 45_000, 1_861_400), 3);
         // The partner's rounding has used up what two percent of a small price are.
-        assert_eq!(most(27, 5_000, 18_522), 0);
+        assert_eq!(most(27, 5_000, 1_852_200), 0);
         for minor in (1..=3_000_000).step_by(977) {
             let cost = (minor * 100 + 18_521) / 18_522;
-            let total = cost + most(cost, minor, 18_522);
+            let total = cost + most(cost, minor, 1_852_200);
             assert!(total == cost || total * 18_522 <= minor * 102, "{minor}");
         }
     }

@@ -10,7 +10,7 @@ import { chainUnavailable, Refusal } from '../errors.js';
 import { chainPayoutId, newCode, newId, sha256 } from '../ids.js';
 import { stopPoint } from '../stop-point.js';
 import { iso, jsonOf, one, transact, type Db } from '../store/db.js';
-import { firmById, type FirmRow, type KeyHolder, stillHolds } from './firms.js';
+import { firmById, type FirmRow, type Holder, type KeyHolder, stillHolds } from './firms.js';
 import { sameRequest, type Keyed } from './idempotency.js';
 import {
   checkList,
@@ -49,6 +49,9 @@ export interface PayoutRow {
   retry_of: string | null;
   request_hash: string;
   created_at: Date;
+  withdrawn_at: Date | null;
+  /** In the app: whose account was frozen after they had signed it, so that it was withdrawn. The other person never hears it. */
+  stopped_by: 'firm' | 'second' | null;
 }
 export interface VersionRow {
   payout_id: string;
@@ -98,7 +101,7 @@ export const linesOf = async (db: Db, id: string, version: number): Promise<Line
  * What a key that only prepares may read: the payouts it made, and those that pay people again who came back from one of these, however
  * often. Whoever made the first list has to be able to see that somebody was paid in the end.
  */
-export const preparedBy = (db: Db, keyId: string) => db`id IN (
+export const preparedBy = (db: Db, keyId: string | null) => db`id IN (
   WITH RECURSIVE mine AS (
     SELECT id FROM payouts WHERE made_with = ${keyId} UNION SELECT r.id FROM payouts r JOIN mine ON r.retry_of = mine.id
   ) SELECT id FROM mine)`;
@@ -106,7 +109,7 @@ export const preparedBy = (db: Db, keyId: string) => db`id IN (
 /** A payout this key may see. */
 export async function own(
   db: Db,
-  { holder, id, lock = false }: { holder: KeyHolder; id: string; lock?: boolean | undefined },
+  { holder, id, lock = false }: { holder: Holder; id: string; lock?: boolean | undefined },
 ): Promise<PayoutRow> {
   const [row] = await db<PayoutRow[]>`
     SELECT * FROM payouts WHERE id = ${id} AND firm_id = ${holder.firmId} ${holder.onlyPrepare ? db`AND ${preparedBy(db, holder.keyId)}` : db``}
@@ -126,6 +129,7 @@ export function termsOf(
     chainPayoutId: payout.chain_payout_id,
     secondApprover: version.second_approver,
     validBefore: version.valid_before,
+    dollar: app.chain.dollar,
   };
 }
 
@@ -249,6 +253,7 @@ async function check(
     SELECT list_hash, title FROM (${others}) a WHERE list_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1000`;
   return checkList(lines, {
     firmWallet: firm.wallet,
+    token: app.chain.dollar.address,
     contract: app.chain.contract,
     maxPeople: limits.people,
     maxPerPerson: least(limits.perPerson, firm.max_per_person),
@@ -374,7 +379,7 @@ interface NewPayout {
   readonly keyed: Keyed;
   readonly retryOf: string | null;
 }
-async function store(app: App, holder: KeyHolder, input: NewPayout): Promise<string> {
+async function store(app: App, holder: Holder, input: NewPayout): Promise<string> {
   const find = async (db: Db): Promise<string | null> => {
     const [known] = await db<{ id: string; request_hash: string }[]>`
       SELECT id, request_hash FROM payouts WHERE firm_id = ${holder.firmId} AND idempotency_key = ${input.keyed.key}`;
@@ -416,7 +421,7 @@ async function store(app: App, holder: KeyHolder, input: NewPayout): Promise<str
 
 export async function createPayout(
   app: App,
-  { holder, keyed, input }: { holder: KeyHolder; keyed: Keyed; input: { title: string; list: ListInput } },
+  { holder, keyed, input }: { holder: Holder; keyed: Keyed; input: { title: string; list: ListInput } },
 ): Promise<string> {
   const what = `${holder.firmId} ${keyed.key}`;
   making.set(what, (making.get(what) ?? 0) + 1);
@@ -435,7 +440,7 @@ export async function createPayout(
  * The firm replaced its program's key: whoever sends the same request again, word for word, goes on with its payout. Only when the key that
  * made it is over, and never when a person or a full key did: the approval link goes with it.
  */
-async function takeOver(app: App, holder: KeyHolder, id: string): Promise<void> {
+async function takeOver(app: App, holder: Holder, id: string): Promise<void> {
   await app.sql`
     UPDATE payouts p SET made_with = ${holder.keyId} FROM firm_keys k
     WHERE p.id = ${id} AND k.id = p.made_with AND k.scope = 'prepare' AND (k.revoked_at IS NOT NULL OR k.expires_at <= now())`;
@@ -473,7 +478,7 @@ const MOST_VERSIONS = 100;
 
 export async function changeList(
   app: App,
-  { holder, id, input }: { holder: KeyHolder; id: string; input: { version: number; list: ListInput } },
+  { holder, id, input }: { holder: Holder; id: string; input: { version: number; list: ListInput } },
 ): Promise<void> {
   const lines = readList(input.list);
   const seen = await own(app.sql, { holder, id });
@@ -518,7 +523,7 @@ export async function requestApproval(
     holder,
     id,
     input,
-  }: { holder: KeyHolder; id: string; input: { version: number; acceptWarnings: number; payAgainFor?: string | undefined } },
+  }: { holder: Holder; id: string; input: { version: number; acceptWarnings: number; payAgainFor?: string | undefined } },
 ) {
   const seen = await own(app.sql, { holder, id });
   await notPaidMeanwhile(app, seen);
@@ -610,7 +615,7 @@ export async function requestApproval(
   stopPoint('request.stored');
 }
 
-export async function withdraw(app: App, holder: KeyHolder, id: string): Promise<void> {
+export async function withdraw(app: App, holder: Holder, id: string): Promise<void> {
   const seen = await own(app.sql, { holder, id });
   // Somebody else may have sent it, and the logs have not shown it. The contract knows. When it does not answer, stopping goes first.
   const paid = (await paidMeanwhile(app, seen, async () => (await readCursor(app.sql))?.head)) === true;
@@ -631,13 +636,13 @@ export async function withdraw(app: App, holder: KeyHolder, id: string): Promise
   if (!stopped) throw alreadySent('It can no longer be stopped.');
 }
 /**
- * Goes on with a withdrawn payout: the same list as a new version, which nobody has approved. What was signed for it before may still be used, and
+ * Goes on with a payout that was withdrawn, or whose approval ran out: the same list as a new version, which nobody has approved. What was signed for it before may still be used, and
  * the contract pays a payout once, whichever of its lists comes. So it needs no wait, where a new payout for the same thing does.
  */
-export async function takeUp(app: App, holder: KeyHolder, id: string): Promise<void> {
+export async function takeUp(app: App, holder: Holder, id: string): Promise<void> {
   const seen = await own(app.sql, { holder, id });
   await notStopped(app.sql);
-  await notPaidMeanwhile(app, seen, ['withdrawn']);
+  await notPaidMeanwhile(app, seen, ['withdrawn', 'expired']);
   const lines = (await linesOf(app.sql, id, seen.version)).map(asRead);
   const firm = await firmById(app.sql, holder.firmId);
   const chain = await askChain(app, firm, lines);
@@ -647,11 +652,12 @@ export async function takeUp(app: App, holder: KeyHolder, id: string): Promise<v
     // Pressed twice, or in two tabs.
     if (payout.state === 'draft' && payout.version > 1) return;
     if (payout.state === 'closed') throw notNow('This payout is over for good. Make a new one.');
-    if (payout.state !== 'withdrawn' || payout.version !== seen.version) throw notNow('This payout is not withdrawn.');
+    if ((payout.state !== 'withdrawn' && payout.state !== 'expired') || payout.version !== seen.version)
+      throw notNow('This payout is still going on, or paid.');
     if (payout.version >= MOST_VERSIONS) throw notNow(`This list was changed ${MOST_VERSIONS} times. Make a new payout.`);
     const version = payout.version + 1;
     await storeVersion(tx, { payoutId: id, version, lines, checked: await check(app, { tx, firm, payoutId: id, lines, chain }) });
-    await tx`UPDATE payouts SET version = ${version}, withdrawn_at = NULL WHERE id = ${id}`;
+    await tx`UPDATE payouts SET version = ${version}, withdrawn_at = NULL, stopped_by = NULL WHERE id = ${id}`;
     await settle(app, tx, { ids: [id] });
   });
 }
@@ -693,7 +699,7 @@ async function lookFor(app: App, tx: Db, id: string): Promise<void> {
 }
 
 /** A new payout with the lines that came back. There is one for each payout, however often it is asked for, until it is withdrawn. */
-export async function retryReturned(app: App, holder: KeyHolder, id: string): Promise<string> {
+export async function retryReturned(app: App, holder: Holder, id: string): Promise<string> {
   const payout = await own(app.sql, { holder, id });
   const earlier = await app.sql<{ id: string; state: PayoutState }[]>`SELECT id, state FROM payouts WHERE retry_of = ${id}`;
   const open = earlier.find((e) => e.state !== 'closed');

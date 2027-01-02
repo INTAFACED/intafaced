@@ -157,6 +157,10 @@ export const en = {
   'notify.identity.security.recovery_codes_renewed.title': 'New recovery codes made',
   'notify.identity.security.passkey_added.title': 'Passkey added',
   'notify.identity.security.passkey_removed.title': 'Passkey removed',
+  'notify.identity.security.signin_method_added.title': 'Sign-in method added',
+  'notify.identity.security.signin_method_removed.title': 'Sign-in method removed',
+  'notify.identity.security.passkey_step_on.title': 'Passkey asked for at sign-in',
+  'notify.identity.security.passkey_step_off.title': 'Passkey no longer asked for at sign-in',
   'notify.identity.security.password_changed.title': 'Password changed',
   'notify.identity.security.password_changed.body':
     'The password of your account was changed. If this was not you, reset it now, open Security, sign out everywhere and contact Support.',
@@ -410,6 +414,25 @@ export const en = {
   'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
   'notify.trade.urgent.unwatched.body_loan':
     'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.walk_away.opened.title': '{coin} opened without a stop loss',
+  'notify.trade.urgent.walk_away.opened.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.opened.body': 'This changed after you walked away: a {coin} {side} is open, and no stop loss covers it.',
+  'notify.trade.urgent.walk_away.opened.body_part':
+    'Your {coin} {side} has grown since you walked away. Its stop loss covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.stop_gone.title': '{coin} has no stop loss anymore',
+  'notify.trade.urgent.walk_away.stop_gone.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.stop_gone.body': 'Your {coin} {side} had a stop loss when you walked away. No stop loss covers it now.',
+  'notify.trade.urgent.walk_away.stop_gone.body_part':
+    'Your {coin} {side} was fully covered when you walked away. Its stop loss covers {coveredShare} of it now.',
+  'notify.trade.urgent.walk_away.stuck.title': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.title_part': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.body': 'The stop loss fired and couldn’t close your whole {coin} {side}. The rest is still open.',
+  'notify.trade.urgent.walk_away.stuck.body_part':
+    'A stop loss fired and couldn’t close its part of your {coin} {side}. Another still covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.larger.title': 'Your worst case is larger',
+  'notify.trade.urgent.walk_away.larger.body': 'Your stops can lose ${cost} more than when you walked away. Most of it is {coin}.',
+  'notify.trade.urgent.walk_away.several.title': 'Several trades aren’t fully covered',
+  'notify.trade.urgent.walk_away.several.body': 'This changed after you walked away: no stop loss covers all of {coins}.',
   'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
   'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
   'notify.trade.urgent.loan.body':
@@ -540,12 +563,22 @@ export const en = {
     'From {holdsFrom} (UTC) there is no limit for a day. If this wasn’t you, keep the old limit and freeze your account.',
   'notify.money.guard.payments_on.title': 'Payments from your wallet go again',
   'notify.money.guard.payments_on.body': 'You had stopped them. If this wasn’t you, stop them again and freeze your account.',
+  'notify.money.guard.paid_into_asked.title': 'Your sales go to another wallet from {holdsFrom} (UTC)',
+  'notify.money.guard.paid_into_asked.body':
+    'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.',
+  'notify.money.guard.paid_into_counts.title': 'Your sales go to another wallet now',
+  'notify.money.guard.paid_into_counts.body':
+    'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.',
+  'notify.money.guard.links_paused.title': 'Your payment links are paused',
+  'notify.money.guard.links_paused.body': 'Nobody can pay you by them until you resume them. If this wasn’t you, freeze your account.',
   'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.body':
     '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',
+  'notify.bank.shop_refund_asked.title': 'A cashier asks for a refund',
+  'notify.bank.shop_refund_asked.body': '{cashier} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.',
   'notify.bank.bill_missed.title': 'A scheduled bill didn’t go out',
   'notify.bank.bill_missed.now.title': 'A bank payment didn’t go out',
   'notify.bank.bill_missed.body': 'Check the payment.',

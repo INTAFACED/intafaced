@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Draft, Known, Live, Order, Plug, Position, Trail } from '../plug.ts';
 import { undoOf } from './command/did.ts';
 import { coverAll } from './cover.ts';
+import { plain } from './dec.ts';
+import { trailBehind, trailShown } from './trail.ts';
 
 const live = <T>(value: T): Live<T> => ({
   read: (): Known<T> => ({ is: 'known', value, at: 0 }),
@@ -53,5 +55,15 @@ describe('what puts a stop back lets it follow again', () => {
     expect(coverAll(held)).toBeNull();
     const still: Position = { ...held, stop: held.stop && { ...held.stop, trail: undefined } };
     expect(coverAll(still)).toMatchObject({ do: 'protect', stop: '98' });
+  });
+});
+
+// Catches: an emptied distance in dollars taking the whole desk with it. Found by Bombadil.
+describe('a trailing distance in dollars while somebody types it', () => {
+  const money = (x: string): string => `$${plain(x)}`;
+  it('stands as it is written until it is an amount', () => {
+    for (const away of ['', 'h', '12,5168.3', '1e5']) expect(() => trailBehind({ by: 'price', away }, 'long', money)).not.toThrow();
+    expect(trailShown({ by: 'price', away: '' }, money)).toBe('–');
+    expect(trailShown({ by: 'price', away: '150.50' }, money)).toBe('$150.5');
   });
 });

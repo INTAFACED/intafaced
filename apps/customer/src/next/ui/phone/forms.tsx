@@ -16,6 +16,7 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
+import { WithStop } from '../first/with-stop.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
@@ -184,13 +185,18 @@ const nearer =
   };
 
 // ---------------------------------------------------------------- the pieces
+/** Over an order that reaches nobody's account. */
+export const InReplay = (): JSX.Element | null => (usePlug().replayAt === undefined ? null : <i className="in-replay">Replay</i>);
 export function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: string; market?: MarketId | null }): JSX.Element {
   return (
     <div className="c-head f-head">
       <span className="c-face">{face}</span>
       <span className="c-name">
         <b>{name}</b>
-        <small>{sub}</small>
+        <small>
+          <InReplay />
+          {sub}
+        </small>
       </span>
       {market ? (
         <span className="c-price">
@@ -1013,7 +1019,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       <div ref={body} className="sh-body" data-loss={byLoss || asksWorth ? (simple ? 'simple' : 'details') : undefined}>
         <Top
           face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
-          name={`${up ? 'Long' : 'Short'} ${a?.name ?? id}`}
+          name={`${up ? (begins ? 'Buy' : 'Long') : 'Short'} ${a?.name ?? id}`}
           sub={[
             less
               ? part === '1'
@@ -1558,6 +1564,7 @@ export function SwapForm({
         </div>
         <Say of={trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        {buys ? <WithStop a={a} go={(to) => open(to, at)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar
@@ -2144,7 +2151,7 @@ export function MarginForm({
                 {gets(own.before.free)}
                 {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
-              {adds ? null : <Fact name="Minimum margin">{cash(own.keeps)}</Fact>}
+              {adds ? null : <Fact name="Minimum margin">{costs(own.keeps)}</Fact>}
             </>
           ) : null}
         </div>

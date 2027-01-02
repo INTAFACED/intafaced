@@ -36,6 +36,10 @@ function world() {
     submits: 0,
     way: 'open' as 'open' | 'cut before' | 'cut after' | 'exchange silent',
     settle: true,
+    /** Until then the exchange's list of orders lags: it took the order, and asked by its name it knows none. */
+    shownFrom: 0,
+    /** What the exchange's own reply to an order says of it is handed on, also while its list lags. */
+    saysFilled: false,
     /** It went to an exchange that our service no longer has. */
     former: false,
     reads: true,
@@ -67,6 +71,7 @@ function world() {
     declines: false,
     /** What a browser says when the file that signs doesn't come. */
     gone: null as string | null,
+    goneAfter: null as { submits: number; why: string } | null,
     closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
@@ -153,7 +158,14 @@ function world() {
   });
   const answer = (key: string) => {
     const legs = legsOf(prepared.get(key)!.intent);
-    const taken = (intent: Intent) => ({ definite: true, accepted: true, venueRef: '1', order: orderOf(intent), asOf: stamp() });
+    const shown = (intent: Intent) => Date.now() >= state.shownFrom || (state.saysFilled && !intent.trigger);
+    const taken = (intent: Intent) => ({
+      definite: true,
+      accepted: true,
+      venueRef: '1',
+      order: shown(intent) ? orderOf(intent) : null,
+      asOf: stamp(),
+    });
     const turnedDown = {
       definite: true,
       accepted: false,
@@ -249,6 +261,7 @@ function world() {
     preview: vi.fn(async () => (state.preview ? { ok: false as const, reason: 'refused' as const, ...state.preview } : as({}))),
     orderByClientId: vi.fn(async (_owner: string, id: string) => {
       if (!state.settle) return lost;
+      if (Date.now() < state.shownFrom) return as(null);
       const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
       // It knows the stop and the target it took along with an order by their own names too.
       const along = [...prepared.values()].flatMap((one) => (one.accepted && !state.stopRefused ? legsOf(one.intent).slice(1) : []));
@@ -381,6 +394,7 @@ function world() {
     venue,
     sign: async () => {
       if (state.gone) throw new TypeError(state.gone);
+      if (state.goneAfter && state.submits >= state.goneAfter.submits) throw new TypeError(state.goneAfter.why);
       return state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' };
     },
     connect: async () => ({ ok: true }),
@@ -586,6 +600,35 @@ describe('an answer that is missing', () => {
     expect(w.state.submits).toBe(1);
     stop();
   });
+
+  // Catches: two orders of 2 January 2027 that the exchange had filled at once and showed seconds later. The screen said "no answer yet" of a trade that was
+  // open, and after a minute that its stop was missing, because a list that lagged showed neither.
+  it.each([12_000, 90_000])(
+    'says what filled while the list of the exchange lags %s ms, sends nothing twice and ends with it',
+    async (lag) => {
+      const w = world();
+      const tab = w.tab();
+      const stop = startIn(tab);
+      const made = await reviewed(tab);
+      w.state.shownFrom = Date.now() + lag;
+      w.state.saysFilled = true;
+      const sent = tab.send(made);
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(await sent).toMatchObject({
+        result: 'unanswered',
+        words: "Bought 0.5 ETH at 3,000. The stop loss at 2,900 isn't confirmed yet: we are asking the exchange. Don't send it again.",
+      });
+      for (const one of [tab, w.tab()]) expect(await one.review(buy())).toMatchObject({ refused: 'next.held' });
+      await vi.advanceTimersByTimeAsync(lag - 8_000);
+      expect(tab.told.read()).toMatchObject({ value: [] });
+      expect(tab.holds.read()).toMatchObject({ value: [{ market: 'ETH-PERP' }] });
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(tab.holds.read()).toMatchObject({ value: [] });
+      expect(tab.told.read()).toMatchObject({ value: [{ whole: true, words: expect.stringContaining('bought 0.5 of 0.5 ETH at 3,000') }] });
+      expect(w.state.submits).toBe(1);
+      stop();
+    },
+  );
 
   // Catches: "We are asking the exchange" for days, about an order at an exchange that we took off (#19076).
   it('at an exchange that is gone: says that nobody can find out, and lets the market go without sending anything again', async () => {
@@ -1480,6 +1523,21 @@ it('never calls an order accepted that was refused, and tells what went through 
   expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*Set ETH leverage to 10×/) });
   expect(w.state.submits).toBe(2);
   expect(w.state.position).toBeNull();
+});
+
+// Catches: "nothing was sent" over a press whose first step had already changed the account, because the file of the next step was gone.
+it('never says that nothing was sent when a file is missing after a step went through (money)', async () => {
+  const w = world();
+  const tab = w.tab();
+  w.state.goneAfter = { submits: 1, why: 'error loading dynamically imported module: https://x.test/assets/accounts-a.js' };
+  const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
+  expect(w.state.submits).toBe(1);
+  expect(answer).toMatchObject({
+    result: 'refused',
+    code: 'next.broke_part_way',
+    words: expect.stringMatching(/the rest wasn’t sent.*did go through.*Set ETH leverage to 10×/),
+  });
+  expect(JSON.stringify(answer)).not.toMatch(/nothing was sent/i);
 });
 
 describe('the margin an order names', () => {

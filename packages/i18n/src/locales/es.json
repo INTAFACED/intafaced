@@ -11,6 +11,12 @@
     "notify.ledger.freeze.set.title": "Registros en pausa",
     "notify.ledger.freeze.set.body": "Los nuevos registros están en pausa en toda la plataforma. Los saldos existentes no cambian. Publicaremos aquí cuando termine la pausa.",
     "notify.ledger.freeze.cleared.title": "Registros reanudados",
-    "notify.ledger.freeze.cleared.body": "Los registros funcionan de nuevo. El aviso de pausa anterior permanece en tu historial."
+    "notify.ledger.freeze.cleared.body": "Los registros funcionan de nuevo. El aviso de pausa anterior permanece en tu historial.",
+    "notify.money.guard.paid_into_asked.title": "Tus ventas irán a otra billetera desde el {holdsFrom} (UTC)",
+    "notify.money.guard.paid_into_asked.body": "Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.",
+    "notify.money.guard.paid_into_counts.title": "Tus ventas van ahora a otra billetera",
+    "notify.money.guard.paid_into_counts.body": "Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.",
+    "notify.money.guard.links_paused.title": "Tus enlaces de pago están en pausa",
+    "notify.money.guard.links_paused.body": "Nadie puede pagarte con ellos hasta que los reanudes. Si no fuiste tú, congela tu cuenta."
   }
 }

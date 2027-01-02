@@ -1,7 +1,7 @@
 import { dec, str } from '../../../data/decimal';
 import { centsDown } from '../../base/cents.ts';
 import { refusalCopy } from '../../../data/refusals';
-import type { VenueEndReason } from '@intafaced/venue-contracts';
+import { isVenueBusyWords, type VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { when } from '../../base/locale';
@@ -56,9 +56,16 @@ export function cents(value: string): string {
 export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'You switched accounts. Review it again.' };
 /** In each browser's own words: a file of the app didn't come, as where a page stood open for longer than an update's files are kept. */
 const NOT_LOADED = /dynamically imported module|importing a module script failed/i;
+export const notLoaded = (why: unknown): boolean => NOT_LOADED.test(String(why));
 /** Something here broke before anything left. Where only a reload helps, it says that: trying again would end the same way. */
 export const brokeUnsent = (why: unknown, what = 'anything'): Refusal =>
-  NOT_LOADED.test(String(why)) ? UNSENT : { refused: 'next.failed', words: `That went wrong before ${what} was sent.` };
+  notLoaded(why) ? UNSENT : { refused: 'next.failed', words: `That went wrong before ${what} was sent.` };
+/** The same after a step of this press had gone through already. `next.not_loaded` promises that nothing did, and a screen says so. */
+const BROKE_PART_WAY: Refusal = {
+  refused: 'next.broke_part_way',
+  words: 'A part of the app didn’t load, so the rest wasn’t sent. Reload the page and review it again.',
+};
+export const partWay = (one: Refusal): Refusal => (one.refused === UNSENT.refused ? BROKE_PART_WAY : one);
 export const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 /** Check before asking for the last facts and again when they arrive, before the first write. */
 export function staleReview(
@@ -136,7 +143,7 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
  */
 export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean): Refusal => ({
   refused: TRADING_FIRST.refused,
-  words: `Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
+  words: `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });
 
@@ -233,7 +240,8 @@ function ownWords(code: string | null | undefined): string | undefined {
 
 /** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
 export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
+  const isAway = answer.code === 'trade.venue.venue_down' && !isVenueBusyWords(answer.message);
+  const words = isAway ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
   return { refused: answer.code ?? `next.${answer.reason}`, words, ...unheard(answer) };
 }
 

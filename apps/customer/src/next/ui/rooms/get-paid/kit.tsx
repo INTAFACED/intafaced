@@ -93,7 +93,7 @@ export function Copy({ of, words = 'Copy' }: { of: string; words?: string }): JS
         )
       }
     >
-      {said ?? words}
+      <span aria-live="polite">{said ?? words}</span>
     </button>
   );
 }
@@ -116,7 +116,7 @@ export function CameRow({
       <span>
         <b>{c.from}</b>
         <small>
-          {c.toSend
+          {c.toSend || c.waiting?.length
             ? `${what} · refund not sent`
             : gone
               ? `${what} · refunded`

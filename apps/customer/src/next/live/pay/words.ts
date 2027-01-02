@@ -1,4 +1,6 @@
 /** Why the service refused, in words that say what is true and what to do. None of them says that nothing left where nobody can know that. */
+import { cutWords } from '../../base/brought.ts';
+import type { Refused } from '../../plug';
 import { said, type Refusal } from '../orders/words';
 import type { ApiResult } from '../../../shared/api';
 
@@ -22,6 +24,10 @@ const WORDS: Readonly<Record<string, string>> = {
   parts_changed: 'The amount available from your savings changed. Nothing was sent. Review it again.',
   signature_wrong: 'The signature doesn’t match this payment. Nothing was sent. Review it again.',
   signatures_missing: 'Not all of it was signed. Nothing was sent. Review it again.',
+  other_wallet: 'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.',
+  not_your_wallet: 'This wallet isn’t connected to your account any more. Nothing was sent. Review it again.',
+  wallet_is_contract: 'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.',
+  other_account: 'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.',
   over: 'This has ended and can’t be paid any more.',
   signed_already: 'Already paid, or on its way.',
   cannot_remind: 'Too soon to remind them again.',
@@ -38,3 +44,8 @@ export function refusalOf(no: Pick<No, 'code' | 'message'> & Partial<Pick<No, 'r
   return { refused: code, words: (own && WORDS[own]) || said(no.message, 'Not available right now. Try again in a moment.') };
 }
 export const AWAY = 'Payments between people aren’t available right now.';
+/** What was read under one wallet isn't signed by another one, or by none. `shut`: the one they chose, where it lets nobody in. */
+export const otherWallet = (shut: { readonly name: string } | null | undefined): Refused =>
+  shut
+    ? { refused: 'next.wallet_shut', words: `${cutWords(shut.name)} Nothing was sent.` }
+    : { refused: 'next.other_wallet', words: 'Another wallet is open now. Nothing was sent. Review it again.' };

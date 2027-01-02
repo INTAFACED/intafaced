@@ -16,7 +16,9 @@ export default {
     'apps/customer/src/next/ui/you/begin.tsx',
     'apps/customer/src/next/live/copy/runs.ts',
     'apps/customer/src/next/plug/runs.ts',
+    'packages/venue-practice/src/runs.ts#holds',
     'packages/venue-practice/src',
   ],
+  decides: ['holds'],
   proof: ['apps/customer/src/next/live/copy/runs.test.ts', 'packages/venue-practice/src/runs.test.ts'],
 } satisfies Feature;

@@ -11,7 +11,7 @@ import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
-import { stopEntry, waitingSize } from '../distance.ts';
+import { orderType, waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
@@ -79,6 +79,7 @@ import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asks
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { billRow } from './bill-said.ts';
+import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -428,14 +429,9 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
     left = waitingSize(o),
     at = o.trigger ?? o.price;
-  const what =
-    o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
-      ? 'stop'
-      : o.role === 'target' || o.kind === 'target'
-        ? 'target'
-        : stopEntry(o)
-          ? `${o.side} stop entry`
-          : o.side;
+  // The name the open orders give it. Only an entry says its side as well.
+  const type = orderType(o).toLowerCase(),
+    what = type === 'stop entry' ? `${o.side} ${type}` : type === 'limit' || type === 'market' ? `${o.side} order` : type;
   const ref = orderRefLabel(o);
   const sub = [
     `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
@@ -448,7 +444,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   return row(
     s,
     `order:${o.id}`,
-    `${m ? label(m, by) : o.market} ${what}${stopEntry(o) ? '' : ' order'}`,
+    `${m ? label(m, by) : o.market} ${what}`,
     sub,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
@@ -1198,6 +1194,8 @@ function findAll(s: Seen, words: string): readonly Group[] {
   // A whole morning in one sentence: none of its parts is done from the list.
   const morning = morningRow(s, words);
   if (morning) return [{ title: 'Do', rows: [morning] }];
+  const dates = dateRows(s, words);
+  if (dates) return [{ title: TITLES.answer, rows: dates }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   // A bill to keep in mind is no payment, and no question about what was paid.
@@ -1514,7 +1512,10 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   }
   for (const o of list(s.plug.orders)) {
     const byRef = orderRefFit(typed, o);
-    const byWords = extra(o.market, `order orders ${o.kind} ${o.side} ${o.role ?? ''} ${o.waitsFor ? 'waiting' : ''} my your open`);
+    const byWords = extra(
+      o.market,
+      `order orders ${orderType(o).toLowerCase()} ${o.kind} ${o.side} ${o.role ?? ''} ${o.waitsFor ? 'waiting' : ''} my your open`,
+    );
     const f = byRef !== null && (byWords === null || byRef < byWords) ? byRef : byWords;
     if (f !== null) hit('yours', orderRow(s, o, names.by), f, byRef !== null ? 1 : -1);
   }
@@ -2132,6 +2133,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   }
   if (r.id === 'said') return saidRow(s, text);
   if (r.id === 'bill') return billRow(s, typed);
+  if (isDate(r)) return dateRows(s, typed)?.find(({ id }) => id === r.id) ?? null;
   if (r.typed) {
     const names = marketsOf(s.plug),
       one = typedRow(s, names, expand(s, text));

@@ -4,8 +4,10 @@ import { usePlug } from '../columns/kit.tsx';
 import { usePro } from './pro-way.ts';
 import { tick } from './touch.ts';
 
-export function ProSwitch(): JSX.Element {
-  const pro = usePro(usePlug());
+export function ProSwitch(): JSX.Element | null {
+  const plug = usePlug(),
+    pro = usePro(plug);
+  if (plug.replayAt !== undefined) return null;
   return (
     <button
       type="button"

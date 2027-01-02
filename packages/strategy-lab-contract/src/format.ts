@@ -12,6 +12,11 @@ export const figureSchema = z.string().regex(/^-?\d+(\.\d+)?$/, 'a decimal strin
 export const coinSchema = z.string().regex(/^[A-Za-z0-9]{1,20}$/, 'a coin name, as BTC');
 export const hashSchema = z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 in hex');
 
+/**
+ * External: for a few minutes the venue may still list a candle without some of its trades (seen on 26 Dec 2026), and what is kept is kept for good.
+ * So a UTC day is there to be tested on once it has been over for this long. Whoever asks for the last whole days counts them by this too.
+ */
+export const SETTLED_MS = 15 * 60_000;
 export const INTERVAL_MS = {
   '1m': 60_000,
   '5m': 300_000,

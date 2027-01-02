@@ -38,7 +38,7 @@ export function limitSays(
     held = shown(sub(noBetter(home), noBetter(now)));
   if (more === null)
     return unused
-      ? `${there} Your limit is ${shown(unused)} in 24 hours, so ${held} has to wait.`
+      ? `${there} At most ${shown(unused)} can leave in 24 hours, so ${held} has to wait.`
       : `${there} Your limit for 24 hours holds back ${held} for now.`;
   // All that waits is one amount, also where it is said a second time.
   const rest = theRest([more, ...later], waits, (amount) => (cmp(amount, waits) === 0 ? held : shown(amount)), at);
@@ -56,7 +56,7 @@ export interface Goes {
 }
 /** `then`: it is an earlier reading, and its words say what was. */
 export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then = false): Goes {
-  const { parts } = of;
+  const parts = of.split ?? of.parts;
   if (frozen) return { sum: '0', held: 'frozen', says: () => FROZEN, parts };
   const some = of.today ?? of.now,
     stopped = of.stopped ?? pay?.stopped ?? false,

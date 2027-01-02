@@ -7,6 +7,7 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
+import { sentUnanswered } from './lost-answer.testkit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 import { MemoryConvertQuoteStore, VenueConverts } from './venue-convert.js';
@@ -113,11 +114,18 @@ describe('venue Convert: an order whose answer was lost', () => {
     let at = TEST_NOW_MS;
     const { door, converts, actions } = desk({ now: () => new Date(at) });
     const limit = await converts.limit(door, principal, limitAsk(nextKey()));
-    await actions.signOnce(USER, limit.actionKey, await sign(limit.prepared), new Date(at));
+    await sentUnanswered(actions, USER, limit.actionKey, await sign(limit.prepared), new Date(at));
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
     at = limit.prepared.expiresAtMs! + 60_000;
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'waiting' });
     at = limit.prepared.expiresAtMs! + 11 * 60_000;
+    expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
+  });
+
+  it('says at once that an order which was signed and never left never arrived', async () => {
+    const { door, converts, actions } = desk();
+    const limit = await converts.limit(door, principal, limitAsk(nextKey()));
+    await actions.signOnce(USER, limit.actionKey, await sign(limit.prepared), new Date(TEST_NOW_MS));
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'never_arrived' });
   });
 

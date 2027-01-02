@@ -23,6 +23,7 @@ import { moveTitle } from '../../base/command/words.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
+import { isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, Market, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -73,6 +74,8 @@ import { keepTyped } from './typed.ts';
 import { askReview } from './ask-review.ts';
 import { useOn, useSlow, waitsWords } from './kept.ts';
 import { AGAIN, useAgainAfter } from './again.ts';
+import { WalkDone } from './walk.tsx';
+import { leaveTitle } from '../../base/leave-words.ts';
 import { EndNote } from './note.tsx';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
@@ -322,7 +325,10 @@ export function guarded(d: Extract<Draft, { do: 'protect' }>, shifts?: Shifts): 
     : { does: `${puts} ${what}`, done: `${What} placed` };
 }
 /** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
-export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+export function closesWhat(
+  { only, except, share, orders }: Extract<Draft, { do: 'close all' }>,
+  name: (market: MarketId) => string,
+): string {
   const part =
     share && cmp(share, '1') < 0 ? (cmp(share, '0.5') === 0 ? 'half of ' : `${pct(share, 2, false).replace('.00%', '%')} of `) : '';
   const names = (all: readonly MarketId[]): string =>
@@ -336,7 +342,9 @@ export function closesWhat({ only, except, share }: Extract<Draft, { do: 'close 
     ? `Close ${part}${names(only)}`
     : except?.length
       ? `Close ${part}everything except ${names(except)}`
-      : `Close ${part}everything`;
+      : orders
+        ? 'Close everything, cancel all orders'
+        : `Close ${part}everything`;
 }
 /** `spot`: it is bought or sold to own, never a long or a short. */
 export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: MarketId) => string, shifts?: Shifts): string {
@@ -365,6 +373,8 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return `Turn ${b} around`;
     case 'close all':
       return closesWhat(d, name);
+    case 'leave':
+      return leaveTitle(d);
     case 'protect all':
       return `Set ${d.stops.length} stops`;
     case 'leverage':
@@ -844,7 +854,36 @@ export function Lost({
     </>
   );
 }
-export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k: 'done' }>, 'k'>): JSX.Element {
+/** A file of the app didn't come, so the order stayed here. */
+function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
+  const { words, label, press } = useGoingOn(usePlug(), draft);
+  return (
+    <>
+      <Words warn>{words}</Words>
+      <Row id="again" press={press} face={<Sign of="check" />} name={label} />
+    </>
+  );
+}
+type DoneAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
+export function Done(p: DoneAsk): JSX.Element {
+  // What became of a trade is read from the account that stands here. In another one it would be the trade of that one.
+  const other = useReviewChanged(usePlug(), true) && 'market' in p.draft && p.out.result !== 'refused';
+  if (other)
+    return (
+      <>
+        <Head face={<Sign of="warn" />} name="Receipt" />
+        <div className="body">
+          <Words warn>
+            {p.out.result === 'unanswered'
+              ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
+              : 'Switch back to the account that placed this order to see its receipt.'}
+          </Words>
+        </div>
+      </>
+    );
+  return p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkDone out={p.out} /> : <DoneIs {...p} />;
+}
+function DoneIs({ draft, out, words, since, heard }: DoneAsk): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(since ?? Date.now()),
@@ -878,8 +917,14 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
       <>
         <Head face={<Sign of="warn" />} name="It didn’t go out" sub="Nothing changed" />
         <div className="body">
-          <Words warn>{plain(out.words)}</Words>
-          <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
+          {isNotLoaded(out.code) ? (
+            <LoadsAgain draft={draft} />
+          ) : (
+            <>
+              <Words warn>{plain(out.words)}</Words>
+              <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
+            </>
+          )}
           {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${b}`} /> : null}
         </div>
       </>

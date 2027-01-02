@@ -25,6 +25,7 @@
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/money-contract": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/payout-desk-contract": "workspace:*",
     "fastify": "^5.12.10",

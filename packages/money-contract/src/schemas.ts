@@ -37,14 +37,14 @@ export const keySchema = z
  * The parts of the app that take promises. Each speaks only for its own. What `save` promises goes into the person's own savings: it isn't the token that
  * takes its number but our savings contract, which is where the money goes (`to`). It shows a number in the same words and right before the transfer.
  */
-export const ROOMS = ['people-pay', 'get-paid', 'save'] as const;
+export const ROOMS = ['people-pay', 'get-paid', 'save', 'payouts'] as const;
 export const roomSchema = z.enum(ROOMS);
 export type Room = (typeof ROOMS)[number];
 
 const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
 /** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
 export const whatSchema = z.object({
-  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving']),
+  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving', 'payout']),
   title: z.string().max(200).regex(ONE_LINE, 'one line of plain text'),
   /** What the one who is paid was called then. Null: whoever opens a link. */
   payee: z.string().min(1).max(80).regex(ONE_LINE, 'one line of plain text').nullable(),
@@ -170,6 +170,8 @@ export const dayLeftSchema = z.object({
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
   off: z.boolean().optional(),
+  /** How far they can raise the limit, which then counts a day after they ask, and the one that waits already. Left out: they can't. */
+  raise: z.object({ to: sumSchema, next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable() }).optional(),
 });
 export const purseSchema = z.object({
   asOf: secondSchema.nullable(),
@@ -287,6 +289,8 @@ export const cameBackSchema = z
       .array(z.string().regex(/^0x[0-9a-f]{64}$/))
       .min(1)
       .max(50),
+    /** It went straight to a partner and not into a contract, so no contract says what came back. Only a transfer of all of it to that wallet counts then. */
+    straight: z.literal(true).optional(),
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;
@@ -316,6 +320,8 @@ export const wardSchema = z.object({
   offSince: z.string().datetime().nullable(),
   /** The most that may leave in 24 hours: theirs or the app's, whichever is lower. What gives money back isn't counted. Null: there is none. */
   day: sumSchema.nullable(),
+  /** What everybody has who has said nothing. Left out: an older service, and then it is `most`. */
+  start: sumSchema.nullable().optional(),
   /** The app's own, which nobody gets above. */
   most: sumSchema.nullable(),
   /** What went in the last 24 hours together with what can still go beside it: what `left` is short of the limit by. */
@@ -324,7 +330,7 @@ export const wardSchema = z.object({
   left: sumSchema.nullable(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: dayLeftSchema.shape.frees,
-  /** A higher one, or none at all, that was asked for and doesn't hold yet. */
+  /** A higher one, or none at all, that was asked for and doesn't hold yet. A freeze ends it. */
   next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
 });
 export type Ward = z.infer<typeof wardSchema>;

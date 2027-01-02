@@ -1,8 +1,10 @@
+import { TRADE_BIG_DATES } from '@intafaced/contracts/trade-big-dates-procedures';
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_DAY_RATES } from '@intafaced/contracts/trade-day-rates-procedures';
 import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
 import { TRADE_HOURLY_RSI } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-procedures';
+import { unsetBigDates, type BigDatesReader } from './market-facts/big-dates.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { unsetDayRates, type DayRatesReader } from './market-facts/day-rates.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
@@ -20,6 +22,8 @@ import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
+import { walkAwayRouter } from './venue/walk-away-router.js';
+import type { WalkAways } from './venue/walk-away.js';
 import { accountCopyRouter, accountLookRouter, CopiesSeen, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
 import type { StrategyDoor } from './quant/live-run/strategy-door.js';
 import { strategyRunsRouter } from './quant/live-run/strategy-runs-router.js';
@@ -207,6 +211,7 @@ function toTrpcError(err: unknown): TRPCError {
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
   readonly dayRates: DayRatesReader;
+  readonly bigDates: BigDatesReader;
   readonly dayLines: DayLinesReader;
 }
 
@@ -248,6 +253,7 @@ export function createTradeRouter(
   tradeNotes?: TradeNotesStore | null,
   freezeLeft?: FreezeLeft | null,
   spread?: VenueAlgoOrders | null,
+  walkAways?: WalkAways | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -318,6 +324,7 @@ export function createTradeRouter(
     keptMonths: keptMonthsRouter(keptMonths),
     notes: tradeNotesRouter(tradeNotes),
     spread: spreadRouter(spread),
+    walkAway: walkAwayRouter(walkAways),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
@@ -338,6 +345,7 @@ export function createTradeRouter(
         ({ input }) => asFactsTrpc(() => (facts?.dayRates ?? unsetDayRates).year(input.currency, input.year)),
         tradeRefusal,
       ),
+      bigDates: mountRecord(TRADE_BIG_DATES, () => asFactsTrpc(() => (facts?.bigDates ?? unsetBigDates).all()), tradeRefusal),
       dayLines: mountRecord(
         TRADE_DAY_LINES,
         ({ input }) => (facts?.dayLines ?? NO_DAY_LINES).answer(input?.every, input?.compact ? { compact: true } : undefined),

@@ -24,6 +24,7 @@ import {
   type UserVenueOrder,
   type UserVenuePosition,
 } from '@intafaced/venue-contracts';
+import { countsInDollars, dollarMarkets } from './dollar-markets.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 import {
   behind,
@@ -55,6 +56,8 @@ import type {
 } from './urgent-notice-store.js';
 import { isNotOfferedError } from './venue-capabilities.js';
 import { inWatchLane } from './venue-lane.js';
+import { brokenSince, firing, type Broken } from './walk-away.js';
+import type { Away, WalkAwayStore } from './walk-away-store.js';
 
 export interface UrgentNoticeEvent {
   readonly alertKey: string;
@@ -107,6 +110,13 @@ export interface LoanNearEvent extends LoanFinding {
   readonly worse?: number;
   readonly raisedAt: string;
 }
+/** They walked away from their trades, and what held then doesn't any more. */
+export interface AwayBrokenEvent extends Broken {
+  readonly noticeKey: string;
+  readonly userId: string;
+  readonly leftAt: string;
+  readonly raisedAt: string;
+}
 /** So long an account with an open trade goes unread before its person is told that nobody looks. */
 export const UNWATCHED_MS = 15 * 60_000;
 /** An exchange that comes and goes doesn't say it each time. */
@@ -121,6 +131,8 @@ const loanIn = (fingerprint: string): string | undefined => /^loan:\d+/.exec(fin
 /** The exchange's clock and ours can differ by this much. What is told twice for it has the same name. */
 const CLOCKS_MS = 60_000;
 
+/** So long a stop that fired may close its trade before the rest counts as left open. */
+const CLOSING_MS = 60_000;
 const LIST_EVERY_MS = 30_000;
 /** Steady-state `positions` recheck interval for accounts holding an open position (weight 2/account). */
 export const ACTIVE_POS_AGAIN_MS = 3 * 60_000;
@@ -131,6 +143,8 @@ export const NEAR_POS_AGAIN_MS = 60_000;
  * open, the sooner: never more than three of these reads a minute for all of them, until half an hour is the limit.
  */
 const ORDERS_AGAIN_MIN_MS = 5 * 60_000;
+/** A list of orders older than this doesn't say what stands now. */
+const ORDERS_OLD_MS = 60_000;
 const ORDERS_AGAIN_MAX_MS = 30 * 60_000;
 const ORDERS_READS_PER_MINUTE = 3;
 export const ordersAgainMs = (openAccounts: number): number =>
@@ -164,6 +178,8 @@ export interface UrgentNoticeWatchDeps {
   readonly moved?: (account: UserVenueAccount, at: Date) => Promise<void>;
   /** Nobody could look at their open trades for a while. */
   readonly unwatched?: (notice: UnwatchedEvent) => Promise<void>;
+  /** Who walked away, and how their trades stood then. */
+  readonly away?: { readonly store: Pick<WalkAwayStore, 'away' | 'over'>; readonly broken: (notice: AwayBrokenEvent) => Promise<void> };
   readonly now: () => Date;
   /** Maximum idle (no open position) accounts checked per minute. */
   readonly restPerMinute?: number;
@@ -209,25 +225,16 @@ function moneyBehind(summary: UserVenueAccountSummary | null, symbol: string): A
   return summary.dexEquity.known ? (summary.dexEquity.value.find((one) => one.dex === list)?.equity ?? null) : null;
 }
 
-/**
- * Whether this market counts in dollars. The exchange's own list does. Another list can have another coin behind it, and 120 PURR aren't $120: neither is
- * what lies there, nor what a move costs.
- */
-async function countsInDollars(venue: UserVenue, symbol: string): Promise<boolean> {
-  if (!symbol.includes(':')) return true;
-  try {
-    const market = (await venue.markets(null)).value.find((one) => one.symbol === symbol);
-    const rule = market?.marginAccount;
-    if (rule?.known) return rule.value.collateralAsset === 'USDC';
-    // Practice has one balance across lists and no separate margin account. Other venues can quote in dollars but settle in another coin.
-    return venue.venue.practice === true && market?.kind === 'perpetual' && rule?.known === false && market.marginBalance === 'USDC';
-  } catch {
-    return false;
-  }
-}
+const earlier = (a: Date, b: Date): Date => (a < b ? a : b);
 
 export class UrgentNoticeWatch {
-  private listed: { venueId: string; at: number; accounts: readonly SignedAccount[]; ordered: ReadonlyMap<string, number> } | null = null;
+  private listed: {
+    venueId: string;
+    at: number;
+    accounts: readonly SignedAccount[];
+    ordered: ReadonlyMap<string, number>;
+    away: readonly Away[];
+  } | null = null;
   private lastReads: { venueId: string; byTag: Map<string, UrgentRead> } | null = null;
   private readonly movedMs = new Map<string, number>();
   private readonly failedMs = new Map<string, number>();
@@ -236,6 +243,8 @@ export class UrgentNoticeWatch {
   private readonly near = new Set<string>();
   /** Accounts with a loan that the exchange can't judge now, because a price is missing. */
   private readonly blind = new Set<string>();
+  /** Since when a stop has been closing its trade, for whoever walked away. */
+  private readonly firingSince = new Map<string, ReadonlyMap<string, number>>();
   private ordersAgain = ORDERS_AGAIN_MIN_MS;
   private rest: { credit: number; atMs: number } | null = null;
 
@@ -250,11 +259,12 @@ export class UrgentNoticeWatch {
     const at = this.deps.now().getTime();
     const kept = this.listed;
     if (kept && kept.venueId === venueId && at - kept.at >= 0 && at - kept.at < LIST_EVERY_MS) return kept;
-    const [accounts, orders] = await Promise.all([
+    const [accounts, orders, away] = await Promise.all([
       this.deps.accounts(venueId),
       this.deps.orderedSince(venueId, new Date(at - ORDERED_LATELY_MS)),
+      this.deps.away?.store.away(venueId) ?? [],
     ]);
-    this.listed = { venueId, at, accounts, ordered: new Map(orders.map((o) => [tagOf({ venueId, ...o }), o.at.getTime()])) };
+    this.listed = { venueId, at, accounts, away, ordered: new Map(orders.map((o) => [tagOf({ venueId, ...o }), o.at.getTime()])) };
     return this.listed;
   }
 
@@ -271,7 +281,10 @@ export class UrgentNoticeWatch {
   }
 
   private async watched(venueId: string): Promise<WatchedAccount[]> {
-    const { accounts } = await this.list(venueId);
+    const { accounts, away } = await this.list(venueId);
+    const now = this.deps.now().getTime();
+    // Nothing is open yet, but something they left there can still open a trade tonight.
+    const leftLately = new Set(away.filter((one) => now - one.leftAt.getTime() < ORDERED_LATELY_MS).map(tagOf));
     const reads = await this.readsOf(venueId);
     const byTag = new Map<string, WatchedAccount>();
     for (const a of accounts) {
@@ -285,7 +298,7 @@ export class UrgentNoticeWatch {
       const last = reads.get(tag) ?? null;
       const activityMs = this.activityAt(tag);
       const lastPosMs = last?.positionsReadAt.getTime() ?? 0;
-      const mayHold = Boolean(last?.open) || (activityMs > 0 && activityMs >= lastPosMs);
+      const mayHold = Boolean(last?.open) || leftLately.has(tag) || (activityMs > 0 && activityMs >= lastPosMs);
       byTag.set(tag, { tag, account, users: [a.userId], last, activityMs, mayHold });
     }
     return [...byTag.values()];
@@ -474,6 +487,38 @@ export class UrgentNoticeWatch {
     return sales.length * users.length;
   }
 
+  /** Whoever of them walked away and can't rely on it any more. What looks so is read a second time: a stop that just closed its trade isn't gone. */
+  private async brokenFor(
+    venue: UserVenue,
+    { account, users, tag }: WatchedAccount,
+    positions: readonly UserVenuePosition[],
+    orders: readonly UserVenueOrder[],
+  ): Promise<readonly { readonly away: Away; readonly now: Broken }[]> {
+    // Asked anew and not from the list, which can be half a minute old: they can have come back since.
+    if (!this.deps.away || !this.listed?.away.some((one) => tagOf(one) === tag)) return [];
+    const mine = (await this.deps.away.store.away(account.venueId)).filter((one) => tagOf(one) === tag && users.includes(one.userId));
+    if (mine.length === 0) return [];
+    const nowMs = this.deps.now().getTime();
+    const before = this.firingSince.get(tag);
+    const since = new Map(firing(positions, orders).map((symbol) => [symbol, before?.get(symbol) ?? nowMs]));
+    if (since.size > 0) this.firingSince.set(tag, since);
+    else this.firingSince.delete(tag);
+    const fired = new Map([...since].map(([symbol, at]) => [symbol, nowMs - at < CLOSING_MS ? ('closing' as const) : ('stuck' as const)]));
+    // Looked at again with the next pass, until it is closed or told.
+    if ([...fired.values()].includes('closing')) this.movedMs.set(tag, nowMs + 1);
+    const inDollars = await dollarMarkets(
+      venue,
+      positions.map((one) => one.symbol),
+    );
+    if (!mine.some((one) => brokenSince(one, positions, orders, inDollars, fired))) return [];
+    const [again, resting] = [(await venue.positions(account)).value, (await venue.openOrders(account)).value];
+    for (const symbol of firing(again, resting)) if (!fired.has(symbol)) fired.set(symbol, 'closing');
+    return mine.flatMap((away) => {
+      const now = brokenSince(away, again, resting, inDollars, fired);
+      return now ? [{ away, now }] : [];
+    });
+  }
+
   private async readOne(venue: UserVenue, watched: WatchedAccount): Promise<number> {
     const { account, users, last, activityMs, tag } = watched;
     const reads = await this.readsOf(account.venueId);
@@ -530,7 +575,11 @@ export class UrgentNoticeWatch {
         (activityMs > 0 && activityMs >= lastOrdersMs) ||
         nowMs - lastOrdersMs >= this.ordersAgain);
 
-    const openOrders: readonly UserVenueOrder[] | null = needsOrders ? (await venue.openOrders(account)).value : null;
+    const listed = needsOrders ? await venue.openOrders(account) : null;
+    // No trade tells of a stop that was taken back at the exchange itself, so an old list proves nothing about what stands now.
+    const isOld = listed !== null && nowMs - listed.asOf.getTime() > ORDERS_OLD_MS;
+    const ordersRead = isOld ? null : listed;
+    const openOrders: readonly UserVenueOrder[] | null = ordersRead?.value ?? null;
 
     // Evaluate each open position; lazily fetch `accountSummary` ONLY if a trade that shares its money is in danger, and once for all of them.
     let summary: Promise<UserVenueAccountSummary | null> | null = null;
@@ -606,6 +655,8 @@ export class UrgentNoticeWatch {
     if (isBlind) openSymbolSet.add(WHOLE_ACCOUNT);
     const isTest = isTestVenue(venue.venue);
 
+    const broken = openOrders ? await this.brokenFor(venue, watched, openPositions, openOrders) : [];
+
     for (const userId of users) {
       const who: UrgentAccount = { userId, venueId: account.venueId, owner: account.owner, subAccount: account.subAccount };
       const existingMarks = await this.deps.store.marksForAccount(who);
@@ -638,6 +689,31 @@ export class UrgentNoticeWatch {
         published++;
         await this.deps.store.setMark(target, { crossing: current.crossing, armed: false, step, readAt });
       };
+
+      const left = broken.find((one) => one.away.userId === userId);
+      if (left && this.deps.away) {
+        const { away, now } = left;
+        const leftAt = away.leftAt.toISOString();
+        // Told before it is over: a crash between the two tells it again under the same name.
+        await this.deps.away.broken({
+          ...now,
+          noticeKey: `away:${userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? '-'}:${away.leftAt.getTime()}`,
+          userId,
+          leftAt,
+          raisedAt: readAt.toISOString(),
+        });
+        published++;
+        // The same trade without a stop isn't told a second time in other words.
+        for (const symbol of now.what === 'larger' ? [] : now.symbols) {
+          const was = markByKey.get(`${symbol}|unprotected`);
+          if (was && !was.mark.armed) continue;
+          const target: UrgentMarkTarget = { ...who, symbol, danger: 'unprotected' };
+          const mark: UrgentMark = { crossing: was?.mark.crossing ?? 0, armed: false, step: 1, readAt };
+          await this.deps.store.setMark(target, mark);
+          markByKey.set(`${symbol}|unprotected`, { ...target, mark });
+        }
+        await this.deps.away.store.over(who, away.leftAt);
+      }
 
       if (loanNear && loanFall !== null && this.deps.loanNear) {
         const { loanNear: tell } = this.deps;
@@ -680,9 +756,10 @@ export class UrgentNoticeWatch {
       owner: account.owner,
       subAccount: account.subAccount,
       open: true,
-      // A loan without a price counts as not looked at, so that its person hears it after a while.
-      positionsReadAt: isBlind && last?.open ? last.positionsReadAt : readAt,
-      ordersReadAt: needsOrders && !hadTransientWorstDayMiss ? readAt : (last?.ordersReadAt ?? null),
+      // A loan without a price or an old list of orders counts as not looked at, so that its person hears it after a while.
+      positionsReadAt: (isBlind || isOld) && last?.open ? last.positionsReadAt : readAt,
+      // Of when it was read, not asked for: what happened in between has it read again.
+      ordersReadAt: ordersRead && !hadTransientWorstDayMiss ? earlier(ordersRead.asOf, readAt) : (last?.ordersReadAt ?? null),
       fingerprint: hadTransientWorstDayMiss ? '' : fingerprint,
     };
     // Without a fingerprint the last look doesn't say what was open.

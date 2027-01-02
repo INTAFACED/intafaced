@@ -23,7 +23,12 @@ import { createProtocolRouter } from './router.js';
 import { representationFromSetting } from './representation/representation.js';
 import { PostgresRepresentationStore } from './representation/representation.pg.js';
 import { walletSessionFromSetting } from './address-book/session.js';
-import { checkVenueWalletLive, venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './venue-wallet/connection.js';
+import {
+  checkVenueWalletLive,
+  venueConnectionTtlFromSetting,
+  venueWalletSince,
+  walletSanctionsFromSetting,
+} from './venue-wallet/connection.js';
 import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-http.js';
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
@@ -51,12 +56,14 @@ import { keeperClient } from './keeper/look.js';
 import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
+import { registerWalletStands } from './keeper/wallet-stands.js';
 import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
+import { assertContractsOnTestNetwork } from './networks/test-only-contracts.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
@@ -259,6 +266,7 @@ const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
 const testGifts = new PostgresTestGiftStore(db.sql);
 const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, process.env.APP_ENV);
 const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
+assertContractsOnTestNetwork(env, loadNetworks());
 
 const venueConnectionStore = new PostgresVenueConnectionStore(db.sql);
 const embeddedWalletStore = new PostgresEmbeddedWalletStore(db.sql);
@@ -424,6 +432,13 @@ registerWalletOwners(app, {
   readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
   s2s: doorS2s,
   peopleOf: postgresPeopleOf(db.sql),
+});
+registerWalletStands(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  readSecret: env.PROTOCOL_WALLET_STANDS_READ_SECRET,
+  s2s: doorS2s,
+  // On the network that wallets are connected on (`venueWallet.status`), which can be another one than where the wallets we make are.
+  since: (input) => venueWalletSince({ ...venueWalletDeps, embedded: embeddedWalletStore }, input),
 });
 registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,

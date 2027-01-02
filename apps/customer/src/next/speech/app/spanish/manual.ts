@@ -354,6 +354,8 @@ export default {
   'Chart on the phone': 'Gráfico en el teléfono',
   'Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.':
     'Gira el teléfono. El lápiz dibuja como en la Mesa. Arrastra un stop loss, un take profit o una orden por su precio. Suelta para revisar.',
+  'Right-click the chart, or open **Indicators** on the phone’s chart. It opens the same market in a new tab, where your own drawings and scripts are. A market TradingView doesn’t show has no such link.':
+    'Haz clic derecho en el gráfico, o abre **Indicadores** en el gráfico del teléfono. Abre el mismo mercado en otra pestaña, donde están tus dibujos y tus scripts. Un mercado que TradingView no muestra no tiene ese enlace.',
   'Volume at each price': 'Volumen en cada precio',
   'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.':
     'En un gráfico, abre **Indicadores** y elige **Perfil de volumen**: de lo que hay en pantalla, o de cada día. Para un tramo tuyo, tómalo de **Dibujar** y arrastra desde la primera vela hasta la última.',
@@ -530,8 +532,7 @@ export default {
   '“I couldn’t read…”': '«No pude leer…»',
   'means that nobody can say right now. Take it as a no.': 'significa que ahora nadie puede decirlo. Tómalo como un no.',
   'For any other Hyperliquid address, type `can i sleep`.': 'Para cualquier otra dirección de Hyperliquid, escribe `can i sleep`.',
-  'This is about protection. It doesn’t say that the price will go your way.':
-    'Esto trata de la protección. No dice que el precio vaya a tu favor.',
+  'No answer says that the price will go your way.': 'Ninguna respuesta dice que el precio vaya a tu favor.',
   'Let your phone warn you': 'Deja que tu teléfono te avise',
   'Open the app on your phone and sign in. On an iPhone, press Share and **Add to Home Screen** first, and open it from there.':
     'Abre la app en tu teléfono e inicia sesión. En un iPhone, pulsa primero Compartir y **Añadir a pantalla de inicio**, y ábrela desde ahí.',
@@ -789,9 +790,9 @@ export default {
   'Press again, and it first finds out what happened to the last one.': 'Pulsa de nuevo, y primero averigua qué pasó con el último.',
   '**Amount owed** shows the loan and your locked coins. After **Repay all** it is gone.':
     '**Importe que debes** muestra el préstamo y tus monedas bloqueadas. Después de **Devolver todo** desaparece.',
-  'Open Pay': 'Abrir Pay',
+  'Open Pay': 'Abrir Pagar',
   'Open Pay, or type `send 20 to` and their name in Search. That only fills in the form.':
-    'Abre Pay, o escribe `send 20 to` y su nombre en Buscar. Eso solo rellena el formulario.',
+    'Abre Pagar, o escribe `send 20 to` y su nombre en Buscar. Eso solo rellena el formulario.',
   'Check the name and the amount. The app warns you if that name belongs to somebody new.':
     'Comprueba el nombre y el importe. La app te avisa si ese nombre es de una persona nueva.',
   'Read the review: what leaves, what arrives and the fee.': 'Lee la revisión: lo que sale, lo que llega y la comisión.',
@@ -803,7 +804,7 @@ export default {
     'Elige **Enviar por enlace** y envíale el enlace. Quien lo abra puede cobrar el dinero, así que envíalo solo a esa persona. Puedes recuperarlo hasta que alguien lo haya cobrado, y después de una semana vuelve.',
   'A shop in Indonesia': 'Una tienda en Indonesia',
   'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.':
-    'Abre Pay, pulsa **Escáner** y apunta al código QRIS de la caja, o pega el código.',
+    'Abre Pagar, pulsa **Escáner** y apunta al código QRIS de la caja, o pega el código.',
   'Hold. The dollars leave your wallet and the shop gets rupiah.':
     'Mantén pulsado. Los dólares salen de tu billetera y la tienda recibe rupias.',
   'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.':
@@ -829,11 +830,14 @@ export default {
   'Paying twice:': 'Pagar dos veces:',
   'one form pays once, however often you press. If an answer is late, the app finds out before anything is sent again.':
     'un formulario paga una vez, por mucho que pulses. Si una respuesta tarda, la app lo averigua antes de enviar nada de nuevo.',
+  'Another wallet for your payment links counts after 24 hours.': 'Otra billetera para tus enlaces de pago cuenta a las 24 horas.',
+  'You are told at once and can stop it until then. Lost the old wallet? Press **Pause all my links**.':
+    'Te avisamos al momento y puedes detenerlo hasta entonces. ¿Perdiste la anterior? Pulsa **Pausar todos mis enlaces**.',
   'You can pay less than you have.': 'Puedes pagar menos de lo que tienes.',
   'A limit you set for a day holds here too.': 'Un límite que pusiste para un día vale también aquí.',
   'While your account is frozen, nothing goes out.': 'Mientras tu cuenta está congelada, no sale nada.',
   'What was due in that time isn’t paid later by itself: you say yes again.':
     'Lo que vencía en ese tiempo no se paga después por sí solo: lo apruebas de nuevo.',
   'The payment stands under **Recent payments** on Pay, on the phone under **Payments**, and says when it has arrived.':
-    'El pago está en **Pagos recientes** en Pay, en el teléfono en **Pagos**, y dice cuándo llegó.',
+    'El pago está en **Pagos recientes** en Pagar, en el teléfono en **Pagos**, y dice cuándo llegó.',
 };

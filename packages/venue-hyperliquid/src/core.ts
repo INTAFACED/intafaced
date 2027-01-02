@@ -625,9 +625,11 @@ export abstract class HyperliquidCore {
     if (pushed !== undefined) this.keepPushed(key, { ...pushed, user, type });
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keptFor(type))) return kept.text;
     // Whether a stop still waits is never answered from before, except to a page, which says of when it is.
-    const isAsked = fresh || isJudged || (ORDER_LISTS.has(type) && this.laneOf() !== 'person');
+    const wantsRead = ORDER_LISTS.has(type) && this.laneOf() !== 'person';
+    const gotMs = kept && (wantsRead ? kept.askedMs : kept.atMs);
+    if (!fresh && kept && !paidSince && now - (gotMs ?? 0) < (withinMs ?? this.keptFor(type))) return kept.text;
+    const isAsked = fresh || isJudged || wantsRead;
     const trueMs = isAsked || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
     if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
       const text = this.textAt(body, kept, trueMs);

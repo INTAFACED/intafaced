@@ -4,10 +4,12 @@ import answers from './answers.ts';
 import asked from './asked.ts';
 import between from './between.ts';
 import boxes from './boxes.ts';
+import dates from './dates.ts';
 import desk from './desk.ts';
 import door from './door.ts';
 import drawn from './drawn.ts';
 import follow from './follow.ts';
+import group from './group.ts';
 import handheld from './handheld.ts';
 import ideas from './ideas.ts';
 import kept from './kept.ts';
@@ -30,6 +32,7 @@ import screens from './screens.ts';
 import search from './search.ts';
 import searching from './searching.ts';
 import second from './second.ts';
+import seen from './seen.ts';
 import sending from './sending.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
@@ -42,10 +45,12 @@ export const ALL: Readonly<Record<string, string>> = {
   ...asked,
   ...between,
   ...boxes,
+  ...dates,
   ...desk,
   ...door,
   ...drawn,
   ...follow,
+  ...group,
   ...handheld,
   ...ideas,
   ...kept,
@@ -68,6 +73,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...search,
   ...searching,
   ...second,
+  ...seen,
   ...sending,
   ...sent,
   ...shared,

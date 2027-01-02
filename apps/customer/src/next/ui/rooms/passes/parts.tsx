@@ -13,8 +13,9 @@ import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { afterSays, canUse, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { localAmount } from '../pay/local-amount.ts';
-import { useOwnWallet } from '../pay/pay-from.tsx';
+import { fromSays, useOwnWallet } from '../pay/pay-from.tsx';
 import { Bring } from '../pay/bring.tsx';
+import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import { Barcode, inFours } from './barcode.tsx';
@@ -171,6 +172,7 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
     { busy, bad, run, hush } = useOne(),
     frozen = useFreeze(usePlug()),
     wallet = useOwnWallet('pass'),
+    asks = useAsking(),
     price = localAmount(typed, 'USD'),
     choices = price ? choicesFor(shop, price) : [],
     // What was picked for another price counts only while this one has it, too.
@@ -250,18 +252,25 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
           {of.toPay ? <Row name="Still to pay at the till">{cash(of.toPay)}</Row> : null}
           {of.stays ? <Row name="Stays on the pass">{cash(of.stays)}</Row> : null}
           {/* What it lacks stands below, once. */}
-          <Row name="From your wallet">{lacks ? canUse(wallet.has) : afterSays(wallet.has, of.face).words}</Row>
+          <Row name={fromSays(wallet)}>{lacks ? canUse(wallet.has) : afterSays(wallet.has, of.face).words}</Row>
         </dl>
       ) : null}
       {of ? <p className="rk-note">A pass works only in this shop, and isn’t paid back once it is ready.</p> : null}
-      {no ? <p className="rk-warn">{no}</p> : null}
+      {no && !(wallet.shut && !frozen) ? <p className="rk-warn">{no}</p> : null}
       {bad ? (
         <p className="rk-warn" role="alert">
           {bad}
         </p>
       ) : null}
       {lacks && !frozen ? <Bring goes={bring} needs={lacks} /> : null}
-      {hold({ off: !ready, go: buy, words: busy ? 'Paying…' : of ? `Hold to pay ${cash(of.face)}` : 'Hold to pay' })}
+      {wallet.shut && !frozen ? (
+        <WalletCut words={wallet.shut} />
+      ) : (
+        <>
+          <WalletAsking />
+          {hold({ off: !ready, go: buy, words: busy ? (asks ? ASKED : 'Paying…') : of ? `Hold to pay ${cash(of.face)}` : 'Hold to pay' })}
+        </>
+      )}
     </>
   );
 }

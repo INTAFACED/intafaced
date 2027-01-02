@@ -1,6 +1,5 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { otherOpen } from '../../../base/brought.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
@@ -15,6 +14,7 @@ import { hadWords } from '../../columns/state.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { onTold } from '../../pay/elsewhere.ts';
+import { WalletCut } from '../../pay/wallet-asks.tsx';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { canStartInvoice, linesOf, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
@@ -71,7 +71,8 @@ const heldToday = (now: PayNow): PayNow['today'] | null =>
 /** The figure under "You can send now". Whatever counts on from it takes it from here. */
 export const sendsNow = (now: PayNow): Dec | null => heldToday(now)?.left ?? now.most;
 /** What can go to a person or an address now: the wallet's own dollars. It takes the place of the first figure as soon as somebody is typed or chosen, so that nobody reckons with more than can go to them. */
-export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
+/** `filled`: a form stands under it, and the way on with a wallet that was cut off stands there. */
+export function CanSend({ after, filled = false }: { after?: ReactNode; filled?: boolean }): JSX.Element {
   const plug = usePlug(),
     now = useKnown(plug.pay?.now),
     frozen = useFreeze(plug),
@@ -81,14 +82,19 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     { leave } = useContext(HouseIs),
     isOff = frozen === false && now?.stopped === true,
     again = isOff ? letThemGo(leave) : undefined,
+    cut = frozen === false && !isOff && !filled && now?.shut ? now.cant : undefined,
     today = frozen === false && !isOff && now ? heldToday(now) : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>{say('You can send now')}</h2>
       <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : money(canUse(frozen || isOff ? '0' : sendsNow(now)))}</Sum>
-      <p className="rk-note">
-        {frozen === null ? NOTHING_YET : frozen ? say(FROZEN) : isOff ? say(STOPPED) : (after ?? canSay(now, besides, speech))}
-      </p>
+      {cut ? (
+        <WalletCut words={cut} />
+      ) : (
+        <p className="rk-note">
+          {frozen === null ? NOTHING_YET : frozen ? say(FROZEN) : isOff ? say(STOPPED) : (after ?? canSay(now, besides, speech))}
+        </p>
+      )}
       {again ? (
         <button type="button" className="m-copy py-add" onClick={() => void again.start()}>
           {speech.heard(again.words)}
@@ -110,8 +116,8 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     source = useSource(plug),
     coming = useComing(),
     { leave } = useContext(HouseIs),
-    // What comes out of trading lands in the wallet they brought, and Pay takes nothing from there.
-    isOther = !!now?.brought,
+    // What comes out of trading lands in the wallet they brought, which is of no use where that one can't pay.
+    isOther = !!now?.cant,
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
@@ -128,7 +134,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
 const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
     ? say('Loading wallet balance')
-    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.brought ? heard(otherOpen(now.brought)) : null) ??
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.cant ? heard(now.cant) : null) ??
       (now.most === null
         ? say('Wallet balance unavailable. We’ll keep checking.')
         : now.saved && lang !== 'en'
@@ -141,7 +147,7 @@ const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, hea
                   { pocket: 'savings', amount: now.saved },
                 ],
               })
-            : say('From your wallet.') +
+            : (now.brought ? say('From {wallet}.', { wallet: now.brought }) : say('From your wallet.')) +
               (besides && !isZero(besides) ? ` ${say('{amount} more is in Spending.', { amount: money(cash(besides)) })}` : '')));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (

@@ -421,10 +421,76 @@ const ASKING = new Set(
 /** What a question is about: each word once, however often it was said. */
 const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
 
-/** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question. */
+const MINE = new Set(['a', 'an', 'the', 'my']);
+const BEING = new Set('be been being is was has have to get gets'.split(' '));
+/** Whether `word` is this verb as people write it: move, moves, moved, moving. */
+const isVerb = (word, verb) => {
+  const root = verb.replace(/e$/, '');
+  return [verb, `${verb}s`, `${root}ed`, `${root}ing`].includes(word);
+};
+
+/** The records whose thing the question acts on: "moving my stop" is the "move a stop" of a record, whatever else the question holds.
+ * The verbs come from names like "move a stop". The thing is the longest name that stands there, so "move my stop entry" isn't about a stop. */
+function actedOn({ features }, asked) {
+  const words = plain(asked).split(' '),
+    told = words.map(stem),
+    coins = new Set((asked.match(/\b[A-Z][A-Z0-9]{1,5}\b/g) ?? []).map(plain)),
+    things = [],
+    acts = [];
+  for (const f of features)
+    for (const name of [f.name, ...(f.called ?? [])].map(plain)) {
+      things.push({ f, said: name.split(' ').map(stem) });
+      const [verb, one, ...thing] = name.split(' ');
+      if (!MINE.has(one) || !thing.length || ASKING.has(stem(verb)) || EMPTY.has(verb)) continue;
+      const said = thing.map(stem);
+      things.push({ f, said });
+      acts.push({ f, verb, said });
+    }
+  /** Who owns the thing that stands at `at`, if this word is something one does to it. */
+  const owners = (word, at) => {
+      const thing = thingAt(at),
+        does = acts.filter(({ verb }) => isVerb(word, verb)),
+        own = thing?.owners.filter((f) => does.some((act) => act.f === f)) ?? [];
+      if (own.length || !thing) return own;
+      // A stop entry is a thing of its own, also where its record doesn't say that it can be moved like a stop.
+      const name = ` ${told.slice(at, at + thing.length).join(' ')} `;
+      return does.some(({ said }) => name.includes(` ${said.join(' ')} `)) ? thing.owners : [];
+    },
+    /** "The stop of a spread" is a question about the spread. */
+    thingAt = (at) => {
+      const here = things.filter(({ said }) => said.every((w, n) => told[at + n] === w)),
+        length = Math.max(0, ...here.map(({ said }) => said.length));
+      return length && words[at + length] !== 'of'
+        ? { length, owners: here.filter((x) => x.said.length === length).map((x) => x.f) }
+        : null;
+    };
+  const after = words.flatMap((word, i) => {
+    let at = i + 1;
+    while (MINE.has(words[at])) at++;
+    // "Closed trades" says which trades, not what is done to them.
+    if (at === i + 1 && word.endsWith('ed')) return [];
+    return owners(word, coins.has(words[at]) && !thingAt(at) ? at + 1 : at);
+  });
+  if (after.length) return new Set(after);
+  // "Can my stop be moved": the verb comes after its thing.
+  return new Set(
+    words.flatMap((_, i) => {
+      const end = i + (thingAt(i)?.length ?? 0);
+      let at = end;
+      while (BEING.has(words[at])) at++;
+      return end > i && at > end && words[at] ? owners(words[at], i) : [];
+    }),
+  );
+}
+
+/** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question.
+ * What the question does to a thing goes before the words around it. */
 export function nearest({ features }, asked) {
   const words = subject(asked),
     sentence = ` ${stems(asked).join(' ')} `,
+    acted = actedOn({ features }, asked),
+    // A record that is a question itself, like "What an order does to the rest", is asked for when all its words are there.
+    asks = (f) => stems(f.name).some((w) => ASKING.has(w)) && stems(f.name).every((w) => EMPTY.has(w) || sentence.includes(` ${w} `)),
     named = (f) =>
       [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
     held = features.map((f) => {
@@ -440,10 +506,23 @@ export function nearest({ features }, asked) {
       const whole = named(f);
       const sum = held[i].reduce((score, w) => score + (title.has(w) ? 2 : 1) / times.get(w), 0);
       const subjectMatch = whole || held[i].some((w) => title.has(w));
-      return { f, named: whole, words: held[i], sum: subjectMatch ? 2 * sum : sum };
+      return {
+        f,
+        named: whole,
+        acted: acted.has(f),
+        first: acted.has(f) || (acted.size > 0 && asks(f)),
+        words: held[i],
+        sum: subjectMatch ? 2 * sum : sum,
+      };
     })
-    .filter(({ named, sum }) => named || sum >= 0.1)
-    .sort((x, y) => Number(y.words.length > 1) - Number(x.words.length > 1) || y.sum - x.sum || Number(y.named) - Number(x.named))
+    .filter(({ named, first, sum }) => named || first || sum >= 0.1)
+    .sort(
+      (x, y) =>
+        Number(y.first) - Number(x.first) ||
+        Number(y.words.length > 1) - Number(x.words.length > 1) ||
+        y.sum - x.sum ||
+        Number(y.named) - Number(x.named),
+    )
     .slice(0, 5);
 }
 
@@ -653,14 +732,21 @@ function relatedSource({ files, read }, asked) {
     .slice(0, 5);
 }
 
-function guess(world, { f, words }, about, first) {
+function guess(world, { f, words, acted }, about, first) {
   const named = decisions(world, f);
   const refs = named.map(({ ref }) => ref);
   const start = placeFor(world, refs.length ? refs : f.code, about);
   const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/')[0]))
     .map((refs) => placeFor(world, refs, about))
     .filter(Boolean);
-  const proof = placeFor(world, tests, about);
+  // Where the question acts on this thing, the test beside a decision says more than one whose titles share a word.
+  const beside =
+    first && acted
+      ? [start, ...refs]
+          .map((ref) => ref?.replace(/#.*$/, '').replace(/\.ts$/, '.test.ts'))
+          .find((ref) => f.proof?.includes(ref) && !wrongRef(world, ref))
+      : undefined;
+  const proof = beside || placeFor(world, tests, about);
   const lines = [
     `  ${f.name} (${words.join(', ')}): ${f.for}`,
     `    start: ${start ?? 'no place that exists is recorded'}`,

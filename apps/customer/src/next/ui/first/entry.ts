@@ -1,4 +1,4 @@
-/** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
+/** The copy of an account they have elsewhere: asked for through a door of Home, Search or Your account, and never by itself. */
 import { noBetter } from '../../base/cents.ts';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -8,7 +8,8 @@ import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
 import { leaveReading, showReading, useLeftReading } from '../../base/borrowed.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
-import type { Known, Live, Plug } from '../../plug.ts';
+import { hereOf } from '../../base/total.ts';
+import type { Live, Plug } from '../../plug.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pageAt } from '../columns/trail.ts';
 import { visitAt } from '../../places.ts';
@@ -22,12 +23,12 @@ export function riskDollars(total?: string | null) {
 const example = (amount: string) => `long ETH risk $${amount} stop 2%`;
 export function idea(plug: Plug) {
   const account = plug.account.read();
-  const amount = account.is === 'known' ? riskDollars(account.value.everything) : null;
+  const amount = account.is === 'known' ? riskDollars(hereOf(account.value)) : null;
   return amount && !isZero(amount) ? example(amount) : null;
 }
 export function useExample(plug: Plug) {
   usePart(plug.positions, (p) => p.map((x) => x.market).join());
-  usePart(plug.account, (a) => riskDollars(a.everything));
+  usePart(plug.account, (a) => riskDollars(hereOf(a)));
   const live = plug.positions.read(),
     copy = useKnown(plug.copy?.now),
     hidden = useSyncExternalStore(veil.watch, veil.on),
@@ -66,8 +67,6 @@ export function useFirst() {
   const holdings = usePart(plug.holdings, (h) => h.every((x) => x.asset === 'USDC' && !x.onItsWay));
   const trades = usePart(plug.positions, (ps) => ps.length);
   const orders = usePart(plug.orders, (os) => os.length);
-  const fills = usePart(plug.fills, (fs) => fs.length);
-  const todo = useKnown(plug.daily?.todo);
   const gaps = useKnown(plug.money?.gaps);
   // A boolean dismisses the invitation. Closing a copy dismisses only that particular reading.
   const saved = useMemo(() => plug.kept?.<boolean | number>('first-look-dismissed', false), [plug]);
@@ -85,34 +84,6 @@ export function useFirst() {
   const stood = now?.at === 'copied';
   const available =
     (plug.mode === 'practice' || stood) && !!copy && (visitor || carried || (who ? who.as === 'person' && !who.next?.wallet : stood));
-  const surelyNew =
-    account.is === 'known' &&
-    account.value &&
-    holdings.is === 'known' &&
-    holdings.value &&
-    trades.is === 'known' &&
-    !trades.value &&
-    orders.is === 'known' &&
-    !orders.value &&
-    fills.is === 'known' &&
-    !fills.value &&
-    (!plug.money || (plug.money.gaps.read().is === 'known' && gaps?.length === 0)) &&
-    plug.daily?.todo.read().is === 'known' &&
-    todo?.some((t) => t.id === 'trade' && t.state === 'open');
-  // Once it is sure, a read that is late takes nothing away from under their hand. Only an answer that says otherwise does.
-  const sure = useRef<{ plug: Plug; name: string | null } | null>(null);
-  const against = <T>(read: Known<T>, good: (value: T) => boolean) => 'value' in read && !good(read.value);
-  const newAccount =
-    surelyNew ||
-    (sure.current?.plug === plug &&
-      sure.current.name === (who?.name ?? null) &&
-      !against(account, (is) => is) &&
-      !against(holdings, (none) => none) &&
-      ![trades, orders, fills].some((read) => against(read, (n) => !n)) &&
-      !todo?.some((t) => t.id === 'trade' && t.state !== 'open'));
-  useLayoutEffect(() => {
-    sure.current = newAccount ? { plug, name: who?.name ?? null } : null;
-  }, [newAccount, plug, who?.name]);
   const ready =
     trades.is === 'known' &&
     holdings.is === 'known' &&
@@ -123,12 +94,7 @@ export function useFirst() {
   // On the first day a reload or trip to the desk brings the story back. Never close it under somebody's hand.
   const [arrived] = useState(Date.now);
   const returning = now?.at === 'copied' && now.made.copied !== dismissed && arrived - now.made.copied < 24 * 3_600_000;
-  const visible =
-    available &&
-    (visitor ||
-      page === 'show' ||
-      page === 'edit' ||
-      (page === 'begin' && (carried || returning || (!dismissed && newAccount && (!copy || now?.at === 'none')))));
+  const visible = available && (visitor || page === 'show' || page === 'edit' || (page === 'begin' && (carried || returning)));
   // A fresh read may reach us before the practice exchange has reloaded. The former book cannot stand in for the copy.
   const stamp = now?.at === 'copied' ? now.made.copied : 0;
   const current = usePart(plug.positions, () => {
@@ -192,7 +158,7 @@ export function useFirst() {
     }
     if (copy && now?.at === 'read') leaveReading(copy, now.found);
     set('no');
-    saved?.set(now?.at === 'copied' ? now.made.copied : true);
+    if (now?.at === 'copied') saved?.set(now.made.copied);
   }, [saved, visitor, copy, now, looks, house]);
   const back = useCallback(() => {
     set('edit');
@@ -217,11 +183,14 @@ export function useFirst() {
     copy,
     now,
     /** What `now` says is from the last visit. */ waits,
+    /** Whether `back` opens anything: not while their own wallet waits to be opened. */ copies: available,
     copied,
     ready,
     visitor,
     leave,
     back,
+    /** They put the two doors of a first visit away. */ skipped: saved !== undefined && dismissed !== false,
+    skip: () => saved?.set(true),
     open: () => {
       if (copy && now?.at === 'read') showReading(copy, now.found);
       set('show');

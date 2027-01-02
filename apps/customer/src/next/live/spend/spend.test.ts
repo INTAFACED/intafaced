@@ -564,13 +564,13 @@ describe('what trading could add', () => {
 
 // Catches: "You can spend $0.00, No spendable balance outside Trading" beside $149.00 in MetaMask, those dollars counted although Pay can't take them, and
 // dollars of the wallet we made counted while another one is open that can't sign for them.
-it('counts nothing of a wallet they brought, and names what lies in it and in ours', () => {
+it('counts nothing of a wallet they brought that can’t pay, and names what lies in it and in ours', () => {
   const [spending, wallet] = [place('spending', '50'), place('wallet', '149')],
     INTO = partial<Way>({ from: 'wallet', to: 'spending', asset: 'USDC', most: '149', off: null }),
     OUT = partial<Way>({ from: 'wallet', to: 'somebody', asset: 'USDC', most: '148.999', off: null }),
     at = (most: string, places: Place[], dollars: string, ways: readonly Way[] = [], made: string | null = '0xmade') => {
       const now = part({
-        pay: still(known<PayNow>({ most, saved: '0', chainId: 1, off: null, links: false, brought: 'MetaMask' })),
+        pay: still(known<PayNow>({ most: null, chainId: 1, off: null, links: false, brought: 'MetaMask', cant: 'It can’t.', ours: most })),
         signs: still(known(true)),
         have: still(known(partial<Have>({ places, holdings: dollars === '0' ? [] : [coin('USDC', dollars)], copied: false }))),
         ways: still(known(ways)),
@@ -600,6 +600,20 @@ it('counts nothing of a wallet they brought, and names what lies in it and in ou
   const unread = place('wallet', '0', { read: 'unknown' });
   expect(at('0', [spending, unread], '0')).toMatchObject({ now: '50', brought: { name: 'MetaMask', amount: null } });
   expect(at('0', [unread], '0')).toEqual({ is: 'unknown', why: 'MetaMask can’t be read right now.' });
+});
+
+// Catches: dollars in MetaMask that Pay takes missing from "You can spend", or what lies in the wallet we made counted beside them while only one of the two can sign.
+it('counts what lies in a wallet they brought that pays, and only names what lies in ours', () => {
+  const now = part({
+    pay: still(known<PayNow>({ most: '149', chainId: 1, off: null, links: false, brought: 'MetaMask', ours: '70' })),
+    signs: still(known(true)),
+    have: still(
+      known(partial<Have>({ places: [place('wallet', '149'), place('savings', '900')], holdings: [coin('USDC', '149')], copied: false })),
+    ),
+  }).now.read();
+  expect(now).toMatchObject({
+    value: { now: '149', parts: [{ pocket: 'wallet', amount: '149' }], brought: { name: 'MetaMask', pays: true, ours: '70' } },
+  });
 });
 
 // Catches: "You could spend at 14:02 $0.00" without a connection, where $100 could go at 14:02: an old sum made again without the places that went silent, under
@@ -676,4 +690,25 @@ it('says what there is in the cents that Home writes, and never lets a cent more
   expect(free.parts).toContainEqual({ pocket: 'wallet', amount: '3676.5' });
   // A part of it is signed away: that is another amount than the one on Home.
   expect(at('3676.506294', '1000', '3600.006').goes.says(usd)).toContain('$3,600.00 is there in all.');
+});
+
+// Catches: a place that pays alone promised a cent it doesn't have, because the words under "You can spend" needed it to come to the sum (#23110).
+it('shares a whole cent out in the words alone, and never in what one place can pay', () => {
+  const at = (spending: string, wallet: string) =>
+      pocketsOf(
+        { places: [place('spending', spending), place('wallet', wallet)], holdings: [coin('USDC', wallet, { where: 'wallet' })] },
+        pays(wallet),
+      )!,
+    of = (spending: string, wallet: string) => [
+      { pocket: 'spending', amount: spending },
+      { pocket: 'wallet', amount: wallet },
+    ];
+  const one = at('105.509999', '70.254999');
+  expect([one.now, one.atShop, one.parts, one.split]).toEqual(['175.76', '105.5', of('105.5', '70.25'), of('105.51', '70.25')]);
+  expect(goesNow(one, null, false).parts).toEqual(of('105.51', '70.25'));
+  // No whole cent is missing: nothing is shared out.
+  expect(at('105.501', '70.254').split).toBeUndefined();
+  // What is owed in Spending is no rounding, and the wallet says what lies in it.
+  const owes = at('-5.001', '70.254999');
+  expect([owes.now, owes.parts, owes.split]).toEqual(['65.25', of('0', '70.25'), undefined]);
 });

@@ -14,8 +14,9 @@ import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { Beside, linesElsewhere, useElsewhere } from '../columns/beside.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
-import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { MonthLines } from '../columns/months.tsx';
 import { plainly } from '../columns/number.ts';
@@ -38,6 +39,7 @@ import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
+import { PAYS_OUT, usePaysOut } from '../columns/pays-out.ts';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -557,6 +559,7 @@ export function MoneyRoom(): JSX.Element {
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
+    desk = usePaysOut(),
     shops = useShops(),
     pay = usePay(),
     unkept = useKeptCount(plug) === 0,
@@ -566,6 +569,8 @@ export function MoneyRoom(): JSX.Element {
   const { leave } = useContext(HouseIs),
     passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     { places, gaps, byPlace } = usePlaces(),
+    elsewhere = useElsewhere(plug),
+    missing = useKnown(missingOf(plug)),
     on = useCountedOn(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
@@ -603,7 +608,7 @@ export function MoneyRoom(): JSX.Element {
     ),
     silent = useUnread(),
     shut = useShut(plug),
-    /** One calm line for all places that don't answer. */ beyond = gaps.filter(
+    /** One calm line for all places that don't answer. */ beyond = (missing ?? gaps).filter(
       (g) => !(shut && g.unconnected) && (silent.length < 2 || (!silent.some((x) => x.id === g.id) && !g.id.startsWith('leaves-'))),
     ),
     hold = plug.holdings.read(),
@@ -758,6 +763,16 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
+        {elsewhere.flatMap(linesElsewhere).map((x) => (
+          <Line
+            key={x.id}
+            to={{ k: 'worth' }}
+            face={<Sign of="wallet" />}
+            name={x.name}
+            sub={x.id.endsWith('-way') ? 'In the total' : 'Not open now'}
+            b={x.amount === null ? 'Not read' : cash(x.amount)}
+          />
+        ))}
         {passes && leave ? (
           <Line
             press={() => leave({ room: 'more', part: 'passes' })}
@@ -790,7 +805,7 @@ export function MoneyRoom(): JSX.Element {
             {gapLine(g)}
           </p>
         ))}
-        <Beside />
+        <Beside listed />
       </Pane>
       {sell ? (
         <Pane label={SELLS}>
@@ -800,6 +815,11 @@ export function MoneyRoom(): JSX.Element {
               <ShopRow more={shops} draw={({ name, sub, go }) => <Line press={go} face={<Sign of="wallet" />} name={name} sub={sub} />} />
             </Suspense>
           ) : null}
+        </Pane>
+      ) : null}
+      {desk ? (
+        <Pane label={PAYS_OUT}>
+          <Line press={desk.go} face={<Sign of="people" />} name={PAYS_OUT} sub={desk.says} />
         </Pane>
       ) : null}
       <PhoneFromWallet />
@@ -865,7 +885,7 @@ export function MoneyRoom(): JSX.Element {
           </div>
         </Pane>
       )}
-      <Pane label="Transfers">
+      <Pane className="moved" label="Transfers">
         <Title>Transfers</Title>
         {done.map((m) => (
           <Line

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { parseAmount, type Amount } from '@intafaced/money-math';
-import { INTERVAL_MS, type CandleSource, type Interval } from '@intafaced/strategy-lab-contract';
+import { INTERVAL_MS, SETTLED_MS, type CandleSource, type Interval } from '@intafaced/strategy-lab-contract';
 import { canonical, sha256 } from '../format/check.js';
 import { candleOf, iso, need, type Candle, type CandleRow } from '../fx.js';
 import { Refusal } from '../refusal.js';
@@ -9,8 +9,6 @@ import { VENUE_KEEPS, type MarketNow, type Stretch, type Venue } from './venue.j
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
-/** External: for a few minutes the venue may still list a candle without some of its trades (seen on 26 Dec 2026), and what is kept is kept for good. */
-const SETTLED_MS = 15 * 60_000;
 /** How long one question waits for a history that is being collected. The front door waits longer than this. */
 const COLLECTING_MS = 6_000;
 /** And so long one that needs no prices at all. */

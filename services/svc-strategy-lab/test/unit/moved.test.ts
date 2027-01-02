@@ -306,6 +306,30 @@ describe('ideas in ordinary words', () => {
     const [first, second] = offers.map((offer) => JSON.stringify(read(offer.text).strategy.signal));
     expect(first).not.toBe(second);
   });
+  // Catches: "Only the stop loss is missing" with whichever of the two lines was named last read back as theirs (#23135).
+  it.each([
+    ['Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below', '20 candles', '50 candles'],
+    ['Buy BTC when it closes above the 50 EMA and above the 20 SMA, sell when it closes below', '50 candles', '20 candles'],
+  ])('without a stop the line is asked first, and then the stop beside the one they chose: %s', (text, ...lines) => {
+    const no = (words: string): Refusal => {
+      try {
+        draftOf({ from: 'words', text: words }, LISTED);
+      } catch (error) {
+        if (error instanceof Refusal) return error;
+        throw error;
+      }
+      throw new Error(`"${words}" was read`);
+    };
+    const first = no(text);
+    expect(first.code).toBe('lab.not_understood');
+    expect(first.more).not.toHaveProperty('understood');
+    expect(first.more?.offers).toHaveLength(2);
+    for (const [i, offer] of first.more!.offers!.entries()) {
+      const then = no(offer.text);
+      expect(then.code).toBe('lab.incomplete');
+      expect(then.more?.understood?.filter((one) => one.startsWith('Leave'))).toEqual([expect.stringContaining(lines[i]!)]);
+    }
+  });
   it.each([
     ['Buy BTC when it is above the 200 EMA and closes above the 20 EMA, sell when it closes back below, stop 5%', '20 candles'],
     ['Buy BTC when it crosses above the 20 SMA while above the 200 EMA, sell when it crosses back below, stop 5%', '20 candles'],
@@ -617,6 +641,11 @@ describe('a time of day with its place', () => {
       for (const offer of offersFor(text)) expect(offer.text).not.toMatch(/price [a-z ]*\b8\b/);
     },
   );
+  it.each(['9 my time', '4 berlin time', '9 sydney time'])(
+    'an hour of every day that nobody can place is still asked about: at %s',
+    (hour) =>
+      expect(() => read(`buy btc every day at ${hour}, sell after 3 hours, stop 4%`)).toThrow('the lab cannot know which hour that is'),
+  );
   it.each([
     'buy btc tonight at 8 and sell four hours later, stop at 4%',
     'buy btc tonight at 8, sell after 3 hours',
@@ -632,6 +661,24 @@ describe('a time of day with its place', () => {
     ['buy btc tonight at 1 utc, sell after 3 hours, stop 4%', 'it is 01:00 UTC'],
     ['buy xrp tonight at $2, stop 4%', 'price is at or below 2'],
     ['buy btc at 9 berlin time, sell after 3 hours, stop 4%', 'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)'],
+    [
+      'Buy BTC every day at 9 Berlin time, sell after 3 hours, stop 4%',
+      'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)',
+    ],
+    [
+      'buy btc every day at 9 london time, sell after 3 hours, stop 4%',
+      'it is 09:00 in London (09:00 UTC in winter and 08:00 UTC in summer)',
+    ],
+    [
+      'buy btc every day at 9:00 berlin time, sell after 3 hours, stop 4%',
+      'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)',
+    ],
+    [
+      'buy btc every day at 9 in berlin, sell after 3 hours, stop 4%',
+      'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)',
+    ],
+    ['buy btc daily at 9 berlin time, sell after 3 hours, stop 4%', 'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)'],
+    ['buy btc each day at 21 berlin time, sell after 3 hours, stop 4%', 'it is 21:00 in Berlin'],
     ['buy btc every monday at 9:00 berlin time, sell after 3 hours, stop 4%', 'it is Monday and it is 09:00 in Berlin'],
     ['buy btc every monday at 8:00 london time, sell after 3 hours, stop 4%', 'it is Monday and it is 08:00 in London'],
   ])('%s', (text, back) => expect(said(text)).toContain(back));

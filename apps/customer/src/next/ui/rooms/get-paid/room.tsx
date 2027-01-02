@@ -6,6 +6,7 @@ import { freeSaid, type FreeSaid } from '../../../get-paid/free-said.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
@@ -17,7 +18,7 @@ import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
-import { PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
+import { IntoNeeds, PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
 import { WebPage } from './web.tsx';
@@ -33,7 +34,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
     clearBack(at);
   }, [at]);
   return (
-    <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
+    <HereIs.Provider value={here}>
+      {who === null ? null : <Leaves key={who} sales={here.engine} />}
+      {who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}
+    </HereIs.Provider>
   );
 }
 function Yours({ at }: { at: string }): JSX.Element {
@@ -119,13 +123,13 @@ function FromDiscord({ given }: { given: string }): JSX.Element {
 }
 function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { engine, Box, to } = useHere(),
-    { offers, came, buys, needs, short, ahead } = morning,
+    { offers, came, buys, needs, short, ahead, paidInto } = morning,
     sells = offers.length > 0 || came.length > 0,
     [line, type] = useState(''),
     [reading, read] = useState<Chosen>(null),
     asks = useRef<HTMLInputElement>(null),
     way = useWays(morning),
-    calls = needs.length + short.length > 0,
+    calls = needs.length + short.length > 0 || paidInto?.next !== undefined || paidInto?.pausedAt !== undefined,
     // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
     still = came.length === 0 && !calls,
     // The newest that takes anybody. An invoice is one client's own, and a made-up one stands here only while there is no other.
@@ -553,24 +557,25 @@ const Tries = ({ press }: { press(line: string): void }): JSX.Element => (
   </div>
 );
 
-function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }): JSX.Element {
+function Needs({ morning: { needs, short, came, offers, paidInto } }: { morning: Morning }): JSX.Element {
   const { Box, to } = useHere();
   return (
     <Box title="Action needed" className="gr-list">
+      {paidInto ? <IntoNeeds into={paidInto} press={() => to('into')} /> : null}
       {needs.map((n) => {
         const pay = came.find((c) => c.id === n.payment),
-          offer = offers.find((o) => o.group !== null && o.group.id === n.group),
+          offer = offers.find((o) => (n.offer === undefined ? o.group !== null && o.group.id === n.group : o.id === n.offer)),
           press = pay ? () => to(`paid-${pay.code}.${pay.id}`) : offer ? () => to(`link-${offer.id}`) : null;
         return (
           <button
-            key={`${n.what} ${n.payment ?? n.group ?? ''}`}
+            key={`${n.what} ${n.payment ?? n.group ?? n.offer ?? ''}`}
             type="button"
             className="gr-row"
             disabled={press === null}
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' || n.what === 'by_hand' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>

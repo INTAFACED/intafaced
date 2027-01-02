@@ -60,13 +60,13 @@ export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
 
 const WINDOW_MS = 60_000;
 /**
- * What exits, other orders and the short reads of pages needed in their busiest minute is kept for them so long after it, but no more than this
- * share of the minute, or nobody else would get anything.
+ * What exits, other orders and the short reads of pages needed in their busiest minute is kept for them so long after it, but no more than `most`
+ * of the minute, or nobody else would get anything, and no less than `least`: the next one can be somebody new, who needs five reads at once.
  */
 const LEARNED = {
-  exit: { forMs: 600_000, most: 0.35 },
-  order: { forMs: 600_000, most: 0.2 },
-  page: { forMs: 120_000, most: 0.25 },
+  exit: { forMs: 600_000, least: 0, most: 0.35 },
+  order: { forMs: 600_000, least: 0, most: 0.2 },
+  page: { forMs: 120_000, least: 0.15, most: 0.25 },
 } as const;
 type Learned = keyof typeof LEARNED;
 /** How soon a list that waits for others looks again. */
@@ -91,7 +91,7 @@ export interface Place {
 }
 /** So long after it last asked a place is kept. */
 const PLACE_KEPT_MS = 5_000;
-/** At most so much room stays free for those in front. Without it what weighs 2 would always fit before what weighs 20, and with all of it much would lie idle. */
+/** Histories leave room for everybody in front. Among the others at most so much stays free for them. Without it what weighs 2 would always fit before what weighs 20, and with all of it much would lie idle. */
 const LEFT_FOR_FRONT = 60;
 
 export interface BudgetRefusal {
@@ -281,7 +281,8 @@ export class WeightBudget {
   private stillFor(of: Learned, floor = 0): number {
     const known = this.busiest.get(of);
     const isLately = known !== undefined && this.clock().getTime() - known.atMs < LEARNED[of].forMs;
-    const kept = Math.max(floor, isLately ? Math.min(known.weight, this.budget.limit * LEARNED[of].most) : 0);
+    const { least, most } = LEARNED[of];
+    const kept = Math.max(floor, isLately ? this.budget.limit * Math.min(Math.max(known.weight / this.budget.limit, least), most) : 0);
     return Math.max(0, kept - this.needed(of));
   }
 
@@ -324,7 +325,7 @@ export class WeightBudget {
       if (nowMs - askedMs >= PLACE_KEPT_MS) this.queue.delete(one);
       else if (one !== key && (other.isLater === isLater ? other.sinceMs < sinceMs : isLater)) front += other.weight;
     }
-    return Math.min(front, LEFT_FOR_FRONT) + (isLater ? this.stillFor('page') : 0);
+    return isLater ? front + this.stillFor('page') : Math.min(front, LEFT_FOR_FRONT);
   }
 
   private check(lane: VenueLane, user: string | null, weight: number, place?: Place): BudgetRefusal | null {

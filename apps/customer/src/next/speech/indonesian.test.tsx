@@ -74,7 +74,7 @@ it('has Indonesian for every sentence that the shop in rupiah can say', () => {
 });
 it('says what the shop’s service words itself, with its sums in Indonesian', () => {
   const service = (file: string): string => readFileSync(join(NEXT, '../../../../crates/svc-bank/src/automations/bank', file), 'utf8'),
-    words = ['refund.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
+    words = ['refund.rs', 'asks.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
       [...service(file).matchAll(/"([A-Z][^"\n]* [^"\n]*\.)"/g)].map(([, one]) => one!),
     );
   expect(words.length).toBeGreaterThan(8);
@@ -195,6 +195,12 @@ const at = String(new Date().setHours(9, 30, 0, 0)),
       sale(5),
       sale(6, { closed: true }),
       sale(7, { arrivedMs: at, receipt: id(78), refunds: [{ ...back, id: id(91), state: 'checking', atMs: null }] }),
+      sale(17, {
+        arrivedMs: at,
+        receipt: id(79),
+        refunds: [{ ...back, id: id(92), state: 'checking', atMs: null, onWayMs: String(Date.now()) }],
+      }),
+      sale(18, { arrivedMs: at, receipt: id(80), refunds: [{ ...back, id: id(93), state: 'checking', atMs: null, onWayMs: '1' }] }),
       sale(8, { split }),
       sale(9, { closed: true, cash: { given: '45000', why: 'The drawer isn’t open. Open it first.' } }),
       sale(10, { arrivedMs: at, cash: { given: '45000', waits: true } }),
@@ -281,6 +287,7 @@ function notIndonesian(host: HTMLElement): string[] {
 const sums = (host: HTMLElement): string[] => (host.textContent!.match(/Rp [\d.,]*\d/g) ?? []).map((sum) => sum.replace(/[.,]/g, ''));
 const nobody = async (): Promise<ShopDay> => ({ ...day, shop: null, sales: [], staff: [], held: null }),
   works = { day: async () => cashier };
+const asked = { id: id(31), sale: id(3), minor: '40500', by: 'Made', atMs: at, no: false };
 type Step = (page: Awaited<ReturnType<typeof draw>>) => Promise<void>;
 it.each<[string, string, Partial<ShopPart>?, Step?]>([
   ['nobody signed in', ''],
@@ -316,7 +323,19 @@ it.each<[string, string, Partial<ShopPart>?, Step?]>([
       await p.write('90000');
     },
   ],
-  ['a refund on its way', id(7)],
+  [
+    'a cashier who typed too much',
+    id(3),
+    { day: async () => ({ ...cashier, sales: day.sales }) },
+    (p) => p.press('Ask the owner for a refund'),
+  ],
+  ['a cashier who has asked', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [asked] }) }],
+  ['a cashier whose owner said yes', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [{ ...asked, agreed: true }] }) }],
+  ['a cashier who hears no', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [{ ...asked, no: true }] }) }],
+  ['an owner who is asked', id(3), { day: async () => ({ ...day, asks: [asked] }) }],
+  ['a refund that nobody has answered', id(7)],
+  ['a refund on its way', id(17)],
+  ['a refund that takes long', id(18)],
   ['a sale in cash', id(4)],
   ['cash that isn’t in the book', id(9)],
   ['cash that waits on this phone', id(10)],

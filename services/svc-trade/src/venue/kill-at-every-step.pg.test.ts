@@ -1427,6 +1427,156 @@ if (process.env.KILL_TEST_ROLE === 'venue-practice') {
       expect(await atTheExchange(order.cloid)).toBe(1);
     });
 
+    /** What a person presses. Each of them in the market where the one before left nothing behind. */
+    const presses = (key: string): Record<string, Record<string, unknown>> => {
+      const order = { kind: 'place_order', symbol: 'ETH-PERP', clientOrderKey: key, builderFee: null, reduceOnly: false, amount: '0.05' };
+      const market = { ...order, type: 'market', timeInForce: 'IOC' };
+      return {
+        limit: { ...order, side: 'buy', type: 'limit', price: '2700', timeInForce: 'GTC' },
+        market: { ...market, side: 'buy', price: '3010' },
+        close: { ...market, side: 'sell', price: '2990', reduceOnly: true },
+        leverage: { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 30_000, marginMode: 'cross' },
+      };
+    };
+    const signedPress = async (kind: string, tag: string) => {
+      const key = `${kind === 'leverage' ? 'leverage' : 'order'}:${owner}:kill:${tag}`;
+      const made = await postJson('/api/v1/venue/prepare', { owner, signer, actionKey: key, intent: presses(key)[kind] });
+      expect(made.status, JSON.stringify(made.json)).toBe(200);
+      const prepared = decodeVenueWire<PreparedVenueAction>(made.json.prepared);
+      const actionKey = String(made.json.actionKey);
+      const signature = await signPrepared(prepared);
+      return {
+        actionKey,
+        press: () => postJson('/api/v1/venue/submit', { actionKey, signature }),
+        // Only asked, never pressed again: that is all the page does by itself.
+        became: async () => (await postJson('/_test/settle', { actionKey })).json.state,
+        sends: () => venueProxy.submitAttempts.filter((one) => one.nonce === prepared.nonce).length,
+      };
+    };
+    type Press = Awaited<ReturnType<typeof signedPress>>;
+    const MARKS = /SET goes_out_at =/i;
+    const killedAt = async (mode: 'before_send' | 'after_commit', one: Press) => {
+      const now = svcChild!;
+      pgProxy.arm({
+        mode,
+        sql: MARKS,
+        ...(mode === 'after_commit' ? { tagPrefix: 'UPDATE' } : {}),
+        onTrigger: () => signal(now, 'SIGKILL'),
+      });
+      await expectDroppedByKill(one.press(), now);
+    };
+    const withinSeconds = { timeout: SENDER_TIMES.silentMs + 2_500, interval: 100 };
+    const inMarkets = async () => (await db.sql`SELECT 1 FROM trade.user_venue_market_claims`).length;
+
+    // Catches: a person who only waits looks at "Unconfirmed" for two minutes, and can't close, although nothing was ever sent.
+    it('who only asks hears in seconds that nothing was sent, and can press again', async () => {
+      await anew();
+      const sendsAll = () => venueProxy.submitAttempts.length;
+      for (const kind of ['leverage', 'limit', 'market', 'close']) {
+        const lost = await signedPress(kind, `asks-${kind}`);
+        const before = sendsAll();
+        await killedAt('before_send', lost);
+        await startSvc();
+        await expect.poll(lost.became, withinSeconds).toBe('never_sent');
+        expect(await inMarkets(), kind).toBe(0);
+        // A second window, and the very same press coming late.
+        expect(await lost.became()).toBe('never_sent');
+        expect((await lost.press()).json.outcome).toMatchObject({ accepted: false, refusal: { code: 'never_sent' } });
+        expect(sendsAll()).toBe(before);
+
+        const again = await signedPress(kind, `asks-${kind}-again`);
+        expect(isYes(await again.press()), kind).toBe(true);
+        expect([lost.sends(), again.sends()]).toEqual([0, 1]);
+      }
+    });
+
+    it('the next press alone frees the market, also when trading died twice', async () => {
+      await anew();
+      const lost = await signedPress('market', 'twice');
+      await killedAt('before_send', lost);
+      await startSvc();
+      const claimed = async () => {
+        const [row] = await db.sql`
+          SELECT 1 FROM trade.user_venue_actions a JOIN trade.order_senders s ON s.id = a.sending_by
+          WHERE a.business_key = ${lost.actionKey} AND s.seen_at > clock_timestamp() - ${SENDER_TIMES.silentMs} * interval '1 millisecond'`;
+        return row === undefined;
+      };
+      await expect.poll(claimed, withinSeconds).toBe(true);
+      await killedAt('before_send', lost);
+      await startSvc();
+      const key = `order:${owner}:kill:after-twice`;
+      const prepares = async () =>
+        (await postJson('/api/v1/venue/prepare', { owner, signer, actionKey: key, intent: presses(key).market })).status;
+      await expect.poll(prepares, withinSeconds).toBe(200);
+      await postJson('/_test/settle', { actionKey: key });
+      expect(await lost.became()).toBe('never_sent');
+      expect(lost.sends()).toBe(0);
+    });
+
+    // Catches: "never sent" of an order that may be on its way, after which the person sends a second one.
+    it('once it may have left, nobody says that it was never sent', async () => {
+      await anew();
+      const holdsOn = async (one: Press, tag: string) => {
+        const until = Date.now() + SENDER_TIMES.silentMs + 1_500;
+        const heard = new Set<unknown>();
+        await expect.poll(async () => (heard.add(await one.became()), Date.now() >= until), { timeout: 20_000, interval: 100 }).toBe(true);
+        expect([...heard], tag).toEqual(['waiting']);
+      };
+      const besideIt = async (tag: string) => {
+        const key = `order:${owner}:kill:beside-${tag}`;
+        return (await postJson('/api/v1/venue/prepare', { owner, signer, actionKey: key, intent: presses(key).limit })).status;
+      };
+      // Its note was written and not one byte left. Nobody can tell that from one that did leave.
+      const noted = await signedPress('limit', 'noted');
+      await killedAt('after_commit', noted);
+      await startSvc();
+      await holdsOn(noted, 'noted');
+      expect(noted.sends()).toBe(0);
+      expect(await besideIt('noted')).toBe(409);
+      await untilPressed(noted);
+      expect(noted.sends()).toBe(1);
+
+      // An older version signed it, which wrote no such note.
+      const older = await signedPress('limit', 'older');
+      await killedAt('before_send', older);
+      await db.sql`UPDATE trade.user_venue_actions SET sends_noted = NULL WHERE business_key = ${older.actionKey}`;
+      await startSvc();
+      await holdsOn(older, 'older');
+      await untilPressed(older);
+
+      // The one that has it still lives, and is only slow.
+      const slow = await signedPress('limit', 'slow');
+      const [hold, asked] = [gate(), gate()];
+      pgProxy.arm({ mode: 'hold', held: hold.over, sql: MARKS, onTrigger: asked.open });
+      const mine = slow.press();
+      await asked.over;
+      await holdsOn(slow, 'slow');
+      expect(await besideIt('slow')).toBe(409);
+      hold.open();
+      expect(isYes(await mine)).toBe(true);
+      expect(slow.sends()).toBe(1);
+    });
+    const untilPressed = (one: Press) => expect.poll(async () => isYes(await one.press()), { timeout: 20_000, interval: 100 }).toBe(true);
+
+    it('whoever was taken for dead and comes back after "never sent" sends nothing', async () => {
+      await anew();
+      const order = await signedPress('limit', 'back-late');
+      const [first, hold, asked] = [svcChild!, gate(), gate()];
+      pgProxy.arm({ mode: 'hold', held: hold.over, sql: MARKS, onTrigger: asked.open });
+      const mine = order.press();
+      await asked.over;
+      signal(first, 'SIGSTOP');
+      await db.sql`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+      await startSvc();
+      await expect.poll(order.became, withinSeconds).toBe('never_sent');
+      hold.open();
+      signal(first, 'SIGCONT');
+      expect((await mine).json.outcome).toMatchObject({ accepted: false, refusal: { code: 'never_sent' } });
+      await stopClean(first);
+      expect(order.sends()).toBe(0);
+    });
+
     it('planted: a lock let go too early and a late process that sends anyway are both seen', async () => {
       expect((await beside('planted-early', { plant: 'let go too early' })).sends).toBe(2);
       const { order } = await late('planted-late', 'sends anyway');
