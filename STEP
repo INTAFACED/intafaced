@@ -1,4 +1,6 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-await t.snap('l-lately'); await page.getByRole('button', { name: /^K ?Kopi Satu · Rp 45,000/ }).first().click().catch(async()=>{ await page.getByText('Kopi Satu · Rp 45,000').first().click(); }); await page.waitForTimeout(5000); await t.draws(30); await t.snap('l-lately-receipt'); out.a = (await txt()).slice(0,400);
+await page.getByRole('button', { name: 'Cancel' }).first().click(); await page.waitForTimeout(2500);
+if (!(await page.getByText('Paid lately').count())) { await page.getByRole('button', { name: /^Scan a shop’s code/ }).click(); await page.waitForTimeout(3000); }
+await page.getByRole('button', { name: /Kopi Satu · Rp 45,000.*06:0/ }).click(); await page.waitForTimeout(5000); await t.draws(30); await t.snap('l-lately-receipt2'); out.a = (await txt()).slice(0,400);
 return JSON.stringify(out);
