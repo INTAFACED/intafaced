@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { marketHalvesAnswer } from '../../features/trade/venue/market-halves.testkit';
-import { setLiveMarketForTests } from '../../features/trade/venue/shared-read';
+import { attachRead, clockOf, readSnapshot, setLiveMarketForTests } from '../../features/trade/venue/shared-read';
 import type { LiveChannel, LiveWatcher } from '../../features/trade/venue/live-market';
 import { pageSession } from '../../features/session/page-session';
+import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { answered, choice, describedBy, firstStep, listing, read, TIME_ALONE_MS, type Reading } from './services';
 import { derive, LOADING, type Answer, type Store } from './store';
 
@@ -115,6 +115,87 @@ describe('an answer that says the same figures with a newer time', () => {
   });
 });
 
+// Catches: an old figure, an old time or another account's answer left standing for whoever asks, because a read is only compared again after
+// `readChanges` went up, and one of the places that change an answer didn't raise it.
+describe('whoever asks gets what stands at that moment', () => {
+  afterEach(() => void vi.useRealTimers());
+  /** Asks before every step, so that each change has to be noticed by itself. */
+  const asked = (key: string, everyMs = 1_000) => {
+    const now = { value: 7, down: false };
+    const load = () =>
+      Promise.resolve(
+        now.down
+          ? { ok: false as const, reason: 'error' as const, status: 503, code: 'x', message: 'No answer.' }
+          : { ok: true as const, data: { value: now.value, asOf: new Date().toISOString() } },
+      );
+    return { now, load, one: read(key, load, everyMs, undefined, undefined, true) };
+  };
+
+  it('a figure, a newer time alone, a failure, nobody watching, and the kept answer when somebody comes back', async () => {
+    vi.useFakeTimers();
+    const { now, one } = asked('test-stands');
+    expect(one.read().data).toBeNull();
+    const stop = one.watch(() => undefined);
+    expect(one.read().data).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = one.read();
+    expect(first.data).toMatchObject({ value: 7 });
+    expect(one.read()).toBe(first);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.read().data).toBe(first.data);
+    expect(one.read().at).toBe(first.at + 1_000);
+
+    now.down = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.read()).toMatchObject({ data: { value: 7 }, failure: { status: 503 } });
+    now.down = false;
+    now.value = 8;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(one.read()).toMatchObject({ data: { value: 8 }, failure: null });
+
+    stop();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(one.read().data).toBeNull();
+    const again = one.watch(() => undefined);
+    expect(one.read().data).toMatchObject({ value: 8 });
+    again();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  it('the newer time, also for somebody who is told of it before the read itself is', async () => {
+    vi.useFakeTimers();
+    const { load, one } = asked('test-stands-first');
+    // watches the same read past `services`, and so is there before it
+    const asks = { load, everyMs: 1_000, retryMs: 1_000, live: undefined, keepsLastAnswer: false };
+    const leave = attachRead('test-stands-first', { current: asks }, () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    const seen: number[] = [];
+    const unhear = clockOf(readSnapshot('test-stands-first').data as { asOf: string }).watch(() => seen.push(Date.now() - one.read().at));
+    const stop = one.watch(() => undefined);
+    one.read();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen).toEqual([0]);
+    unhear();
+    stop();
+    leave();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+
+  it('nothing of the account that stood behind an address before', async () => {
+    vi.useFakeTimers();
+    const { one } = asked('b:0xstands', 60_000);
+    const stop = one.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(one.read().data).toMatchObject({ value: 7 });
+    accountHeard('0xstands', { account: 'one', asOf: new Date().toISOString() });
+    accountChanged('0xstands', 'another');
+    expect(one.read().data).toBeNull();
+    stop();
+    await vi.advanceTimersByTimeAsync(400);
+  });
+});
+
 // Catches: a wallet of 14,000 dollars told as "TESTUSD has no price", and the total as that much less, because the exchange was silent or closed
 // for a moment while the page opened.
 it('keeps which dollars the exchange takes while it is closed, and doesn’t guess before it said so', () => {
@@ -184,7 +265,7 @@ describe('listing with live WS marks', () => {
     });
     let verifyRequired = true;
     let fundingRate = '0.0001';
-    const fetched = vi.fn((url: string) => {
+    const fetched = vi.fn(() => {
       if (verifyRequired) {
         return Promise.resolve(
           new Response(JSON.stringify({ code: 'denied.kyc_required', message: 'Verify your identity first.' }), {
@@ -195,13 +276,11 @@ describe('listing with live WS marks', () => {
       }
       return Promise.resolve(
         new Response(
-          JSON.stringify(
-            marketHalvesAnswer(String(url), {
-              venueId: 'practice',
-              asOf: new Date(Date.now()).toISOString(),
-              value: [sampleMarket('BTC-PERP', '95000', fundingRate), sampleMarket('ETH-PERP', '3200', fundingRate)],
-            } as { value: ReturnType<typeof sampleMarket>[] }),
-          ),
+          JSON.stringify({
+            venueId: 'practice',
+            asOf: new Date(Date.now()).toISOString(),
+            value: [sampleMarket('BTC-PERP', '95000', fundingRate), sampleMarket('ETH-PERP', '3200', fundingRate)],
+          }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         ),
       );
@@ -410,5 +489,58 @@ describe('read handover linger across product/room transitions', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(walletLoads).toBe(1);
     choice.set(null);
+  });
+});
+
+describe('reads that nobody watches any more', () => {
+  afterEach(() => void vi.useRealTimers());
+  const load = () => Promise.resolve({ ok: true as const, data: { value: 1, asOf: new Date().toISOString() } });
+  const asked = (key: string, by = load) => read(key, by, 60_000);
+
+  // Catches: an app that is open all day and keeps the answers about every market somebody ever looked at.
+  it('are let go once the handover is over, and the one somebody watches stays', async () => {
+    vi.useFakeTimers();
+    const watched = asked('test-gone-watched');
+    const stop = watched.watch(() => undefined);
+    const all = Array.from({ length: 50 }, (_, at) => `test-gone-${at}`).map((key) => ({ key, one: asked(key) }));
+    const ends = all.map(({ one }) => one.watch(() => undefined));
+    await vi.advanceTimersByTimeAsync(0);
+    for (const end of ends) end();
+
+    await vi.advanceTimersByTimeAsync(300);
+    expect(all.filter(({ key, one }) => asked(key) === one)).toHaveLength(50);
+    expect(all.filter(({ one }) => one.read().data !== null)).toHaveLength(50);
+
+    await vi.advanceTimersByTimeAsync(100);
+    expect(all.filter(({ key, one }) => asked(key) === one)).toHaveLength(0);
+    expect(all.filter(({ one }) => one.read().data !== null)).toHaveLength(0);
+    expect(asked('test-gone-watched')).toBe(watched);
+    expect(watched.read().data).toMatchObject({ value: 1 });
+    stop();
+  });
+
+  it('are shared again as soon as somebody who still held one watches it', async () => {
+    vi.useFakeTimers();
+    const loads = vi.fn(load);
+    const held = asked('test-gone-back', loads);
+    held.watch(() => undefined)();
+    await vi.advanceTimersByTimeAsync(400);
+    loads.mockClear();
+
+    const stop = held.watch(() => undefined);
+    expect(asked('test-gone-back', loads)).toBe(held);
+    const other = asked('test-gone-back', loads).watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loads).toHaveBeenCalledTimes(1);
+    expect(held.read().data).toMatchObject({ value: 1 });
+    stop();
+    other();
+  });
+
+  it('that were only asked for and never watched don’t pile up either', () => {
+    const first = asked('test-never-first');
+    expect(asked('test-never-first')).toBe(first);
+    for (let at = 0; at < 50; at += 1) asked(`test-never-${at}`);
+    expect(asked('test-never-first')).not.toBe(first);
   });
 });
