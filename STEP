@@ -1,6 +1,12 @@
-const r=[];
-const row = page.locator('button:visible',{hasText:/^Your Telegram chat/}).last(); r.push(await row.evaluate(e=>e.outerHTML.slice(0,500)));
-await row.click(); await page.waitForTimeout(5000);
-const s = await page.locator('body').innerText(); r.push(s.slice(s.indexOf('On Telegram'), s.indexOf('In the app')));
-await t.snap('28-telegram-blocked-open');
+const r=[]; const tg = globalThis.tg;
+const href = await page.locator('a[href*="start="]').first().getAttribute('href');
+await tg.bringToFront(); await tg.getByRole('button',{name:'Unblock'}).click(); await tg.waitForTimeout(1500);
+await tg.goto(href); await tg.waitForTimeout(1500); await tg.getByRole('button',{name:'Start',exact:true}).click(); await tg.waitForTimeout(5000);
+await page.bringToFront(); await page.waitForTimeout(3000);
+let s = await page.locator('body').innerText(); r.push('LINKED: '+s.slice(s.indexOf('On Telegram'), s.indexOf('In the app')));
+await tg.bringToFront(); await tg.getByRole('button',{name:'Block',exact:true}).click(); await tg.waitForTimeout(6000);
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(5000);
+await t.ask('connect telegram'); await page.waitForTimeout(1000); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+s = await page.locator('body').innerText(); r.push('BLOCKED: '+s.slice(s.indexOf('On Telegram'), s.indexOf('In the app')));
+await t.snap('29-telegram-blocked-true');
 return r.join('\n');
