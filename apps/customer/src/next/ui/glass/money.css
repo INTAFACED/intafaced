@@ -678,13 +678,16 @@
     }
   }
 }
-/* Who holds the key and on which network is never cut: beside a long sum it goes on in the next line, and its head grows with it. */
+/* Who holds the key and on which network is never cut: beside a long sum it goes on in the next line. Two lines fit, and for a third its head grows. */
 .money .vessel.wallet .v-head {
   height: auto;
   min-height: 56px;
+  & > button {
+    padding-block: 3px;
+  }
   & small {
     white-space: normal;
-    line-height: 14px;
+    line-height: 13px;
   }
 }
 /* No room for the words beside the sum: they go on in a second line. */
