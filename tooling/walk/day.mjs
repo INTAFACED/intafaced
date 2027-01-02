@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
+import { opened } from './steps.mjs';
 
 const { fail, here, settlePage, units, wait, why } = kit;
 export const ONE = 10n ** 18n;
@@ -42,9 +43,9 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
-/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+/** Opens a room by its address, and waits until it stands. */
 export async function visit(t, room) {
-  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
+  await opened(t.page, room);
   await settlePage(t.page);
 }
 /** The levels they drew on the charts of this coin, as this device keeps them. */
@@ -92,6 +93,16 @@ function person(user, lt, ph) {
       return paid;
     },
     equity: async () => signed((await read('/account-summary')).equity),
+    /** The same without what the open trades stand at: a trade beside it can move by a cent while money leaves. */
+    settled: async () => {
+      const open = async () => (await read('/positions')).reduce((n, p) => n + signed(p.unrealisedPnl), 0n);
+      for (let before = await open(); ;) {
+        const equity = signed((await read('/account-summary')).equity);
+        const after = await open();
+        if (after === before) return equity - after;
+        before = after;
+      }
+    },
     /** What left the exchange, as it wrote it down: what arrived, what it kept, where to, and in which transaction once it is paid. */
     departures: async () =>
       Promise.all(
@@ -131,18 +142,18 @@ export async function bySentence(t, words) {
   else await t.page.keyboard.press('Enter');
   await holds(t);
 }
-/** The exchange has the order, and its answer never comes back to the page. */
-export async function losesTheAnswer(t, sent, work) {
+/** The exchange has the order, and its answer never comes back to the page. `of`: another call whose answer is lost; `sent` hears the status it had. */
+export async function losesTheAnswer(t, sent, work, of = '*/api/v1/venue/submit*') {
   const cdp = await t.ctx.newCDPSession(t.page);
   let lost = 0;
-  cdp.on('Fetch.requestPaused', async ({ requestId }) => {
-    const drop = !lost && (await sent().catch(() => false));
+  cdp.on('Fetch.requestPaused', async ({ requestId, responseStatusCode }) => {
+    const drop = !lost && (await sent(responseStatusCode).catch(() => false));
     if (drop) lost++;
     await cdp
       .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
       .catch(() => {});
   });
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: of, requestStage: 'Response' }] });
   const said = await work().then(() => 'the page took it as answered', why);
   await cdp.detach();
   if (!lost) fail(`no answer was lost: ${said}`);
