@@ -105,6 +105,8 @@ export class WeightBudget {
   private readonly spent: Spent[] = [];
   private readonly waiting = new Map<string, number>();
   private readonly queue = new Map<string, Place & { readonly weight: number; readonly askedMs: number }>();
+  /** When an order last found no room, if none has got any since. */
+  private orderWaitedMs: number | null = null;
   private readonly busiest = new Map<Learned, { readonly weight: number; readonly atMs: number }>();
   /** Lists that are being read: what each may still add once its length is known. */
   private readonly lists = new Set<{ readonly lane: VenueLane; readonly mayAdd: number }>();
@@ -161,7 +163,8 @@ export class WeightBudget {
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
         const refusal = this.check(lane, who, weight, place);
-        if (lane === 'person' && place !== undefined) this.queued(place, weight, refusal);
+        if (carriesAnOrder(lane)) this.orderWaitedMs = refusal?.reason === 'box_limit' ? this.clock().getTime() : null;
+        else if (lane === 'person' && place !== undefined) this.queued(place, weight, refusal);
         if (refusal === null) {
           const entry: Spent = {
             atMs: this.clock().getTime(),
@@ -291,7 +294,12 @@ export class WeightBudget {
     const { limit, backgroundFloor, orderFloor, exitFloor = 0, watch = 0 } = this.budget;
     const keptFor = (other: VenueLane, floor: number) => (lane === other ? 0 : Math.max(0, floor - this.used({ lane: other })));
     // Somebody gets out before anybody else gets in.
-    const orders = lane === 'exit' ? 0 : (lane === 'order' ? 0 : this.stillFor('order', orderFloor)) + this.stillFor('exit', exitFloor);
+    const orders =
+      lane === 'exit'
+        ? 0
+        : lane === 'order'
+          ? keptFor('exit', exitFloor)
+          : this.stillFor('order', orderFloor) + this.stillFor('exit', exitFloor);
     return limit - keptFor('background', backgroundFloor) - orders - keptFor('watch', watch);
   }
 
@@ -309,6 +317,7 @@ export class WeightBudget {
   private keptBefore(lane: VenueLane, place: Place | undefined): number {
     if (lane !== 'person') return 0;
     const nowMs = this.clock().getTime();
+    if (this.orderWaitedMs !== null && nowMs - this.orderWaitedMs < PLACE_KEPT_MS) return this.budget.limit;
     const { key, sinceMs, isLater } = place ?? { key: null, sinceMs: nowMs, isLater: false };
     let front = 0;
     for (const [one, { askedMs, ...other }] of this.queue) {
