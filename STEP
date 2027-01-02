@@ -1,1 +1,7 @@
-return { keys: Object.keys(t), hasPage: !!t.page };
+const p = t.page;
+const b = p.getByRole('button', { name: /Hold to long SOL/ });
+await b.click({ delay: 2000 });
+await p.waitForTimeout(7000);
+await t.snap('receipt-phone');
+const txt = await p.locator('[role=dialog]').last().innerText().catch(async () => (await p.locator('body').innerText()).slice(0,1500));
+return txt.slice(0,2000);
