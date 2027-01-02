@@ -1,1 +1,1 @@
-print('41: '+(await sendTo(SHOP,'41')).slice(0,260)); print('40: '+(await sendTo(SHOP,'40')).slice(0,160)); print(await LIM(X));
+await X.keyboard.press('Escape'); await X.waitForTimeout(500); await GO(X,'/home',/Everything/,8); print('40: '+(await sendTo(SHOP,'40')).slice(0,160)); print(await LIM(X));
