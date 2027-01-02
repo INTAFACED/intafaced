@@ -223,6 +223,7 @@ export const SHARED = {
   // Why something didn't go.
   'Open the shop again for this account.': 'Buka toko lagi dengan akun ini.',
   'The drawer isn’t open. Open it first.': 'Kas awal belum diisi. Isi kas awal dulu.',
+  'Give the shop its own name first. This one reads as ours.': 'Beri toko namanya sendiri dulu. Nama ini terbaca seperti milik kami.',
   'That is more than what is left of this bill.': 'Jumlahnya melebihi sisa tagihan.',
   'This sale can’t be written down like this.': 'Transaksi ini tidak bisa dicatat seperti ini.',
   'Your shift is over. Open your link again and type your PIN.': 'Shift sudah berakhir. Buka lagi link kasir dan masukkan PIN.',
