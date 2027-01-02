@@ -44,6 +44,7 @@ ownerFile(ROOT, 'test', ({ env, own }) => {
     GET_PAID_RPC_URL: 'http://base:8545',
     GET_PAID_TOKEN: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     GET_PAID_EXPLORER: 'https://basescan.org',
+    GET_PAID_TRADING_PAYS_FROM: 'none',
   };
 });
 console.log(at);
