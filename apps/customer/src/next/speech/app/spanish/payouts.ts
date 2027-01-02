@@ -36,6 +36,8 @@ export default {
   'One person a line: address, amount, name': 'Una persona por línea: dirección, importe, nombre',
   '0x…, amount, name 0x…, amount, name': '0x…, importe, nombre\n0x…, importe, nombre',
   'Take it from a file': 'Tomarla de un archivo',
+  'Your answer counts for every amount on this list that is written like {written}.':
+    'Tu respuesta vale para todos los importes de esta lista escritos como {written}.',
   'The people you pay see your firm and what it is for.': 'Las personas a las que pagas ven tu empresa y para qué es.',
   'Check the list': 'Comprobar la lista',
   'People on this list': 'Personas de esta lista',

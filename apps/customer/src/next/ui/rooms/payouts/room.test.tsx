@@ -10,7 +10,7 @@ import type { PayNow } from '../../../plug/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Payouts } from './laptop.tsx';
-import { changedList, listOf, withHeading } from './list.ts';
+import { changedList, listOf, oneForm, withHeading } from './list.ts';
 import { PayoutsPhone } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -262,4 +262,91 @@ it.each(BOTH)('a payout that was taken back is cancelled for the second person, 
   expect(second).not.toMatch(/approval again|stopped/);
   // Its owner can ask for it again, so they hear that.
   expect(await at({ role: 'owner' })).toContain('It needs approval again.');
+});
+
+// Catches: 1.000 of a whole list paid as one dollar each, or as a thousand where the list says otherwise.
+it('reads a list in the one form that it has, and asks where no line shows it', () => {
+  const read = (amounts: readonly string[], isThousand?: boolean) => {
+    const { lines, asks } = oneForm(
+      amounts.map((amount) => ({ name: null, address: ADA, reference: null, amount })),
+      isThousand,
+    );
+    return [lines.map((one) => one.amount), asks];
+  };
+  expect(read(['1.000', '1.250,50', '12,5'])).toEqual([['1000', '1250.50', '12.5'], null]);
+  expect(read(['58.068', '1.250.000'])).toEqual([['58068', '1250000'], null]);
+  expect(read(['1,000', '1,250.50', '$7', '0.5'])).toEqual([['1000', '1250.50', '7', '0.5'], null]);
+  expect(read(['1,000', '250'])).toEqual([['1000', '250'], null]);
+  // Nothing shows it, or the form would make it one dollar: nobody writes that with three decimals.
+  for (const list of [
+    ['1.000', '250'],
+    ['1.000', '12.50'],
+    ['1.000', '12.50', '12,50'],
+  ])
+    expect(read(list)[1]).toBe('1.000');
+  expect(read(['1,000', '12,50'])).toEqual([['1,000', '12.50'], '1,000']);
+  // One answer for all of them.
+  expect(read(['1.000', '58.068', '250'], true)).toEqual([['1000', '58068', '250'], null]);
+  // Parts of a cent can't be paid, and the service says so: it is not asked again, and never rounded.
+  expect(read(['1.000', '2.500', '58.068'], false)).toEqual([['1', '2.5', '58.0680'], null]);
+  // What isn't dollars, or isn't a number, stays for the service to refuse.
+  expect(read(['€1.000', '1 or 2', '-5', ''])).toEqual([['€1.000', '1 or 2', '-5', ''], null]);
+});
+it.each(BOTH)(
+  'asks once for the whole list, shows no sum before that, and changes every amount with one press, on the %s',
+  async (_, Room) => {
+    const [line] = payout().lines,
+      lines = ['1.000', '2.500', '250'].map((amount, i) => ({ ...line!, line: i + 1, name: `P${i}`, amount })),
+      says = { level: 'error' as const, says: 'This can be 1000 or 1. Write 1000, or 1.', paidBefore: false },
+      open = payout({
+        role: 'owner',
+        state: 'draft',
+        people: 3,
+        total: null,
+        errors: 2,
+        lines,
+        problems: [
+          { ...says, line: 1 },
+          { ...says, line: 2 },
+        ],
+      }),
+      change = vi.fn<PayoutsPart['change']>(async (of) => ({ is: of })),
+      one = await shown(Room, ID, { look: async () => open, change }, room({ desk: desk(true), payouts: [open] }));
+    expect(one.text()).toContain('every amount on this list that is written like 1.000');
+    expect(one.text()).not.toMatch(/\$1\.00|\$2\.50|This can be/);
+    expect([...one.host.querySelectorAll('.po-people > li > b')].map((b) => b.textContent)).toEqual(['1.000', '2.500', '$250.00']);
+    expect(one.button('Hold to approve')).toBeUndefined();
+    expect(one.button('$1,000')).toBeDefined();
+    await act(async () => one.button('$1,000')!.click());
+    expect(change).toHaveBeenCalledExactlyOnceWith(open, {
+      csv: `P0,${ADA},1000\nP1,${ADA},2500\nP2,${ADA},250`,
+      heading: 'name,address,amount',
+    });
+  },
+);
+// Catches: a list with "1.250,50" refused line by line, and one whose form is known asked all the same.
+it('a file that shows its form is taken in with one press', async () => {
+  const [line] = payout().lines,
+    made = payout({
+      role: 'owner',
+      state: 'draft',
+      total: null,
+      errors: 2,
+      lines: ['1.000', '1.250,50'].map((amount, i) => ({ ...line!, line: i + 1, name: `P${i}`, amount })),
+    }),
+    change = vi.fn<PayoutsPart['change']>(async () => ({ is: payout() })),
+    one = await shown(Payouts, 'new', { make: async () => ({ is: made }), change }, room({ desk: desk(true) })),
+    type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  await type(one.host.querySelector<HTMLInputElement>('input[placeholder="January"]')!, 'January');
+  await type(one.host.querySelector('textarea')!, `${ADA};1.000;P0\n${ADA};1.250,50;P1`);
+  await act(async () => void one.host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(change).toHaveBeenCalledExactlyOnceWith(made, {
+    csv: `P0,${ADA},1000\nP1,${ADA},1250.50`,
+    heading: 'name,address,amount',
+  });
+  expect(one.props.to).toHaveBeenCalledWith(ID);
 });

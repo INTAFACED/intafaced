@@ -15,7 +15,9 @@ export function WhichNumber({
 }): JSX.Element | null {
   const two = unsureIn(value);
   const says = (one: string): string => {
-    const n = grouped(one);
+    const whole = grouped(one),
+      // Of dollars "1.5" is $1.50.
+      n = /\.\d$/.test(whole) && (unit === '$' || value.includes('$')) ? `${whole}0` : whole;
     if (/[$a-z]/i.test(value)) return chosenIn(value, n).trim();
     return unit === '$' ? `$${n}` : `${n}${unit ? ` ${unit}` : ''}`;
   };
