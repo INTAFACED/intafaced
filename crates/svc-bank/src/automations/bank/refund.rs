@@ -318,10 +318,11 @@ impl Bank {
                     "UPDATE bank.shop_refunds SET cents=0,ours=0 WHERE ref=$1::text::uuid AND back_ms IS NULL",
                     &[&number],
                 )
-                .map(|_| true)
+                .map(|_| ())
                 .map_err(|e| pg(&e))
             })
-            .and_then(|()| super::rail::dollars_there(d, paid, number));
+            .and_then(|()| super::rail::dollars_there(d, paid, number))
+            .map(|()| true);
         }
         if wallet {
             self.dollars_back(d, paid, number, cents, false)

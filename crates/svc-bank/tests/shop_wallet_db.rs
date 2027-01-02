@@ -105,7 +105,8 @@ impl Book {
             ("validBefore", "uint256"),
             ("nonce", "bytes32"),
         ];
-        let until = svc_bank::door::system_now().0 / 1000 + 600;
+        // One that gets lost runs out soon: the partner signs no other before.
+        let until = svc_bank::door::system_now().0 / 1000 + if self.unsure { 1 } else { 600 };
         // The partner signs for its own part alone. Ours comes out of what we kept, in the same share, as the contract has it.
         let before: i64 = (waits.back.iter().take(n))
             .filter(|one| one.2 != "missed")
@@ -776,6 +777,7 @@ fn a_refund_is_looked_at_until_no_block_can_take_it_away() {
         .unwrap()
         .2 = "missed";
     assert_ne!(wallet.gone(&id), gone);
+    std::thread::sleep(std::time::Duration::from_millis(2100));
     asks_again(&k);
     assert_eq!(wallet.gone(&id), gone);
     wallet.0.lock().unwrap().unsure = false;
