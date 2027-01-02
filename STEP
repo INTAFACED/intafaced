@@ -1,5 +1,7 @@
 const tp = await open('phone'); const ph = tp.page;
-const errors = []; ph.on('pageerror', e => errors.push(e.message));
-const b = async () => await ph.getByText(/went wrong|Not an exact amount/i).count();
 const f = ph.getByRole('textbox', { name: /Distance below the high/ });
-for (const v of ['', 'h', '12,5168.3', '1e5', '-', '150', '4']) { await f.fill(v); await ph.waitForTimeout(500); print('v=' + v, { broke: await b(), errors: errors.slice(-2), follows: await ph.getByText(/price since/).allTextContents(), review: await ph.getByRole('button', {name:'Review', exact:true}).isEnabled().catch(()=>'gone') }); if (v === '') await tp.snap('p4-empty'); if (v==='h') await tp.snap('p5-h'); }
+await f.fill('1e5'); await ph.waitForTimeout(300); print('1e5 reads', await f.inputValue());
+await f.fill(''); await f.pressSequentially('1e5'); await ph.waitForTimeout(300); print('typed 1e5 reads', await f.inputValue());
+await ph.getByRole('button', { name: 'Close this page' }).click(); await ph.waitForTimeout(1000);
+print(String(await kit.pressable(ph)).slice(-700));
+await tp.snap('p6-back');
