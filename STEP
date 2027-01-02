@@ -1,3 +1,3 @@
-globalThis.say = print; const p = mm.t.page;
-print(await p.evaluate(async () => { const o = []; for (const u of ['/api/people-pay/v1/overview', '/api/people-pay/health']) { const r = await fetch(u); o.push(r.status + ' ' + (await r.text()).slice(0, 700)); } return o.join('\n'); }));
-print(Object.keys(kit).join(' '));
+globalThis.say = print; const p = mm.t.page; bad.length = 0;
+await p.getByRole('button', { name: 'Sign it' }).last().click(); await kit.wait(7000); print(bad.map(x=>x.slice(0,400)).join('\n'));
+print((await kit.squash(p.locator('body'))).slice(-400, -250));
