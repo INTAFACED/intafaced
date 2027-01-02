@@ -1,5 +1,5 @@
-globalThis.L.tagOf='A';L.api ??= null;
-const L = globalThis.L, p = page; const from = Date.now();
+globalThis.L.tagOf='A';
+const p = page; const from = Date.now();
 const want = (a) => { const [w, d = ''] = a.split('.'); return BigInt(w) * 1000000n + BigInt(d.padEnd(6, '0')); };
 L.kill ??= () => L.cp.spawnSync('pkill', ['-9', '-f', 'services/svc-payout-desk/dist/index.js']).status;
 L.runs ??= [];
