@@ -2,6 +2,6 @@ const { hunt } = await import(process.cwd() + '/tooling/bombadil/hunt.mjs');
 const { PHONE, MONEY } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
 const into = process.env.RUNNER_TEMP + '/hunt-x';
 const began = Date.now();
-const f = await hunt({ kit, into, within: 7.5, minutes: 3, mood: 'fair', plant: 'an order that goes out twice',  });
-for (const one of f.faults) print(one.rule, 'games', one.games, 'of', f.games, 'again', one.again, 'tries', one.tries, 'why', one.why, '\n' + one.steps.join('\n'));
+const f = await hunt({ kit, into, within: 7.5, minutes: 3, mood: 'fair', plant: 'a stop that is gone after the fill',  });
+for (const one of f.faults) print(one.rule, 'games', one.games, 'of', f.games, 'again', one.again, 'tries', one.tries.length + ': ' + one.tries.join(' | '), 'why', one.why, '\n' + one.steps.join('\n'));
 print(f.faults.length, 'faults', Math.round((Date.now() - began) / 1000), 's');
