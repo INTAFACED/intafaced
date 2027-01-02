@@ -1,6 +1,6 @@
 const l = await open('laptop');
-const b = l.page.getByRole('button',{name:'Hold to buy SOL'});
-await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(2800); await l.page.mouse.up();
-await l.page.waitForTimeout(10000);
-await l.snap('bought-sol-laptop');
-return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700), await kit.pressable(l.page)];
+await l.ask('stop loss on my sol at 142.5'); await l.page.waitForTimeout(2000);
+await l.page.keyboard.press('Enter');
+await l.page.waitForTimeout(5000);
+await l.snap('stop-review-laptop');
+return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600), await kit.pressable(l.page)];
