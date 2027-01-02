@@ -1,9 +1,11 @@
 const out={};
 const q=globalThis.pr;
-const w=async(n,ms=400)=>{for(let k=0;k<n;k++){await q.draws(3); await new Promise(r=>setTimeout(r,ms));}};
-await q.page.getByRole('button',{name:'Review',exact:true}).click(); await w(6);
-const cb=q.page.getByRole('checkbox').first(); out.checked=await cb.isChecked(); if(!out.checked) await cb.check(); await w(2);
-const h=q.page.getByRole('button',{name:'Hold to deposit'}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); await w(6,500); await q.page.mouse.up();
-await w(30,1700);
-let s=await q.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Try again'), s.indexOf('Try again')+400); await q.snap('p-prot-deposited');
+const a=q.page; const b=await q.ctx.newPage(); globalThis.tab2=b; await b.setViewportSize(a.viewportSize());
+b.setDefaultTimeout(20000);
+const url=a.url(); const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+await b.goto(new URL('/money',url).href); await sleep(9000);
+await b.getByRole('button',{name:/Protected money/}).first().click(); await sleep(6000);
+let s=await b.locator('body').innerText(); out.b0=s.slice(s.indexOf('Try again')-100, s.indexOf('Try again')+300);
+out.url=new URL(url).pathname;
+for(const [n,p] of [['a',a],['b',b]]){ await p.bringToFront(); await p.getByRole('button',{name:/^Withdraw\s*400 USDC/}).click(); await sleep(2500); await p.getByRole('textbox',{name:/Amount/}).last().fill('10'); await sleep(1500); await p.getByRole('button',{name:'Review',exact:true}).last().click(); await sleep(3000); let t2=await p.locator('body').innerText(); out[n]=t2.slice(t2.indexOf('Withdraw\n'), t2.indexOf('Withdraw\n')+400); out[n+'btn']=await p.getByRole('button',{name:/^Hold/}).allInnerTexts(); }
 return out;
