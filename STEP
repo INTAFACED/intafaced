@@ -1,7 +1,8 @@
 const p = page;
-await p.getByText('To an address', { exact: true }).last().click();
-await p.waitForTimeout(1500);
-await t.snap('pay-address');
-const c = await p.locator('input:visible, textarea:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').trim()));
-const b = await p.locator('button:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-return { c, b: b.slice(-12) };
+await p.getByPlaceholder('0x…').fill('0x1111111111111111111111111111111111111111');
+await p.getByPlaceholder('0', { exact: true }).fill('20');
+await p.waitForTimeout(1200);
+await p.getByRole('button', { name: /^(Pay|Review|Send)\b/ }).last().click();
+await p.waitForTimeout(3000);
+await t.snap('pay-review');
+return (await p.locator('body').innerText()).split('\n').filter(l=>/network|block|arriv|fee|hold|confirm|final|sent/i.test(l)).slice(-16);
