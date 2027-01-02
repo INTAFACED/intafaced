@@ -1,7 +1,6 @@
-const ph = await home('phone'); const q = ph.page;
-const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-print('phone:', await needs());
-await q.getByRole('button', { name: 'Move stop loss' }).first().click(); await q.waitForTimeout(5000);
-await ph.snap('24-move-stop');
-print((await q.locator('body').innerText()).slice(-700).replace(/\n/g,' | '));
-print('inputs', JSON.stringify(await q.locator('input:visible').evaluateAll(els => els.map(e => e.value))));
+const dk = await home('laptop'); const q = dk.page;
+await q.waitForTimeout(4000);
+const read = async () => { await q.getByRole('combobox').first().click(); await q.waitForTimeout(3000); const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([^\n]*)\n([^\n]*at worst[^\n]*)/); await q.keyboard.press('Escape'); await q.keyboard.press('Escape'); await q.mouse.click(1420, 890); await q.waitForTimeout(1500); return m ? m[1] + ' | ' + m[2] : '(no "at worst" row)'; };
+const trading = async () => (await q.locator('body').innerText()).match(/Dollars in trading\s*\n([^\n]*)/)?.[1];
+for (const p of [0.886, 0.86, 0.92]) { await kit.price('CRV', p); await q.waitForTimeout(12000); print('CRV', p, 'in trading', await trading(), 'search:', await read()); }
+await dk.snap('25-search-row');
