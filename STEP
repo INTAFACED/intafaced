@@ -1,3 +1,0 @@
-for (const w of ['tesla long 200','sell tesla','amazon long 500 dollars stop 3%','porsche long 200','buy 50 bucks of tesla','long rocket lab $100 no stop']) { for (let k=0;k<3;k++) await page.keyboard.press('Escape'); print(w,'=>',(await t.ask(w)).replace(/\s+/g,' ').slice(0,230)); }
-await t.snap('names');
-const p = await home('phone'); for (const w of ['amazon long 500 dollars stop 3%','tesla long 200']) print('PHONE',w,'=>',(await p.ask(w)).replace(/\s+/g,' ').slice(0,260));
