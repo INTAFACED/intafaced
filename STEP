@@ -1,17 +1,28 @@
-globalThis.guest = await kit.another('phone', 'guest');
-const g = guest.page; page.setDefaultTimeout(8000); g.setDefaultTimeout(8000);
-await page.goto(`${kit.PUBLIC}/my/shop`); await t.settle();
-const not = page.getByRole('button', { name: 'Not now' }); if (await kit.vis(not)) await not.click();
-await page.getByRole('textbox', { name: 'Shop name' }).fill('Kopi Satu');
-await page.getByRole('textbox', { name: 'Town' }).fill('Ubud');
-await page.getByRole('button', { name: 'Open the shop' }).click();
-globalThis.sells = async () => {
-  await page.getByRole('textbox', { name: 'Amount in rupiah' }).fill('45.000');
-  await page.getByRole('button', { name: 'Show code' }).click();
-  await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
-  await page.getByRole('button', { name: 'Copy code' }).click(); await kit.wait(300);
-  await g.goto(`${kit.PUBLIC}/my/pay/shop`); await guest.settle();
-  await g.locator('.py-paste input').fill(await page.evaluate(() => window.copied)); await kit.wait(2500);
+const g = guest.page;
+const text = (p) => kit.squash(p.locator('body'));
+const shopSays = async () => { const s = await text(page); return s.slice(s.indexOf('Kopi Satu'), s.indexOf('Kopi Satu') + 520); };
+const guestSays = async () => (await text(g)).slice(0, 420);
+const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(1)} s `;
+await g.locator('button.hold').last().click({ delay: 2500 });
+await page.getByRole('button', { name: 'Give money back' }).waitFor({ timeout: 45000 });
+print(at() + 'paid. GUEST: ' + (await guestSays()));
+const back = async (sum) => {
+  await page.getByRole('button', { name: 'Give money back' }).click();
+  await page.locator('.till-giveback input').first().fill(sum);
+  await page.locator('.till-giveback button.hold').click({ delay: 2000 });
+  print(at() + 'held for ' + sum);
 };
-await sells();
-print((await kit.squash(g.locator('body'))).slice(0, 420));
+globalThis.log = [];
+let last = '';
+const look = async () => { const now = 'SHOP: ' + (await shopSays()) + ' || GUEST: ' + (await guestSays()); if (now !== last) { last = now; log.push(at() + now); } return now; };
+await back('15.000');
+await page.locator('.till-giveback').waitFor({ state: 'detached', timeout: 15000 }); await look();
+await back('30.000');
+let snapped = false;
+for (const end = Date.now() + 75000; Date.now() < end; await kit.wait(500)) {
+  const now = await look();
+  if (!snapped && /30,000 is on its way/.test(now) && /is on its way to your wallet/.test(now)) { snapped = true; await t.snap('1-shop-on-its-way'); await guest.snap('2-guest-on-its-way'); }
+  if (/gave back \$2\.47/.test(now) && /30,000 given back ·/.test(now)) break;
+}
+print(log.join('\n'));
+await t.snap('3-shop-given-back'); await guest.snap('4-guest-given-back');
