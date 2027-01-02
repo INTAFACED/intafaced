@@ -4201,6 +4201,8 @@ live/past.ts
   .o → openPrice
   .page → data.value
   .v → baseVolume
+live/pay/asked.ts
+  press() → add#0:mine
 live/pay/index.ts
   , who was called @#. → was
   .after → sub#0:before | sub#1:need
@@ -4280,9 +4282,11 @@ live/pay/index.ts
   go() → add#0:id
   has #. → most
   intafaced.paying.#.## → to
+  leave() → left
   lookForCut() dropReplaced#0 → value
   lookForCut() someRead#0 → made
   review() → add#0:id
+  send() → add#0:mine
   settle() → waits
   to → to
 live/pay/items.ts
@@ -4342,7 +4346,6 @@ live/pay/spend.ts
   .sign → done
   .waits → waits
   =signOnce → part | shares | add#0:id
-  =was → left
   =why → amount
 live/pay/spends-moved.ts
   steady() → by
@@ -5519,6 +5522,7 @@ live/rooms/pay/bank.ts
   .fromWallet → add#0:id
   .ours → ours
   .shopsOpen → open
+  =payer → from
 live/rooms/payday/index.ts
   .result → result
   =from → from

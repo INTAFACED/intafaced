@@ -10,7 +10,7 @@ import { ofRepeat } from '../../live/pay/items.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
-import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
+import type { AskDraft, Pay, PayCame, Payee, PayItem, PayNow, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
 import { People } from '../columns/money.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -262,9 +262,7 @@ test.each([
     }),
     send = vi.fn<Pay['send']>().mockRejectedValue(new Error('TEST')),
     heard = new Set<() => void>();
-  let now = { is: 'known', value: { most: '620.40', off: null, links: true }, at: 1 } as unknown as ReturnType<
-    NonNullable<Pay['now']>['read']
-  >;
+  let now: Known<PayNow> = { is: 'known', value: { most: '620.40', off: null, links: true }, at: 1 };
   const wallet: Pay['now'] = { read: () => now, watch: (tell) => (heard.add(tell), () => void heard.delete(tell)) };
   await show(plugOf(payOf({ now: wallet, review: async () => review, send })), <Sure draft={draft} at={0} />);
   await vi.waitFor(() => expect(button('Hold to pay').disabled).toBe(false));
@@ -276,11 +274,7 @@ test.each([
   expect(opened).toEqual([]);
   // The wallet is cut off after that: still nobody knows, and "nothing was sent" are the words after which somebody pays twice.
   const cant = 'MetaMask isn’t connected.';
-  now = {
-    is: 'known',
-    value: { most: null, off: null, links: true, brought: 'MetaMask', shut: true, cant },
-    at: 2,
-  } as unknown as typeof now;
+  now = { is: 'known', value: { most: null, off: null, links: true, brought: 'MetaMask', shut: true, cant }, at: 2 };
   await act(async () => heard.forEach((tell) => tell()));
   expect(box.textContent).toContain(cant);
   expect(box.textContent).toContain('No response yet. It may be on its way');
