@@ -1,0 +1,7 @@
+await page.setViewportSize({width:1710,height:1107});
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000);
+await t.snap('01-desk-1710');
+const c = await page.evaluate(()=>[...document.querySelectorAll('canvas')].map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),c.closest('[aria-label]')?.getAttribute('aria-label')]}));
+print(JSON.stringify(c));
+const b = await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)).slice(0,140));
+print(JSON.stringify(b));
