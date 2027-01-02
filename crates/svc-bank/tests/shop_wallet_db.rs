@@ -41,6 +41,8 @@ struct Book {
     offers: u32,
     /// The network takes its time: so many more times a refund is asked about before it is there. None: it is there at once.
     slow: Option<u32>,
+    /// The partner's word is there, and the network hasn't taken it yet: the payment stays as it was.
+    waits_with_word: bool,
 }
 /// What a wallet and the contract do, without either.
 #[derive(Clone, Default)]
@@ -52,6 +54,9 @@ const DOLLAR: &str = "0x00000000000000000000000000000000000000dd";
 fn cents(amount: &str) -> i64 {
     let (whole, part) = amount.split_once('.').unwrap_or((amount, "00"));
     whole.parse::<i64>().unwrap() * 100 + format!("{part:0<2}").parse::<i64>().unwrap()
+}
+fn cents_of(offer: &Json, name: &str) -> i64 {
+    cents(&text(offer, name))
 }
 fn number(id: &str) -> String {
     format!("0x{}{}", id.replace('-', ""), "0".repeat(32))
@@ -97,6 +102,10 @@ impl Book {
             ("nonce", "bytes32"),
         ];
         let until = svc_bank::door::system_now().0 / 1000 + 600;
+        // The partner signs for its own part alone. Ours comes out of what we kept, in the same share, as the contract has it.
+        let before: i64 = waits.back.iter().take(n).map(|one| one.1).sum();
+        let (all, ours) = (waits.amount(), cents_of(&waits.offer, "ours") * 10_000);
+        let part = cents * 10_000 - (ours * (before + cents) / all - ours * before / all);
         let typed = Json::obj([
             (
                 "domain",
@@ -120,7 +129,7 @@ impl Book {
                 Json::obj([
                     ("from", Json::str(text(&waits.offer, "partner"))),
                     ("to", Json::str(HOUSE)),
-                    ("value", Json::str((cents * 10_000).to_string())),
+                    ("value", Json::str(part.to_string())),
                     ("validAfter", Json::str("0")),
                     ("validBefore", Json::str(until.to_string())),
                     ("nonce", Json::str(number(refund))),
@@ -176,7 +185,9 @@ impl Book {
                     return no(409, "personal_pay.not_waiting");
                 }
                 let said = text(ask, "said");
-                waits.state = if said == "made" { "paid" } else { "returned" };
+                if !self.waits_with_word {
+                    waits.state = if said == "made" { "paid" } else { "returned" };
+                }
                 waits.said = Some(said);
                 (200, waits.view(&id))
             }
@@ -468,7 +479,10 @@ fn a_new_guest_without_spending_pays_once_and_gets_back_to_the_cent() {
     );
     assert!(is_paid(&k, &second.sale));
     for _ in 0..3 {
-        gives_back(&k, &second, &uuid(), "100000");
+        assert_eq!(
+            text(&gives_back(&k, &second, &uuid(), "100000"), "state"),
+            "done"
+        );
     }
     assert_eq!(wallet.gone(&id), 0);
 }
@@ -764,6 +778,96 @@ fn nobody_reads_given_back_before_the_dollars_are_in_the_wallet() {
     assert_eq!(wallet.gone(&id), 0);
     let sent = wallet.0.lock().unwrap().all.get(&id).unwrap().back.len();
     assert_eq!(sent, 2, "each part once");
+}
+
+/// The shop has its rupiah, and the network hasn't written the last step of the guest's dollars down yet.
+fn just_paid_45000(k: &Kit, wallet: &Wallet) -> (String, Bill) {
+    joins(k, OTHER, "Kopi Satu", "Ubud").ok();
+    let (id, one) = (uuid(), bill(k, "45000"));
+    presses(k, HOLDER, &id, &one).ok();
+    wallet.is(&id, "held");
+    wallet.0.lock().unwrap().waits_with_word = true;
+    assert_eq!(text(&presses(k, HOLDER, &id, &one).ok(), "stage"), "on_way");
+    assert!(is_paid(k, &one.sale));
+    (id, one)
+}
+fn all_again(k: &Kit) {
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    asks_again(k);
+}
+
+/// Catches: a cashier who typed too much, presses at once and reads that nobody answered, while the sale stands there as paid.
+#[test]
+fn a_shop_gives_back_in_the_first_seconds_and_the_dollars_follow_once() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, one) = just_paid_45000(&k, &wallet);
+    let part = uuid();
+    for _ in 0..2 {
+        let said = gives_back(&k, &one, &part, "15000");
+        assert_eq!(text(&said, "state"), "checking");
+        assert!(text(&said, "onWayMs").parse::<i64>().unwrap() > 0);
+    }
+    // Nothing can leave before the network has it, and they can't get all of it back as paid twice as well.
+    let whole = wallet.gone(&id);
+    assert!(
+        wallet
+            .0
+            .lock()
+            .unwrap()
+            .all
+            .get(&id)
+            .unwrap()
+            .back
+            .is_empty()
+    );
+    wallet.is(&id, "paid");
+    for _ in 0..3 {
+        all_again(&k);
+    }
+    let said = gives_back(&k, &one, &part, "15000");
+    assert_eq!(text(&said, "state"), "done");
+    assert_eq!(wallet.gone(&id), whole - whole / 3);
+    let sent = wallet.0.lock().unwrap().all.get(&id).unwrap().back.len();
+    assert_eq!(sent, 1);
+}
+
+/// Catches: a guest whose dollars all came back, because the network never took the shop's word, and who gets a part of them a second time; or a refund that
+/// stays on its way for ever.
+#[test]
+fn a_refund_of_dollars_that_all_came_back_moves_nothing_more() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, one) = just_paid_45000(&k, &wallet);
+    let part = uuid();
+    assert_eq!(
+        text(&gives_back(&k, &one, &part, "15000"), "state"),
+        "checking"
+    );
+    wallet.is(&id, "returned");
+    for _ in 0..3 {
+        all_again(&k);
+    }
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!(text(&gives_back(&k, &one, &part, "15000"), "state"), "done");
+    assert_eq!(wallet.gone(&id), 0);
+    assert!(
+        wallet
+            .0
+            .lock()
+            .unwrap()
+            .all
+            .get(&id)
+            .unwrap()
+            .back
+            .is_empty()
+    );
 }
 
 /// Catches: a partner without its dollars that rings for ever, or one that is called settled and no longer stands in the day's differences.

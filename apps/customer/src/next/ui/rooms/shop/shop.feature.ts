@@ -14,6 +14,7 @@ export default {
     'PIN',
     'split bill',
     'refund',
+    'accept QRIS payments',
     'QRIS refund',
     'give rupiah back',
     'close the day',

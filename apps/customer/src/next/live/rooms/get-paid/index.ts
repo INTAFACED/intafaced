@@ -58,6 +58,7 @@ import type { ApiResult } from '../../../../shared/api';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { add } from '../../../base/dec';
 import { someRead } from '../../../base/known';
+import { staysFor } from '../../../base/renews';
 import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { shortOf } from '../../../get-paid/trading-says';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
@@ -104,6 +105,8 @@ const leaves = (back: string, is: boolean): void => {
   leaving.set({ is: 'known', value: is ? [...others, back] : others, at: 0 });
 };
 const followed = new Set<string>();
+// They were told that it leaves by itself while the app is open, in whatever room they are by then.
+staysFor(() => followed.size > 0);
 /** One that went out is on its way, also while our service still waits for the wallet to send it. */
 function onTheWay<T extends { readonly came: readonly Came[] }>(get: Get, of: T): T {
   const now = get(wentOut),
