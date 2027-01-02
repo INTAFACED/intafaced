@@ -1,11 +1,5 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-const o=[];
-await page.getByText(/Put \$10,000 and 5 ETH in it/).click();
-await page.waitForTimeout(9000);
-await page.getByLabel(/You pay/).fill('500');
-await page.getByLabel(/Limit price/).fill('1000');
-await t.draws(40);
-await t.snap('from-wallet-filled');
-o.push(clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,1500)));
-o.push((await kit.pressable(page)).toString().match(/button "[^"]*"/g).slice(-6).join(', '));
-return o.join('\n---\n');
+await page.getByRole('button',{name:'Review Enter'}).click();
+await page.waitForTimeout(5000);
+await t.snap('from-wallet-review');
+return clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,2000))+'\n---\n'+(await kit.pressable(page)).toString().match(/button "[^"]*"/g).slice(-6).join(', ');
