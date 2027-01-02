@@ -1,11 +1,5 @@
-const text = async (x, n = 1500, f = 190) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(f, n);
-const names = async (x) => (await x.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | ')));
-await S.a.bringToFront();
-// The same wallet again: this page keeps the wallet it made, so its own button asks to sign once more.
-for (let i = 2; i <= 4; i++) {
-  await S.a.getByRole('button', { name: /new wallet with/ }).click({ timeout: 8000 }).catch(() => {}); await kit.wait(3000);
-  print('turn', i, await names(S.a)); await S.press(S.a, /Pay \$40/).catch((e) => print(String(e).slice(0, 200)));
-  const said = await text(S.a, 900); print('turn', i, said.slice(said.indexOf('wallet ·') + 9, 700));
-  if (i === 4) { await S.ta.snap('21-fourth-turn'); break; }
-  await kit.clock(new Date(Date.now() + 11 * 60e3).toISOString()); await kit.wait(3500); await S.a.reload(); await kit.wait(2000);
-}
+const text = async (x, n = 900, f = 60) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(f, n); const p = t.page;
+const es = () => { Object.defineProperty(navigator, 'languages', { get: () => ['es-AR', 'es'] }); Object.defineProperty(navigator, 'language', { get: () => 'es-AR' }); };
+await p.bringToFront(); await p.addInitScript(es); await p.goto('https://app.local-test.invalid/my/get-paid/into'); await kit.wait(2500); print('SELLER', await text(p));
+await p.getByRole('button', { name: /Pausar/ }).first().click(); await kit.wait(2000); await t.snap('30-es-paused'); print('PAUSED', await text(p));
+const b = await kit.openTester({ shotName: (x) => `es-${x}.webp` }); await b.page.addInitScript(es); await b.page.goto('https://' + S.pay); await kit.wait(2000); await b.snap('31-es-buyer'); print('BUYER', await text(b.page, 900, 0));
