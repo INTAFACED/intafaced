@@ -1,6 +1,4 @@
 const p = mm.t.page;
-await p.getByRole('button',{name:/^MetaMask/}).last().click(); await kit.wait(2000);
-for (let i=0;i<4;i++){ const a = await mm.asks(); print('ASK', a && a.slice(0,150)); if(!a) { await kit.wait(1500); if (i>1) break; continue;} await mm.yes(); await p.bringToFront(); await kit.wait(1500);}
-await p.bringToFront(); await kit.wait(1500);
-print(await mm.t.snap('h'));
-print((await p.locator('button:visible, a:visible').evaluateAll(a=>a.map(e=>(e.ariaLabel||e.innerText||'').replace(/\n/g,' ').slice(0,60)))).slice(-12).join(' | '));
+await p.goto('/home'); 
+for (const s of [3,8,15]) { await kit.wait(s*1000-0); print(s, (await p.locator('section,div').filter({hasText:/^Everything you have/}).first().innerText().catch(()=>'?')).replace(/\n+/g,' ').slice(0,160), '||', (await p.locator('.while').first().innerText().catch(()=>'no card')).replace(/\n+/g,' ')); }
+print(await mm.t.snap('home1'));
