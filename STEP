@@ -1,16 +1,33 @@
-// The owner presses the one button, changes $40.50 to $30.25 and holds. What cashier and guest read, until it is back for good.
-await page.getByRole('button', { name: 'Give money back' }).click();
-await page.getByRole('button', { name: /^Hold to refund \$40\.50/ }).waitFor();
-await t.snap('3-owner-sum-filled-in');
-await page.getByLabel('Amount to refund in dollars').fill('30.25');
-await page.getByRole('button', { name: /^Hold to refund \$30\.25/ }).click({ delay: 2000 });
-const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(0)} s `; let last = '';
-const shots = new Set(); const snap = async (k, n) => { if (!shots.has(k)) { shots.add(k); await cashier.snap(`4-cashier-${n}`); await guest.snap(`5-guest-${n}`); } };
-for (const end = Date.now() + 200000; Date.now() < end; await kit.wait(600)) {
-  const { C, G } = await said(), W = JSON.stringify(await ways(cashier.page)), now = `CASHIER ${C} ${W}\n      GUEST ${G}`;
-  if (now !== last) { print(at() + now); last = now; }
-  if (/once the payment is confirmed/.test(C) && /once your payment/.test(G)) await snap('a', 'waits');
-  if (/sent from the owner/.test(C) || /sent from the seller/.test(G)) await snap('b', 'to-send');
-  if (/in the guest’s wallet/.test(C) && /is in your wallet/.test(G)) await snap('c', 'arrived');
-  if (/given back/.test(C) && /back in your wallet at/.test(G)) { await snap('d', 'done'); break; }
-}
+// Nobody asks: the owner begins by themselves on the phone, in Spanish, and shuts the app. Cashier and guest in Spanish too.
+for (const p of [phone.page, cashier.page, guest.page]) { await p.evaluate(() => localStorage.setItem('if.speech', 'es')); }
+const ph = phone.page; ph.setDefaultTimeout(12000);
+await page.goto('about:blank');
+const c = cashier.page;
+// The cashier sells again, in Spanish.
+await c.goto(`${kit.PUBLIC}/my/till`); await cashier.settle();
+await c.locator('.till-form input').first().fill('45');
+await c.locator('.till-form button.press').click(); await c.waitForURL(/till\/[0-9a-f-]{36}/); await kit.wait(1500);
+await c.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
+await c.getByRole('button', { name: /Copiar/ }).first().click(); await kit.wait(300);
+const link = await c.evaluate(() => window.copied), g = guest.page;
+globalThis.sale = c.url().split('/').pop();
+await g.goto(`${kit.PUBLIC}/my/till/pay/${link.split('/').pop()}`); await guest.settle();
+const six = g.getByRole('textbox').first(); if (await kit.vis(six)) await six.fill((link.split('#to=')[1] ?? '').slice(-6));
+await g.locator('button.hold').last().click({ delay: 2500 });
+await c.getByText(/recibid/i).first().waitFor({ timeout: 45000 });
+await ph.goto(`${kit.PUBLIC}/my/till/${sale}`); await phone.settle();
+await ph.getByRole('button', { name: 'Devolver dinero' }).click(); await kit.wait(1000);
+await ph.getByRole('button', { name: 'Devolver una parte' }).click();
+await ph.locator('.till-part input').fill('7,25');
+await ph.locator('button.hold').first().click({ delay: 2200 });
+await ph.getByText(/Tu reembolso de/).first().waitFor({ timeout: 15000 }); await phone.snap('6-phone-es-waits');
+print('PHONE TILL', (await text(ph)).match(/Tu reembolso de.{0,160}/)?.[0]);
+await ph.goto(`${kit.PUBLIC}/home`); await phone.settle(); await ph.getByText(/Reembolso de/).first().waitFor({ timeout: 20000 });
+print('PHONE HOME', (await text(ph)).match(/Reembolso de.{0,90}/)?.[0]); await phone.snap('7-phone-es-home');
+await ph.goto('about:blank'); await kit.wait(3000);
+print('CASHIER', (await said()).C, JSON.stringify((await c.getByRole('button').allInnerTexts()).slice(-6)));
+await g.getByText(/Salen de la app del vendedor/).waitFor({ timeout: 150000 }); await kit.wait(6000);
+const s = await said(); print('CASHIER', s.C, '\nGUEST', s.G); await cashier.snap('8-cashier-es-app-shut'); await guest.snap('9-guest-es-app-shut');
+await ph.goto(`${kit.PUBLIC}/home`);
+const t0 = Date.now(); await g.getByText(/ya están en tu billetera/).waitFor({ timeout: 60000 });
+print(((Date.now() - t0) / 1000).toFixed(0) + ' s after Home opened\nCASHIER', (await said()).C, '\nGUEST', (await said()).G);
