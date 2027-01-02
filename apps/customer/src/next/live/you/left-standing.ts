@@ -18,7 +18,7 @@ export async function leftStanding(api: ApiClient): Promise<LeftStanding> {
       price: one.price,
       stopCannotFollow: one.stopCannotFollow,
     })),
-    keeps: keeps.map(({ id, symbol, size, price }) => ({ id, coin: coinName(symbol), size, price })),
+    keeps: keeps.map(({ id, symbol, size, price }) => ({ id, market: symbol, coin: coinName(symbol), size, price })),
     unread: unread.length > 0,
   };
 }

@@ -147,6 +147,8 @@ const schema = serviceEnvSchema
       /** svc-trade, asked whether a permission is the one that closes trades in a freeze (src/embedded-wallet/closing-approval.ts). Blank: a freeze lets none through. */
       TRADE_URL: blankIsUnset(z.string().url().optional()),
       PROTOCOL_WALLET_OWNER_READ_SECRET: blankIsUnset(z.string().min(32).optional()),
+      /** Opens one question alone: whether this wallet is still connected by this person (src/keeper/wallet-stands.ts). Never the one above: whoever holds that can ask whose any wallet is. */
+      PROTOCOL_WALLET_STANDS_READ_SECRET: blankIsUnset(z.string().min(32).optional()),
       INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
       /** Where a person's payments are counted and stopped (svc-money), asked right before a wallet we made signs one (src/embedded-wallet/what-leaves.ts). Blank: nobody is asked. With it PROTOCOL_MONEY_SECRET, the word svc-money knows us by, and PROTOCOL_DOLLARS are needed too. */
       PROTOCOL_MONEY_URL: blankIsUnset(z.string().url().optional()),

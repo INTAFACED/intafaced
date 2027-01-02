@@ -109,7 +109,7 @@ function Member({ now, page, at, lay, over, start }: Here & { page: GroupPage | 
     ),
     middle: page ? <MemberMiddle page={page} /> : <Reads now={now} title="Markets, scans and sessions" />,
     last: page ? (
-      <Box title={`How ${leaderIs(page)} trades`}>
+      <Box title={`How ${leaderIs(page)} trades`} is="results">
         <TheirResults page={page} how={now.how} />
       </Box>
     ) : null,
@@ -146,8 +146,10 @@ function Led({ page, pages, now, lay, over, at, start }: Here & { page: GroupPag
     middle: (
       <>
         <EditMarkets {...edits} />
-        <EditScans {...edits} />
-        <EditDesk {...edits} />
+        <div className="gp-side">
+          <EditScans {...edits} />
+          <EditDesk {...edits} />
+        </div>
       </>
     ),
     last: <EditResults {...edits} how={now.how} />,

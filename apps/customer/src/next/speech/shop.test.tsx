@@ -112,6 +112,7 @@ function till(path: string, args: Args = {}, more: Partial<TillPart['sales']> = 
       buy: vi.fn(),
       giveBack: vi.fn(),
       sendBack: vi.fn(),
+      byHand: vi.fn(),
       change: vi.fn(),
       ...more,
     },

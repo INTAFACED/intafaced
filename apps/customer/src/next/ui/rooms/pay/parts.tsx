@@ -1,6 +1,5 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { otherOpen } from '../../../base/brought.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
@@ -110,8 +109,8 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     source = useSource(plug),
     coming = useComing(),
     { leave } = useContext(HouseIs),
-    // What comes out of trading lands in the wallet they brought, and Pay takes nothing from there.
-    isOther = !!now?.brought,
+    // What comes out of trading lands in the wallet they brought, which is of no use where that one can't pay.
+    isOther = !!now?.cant,
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
@@ -128,7 +127,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
 const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
     ? say('Loading wallet balance')
-    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.brought ? heard(otherOpen(now.brought)) : null) ??
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.cant ? heard(now.cant) : null) ??
       (now.most === null
         ? say('Wallet balance unavailable. We’ll keep checking.')
         : now.saved && lang !== 'en'
@@ -141,7 +140,7 @@ const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, hea
                   { pocket: 'savings', amount: now.saved },
                 ],
               })
-            : say('From your wallet.') +
+            : (now.brought ? say('From {wallet}.', { wallet: now.brought }) : say('From your wallet.')) +
               (besides && !isZero(besides) ? ` ${say('{amount} more is in Spending.', { amount: money(cash(besides)) })}` : '')));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
