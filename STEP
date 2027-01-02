@@ -1,10 +1,16 @@
-const f = globalThis.friend.page, P = 'https://app.local-test.invalid/my/pay';
-await kit.clock('2027-01-09T13:00:00Z'); await page.waitForTimeout(25000);
-await kit.clock('2027-01-16T13:00:00Z'); await page.waitForTimeout(25000);
-await page.goto(P); await f.goto(P); await page.waitForTimeout(5000);
-const rows = async (p) => (await p.locator('.py-lately, .py-open').allInnerTexts()).join(' || ').replace(/\s+/g, ' ');
-print('ME', await rows(page), (await globalThis.ptext(page)).slice(0,200)); print('FRIEND', await rows(f));
-await t.snap('pay-16-jan'); await globalThis.friend.snap('friend-16-jan');
-await f.locator('.py-lately .py-row').first().click().catch((e) => print(e.message.slice(0,200))); await f.waitForTimeout(1500);
-print('DIALOG', (await f.locator('[role=dialog]').allInnerTexts()).join(' ').replace(/\s+/g, ' '));
-print('CLOCK', new Date().toISOString());
+const P = 'https://app.local-test.invalid/my/pay', text = globalThis.ptext, sq = (s) => s.join(' || ').replace(/\s+/g, ' ');
+await page.goto(P); await page.waitForTimeout(3000);
+await page.locator('.py-open .py-head').first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Stop$/ }).first().click(); await page.waitForTimeout(9000);
+print('STOP', sq(await page.locator('[role=dialog], .pay-paid').allInnerTexts()).slice(0, 700));
+globalThis.stoppedAt = Date.now(); globalThis.mono = performance.now();
+await page.goto(P); await page.waitForTimeout(3000);
+print('LIST', sq(await page.locator('.py-open').allInnerTexts()));
+// A payment that was never confirmed: its signature doesn't get through.
+await page.route(/people-pay.*\/sign(\?|$)/, (r) => r.abort());
+const line = page.getByPlaceholder(/Name, shop, address/).first();
+await line.fill(globalThis.fname + ' 0.50 Key'); await page.waitForTimeout(2000); await line.press('Enter'); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(3000);
+const b = await page.getByRole('button', { name: /^Hold/ }).first().boundingBox();
+await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
+print('HUNG', (await text(page)).slice(0, 900));
