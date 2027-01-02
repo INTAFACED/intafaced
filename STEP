@@ -1,10 +1,8 @@
-const out = [];
-const btn = page.getByRole('button', { name: 'Hold to pay' });
-await btn.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-for (let i = 0; i < 8; i++) { await page.waitForTimeout(i < 3 ? 1500 : 5000); const b = await page.locator('body').innerText(); const s = b.indexOf('Export as a file'); out.push(b.slice(s+16, s+230).replace(/\n/g,' | ')); if (i === 1) await t.snap('name-received'); }
+await page.waitForTimeout(20000);
+const b = await page.locator('body').innerText(); const s = b.indexOf('Export as a file');
 await t.snap('name-done');
 const o = await kit.another('laptop', 'rina');
-await o.go('/money'); await o.page.waitForTimeout(4000);
-const b = await o.page.locator('body').innerText();
+await o.page.reload(); await o.page.waitForTimeout(8000);
+const c = await o.page.locator('body').innerText();
 await o.snap('other-received');
-return { out: [...new Set(out)], other: (b.match(/[^\n]*\n?[^\n]*12\.34[^\n]*/g)||[]).slice(0,6), spend: b.slice(b.indexOf('You can spend'), b.indexOf('You can spend')+60) };
+return { mine: b.slice(s+16, s+500), spendOther: c.slice(c.indexOf('You can spend'), c.indexOf('You can spend')+60), has: (c.match(/[^\n]*12\.34[^\n]*/g)||[]) };
