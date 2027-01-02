@@ -48,4 +48,5 @@ export default {
   Phone: row('all', PHONE),
   'Money rooms': row('money', MONEY),
   'Two people': row('two people', TWO),
+  'Two people on the phone': row('two people', { ...PHONE, ...TWO }),
 };
