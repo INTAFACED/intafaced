@@ -1,18 +1,3 @@
-const leg=()=>page.evaluate(()=>[...document.querySelectorAll('.legend')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || '));
-const at=async()=>page.evaluate(()=>[...document.querySelectorAll('[role=menuitem]')].map(e=>e.innerText).join(' | '));
-await page.getByRole('button',{name:/^VWAP Thu/}).click(); await kit.wait(300);
-await page.mouse.move(469,363);await page.mouse.down();await page.mouse.move(650,420,{steps:8});await kit.wait(200);await page.mouse.up();await kit.wait(700);
-await page.mouse.move(650,760); await kit.wait(400);
-print('dragged',await leg());
-await t.snap('04-dragged');
-await page.keyboard.press('Escape');
-// second one on another candle
-await page.mouse.click(310,500,{button:'right'}); await kit.wait(700);
-await page.getByText('VWAP from this candle').first().click({timeout:5000}); await kit.wait(700);
-await page.mouse.move(650,760); await kit.wait(300);
-print('two',await leg());
-await t.snap('05-two');
-await page.reload(); await kit.wait(6000);
-print('after reload',await leg());
-await page.getByRole('button',{name:/^VWAP/}).first().click(); await kit.wait(400);
-print(await page.evaluate(()=>[...document.querySelectorAll('.floating button, .pop button')].filter(b=>b.offsetWidth).map(b=>b.ariaLabel||b.innerText).join(' | ')));
+await page.getByRole('button',{name:'Alert me when the price meets it'}).click({timeout:5000}); await kit.wait(1500);
+await t.snap('06-alert');
+print(await page.evaluate(()=>[...document.querySelectorAll('.floating,[role=dialog]')].filter(b=>b.offsetWidth).map(b=>b.innerText.replace(/\n/g,' / ')).join('\n---\n').slice(0,1500)));
