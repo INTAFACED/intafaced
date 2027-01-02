@@ -1,7 +1,22 @@
-const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); globalThis.ph = o; const p=o.page;
+const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); const p=o.page;
 const w = (ms) => new Promise(r=>setTimeout(r,ms));
-await o.go('/money'); await w(4000);
-print((await p.evaluate(()=>document.body.innerText)).slice(0,700));
-await p.getByText('Spending', {exact:true}).first().click({timeout:5000}).catch(e=>print(e.message.slice(0,300))); await w(1500);
-print('-----'); print(await p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>(b.innerText||b.ariaLabel||'').replace(/\n/g,' ')).join(' | ')));
-await o.snap('ph');
+await p.getByRole('button',{name:'Move to your wallet'}).last().click({timeout:5000}); await w(1500);
+const box = p.getByRole('textbox', { name: /^Amount/ }).last(); await box.fill('300'); await box.blur(); await w(1500);
+await p.getByRole('button', { name: /^Review\b/ }).last().click({timeout:8000}); await w(2500);
+const sample = () => p.evaluate(() => {
+  const t = document.body.innerText.replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
+  const after = (n) => { const i = t.findIndex(x=>x===n||x.startsWith(n+' ')); return i<0?'-':(t[i]===n?t[i+1]:t[i].slice(n.length)); };
+  return ['Everything','Trading','Your wallet','Spending','Went out','You have now','Correction'].map(n => n + ' ' + after(n)).join(' | ') + (/on its way/i.test(t.join(' ')) ? ' | on its way' : '');
+}).catch(() => 'loading');
+let sent=null; p.on('request', (r) => { if (/ownMoves\.toWallet/.test(r.url())) sent ??= Date.now(); });
+const b = p.getByRole('button', { name: /^Hold to/ }).last(); const at = await b.boundingBox(); print(await b.innerText());
+const c = await p.context().newCDPSession(p); const pt=[{x:at.x+at.width/2,y:at.y+at.height/2}];
+await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt});
+for (let i=0;i<80 && !sent;i++) await w(100);
+await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+print('sent '+!!sent+' at '+p.url()); await w(300);
+const t0=Date.now(); await p.reload({waitUntil:'commit'}); let last='';
+while (Date.now()-t0<15000){ const s=await sample(); if(s!==last) print(((Date.now()-t0)/1000).toFixed(1)+' s: '+s); last=s; await w(200);}
+await o.snap('ph-after');
+await p.getByText('Month by month').first().click({timeout:5000}).catch(e=>print(e.message.slice(0,200))); await w(3000);
+print((await p.evaluate(()=>document.body.innerText)).slice(-900)); await o.snap('ph-month');
