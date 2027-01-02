@@ -1,0 +1,28 @@
+const at = (f) => import(`${process.cwd()}/tooling/life/${f}.mjs`);
+const { begin } = await at('parts');
+const { start, sum } = await at('sum');
+const { tool, transferBank, cardFirm, rows, STATE, wait } = await at('world');
+const fs = await import('node:fs');
+const why = (p) => p.then((x) => JSON.stringify(x).slice(0, 600), (e) => 'NO ' + e.message.slice(0, 300));
+const w = await begin(t, kit);
+const { me } = w;
+w.life = await start(me);
+const env = globalThis.lifeRuns.bank.env;
+print('which ' + globalThis.lifeRuns.other.is + ' ' + Object.keys(env).filter((k) => /^RAIL_|^BANK_(MONEY|WALLET|WEEKLY|TEST_PARTNER)/.test(k)).join(' ') + ' status ' + env.RAIL_BANK_STATUS);
+print('fund ' + (await tool('/fund', { owner: me.id, fundId: 'life:bank', assetId: 'USDC', amount: '300' })).status);
+print('standing ' + (await tool('/standing', { owner: me.id })).text.slice(0, 300));
+print('cards ' + (await why(cardFirm())));
+print('bank ' + (await why(transferBank())));
+print('sum ' + (await sum(me, w.life).then((s) => String(s.off), (e) => 'NO ' + e.message.slice(0, 300))));
+const saved = await me.write('bankPay.save', { id: crypto.randomUUID(), name: 'Test Cottage', country: 'GB', bank: '000000', account: '00000001' });
+const quote = await me.read('bankPay.quote', { payee: saved.id, minor: '8000' });
+print('quote ' + JSON.stringify(quote));
+const id = crypto.randomUUID();
+print('schedule ' + (await why(me.write('bankPay.schedule', { ...quote, id, source: 'new', firstMs: String(Date.now() + 1500), cadence: 'once', times: '1' }))));
+for (let i = 0; i < 4; i++) {
+  await wait(8000);
+  print('orders ' + (await why(me.read('bankPay.orders'))));
+}
+print('row ' + (await why(rows((sql) => sql`select * from bank.bank_orders where id::text = ${id}`))));
+print('bank ' + (await why(transferBank())));
+print('log ' + fs.readFileSync(`${STATE}/logs/life-svc-bank.log`, 'utf8').slice(-2500));
