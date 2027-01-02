@@ -1,3 +1,5 @@
-await me.page.mouse.click(150 * W(), 2043 * W());
-await me.page.keyboard.type('86372', { delay: 30 });
-return await watch(() => me.page.keyboard.type('2'), '09') + ' ' + me.page.url().replace(/^https?:\/\/[^/]+/, '');
+await me.page.mouse.click(500 * W(), 1311 * W());
+await me.page.keyboard.type('TEST Walk Person', { delay: 20 });
+await me.page.mouse.click(300 * W(), 1480 * W());
+await me.page.keyboard.type('01051990', { delay: 20 });
+return await watch(at(846, 1480), '10', 4000);
