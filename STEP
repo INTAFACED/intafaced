@@ -1,1 +1,0 @@
-const g = S.g1; const l = await S.pg.read('bankPay.orders'); print(S.now(), JSON.stringify((l.orders ?? l).filter((o) => o.minor === '66000' || o.minor === '64000')).slice(0,900)); print((await S.text(g)).slice(60,200));
