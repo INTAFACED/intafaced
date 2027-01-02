@@ -30,7 +30,8 @@ export const StartsWith = (): JSX.Element | null =>
 
 /**
  * After that press the same form stood there with another button, and six of eight new people asked themselves whether they have an account now.
- * `signsUp`: the press would still make it. `free`: what the account holds to trade with, once it is read.
+ * `signsUp`: the press would still make it. `free`: what the account holds to trade with, once it is read and nothing is in the way. It stands in the
+ * form all the time, because it has to remember that press while the account is being made.
  */
 export function Opened({ signsUp, free }: { signsUp: boolean; free: Dec | null | undefined }): JSX.Element | null {
   const plug = usePlug(),

@@ -674,7 +674,7 @@ export function TradeForm({
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
-      {begins && (signsUp || !trouble) ? <Opened signsUp={signsUp} free={free} /> : null}
+      {begins ? <Opened signsUp={signsUp} free={trouble ? null : free} /> : null}
       {signsUp ? <StartsWith /> : trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
         <div className="impact-slot">
