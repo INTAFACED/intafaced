@@ -17,7 +17,7 @@ Before anybody signs, `terms` says what the order gives, what it brings at least
 ## What holds
 
 - **Who asks** comes signed from the front door (`/api/onchain` there). A wallet is somebody's only after it has signed so for that very account, and the newest word counts. For anybody else it isn't there.
-- **The chain decides.** Whether an order traded or was cancelled is asked of the contract for every open order, at the newest block we have counted. Reports from the chain only add the amounts and the transaction. A block that may hold something and shows nothing is asked again.
+- **The chain decides.** Whether an order traded or was cancelled is asked of the contract for every open order, at the newest block we have counted. Reports from the chain only add the amounts and the transaction. A block that may hold something and shows nothing is asked again until somebody tells it. What came after it and may belong to an order in there is kept until then.
 - **Approvals** are exactly what the open orders need, the order account's own included. They go up and down with the orders, and `POST /v1/wallets/:wallet/approval` takes away what no open order needs, or all of them. It never raises one: the app does that itself, with the amount in words. An approval of another app is only shown, and ended only with `nothing`.
 - **One order stays one.** Its own number is the key: the same signed order sent again is the same order, and `GET /v1/wallets/:wallet/outcomes/:key` says what became of one whose answer got lost.
 - **Every trade is told once, with its time.** `GET /v1/wallets/:wallet/trades` lists what the wallet's orders traded, the newest 1,000, for the app's Activity. The time is the block's own, and stays empty until the chain has said it.

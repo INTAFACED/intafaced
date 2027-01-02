@@ -366,7 +366,10 @@ async function main(argv = process.argv.slice(2)) {
   }
 
   const pretty = files.filter((f) => /\.(?:tsx?|mjs|js|md|json|ya?ml)$/.test(f));
-  const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
+  // A server that left the code keeps its folder for its migrations alone (project-state decision PR #5314): cargo has no such package.
+  const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))]
+    .filter((c) => existsSync(join(ROOT, 'crates', c, 'Cargo.toml')))
+    .flatMap((c) => ['-p', c]);
   if (!only && (pretty.length || crates.length))
     await step('format', async () => {
       // A second check revisits every file since main. The commit hook has its own cache.

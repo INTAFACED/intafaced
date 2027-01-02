@@ -300,12 +300,15 @@ it('the old wallet can agree, and then it counts at once', async () => {
   const [seller, own, next] = [await w.person('joiner'), fresh(), fresh()];
   expect(await into(seller, own)).toEqual({ wallet: at(own), own: true, seller: 'joiner' });
   const offer = await w.offer(seller);
-  const { next: stopped } = await into(seller, next);
+  // One wallet asked for in the same second is the same press. Each of these three has a second of its own, however long the steps between them take.
+  const first = now();
+  const asks = async (at: number) => w.ok(seller, call.PAID_INTO_SET, await asking(seller, next, { at }));
+  const { next: stopped } = await asks(first);
   const early = await agrees(seller, own, stopped);
   await w.ok(seller, call.PAID_INTO_STOP, { body: { id: stopped?.id } });
   expect(await w.no(seller, call.PAID_INTO_AGREE, early)).toBe('409 get_paid.over');
 
-  const { next: open } = await w.ok(seller, call.PAID_INTO_SET, await asking(seller, next, { at: now() - 2 }));
+  const { next: open } = await asks(first - 1);
   const no = async (one: ReturnType<typeof agrees>) => w.no(seller, call.PAID_INTO_AGREE, await one);
   // The yes to the one before, the new wallet's own, and somebody else's.
   expect(await w.no(seller, call.PAID_INTO_AGREE, { body: { ...early.body, id: open?.id } })).toBe('400 get_paid.signature_wrong');
@@ -315,7 +318,7 @@ it('the old wallet can agree, and then it counts at once', async () => {
   w.frozen.clear();
   // It was asked for before the freeze, so it is over, whoever agrees now.
   expect(await no(agrees(seller, own, open))).toBe('409 get_paid.over');
-  const { next: last } = await w.ok(seller, call.PAID_INTO_SET, await asking(seller, next, { at: now() - 3 }));
+  const { next: last } = await asks(first - 2);
   const yes = await agrees(seller, own, last);
   const both = await Promise.all([w.ok(seller, call.PAID_INTO_AGREE, yes), w.ok(seller, call.PAID_INTO_AGREE, yes)]);
   for (const done of both) expect(done).toEqual({ wallet: at(next), own: true, seller: 'joiner' });

@@ -9,6 +9,8 @@ import { chainAt } from './wallet.js';
  *
  *   node packages/venue-hyperliquid/dist/first-trade/run.js --account 0x… --usd 25 --deposit 40 --withdraw 10 --rpc https://…
  *
+ * With real money the lock names the trade, so one release lets one trade through. Without a lock `--name` does.
+ *
  * It opens nothing: the lock is the venue's, and this asks it like everybody else. It holds no key of the wallet: each signature is asked for on a
  * page, in the owner's own browser. It stops at the first figure that isn't the exchange's, and closes what it opened.
  */
@@ -37,7 +39,7 @@ try {
     owner: await walletOnPage({ owner, port: Number(named('port') ?? '4610'), say }),
     say,
     plan: {
-      run: named('name') ?? new Date().toISOString().slice(0, 10),
+      run: named('name'),
       symbol: named('market') ?? 'BTC-PERP',
       usd: parseAmount(needed('usd')),
       deposit: amountOf(named('deposit')),

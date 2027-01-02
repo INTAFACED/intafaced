@@ -28,6 +28,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
 import { readInterval } from '../chart/steps';
+import { changed, tuned } from '../chart/names';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
 import { useGuest } from '../parts/TakeOver';
@@ -603,6 +604,7 @@ const Content = memo(function Content({
         store.tell(`${base(m)} went to group ${box.link}. No panel here shows that group yet.`);
     }
   };
+  const chart = box.kind === 'chart';
   return (
     <Activity mode={shown && !comes ? 'visible' : 'hidden'}>
       <FrameContext.Provider value={frame}>
@@ -614,11 +616,23 @@ const Content = memo(function Content({
                   id={id}
                   seat={seat}
                   market={market}
-                  show={go}
+                  show={(m) => {
+                    store.onCharts.market(at, market, m);
+                    go(m);
+                  }}
+                  {...(chart && { steps: store.onCharts.of(at, market, go) })}
                   w={rect.w}
                   h={Math.max(0, rect.h - 33)}
                   chosen={box.chosen ?? part.first}
-                  choose={(next) => store.set1(at, { chosen: next }, 'Setting', 'choose:' + id)}
+                  choose={(next) =>
+                    store.set1(
+                      at,
+                      { chosen: next },
+                      (chart && changed(box.chosen, next)) || 'Setting',
+                      // A number that is turned up and down is one step. Every press of its own is one too.
+                      !chart || tuned(box.chosen, next) ? 'choose:' + id : undefined,
+                    )
+                  }
                 />
                 {box.kind === 'chart' && shown && (
                   <PreviewCanvas id={id} current={market} chosen={box.chosen as Partial<ChartChoice> | undefined} />

@@ -95,7 +95,7 @@ it('only the parts of the app that pay can ask, and each sees its own', async ()
   const one = terms(s, '4');
   await s.door('people-pay').take({ userId: USER, wallet, takes: [one] });
   expect(await s.door('get-paid').read({ userId: USER, wallet, key: one.key })).toBeNull();
-  const stranger = moneyDoor({ url: s.url, service: 'svc-personal-pay', secret: 'x'.repeat(64), timeoutMs: 20_000 });
+  const stranger = moneyDoor({ s2s: undefined, url: s.url, service: 'svc-personal-pay', secret: 'x'.repeat(64), timeoutMs: 20_000 });
   await expect(stranger.read({ userId: USER, wallet, key: one.key })).rejects.toThrow();
   await expect(stranger.take({ userId: USER, wallet, takes: [terms(s, '1')] })).rejects.toThrow();
   // Another service of ours, which signs as well as any.
