@@ -1,5 +1,5 @@
 const lt = await home('laptop');
 const w = await lt.wallet();
-const m = await lt.madeWallet().catch(()=>null);
-const shape = (x) => x == null ? null : typeof x === 'string' ? (x.startsWith('0x') ? 'address' : 'string') : Object.keys(x);
-return { w: shape(w), m: shape(m) };
+const m = await lt.madeWallet();
+const shape = (x) => x == null ? null : typeof x === 'string' ? (x.startsWith('0x') ? 'address' : 'string:' + x.length) : Object.keys(x);
+return { w: shape(w), m: shape(m), u: shape(lt.user) };
