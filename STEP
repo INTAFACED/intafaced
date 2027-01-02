@@ -1,3 +1,1 @@
-const r = await page.evaluate(async () => { const c=[...document.querySelectorAll('*')].length; return c; });
-await page.keyboard.press('Escape');
-for (const w of ['tesla','tsla','amazon','amzn','microsoft','google','meta','netflix','nvidia','s&p','nasdaq','silver','gold long 200','silber long 200','tesla long 200','sell tesla']) { for (let k=0;k<3;k++) await page.keyboard.press('Escape'); print(w,'=>',(await t.ask(w)).replace(/\s+/g,' ').slice(0,230)); }
+print('alive')
