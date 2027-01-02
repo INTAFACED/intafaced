@@ -1,4 +1,3 @@
 t = await open('phone'); const p = t.page ?? page;
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
-await p.getByRole('button', {name:/Protect your money/}).click(); await p.waitForTimeout(6000); await t.snap('pm-ph');
-print((await kit.pressable(p)).slice(0,1500)); print((await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,1200));
+await p.getByRole('button', {name:'Create main key'}).click(); await p.waitForTimeout(12000); await t.snap('pm-key');
+print((await kit.pressable(p)).slice(0,1500)); print((await p.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,1200));
