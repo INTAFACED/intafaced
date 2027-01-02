@@ -220,8 +220,12 @@ pub const FILES: [(&str, &str); 56] = [
         include_str!("../migrations/20270102190000_shop_straight.sql"),
     ),
     (
-        "20270102200000_refund_there.sql",
-        include_str!("../migrations/20270102200000_refund_there.sql"),
+        "20270102210000_till_cash_back.sql",
+        include_str!("../migrations/20270102210000_till_cash_back.sql"),
+    ),
+    (
+        "20270103000000_refund_there.sql",
+        include_str!("../migrations/20270103000000_refund_there.sql"),
     ),
     (
         "20270103010000_dollars_back.sql",

@@ -213,4 +213,8 @@ test('send dollars to the checked address once and reconcile both wallets on the
     return below.y - above.y - above.height;
   };
   await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
+  // Catches: Get paid gone from Money in a laptop's lower window, where nothing else there leads to it (#23166).
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(place).toBeInViewport({ ...wait, ratio: 1 });
+  await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
 });

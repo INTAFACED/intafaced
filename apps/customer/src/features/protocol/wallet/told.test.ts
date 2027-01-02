@@ -1,8 +1,8 @@
 // What a person hears when a wallet doesn't send: of ours for certain, of any other wallet as before.
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { embeddedProvider } from '../embedded-wallet/embedded-provider';
 import type { SendResult, EmbeddedWalletClient } from '../embedded-wallet/provider-client';
-import { runSignRequest, type Eip1193Provider, type SignRequest } from './eip1193';
+import { asksOlder, runSignRequest, type Eip1193Provider, type SignRequest } from './eip1193';
 
 const CHAIN = 11155111;
 const ME = '0x1111111111111111111111111111111111111111';
@@ -132,6 +132,72 @@ describe('any other wallet', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     vi.useRealTimers();
     expect(await silent).toEqual({ status: 'failed', reason: 'timeout', message: `The wallet did not answer in time. ${NOTHING}` });
+  });
+});
+
+describe('a question that stays open in the wallet after the page gave up', () => {
+  const words = (text: string): SignRequest => ({ kind: 'typedData', typedData: { ...TYPED, message: { text } } });
+  /** Like MetaMask: every question waits there until it is answered, also when nobody waits for it any more. */
+  const queue = () => {
+    const open: { text: string; yes(): void; no(): void }[] = [],
+      one = partial<Eip1193Provider>({
+        request: (async ({ method, params }: { method: string; params: [string, string] }) =>
+          method === 'eth_chainId'
+            ? `0x${CHAIN.toString(16)}`
+            : method === 'eth_accounts'
+              ? [ME]
+              : new Promise((yes, no) => {
+                  const { text } = JSON.parse(params[1]).message;
+                  open.push({ text, yes: () => yes(`0x${text}`), no: () => no({ code: 4001 }) });
+                })) as Eip1193Provider['request'],
+      });
+    return { one, open };
+  };
+  const asks = (one: Eip1193Provider, text: string) => runSignRequest(one, ME, words(text), 5_000, CHAIN);
+  const late = async (one: Eip1193Provider, text: string): Promise<void> => {
+    const said = asks(one, text);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await said).toMatchObject({ reason: 'timeout' });
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  // Catches: a second question behind the first, so that one yes is lost and the other one signs again.
+  it('answers the next press for the same words, and no second question comes up', async () => {
+    const { one, open } = queue();
+    await late(one, 'aa');
+    const again = asks(one, 'aa');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveLength(1);
+    open[0]!.yes();
+    expect(await again).toEqual({ status: 'signed', signature: '0xaa' });
+  });
+  // Catches: the yes to an old payment taken for the one that is on the page now.
+  it('never answers other words, and is named as the older one until it is answered', async () => {
+    const { one, open } = queue();
+    await late(one, 'aa');
+    expect([asksOlder(one, ME, words('aa')), asksOlder(one, ME, words('bb'))]).toEqual([false, true]);
+    let heard = false;
+    const next = asks(one, 'bb').then((x) => ((heard = true), x));
+    await vi.advanceTimersByTimeAsync(1);
+    open[0]!.yes();
+    await vi.advanceTimersByTimeAsync(1);
+    expect([heard, asksOlder(one, ME, words('bb'))]).toEqual([false, false]);
+    open[1]!.yes();
+    expect(await next).toEqual({ status: 'signed', signature: '0xbb' });
+  });
+  it('is asked anew after a late answer that nobody heard, and when the wallet lost it', async () => {
+    const { one, open } = queue();
+    await late(one, 'aa');
+    open[0]!.yes();
+    await vi.advanceTimersByTimeAsync(1);
+    await late(one, 'aa');
+    expect(open).toHaveLength(2);
+    await late(one, 'aa');
+    expect(open).toHaveLength(2);
+    void asks(one, 'aa');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(open).toHaveLength(3);
   });
 });
 
