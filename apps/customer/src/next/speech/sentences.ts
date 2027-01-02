@@ -1179,6 +1179,7 @@ export const REFUSED = {
     'We don’t send messages to this address. Your shop can still ask us itself.',
     'No mandamos mensajes a esa dirección. La tienda puede consultarnos igual.',
   ],
+  'get_paid.name_ours': ['Use your shop’s own name. This one reads as ours.', 'Usá el nombre de tu tienda. Este parece nuestro.'],
   'get_paid.real_money_shut': [
     'Payments with real money aren’t open here. Nothing was signed and nothing was sent.',
     'Acá todavía no se puede pagar con dinero real. No se firmó ni se envió nada.',

@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { transaction, type Queryable } from '@intafaced/db';
 import { assertNotSecurityLocked } from '../auth/security-lock.js';
 
@@ -121,7 +122,7 @@ export class HandleSettingsService {
             { used: row.handle_changes, cap },
           );
         }
-        if (await handleRetiredByOther(tx, next, actor.userId)) {
+        if ((readsAsOurs(next) && !same(next, row.handle)) || (await handleRetiredByOther(tx, next, actor.userId))) {
           throw new HandleSettingsError('identity.handle_taken', 'That handle is taken');
         }
         const emailClash = await tx`
