@@ -1,0 +1,17 @@
+for (const size of ['phone', 'laptop']) {
+  const who = await open(size), p = who.page;
+  await who.go('/my/shop');
+  const sw = p.locator('.speech-switch').filter({ visible: true }).first();
+  await sw.waitFor({ timeout: 30000 });
+  const bar = async () => JSON.stringify(await p.locator(size === 'phone' ? '.rm-back' : '.rail').filter({ visible: true }).first().innerText());
+  print(size, p.url(), 'at first', await bar());
+  print(await who.snap(`${size}-at-first`));
+  for (const name of ['indonesian', 'english', 'indonesian-again']) {
+    await (size === 'phone' ? sw.tap() : sw.click());
+    await p.waitForTimeout(3000);
+    print(size, name, await bar());
+    print(await who.snap(`${size}-${name}`));
+  }
+  await (size === 'phone' ? sw.tap() : sw.click());
+  await p.waitForTimeout(1000);
+}
