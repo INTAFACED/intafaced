@@ -1,0 +1,9 @@
+globalThis.cashier = await kit.another('laptop', 'cashier');
+globalThis.guest = await kit.another('phone', 'guest');
+const text = (globalThis.text = (p) => kit.squash(p.locator('body')));
+page.setDefaultTimeout(12000); cashier.page.setDefaultTimeout(12000); guest.page.setDefaultTimeout(12000);
+await page.goto(`${kit.PUBLIC}/my/till`); await t.settle();
+const not = page.getByRole('button', { name: 'Not now' }); if (await kit.vis(not)) await not.click();
+await page.getByRole('button', { name: 'Cashiers, cash and closing the day' }).click(); await kit.wait(2500);
+print((await text(page)).slice(0, 700)); print(JSON.stringify(await page.getByRole('textbox').evaluateAll((l) => l.map((a) => a.getAttribute('aria-label') || a.placeholder || a.closest('label')?.innerText))));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(Boolean)));
