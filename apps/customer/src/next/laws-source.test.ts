@@ -5221,10 +5221,12 @@ live/say/coming.ts
   .watch → add#0:own ×3
 live/say/ladder-line.ts
   =band → raw ×2
+  =far → from | to
   =many → raw
   =near → mul#0:mark
   =size → raw
   =stop → raw
+  is far from the price of #. Check it. → mark
   ladderLine() dollarsOrCoins#3 → mul#1:mark
 live/say/numbers-spoken.ts
   .value → value
@@ -5289,6 +5291,7 @@ live/say/reader.ts
   =amount → amount
   =amountNext → low ×2
   =asked → amount
+  =asks → mul#0:many | mul#1:start
   =at → entry | stop ×2 | target | price·1 | mark | div#0:cost | div#1:size | stop.price
   =away → low
   =bare → size | n

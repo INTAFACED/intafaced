@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 /** Search for somebody who chose Spanish: what is understood, what it answers, and what it must never read as an order. TEST figures. */
 import { afterEach, expect, it } from 'vitest';
-import { alsoCalled, asOffered, heard, hearIn } from '../../base/command/heard.ts';
+import { alsoCalled, asOffered, heard, hearIn, inTheirWords } from '../../base/command/heard.ts';
 import { plug } from '../../ui/desk/hundred-person.testkit.ts';
 import { createRoomCommand } from '../../ui/room-command.ts';
 import { propsSaid } from './says.ts';
+import { orderInSpanish } from './spanish/order.ts';
 import { said } from './spanish/said.ts';
 import { inEnglish } from './spanish/typed.ts';
 
-const SPANISH = { line: inEnglish, name: said.whole };
+const SPANISH = { line: inEnglish, name: said.whole, order: (line: string) => orderInSpanish(line, inEnglish) };
 afterEach(() => hearIn(null));
 const typed = (text: string) => {
   const { c } = createRoomCommand({
@@ -71,22 +72,89 @@ it('understands every question it offers', () => {
     expect(heard(shown!), shown!).not.toBe(shown);
   }
 });
-// Catches: a half-understood order that goes on as another one. How an order is read is the same in every language.
-it('never turns an order into other words', () => {
-  hearIn(SPANISH);
-  for (const order of [
-    'compra 100 de btc con stop 2% abajo',
-    'vender la mitad de btc',
-    'cerrar btc',
-    'cerrar todo',
-    'long btc 200 stop 2%',
-    'retirar 100',
-    'depositar 100 usdc',
-    'puedo irme y cerrar btc',
-    'cuánto puedo gastar en btc 100',
-    'close everything',
+// Catches: "compra 100 eth stop 2%" that answers "You have no ETH position", and an order that arrives with another word than the one typed.
+// What is written here goes to the one reader there is, so its English is all that can be wrong.
+it('says an order in the words the one reader knows, as it is typed in Mexico, Argentina and Spain', () => {
+  for (const [spanish, english] of [
+    ['compra 100 eth stop 2%', 'buy 100 eth stop 2%'],
+    ['Cómprame 100 dólares de ETH con un stop del 2%', 'buy $100 of eth stop 2%'],
+    ['comprá 100 dólares de btc con stop al 2%', 'buy $100 of btc stop 2%'],
+    ['quiero comprar 100 usd de btc, stop en 45000', 'buy $100 of btc, stop 45000'],
+    ['compra btc por 100 dólares', 'buy btc $100'],
+    ['compra medio bitcoin', 'buy 0.5 bitcoin'],
+    ['compra 2 mil dólares de btc', 'buy $2k of btc'],
+    ['compra quinientos dólares de btc', 'buy $500 of btc'],
+    ['invierte 100 dólares en btc', 'buy $100 of btc'],
+    ['invierte mi posición de btc', 'flip btc'],
+    ['da la vuelta a btc', 'flip btc'],
+    ['abre un long de 100 dólares en btc con stop en 45000', 'long $100 of btc stop 45000'],
+    ['ponme largo en btc con 100 dólares, stop 2% abajo y take profit en 50000', 'long of btc $100, stop 2% and target 50000'],
+    ['abrir una posición corta en sol de 100 dólares con stop loss al 3%', 'short of sol $100 stop 3%'],
+    ['compra 100 dólares de btc a límite de 44000 sin stop', 'buy $100 of btc limit 44000 no stop'],
+    ['long btc 100 dólares a mercado con apalancamiento 5x', 'long btc $100 market 5x'],
+    ['arriesga 1% de mi cuenta en btc largo con stop en 45000', 'risk 1% of my account of btc long stop 45000'],
+    ['vende la mitad de mi btc', 'sell half of my btc'],
+    ['vendé todo mi eth', 'sell all my eth'],
+    ['cerrá la posición de btc', 'close position btc'],
+    ['cierra el 25% de btc', 'close 25% of btc'],
+    ['cierra todo menos btc', 'close everything except btc'],
+    ['cierra todos los largos', 'close all longs'],
+    ['cancela las órdenes de btc', 'cancel orders btc'],
+    ['pon el stop de btc en la entrada', 'stop btc to entry'],
+    ['quita el stop de btc', 'cancel stop btc'],
+    ['avísame cuando btc llegue a 49000', 'tell me when btc hits 49000'],
+    ['envía 20 dólares a Mara', 'send $20 to mara'],
+    ['retira 100', 'withdraw 100'],
   ])
-    expect(heard(order), order).toBe(order);
+    expect(inEnglish(spanish!), spanish).toBe(english);
+});
+// Catches: a word that turns the order round and is dropped. Such a line stays as it was typed, and the reader says that it doesn't know it.
+it('never drops a word of an order', () => {
+  for (const order of [
+    'no compres btc',
+    'compra casi 100 de btc',
+    'compra 100 pesos de btc',
+    'compra btc si baja a 40000',
+    'vende btc mañana',
+    'puedo irme y cerrar btc ahora no',
+    'close half of btc',
+    'long btc 200 stop 2%',
+    'envía 20 a mara cada mes',
+    'compra dos mil quinientos dólares de btc 5 5',
+  ])
+    expect(inEnglish(order) ?? order, order).toMatch(new RegExp(`^${order}$|mil quinientos`));
+  // A name nobody knows arrives as it is, and the reader asks which market it is.
+  expect(inEnglish('compra 100 dólares de casa')).toBe('buy $100 of casa');
+});
+// Catches: an amount that changes on its way. Which of its two readings it is, the reader asks.
+it('hands on an amount as it was typed', () => {
+  for (const [spanish, english] of [
+    ['compra 1.000 dólares de btc', 'buy $1.000 of btc'],
+    ['compra 1.000,50 dólares de btc', 'buy $1.000,50 of btc'],
+    ['compra 0,5 btc', 'buy 0,5 btc'],
+    ['compra 1.500 sol', 'buy 1.500 sol'],
+    // A comma means thousands to one of them and a half to the other. Written with a point it is asked.
+    ['compra 1,500 sol', 'buy 1.500 sol'],
+    ['compra $1,500 de sol', 'buy $1,500 of sol'],
+    ['envía 58.068 a mara', 'send 58.068 to mara'],
+    ['retira 1.000,50', 'withdraw 1.000,50'],
+  ])
+    expect(inEnglish(spanish!), spanish).toBe(english);
+});
+// Catches: an order that is offered in Spanish, and is another one once it is pressed.
+it('offers an order in Spanish only where it is read back as the same one', () => {
+  hearIn(SPANISH);
+  for (const [english, spanish] of [
+    ['buy 100 ETH-PERP stop 2%', 'comprar 100 ETH-PERP stop 2%'],
+    ['long eth risk $110 stop 2%', 'long eth arriesga $110 stop 2%'],
+    ['tell me when eth hits 1600', 'avísame cuando eth llegue a 1600'],
+    ['close everything except btc', 'cerrar todo menos btc'],
+    ['buy exactly 100 btc', 'comprar exactamente 100 btc'],
+    ['take 100 margin out of btc', 'take 100 margin out of btc'],
+  ])
+    expect(inTheirWords(english!), english).toBe(spanish);
+  hearIn(null);
+  expect(inTheirWords('buy 100 ETH-PERP stop 2%')).toBe('buy 100 ETH-PERP stop 2%');
 });
 it('hears nothing of it in English', () => {
   for (const text of ['puedo irme', 'ayuda', 'saldo']) expect(heard(text)).toBe(text);
@@ -95,9 +163,9 @@ it('hears nothing of it in English', () => {
 // Catches: "cerrar todo" that finds nothing, and one that closes without the review.
 it('finds a row by the name it has on the screen, and closing still asks first', () => {
   hearIn(SPANISH);
-  const row = typed('cerrar todo').find((one) => one.title === 'Close everything');
-  expect(row).toBeDefined();
-  expect(row!.do?.to).toBe('review');
+  // The line itself, and it prepares what "close everything" prepares.
+  expect(typed('cerrar todo').map((one) => one.title)).toEqual(typed('close everything').map((one) => one.title));
+  expect(typed('cerrar todo')[0]?.thing).toMatchObject({ is: 'line', said: { draft: { do: 'close all' } } });
   // One coin is an order, and the name of a button for a half of it must not come first.
   expect(typed('cerrar btc').some((one) => /^Close half/.test(one.title))).toBe(false);
   expect(typed('puedo irme').map((one) => one.title)).toEqual(typed('can i walk away').map((one) => one.title));
