@@ -2,8 +2,9 @@
 // The label `regression` starts a repair on our own machines. A fault on the screen counts once it was played again or met twice: one single sight of it
 // only stands in the log. One near money always counts, and this repository never hears which rule it broke.
 import { execFileSync } from 'node:child_process';
-import { globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { came, reached } from './tested.mjs';
 
 /** What the night says, as issues to open and words for the log. No network, so that tell.test.mjs can read it. */
 export function news(found, url) {
@@ -59,6 +60,9 @@ export function news(found, url) {
 if (process.argv[1] === import.meta.filename) {
   const found = globSync(path.join(process.argv[2], '**/found-*.json')).map((file) => JSON.parse(readFileSync(file, 'utf8')));
   const { issues, once, untested, states } = news(found, process.env.RUN_URL);
+  // First, so that the next night can read it whatever else goes wrong: it begins where this one came least.
+  console.log(reached(found));
+  writeFileSync(path.join(process.argv[2], 'reached.json'), JSON.stringify(came(found)));
   const gh = (...args) => execFileSync('gh', [...args, '-R', process.env.GITHUB_REPOSITORY], { encoding: 'utf8' });
   const open = JSON.parse(
     gh(

@@ -102,6 +102,181 @@ const MET = {
   nothingOfAnother: (l) => l.strangers && l.truth?.changes > 0,
 };
 
+/** The orders of one that left: the first is the entry or the exit itself. */
+const ordersOf = ({ intent }) =>
+  intent?.kind === 'place_order' ? [intent] : intent?.kind === 'place_orders' ? intent.orders : intent?.order ? [intent.order] : [];
+const takes = (one) => /^(cancel|replace|amend)/.test(one.intent?.kind ?? '');
+/** A stop or a target that is set or moved on a trade that is open. */
+const exits = (one) =>
+  /^(protect|move_trigger)$/.test(one.intent?.kind ?? '') ||
+  ordersOf(one).some((o) => o.trigger && o.reduceOnly && !o.parentClientOrderKey);
+const role = (one, is) => ordersOf(one).filter((o) => o.trigger?.role === is).length;
+const adds = (one) => ordersOf(one).some((o) => !o.reduceOnly && !o.trigger);
+const lost = (one) => one.went.endsWith('answer lost');
+/** What the exchange took of what the browser sent. */
+const sent = (is) => (g) => g.orders.some((one) => one.went.startsWith('accepted') && is(one, g));
+const moved = (is) => (g) => g.transfers.some((one) => is(one, g));
+/** One look at what the exchange holds. */
+const held = (is) => (g) => g.held.some((t, i) => is(t, g.held[i - 1] ?? null, g));
+const said = (is) => (g) => g.yes.some(is);
+const met = (is) => (g) => g.weather.some((w) => is(w, g));
+/** What the exchange held when something happened, and what it held a moment later. */
+const before = (g, at) => g.held.findLast((t) => t.at <= at) ?? null;
+const open = (t, market) => t?.positions.find((p) => p.market === market) ?? null;
+const standing = (t, is, market = null) => t.orders.filter((o) => o.role === is && !o.waits && (!market || o.market === market));
+const isEntry = (o) => !o.reduceOnly && !o.role;
+/** A trade that was there and is smaller or gone, beside an exit that the price had reached. */
+const wentOff = (is) =>
+  held((t, was) =>
+    was?.positions.some((p) => {
+      const now = open(t, p.market);
+      if (now && Number(now.size) >= Number(p.size)) return false;
+      const price = t.prices[p.market.split('-')[0]];
+      const up = (p.side === 'long') === (is === 'take_profit');
+      return standing(was, is, p.market).some(
+        (o) => !t.orders.some((x) => x.ref === o.ref) && (up ? price >= Number(o.price) : price <= Number(o.price)),
+      );
+    }),
+  );
+/** Something happened within so many milliseconds of a jump of the price. */
+const jumped = (g, at, ms, coin = null) =>
+  g.weather.some((w) => w.kind === 'price' && (!coin || w.coin === coin) && Math.abs(w.at - at) < ms);
+
+/**
+ * The situations of a trader's day that matter, each with one look at what a game wrote down anyway. Taken from docs/agents/day.md and the `never` lines of
+ * the records about orders, protection and money, not from the code. A rule says how often it looked, and this says in which moments of somebody's day.
+ */
+export const SITUATIONS = {
+  // Entering
+  'an order at the market': sent((one) => adds(one) && ordersOf(one)[0].type === 'market'),
+  'an order at a limit': sent((one) => adds(one) && ordersOf(one)[0].type === 'limit'),
+  'an order with its stop': sent((one) => adds(one) && role(one, 'stop_loss') > 0),
+  'an order with a stop and a target': sent((one) => adds(one) && role(one, 'stop_loss') > 0 && role(one, 'take_profit') > 0),
+  'an order with two targets': sent((one) => adds(one) && role(one, 'take_profit') > 1),
+  'an order that enters on a breakout': sent((one) => ordersOf(one).some((o) => o.trigger && !o.reduceOnly)),
+  'several orders with one yes': said((y) => /with \d+ orders/i.test(`${y.words} ${y.label}`)),
+  'an order leaves at one press': said((y) => y.how === 'once'),
+  'a yes by the keyboard': said((y) => y.how === 'key'),
+  'a coin is bought or sold': sent((one) => ordersOf(one).some((o) => /-USDC$/.test(o.symbol))),
+  'a first order from an empty account': sent((one, g) => adds(one) && before(g, one.at)?.positions.length === 0),
+  'a trade is added to': sent((one, g) => {
+    const [o] = ordersOf(one);
+    const trade = adds(one) && open(before(g, one.at), o.symbol);
+    return trade && (trade.side === 'long') === (o.side === 'buy');
+  }),
+  'an order against their own trade': sent((one, g) => {
+    const [o] = ordersOf(one);
+    const trade = adds(one) && open(before(g, one.at), o.symbol);
+    return trade && (trade.side === 'long') !== (o.side === 'buy');
+  }),
+  // What stands
+  'an order is filled in part': held((t) => t.orders.some((o) => isEntry(o) && Number(o.left) < Number(o.whole))),
+  'one order fills in several parts': (g) => {
+    const parts = new Map();
+    for (const t of g.held) for (const o of t.orders) if (isEntry(o)) parts.set(o.ref, (parts.get(o.ref) ?? new Set()).add(o.left));
+    return [...parts.values()].some((all) => all.size > 2);
+  },
+  'an order waits where a trade is open': held((t) => t.orders.some((o) => isEntry(o) && open(t, o.market))),
+  'a stop waits for its entry': held((t) => t.orders.some((o) => o.role === 'stop_loss' && o.waits)),
+  'a stop that covers a part of its trade': held((t) =>
+    t.positions.some((p) => {
+      const all = standing(t, 'stop_loss', p.market).reduce((sum, o) => sum + Number(o.left), 0);
+      return all > 0 && all < Number(p.size) * 0.999;
+    }),
+  ),
+  'a trade without a stop': held((t) => t.positions.some((p) => !standing(t, 'stop_loss', p.market).length)),
+  'two targets on one trade': held((t) => t.positions.some((p) => standing(t, 'take_profit', p.market).length > 1)),
+  'a trailing stop stands': held((t) => t.orders.some((o) => o.trails && !o.waits)),
+  'a short beside a long in another market': held((t) => new Set(t.positions.map((p) => p.side)).size > 1),
+  'ten trades at once': held((t) => t.positions.length >= 10),
+  'isolated and cross side by side': held((t) => new Set(t.positions.map((p) => p.mode)).size > 1),
+  'a trade near its forced close': held((t) => t.positions.some((p) => p.liq && Math.abs(Number(p.mark) / Number(p.liq) - 1) < 0.03)),
+  // Managing and leaving
+  'a trade is closed': said((y) => /close/i.test(y.words) && !/\ball\b|every/i.test(y.words)),
+  'half of a trade is closed': said((y) => /half/i.test(`${y.words} ${y.label}`)),
+  'every trade is closed at once': said((y) => /close.*\b(all|every\w*)\b/i.test(`${y.words} ${y.label}`)),
+  'a trade is turned around': said((y) => /reverse/i.test(`${y.words} ${y.label}`)),
+  'a stop is moved': sent(exits),
+  'a stop is moved while the price jumps': sent((one, g) => exits(one) && jumped(g, one.at, 3000)),
+  'an order is cancelled': sent((one) => /^cancel/.test(one.intent?.kind ?? '')),
+  'an order is changed': sent((one) => /^(replace|amend)/.test(one.intent?.kind ?? '')),
+  'an order is cancelled after a part filled': sent(
+    (one, g) => takes(one) && before(g, one.at)?.orders.some((o) => isEntry(o) && Number(o.left) < Number(o.whole)),
+  ),
+  'leverage is changed': sent((one) => one.intent?.kind === 'update_leverage'),
+  'a stop closes a trade': wentOff('stop_loss'),
+  'a target closes a trade or a part of it': wentOff('take_profit'),
+  // When something goes wrong
+  'the answer to an order is lost': (g) => g.orders.some((one) => lost(one) && adds(one)),
+  'the answer to a cancel is lost': (g) => g.orders.some((one) => lost(one) && takes(one)),
+  'the answer to a close or a stop is lost': (g) =>
+    g.orders.some((one) => lost(one) && (exits(one) || ordersOf(one).some((o) => o.reduceOnly && !o.parentClientOrderKey))),
+  'an order never arrives': (g) => g.orders.some((one) => one.went === 'never arrived'),
+  'an order is refused': (g) => g.orders.some((one) => one.went === 'refused'),
+  'the line is cut with a trade open': met((w, g) => w.kind === 'cut' && before(g, w.at)?.positions.length > 0),
+  'the price jumps while a review is open': (g) => g.looks.some((l) => l.review && jumped(g, l.at, 700)),
+  'another device changes a trade while a review is open': (g) =>
+    g.looks.some((l) => l.review && g.weather.some((w) => w.kind.startsWith('elsewhere ') && Math.abs(w.at - l.at) < 700)),
+  'another device closes a trade': met((w, g) => w.kind === 'elsewhere closes' && !!open(before(g, w.at), `${w.coin}-PERP`)),
+  'an unsent order after a reload': (g) =>
+    g.steps.some(
+      (one, i) => one === 'Reload' && g.steps.slice(Math.max(0, i - 12), i).some((was) => /^(write an order|fill the ticket)/.test(was)),
+    ),
+  'an order fills while it is being cancelled': sent((one, g) => {
+    const [was, now] = [before(g, one.at), g.held.find((t) => t.at > one.at + 500)];
+    const gone = was?.orders.filter((o) => isEntry(o) && !now?.orders.some((x) => x.ref === o.ref)) ?? [];
+    return (
+      takes(one) &&
+      now &&
+      gone.some((o) => Number(open(now, o.market)?.size ?? 0) > Number(open(was, o.market)?.size ?? 0) && Number(o.left) > 0)
+    );
+  }),
+  'a trade is liquidated while the line is cut': met(
+    (w, g) =>
+      w.kind === 'cut' &&
+      before(g, w.at)?.positions.some((p) => {
+        const now = g.held.find((t) => t.at > w.at + 4000);
+        const price = now?.prices[p.market.split('-')[0]];
+        return now && p.liq && !open(now, p.market) && (p.side === 'long' ? price <= Number(p.liq) : price >= Number(p.liq));
+      }),
+  ),
+  // Living on it
+  'dollars leave trading while a trade is open': moved((one, g) => one.way === 'out' && before(g, one.at)?.positions.length > 0),
+  'dollars go into trading': moved((one) => one.way === 'in' && one.went.startsWith('accepted')),
+  'somebody is paid': moved((one) => one.way === 'pay' && one.went.startsWith('accepted')),
+  'dollars are on their way with a trade open': held((t) => Number(t.wallet?.way ?? 0) > 8 && t.positions.length > 0),
+  'the answer to a transfer is lost': moved(lost),
+  'somebody else signs in at the same browser': held((t) => t.changes > 0),
+};
+
+/** One game as the situations read it: every look, what the exchange held in each, and what was pressed and sent, all on one clock. */
+const gameOf = (states, looks, log) => {
+  const truths = looks.map((l) => l.truth).filter((t) => t && t.who !== null);
+  return {
+    looks,
+    held: truths.filter((t, i) => t.at !== truths[i - 1]?.at),
+    steps: states.map((state) => step(state.metadata.action)),
+    orders: log.sent.filter((one) => !one.way),
+    transfers: log.sent.filter((one) => one.way),
+    yes: log.yes,
+    weather: log.weather.map((w) => ({ ...w, at: w.at + (truths[0]?.began ?? 0) })),
+  };
+};
+
+/** In how many games of these hunts each situation came up. */
+export const came = (all) =>
+  Object.fromEntries(Object.keys(SITUATIONS).map((name) => [name, all.reduce((sum, one) => sum + (one.situations?.[name] ?? 0), 0)]));
+const PLACES = ['desk', 'phone'];
+/** The one line of a hunt or a night. `all`: each hunt with its `phone` and its `situations`, name by name in how many games it came up. */
+export function reached(all) {
+  const names = Object.keys(SITUATIONS);
+  const at = (phone) => all.filter((one) => phone === null || !!one.phone === phone);
+  const has = (hunts) => names.filter((name) => hunts.some((one) => one.situations?.[name] > 0));
+  const never = names.filter((name) => !has(at(null)).includes(name));
+  const by = PLACES.filter((_place, i) => at(!!i).length).map((place) => `${place} ${has(at(place === 'phone')).length}`);
+  return `Reached ${names.length - never.length} of ${names.length} situations (${by.join(', ')}). Never: ${never.join(', ') || 'none'}`;
+}
+
 /** What was held against each other when a rule looked, without the rest of the page: why a planted fault got past it. */
 export const beside = (states, rule) =>
   states
@@ -129,6 +304,7 @@ export function told(states, { sent, yes, weather }) {
   const [orders, transfers] = [sent.filter((one) => !one.way), sent.filter((one) => one.way)];
   const accepted = orders.filter((one) => one.went.startsWith('accepted'));
   const two = looks.some((l) => l.truth?.strangers);
+  const game = gameOf(states, looks, { sent, yes, weather });
   const counts = (all, of) => all.reduce((n, one) => ({ ...n, [of(one)]: (n[of(one)] ?? 0) + 1 }), {});
   const tested = Object.fromEntries(Object.entries(MET).map(([rule, met]) => [rule, looks.filter(met).length]));
   tested.sentOnlyAfterYes = accepted.filter((one) => /^place_order/.test(one.intent?.kind)).length;
@@ -175,6 +351,7 @@ export function told(states, { sent, yes, weather }) {
           ...Object.assign({}, ...looks.flatMap((l) => l.ownThings ?? []).map((what) => ({ [`own ${what}`]: 1 }))),
         }
       : {},
+    situations: Object.fromEntries(Object.entries(SITUATIONS).map(([what, is]) => [what, is(game) ? 1 : 0])),
     longest,
     presses: yes.length,
     weather: counts(weather, (one) => one.kind),
