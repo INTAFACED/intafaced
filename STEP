@@ -1,0 +1,41 @@
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await page.setViewportSize({width:1440,height:900});
+print(await t.long('BTC',1000,{stop:57000}));
+const edit = await front.anotherStop(page, 'BTC-PERP', '58000', '63000');
+print(await front.review(edit));
+const button=page.locator('dialog.review .confirmFoot button.primary');
+await button.locator('kbd:visible').waitFor({timeout:15000});
+await page.evaluate(()=>document.fonts.ready);
+const label='Change BTC stop loss and take profit';
+const sample='ULTRALONGMARKETSYMBOLWITHOUTSPACES';
+const measure = async (width, variant) => {
+  const result=await button.evaluate(b=>{
+    const line = document.createRange();
+    line.selectNodeContents(b);
+    const box=b.getBoundingClientRect(), key=b.querySelector('kbd'), hint=key.getBoundingClientRect(), words=line.getBoundingClientRect(), foot=b.parentElement.getBoundingClientRect();
+    const inside=(a,z)=>a.left>=z.left-0.5 && a.right<=z.right+0.5 && a.top>=z.top-0.5 && a.bottom<=z.bottom+0.5;
+    return {label:b.textContent.trim(),status:b.parentElement.querySelector('small').innerText, client:b.clientWidth,scroll:b.scrollWidth, height:b.clientHeight, hint:key.textContent, keyVisible:getComputedStyle(key).visibility==='visible', inside:inside(words,box)&&inside(hint,box)&&inside(box,foot), enabled:!b.disabled};
+  });
+  print({width,variant,...result});
+  if(variant==='old nowrap') return;
+  const text=variant==='long sample'?label.replace('BTC',sample):label;
+  if (!result.inside || !result.enabled || !result.keyVisible || result.hint!=='Enter' || result.scroll>result.client || !result.label.includes(text) || !result.status.includes('Not changed yet')) throw Error('exit button failed: '+JSON.stringify(result));
+};
+for(const width of [1440,1280]){
+  await page.setViewportSize({width,height:900});
+  await page.waitForTimeout(350);
+  await button.evaluate(b=>{b.style.whiteSpace='nowrap';b.style.maxWidth='none';b.style.overflowWrap='normal'});
+  await measure(width,'old nowrap');
+  await button.evaluate(b=>{b.style.removeProperty('white-space');b.style.removeProperty('max-width');b.style.removeProperty('overflow-wrap')});
+  await measure(width,'actual BTC');
+  print(await t.snap('exit-'+width,{type:'png'}));
+  const change=async (from,to)=>button.evaluate((b,[from,to])=>{const part=[...b.childNodes].find(n=>n.nodeType===3 && n.data.includes(from));part.data=part.data.replace(from,to)},[from,to]);
+  await change('BTC',sample);
+  try{
+    await measure(width,'long sample');
+    print(await t.snap('long-'+width,{type:'png'}));
+  }finally{await change(sample,'BTC')}
+}
+await measure(1280,'restored BTC');
+await page.keyboard.press('Enter');
+print(await front.answer(edit));
