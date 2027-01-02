@@ -112,7 +112,7 @@ export interface Ears {
   still: boolean;
 }
 
-/** One crosshair for all charts that show the same market. */
+/** One crosshair for all charts: its time on every one of them, its price on those of the same market. */
 export const shared = new Slot<{ from: object; market: MarketId; t: Time; price: Dec } | null>(null);
 
 /** The drawing that was copied by key: its name alone. */
@@ -445,9 +445,14 @@ export class Stage implements Drawn {
       this.remark();
     });
     follow(ears.hands.held, () => this.takeHeld());
+    let told: Time | null = null;
     this.ends.push(
       shared.watch(() => {
-        if (!this.pointer) this.lay('over');
+        const o = shared.read(),
+          // Up and down on another market is nothing to this one.
+          same = !!o && o.market !== market.id && o.t === told;
+        told = o?.t ?? null;
+        if (!this.pointer && !same) this.lay('over');
       }),
     );
     // It also speaks once at the start. The chart may stand by then: only if its size is another one is it drawn again (`measure`).
@@ -2505,9 +2510,18 @@ export class Stage implements Drawn {
       return;
     }
     if (!p) {
-      if (others && others.from !== this && others.market === this.market.id)
-        this.cross(c, this.xAt(others.t), this.yAt(toPixel(others.price)), null, others.price, false);
-      if (!this.reading.read().chosen) this.read(this.shown.length - 1, false);
+      const last = this.shown.length - 1;
+      let place = last;
+      if (others && others.from !== this) {
+        // The candle that holds this moment, whatever the other chart's interval. Ahead of the last one there is only the time.
+        const exact = placeOf(this.feed.list, others.t, this.setup.iv),
+          at = exact > last ? exact : Math.floor(exact + 1e-6),
+          x = this.xOf(at);
+        if (at >= 0 && at <= last) place = at;
+        if (others.market === this.market.id) this.cross(c, x, this.yAt(toPixel(others.price)), null, others.price, false);
+        else if (x > 0 && x < this.X) this.dash(c, this.crisp(x), this.top - 12, this.crisp(x), this.foot);
+      }
+      if (!this.reading.read().chosen) this.read(place, false);
       if (!this.drag) this.card.set(null);
       return;
     }
@@ -2592,7 +2606,12 @@ export class Stage implements Drawn {
       x = this.xOf(place),
       t = this.feed.list[place]?.t ?? 0;
     this.cross(c, p.x > this.xOf(this.shown.length - 1) + this.bar ? p.x : x, this.yAt(toPixel(price)), place, price);
-    shared.set({ from: this, market: this.market.id, t, price });
+    shared.set({
+      from: this,
+      market: this.market.id,
+      t: p.x > this.xOf(this.shown.length - 1) + this.bar ? this.timeOf(p.x) : t,
+      price,
+    });
     if (arrow) {
       const a = this.feed.list[arrow.i]?.t ?? 0,
         end = closes(a, this.setup.iv);
