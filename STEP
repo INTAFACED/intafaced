@@ -1,3 +1,1 @@
-const p = ph.page;
-return [Object.keys(ph), p.viewportSize(), (await p.locator('body').innerText()).slice(0,1500), await p.evaluate(()=>[document.documentElement.scrollWidth, innerWidth, [...document.querySelectorAll('button,input,a,summary,select')].filter(e=>{const r=e.getBoundingClientRect();return r.height>0&&r.height<43.5}).map(e=>(e.getAttribute('aria-label')||e.textContent||e.tagName).trim().slice(0,30)+':'+Math.round(e.getBoundingClientRect().height))]),
-(await p.screenshot({fullPage:false,type:'jpeg',quality:60,path:'/tmp/x.jpg'})).length];
+await ph.snap('30-leader-phone'); return 1
