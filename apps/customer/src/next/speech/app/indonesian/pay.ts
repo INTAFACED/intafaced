@@ -187,7 +187,7 @@ export default {
   Paying: 'Sedang dibayar',
   Checking: 'Sedang dicek',
   'Not paid': 'Tidak dibayar',
-  'Money back': 'Uang kembali',
+  Refunded: 'Uang kembali',
   'On its way back': 'Sedang dikembalikan',
   '{cash} left your wallet. No fee.': '{cash} keluar dari dompet Anda. Tanpa biaya.',
   '{cash} left Spending. No fee.': '{cash} keluar dari Spending. Tanpa biaya.',

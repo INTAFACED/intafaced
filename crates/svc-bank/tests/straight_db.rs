@@ -10,6 +10,7 @@ use crate::shop_alarms_db::kinds;
 use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{code_of, identity, scan, tick};
 use crate::support::partner_of;
+use crate::till_days_db::stands;
 use crate::till_db::{joins, sales, till as opens_code};
 use service_kit::{
     http::{Fetch, FetchError, HttpRequest, HttpResponse},
@@ -551,6 +552,7 @@ fn a_sale_reversed_after_a_part_brings_only_the_rest() {
         assert_eq!(back(), "done");
         assert_eq!(till.has(), had, "what was paid, and not a cent more");
         till.is_explained();
+        assert_eq!(stands(&till.k), [MINOR, "15000", "30000", "0", "0"]);
         assert!(kinds(&till.k).is_empty());
     }
 }

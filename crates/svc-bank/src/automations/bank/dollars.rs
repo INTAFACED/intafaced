@@ -293,6 +293,7 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
                 receipt: r.get::<_, Option<String>>(3).unwrap_or(id),
                 ours: Some(r.get(1)),
                 theirs: None,
+                reversed: false,
             });
         }
     }
@@ -372,6 +373,7 @@ fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Option<Vec<
                     receipt: back.id.clone(),
                     ours: None,
                     theirs: None,
+                    reversed: false,
                 });
                 continue;
             };

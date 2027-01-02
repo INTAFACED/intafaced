@@ -30,7 +30,7 @@ const ofSpending = (o: BankOrder): ShopPaid => {
   return {
     ...{ id: o.plan, shop: o.shop!, amount: fromMinor(o.debit), back, where: `shop/${o.plan}` },
     at: Number(o.leftMs ?? o.dueMs),
-    says: o.stage === 'arrived' ? total : `${back ? 'Money back' : 'Paying'} · ${total}`,
+    says: o.stage === 'arrived' ? total : `${back ? 'Refunded' : 'Paying'} · ${total}`,
   };
 };
 function backSays(one: AbroadPaid): string {

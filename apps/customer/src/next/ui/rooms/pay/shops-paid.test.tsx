@@ -65,7 +65,7 @@ it('has every shop once, from the wallet and from Spending, the newest first and
   expect(list.map(({ id, says, amount, back, where }) => [id, says, amount, back, where])).toEqual([
     ['one', 'SGD 6.40', '5.05', false, 'shop/from-wallet-one'],
     ['spent', 'Rp 45,000', '2.43', false, 'shop/spent'],
-    ['back', 'Money back · SGD 6.40', '5.05', true, 'shop/from-wallet-back'],
+    ['back', 'Refunded · SGD 6.40', '5.05', true, 'shop/from-wallet-back'],
     ['going', 'Paying · Rp 45,000', '2.43', false, 'shop/going'],
     ['rupiah', 'Rp 45,000', '5.05', false, 'shop/rupiah'],
     ['invoice', '€5.00', '5.05', false, 'invoice/invoice'],

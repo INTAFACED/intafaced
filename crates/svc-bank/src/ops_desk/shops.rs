@@ -279,7 +279,7 @@ pub fn days(c: &mut Client) -> Result<Json, Refusal> {
         .query(
             "SELECT d.day::text,d.ended,d.unexplained,d.checked_ms,d.closed_ms,d.closing,
                 COALESCE(-sum(l.minor) FILTER (WHERE l.kind='paid'),0)::int8,count(l.ref) FILTER (WHERE l.kind='paid'),
-                COALESCE(sum(l.minor) FILTER (WHERE l.kind='refund'),0)::int8
+                COALESCE(sum(l.minor) FILTER (WHERE l.kind='refund'),0)::int8,COALESCE(sum(l.minor) FILTER (WHERE l.kind='returned'),0)::int8,d.waiting
              FROM bank.shop_days d LEFT JOIN bank.shop_lines l ON l.day=d.day GROUP BY d.day ORDER BY d.day DESC LIMIT 60",
             &[],
         )
@@ -301,6 +301,8 @@ pub fn days(c: &mut Client) -> Result<Json, Refusal> {
                     ("payments", Json::int(r.get::<_, i64>(7))),
                     ("paid", whole(r, 6)),
                     ("refunded", whole(r, 8)),
+                    ("reversed", whole(r, 9)),
+                    ("waiting", whole(r, 10)),
                     ("balance", whole(r, 5)),
                     ("checkedAt", when(r.get(3))),
                     ("closedAt", closed.map_or(Json::Null, when)),

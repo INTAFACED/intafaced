@@ -6,6 +6,7 @@ use crate::our_part_db::unexplained;
 use crate::shop_alarms_db::{kinds, rings, says};
 use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{Pay, has, open, pay, scan, tick};
+use crate::till_days_db::stands;
 use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
 
@@ -240,6 +241,12 @@ fn a_sale_taken_back_after_a_part_brings_the_guest_only_what_is_left() {
         looked(&k);
         assert_eq!(differences(&k), Vec::<String>::new());
         assert_eq!(unexplained(&k), []);
+        // And the shop has the first sale left, whether the partner gave the part back or took all of it.
+        let [back, reversed] = match goes_wrong {
+            Some("deaf") => ["0", "300000"],
+            _ => ["100000", "200000"],
+        };
+        assert_eq!(stands(&k), ["318522", back, reversed, "18522", "18522"]);
     }
 }
 

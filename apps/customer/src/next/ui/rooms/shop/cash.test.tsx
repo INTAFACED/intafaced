@@ -334,10 +334,10 @@ it('gives cash a column of its own in the file', () => {
       ],
       'UTC',
     ).split('\r\n');
-  expect(rows[1]).toContain(',Cash sale,,Made,0,0,0,0,0,45000,,,');
-  expect(rows[2]).toContain(',Cash given back,,Made,0,0,0,0,0,-15000,,,');
-  expect(rows[3]).toContain(',Cash missing,,Made,0,0,0,0,0,-5000,,,');
-  expect(rows[5]).toBe(',,,Total,,,97500,0,0,0,97500,25000,,,,,');
+  expect(rows[1]).toContain(',Cash sale,,Made,0,0,0,0,0,0,45000,,,');
+  expect(rows[2]).toContain(',Cash given back,,Made,0,0,0,0,0,0,-15000,,,');
+  expect(rows[3]).toContain(',Cash missing,,Made,0,0,0,0,0,0,-5000,,,');
+  expect(rows[5]).toBe(',,,Total,,,97500,0,0,0,0,97500,25000,,,,,');
 });
 // Catches: an amount misread by a zero, one that grows a hundredfold because of a sign somebody typed, and a cursor that jumps to the end.
 it('groups the thousands while somebody types, and leaves the cursor where it was', async () => {

@@ -665,12 +665,19 @@ const onWayBack = (cents: string, sinceMs: string, into: string): string =>
   isLateBack(sinceMs)
     ? `${cash(fromMinor(cents))} is on its way to ${into} and takes longer than usual. It arrives by itself.`
     : `${cash(fromMinor(cents))} is on its way to ${into}. Usually there within a minute.`;
+/** Of a payment that was reversed: what isn't with them yet. What the shop gave back before, or for their first bill, they have already. */
+function stillComing({ debit, backCents, newGuest }: BankOrder): string | null {
+  const there = BigInt(backCents ?? '0') + (newGuest?.state === 'came' ? BigInt(newGuest.cents) : 0n),
+    left = BigInt(debit) - there;
+  return left > 0n ? cash(fromMinor(String(left))) : null;
+}
 /**
  * The same where the dollars went straight to the partner and it hasn't paid the shop, or took that back. Only its word ends it and nobody here holds the
  * dollars, so none of this promises them. Null: the words of every other payment fit.
  */
 function straightSays(order: BankOrder): { readonly state: string; readonly means: string } | null {
   const costs = cash(fromMinor(order.debit)),
+    coming = order.arrivedMs ? (stillComing(order) ?? costs) : costs,
     by = order.backByMs ? wholeMinute(Number(order.backByMs)) : null,
     why = order.arrivedMs ? 'It was paid, and then reversed.' : 'The shop couldn’t be paid.';
   switch (order.stage) {
@@ -691,10 +698,10 @@ function straightSays(order: BankOrder): { readonly state: string; readonly mean
         state: order.arrivedMs ? 'On its way back' : 'Not paid',
         means:
           by === null
-            ? `${why} ${costs} is on its way back to your wallet.`
+            ? `${why} ${coming} is on its way back to your wallet.`
             : by > Date.now()
-              ? `${why} ${costs} is on its way back to your wallet, by ${billTime(by)} at the latest.`
-              : `${why} ${costs} should have been back by ${billTime(by)}. We’re asking the partner.`,
+              ? `${why} ${coming} is on its way back to your wallet, by ${billTime(by)} at the latest.`
+              : `${why} ${coming} should have been back by ${billTime(by)}. We’re asking the partner.`,
       };
     case 'kept':
       return {
@@ -704,9 +711,9 @@ function straightSays(order: BankOrder): { readonly state: string; readonly mean
     case 'returned':
       if (taken(order.theirs))
         return order.arrivedMs
-          ? { state: 'Money back', means: `${why} ${costs} is back in your wallet, the partner’s fee included. Check with the shop.` }
+          ? { state: 'Refunded', means: `${why} ${costs} is back in your wallet, the partner’s fee included. Check with the shop.` }
           : { state: 'Not paid', means: `${why} ${costs} is back in your wallet, the partner’s fee included.` };
-      return order.arrivedMs ? { state: 'Money back', means: `${why} ${costs} is back in your wallet. Check with the shop.` } : null;
+      return order.arrivedMs ? { state: 'Refunded', means: `${why} ${costs} is back in your wallet. Check with the shop.` } : null;
     default:
       return null;
   }
@@ -731,13 +738,14 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     into = order.fromWallet ? 'your wallet' : 'your Spending',
     other = order.straight ? straightSays(order) : null;
   if (other) return other;
+  const coming = order.reversed && order.stage !== 'returned' ? stillComing(order) : null;
   if (order.reversed)
-    return order.stage === 'returned'
-      ? { state: 'Money back', means: `It was paid, and then reversed. ${costs} is back in ${into}. Check with the shop.` }
-      : { state: 'On its way back', means: `It was paid, and then reversed. ${costs} is on its way back to your wallet.` };
+    return coming === null
+      ? { state: 'Refunded', means: `It was paid, and then reversed. ${costs} is back in ${into}. Check with the shop.` }
+      : { state: 'On its way back', means: `It was paid, and then reversed. ${coming} is on its way back to your wallet.` };
   if (hasIt(order)) {
     if (order.elsewhere && back === null)
-      return { state: 'Money back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
+      return { state: 'On its way back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
     const going = order.backOnWay ? onWayBack(order.backOnWay.cents, order.backOnWay.sinceMs, into) : null;
     if (going !== null)
       return {
@@ -759,7 +767,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
             : `${costs} left ${from}, ${fee} of it the partner’s fee. The shop gave back ${back}, its share of the fee included, and it is in ${into}.`,
       };
     return order.elsewhere
-      ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in ${into}.` }
+      ? { state: 'Refunded', means: `This reached the shop after you paid another way. ${back} is back in ${into}.` }
       : { state: 'Paid', means: `${costs} left ${from}. The shop gave back ${back}, and it is in ${into}.` };
   }
   if (order.stage === 'cancelled')
@@ -769,7 +777,7 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     };
   // The network never took the shop's yes, so the dollars went back after the shop had its rupiah. It was paid all the same.
   if (order.stage === 'returned' && order.fromWallet && order.arrivedMs)
-    return { state: 'Money back', means: `The shop was paid. ${costs} is back in ${into} all the same.` };
+    return { state: 'Refunded', means: `The shop was paid. ${costs} is back in ${into} all the same.` };
   if (order.stage === 'stopped' || order.stage === 'returned')
     return { state: 'Not paid', means: `The shop couldn’t be paid. ${costs} is back in ${into}.` };
   if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };

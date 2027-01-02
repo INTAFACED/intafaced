@@ -19,6 +19,9 @@ const SOON: &str = "CASE WHEN back_ms IS NOT NULL THEN 60000 WHEN made_ms>$1::in
 /// Also one that came and could still be lost with its block: then it is made anew.
 const OPEN: &str = "refused_ms IS NULL AND sure_ms IS NULL";
 
+/// The partner took the sale back, and with it all that was left.
+pub(super) const REVERSED: &str = "This payment was reversed. There is nothing to give back.";
+
 fn no(message: impl Into<String>) -> Refusal {
     refuse("bank.shop_refund_refused", message)
 }
@@ -146,9 +149,7 @@ impl Bank {
                 ));
             }
             if is_reversed {
-                return Err(no(
-                    "This payment was reversed. There is nothing to give back.",
-                ));
+                return Err(no(REVERSED));
             }
             // Dollars that came back already, because they paid another way too, don't come back a second time. From a wallet the shop has its rupiah before the
             // network has the last step: it is written down now, and the dollars leave as soon as they can.

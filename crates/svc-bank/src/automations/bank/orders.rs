@@ -965,7 +965,9 @@ impl Order {
         }
         self.note_times(&answer);
         if cancelled || matches!(next, "returned" | "stopped") {
-            let left = Amount::from_scaled(i128::from(self.left_to_return(d, d.now().0)?) * CENT);
+            // When the partner says that it happened, and not when we heard of it: the shop's book has it there.
+            let at = straight::when(&answer, next).unwrap_or(d.now().0);
+            let left = Amount::from_scaled(i128::from(self.left_to_return(d, at)?) * CENT);
             let back = MoveRequest {
                 amount: left,
                 ..self.leg(

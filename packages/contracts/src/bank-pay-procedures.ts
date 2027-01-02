@@ -234,6 +234,8 @@ const tillSale = z.object({
   cashBack: z.boolean().optional(),
   // In rupiah, of the last payment for this code. `missed`: it never got to the shop, so the code can be paid again. `reversed`: it was paid, and taken back later.
   unpaid: z.enum(['missed', 'reversed']).nullish(),
+  // With `reversed`: what the partner took back, all that the shop hadn't given back of it by then, and when.
+  reversed: z.object({ minor: z.string().regex(/^\d{1,12}$/), atMs: z.string() }).nullish(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
@@ -436,7 +438,7 @@ const tillDrawer = z.object({
   since: tillHands,
   last: id,
 });
-/** Whole rupiah. `no` and `closedMs` null: what has come since the last close. `net`: what came less the fee and what went back. */
+/** Whole rupiah. `no` and `closedMs` null: what has come since the last close. `net`: what came less the fee, what went back and what was reversed. */
 const tillDay = z.object({
   no: whole.nullable(),
   closedMs: whole.nullable(),
@@ -446,6 +448,8 @@ const tillDay = z.object({
   back: whole,
   // What new guests cost.
   guests: whole.nullish(),
+  // What the partner took back of sales, of this day or an earlier one. A day that is closed stays as it was, and the reversal is on the day it happened.
+  reversed: whole.optional(),
   net: signed,
   // Null: no drawer was open.
   cash: tillDrawer.nullish(),
@@ -455,7 +459,10 @@ const tillDay = z.object({
 const tillDays = z.object({
   open: tillDay,
   // Payments and refunds that the partner's statement has otherwise. Null: it doesn't say. Either way the day stays open.
-  gaps: z.array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable() })).nullable(),
+  // `reversed`: it is about a sale that the partner took back.
+  gaps: z
+    .array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable(), reversed: z.boolean().optional() }))
+    .nullable(),
   // On its way back and in no day yet, so the day waits for it. Only in dollars.
   going: whole.nullish(),
   // The newest first.
@@ -471,6 +478,9 @@ const tillDays = z.object({
         what: z.string(),
         by: z.string().nullable(),
         asked: z.string().nullable(),
+        // Nobody gave it: the partner took back the sale whose number is `of`.
+        reversed: z.boolean().optional(),
+        of: z.string().nullish(),
       }),
     )
     .nullish(),
@@ -521,6 +531,8 @@ export const BANK_PAY_TILL_BOOK = defineProcedure({
       back: z.boolean(),
       // It went for a new guest, and not back to somebody.
       guest: z.boolean().nullish(),
+      // The partner took a sale back, `of`, and this is what the shop hadn't given back of it by then.
+      reversed: z.boolean().nullish(),
       // Cash, which was never at the partner. `off`: no sale, but what a count found more or less than the book said.
       cash: z.boolean().nullish(),
       off: z.boolean().nullish(),

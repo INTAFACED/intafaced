@@ -330,9 +330,13 @@ export const BANK_OPS_SHOP_DAYS = defineProcedure({
       day: z.string(),
       state: z.enum(['running', 'open', 'closed']),
       unexplained: rupiahString,
+      /** Payments that the partner took back a few minutes ago and that our book doesn't have yet. It follows by itself, so no alarm rings. */
+      waiting: rupiahString,
       payments: z.number().int().nonnegative(),
       paid: rupiahString,
       refunded: rupiahString,
+      /** What was left of payments that the partner took back. */
+      reversed: rupiahString,
       balance: rupiahString,
       checkedAt: z.string(),
       closedAt: z.string().nullable(),

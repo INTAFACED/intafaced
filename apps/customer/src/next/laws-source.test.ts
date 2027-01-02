@@ -5589,7 +5589,7 @@ live/rooms/savings/reading.ts
   spare() → sub#0:coming | sub#1:others
 live/rooms/shop/file.ts
   =cash → sub#1:minor
-  =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest
+  =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest | add#3:reversed
   at() two#0 → month | hour
   bookFile() as#0 → fee
   bookFile() map#0 → by
@@ -15286,6 +15286,7 @@ ui/rooms/pay/shop-pay.tsx
   =partner → wallet
   =read → is.price
   =ready → lost
+  =there → cents
   Bring # to Spending → arrives
   Bring # to your wallet → arrives
   From Spending → sub#0:costs | sub#1:missing
@@ -15764,7 +15765,7 @@ ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
   =asked → closed ×2 | sale | paying
   =backOf → add#1:cash
-  =came → sub#1:back | sub#1:going
+  =came → add#0:back | add#1:going | add#2:reversed
   =inCash → cash ×2
   =paid → cash
   =sound → lost

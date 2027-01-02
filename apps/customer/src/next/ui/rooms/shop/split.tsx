@@ -12,9 +12,10 @@ export function splitIn(at: string): Split | null {
   const [, id, minor] = /^split-([0-9a-f-]{36})-([1-9]\d{0,11})$/.exec(at) ?? [];
   return id && minor ? { id, minor } : null;
 }
-/** What came, what went back of it, and what no code stands for yet. A code that is open counts as taken until it is cancelled. */
+/** What came, what went back of it, and what no code stands for yet. A code that is open counts as taken until it is cancelled. A part
+ * that was reversed is open again. */
 export function partsOf(split: Split, sales: readonly ShopSale[]): { parts: ShopSale[]; paid: string; left: string; back: string } {
-  const parts = sales.filter((one) => one.split?.id === split.id && !one.closed),
+  const parts = sales.filter((one) => one.split?.id === split.id && !one.closed && one.unpaid !== 'reversed'),
     sum = (of: ShopSale[]): string => add('0', ...of.map((one) => one.minor));
   return {
     parts,

@@ -22,7 +22,7 @@ fn summary(
     no: Option<i32>,
     closed: Option<i64>,
     sales: i64,
-    [gross, back, guests]: [i64; 3],
+    [gross, back, guests, reversed]: [i64; 4],
     (cash, by): (Option<Json>, Option<String>),
 ) -> Json {
     let fee = FEE * sales;
@@ -34,22 +34,22 @@ fn summary(
         ("fee", number(fee)),
         ("back", number(back)),
         ("guests", number(guests)),
-        ("net", number(gross - fee - back - guests)),
+        // What the partner took back of sales, of this day or an earlier one.
+        ("reversed", number(reversed)),
+        ("net", number(gross - fee - back - guests - reversed)),
         // Null: no drawer was open.
         ("cash", cash.unwrap_or(Json::Null)),
         // The manager who closed it. Null: the owner, or nobody yet.
         ("by", or_null(by)),
     ])
 }
-const OPEN: &str = "
-SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
-  (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
-  (SELECT COALESCE(sum(minor),0) FROM bank.till_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL AND NOT new_guest)::int8,
-  (SELECT COALESCE(sum(minor),0) FROM bank.till_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL AND new_guest)::int8";
+/// How many sales, and then what came, what the shop gave back, what it gave for new guests and what was reversed. Everything that adds up sales reads these
+/// lines, and the day that closes reads the same sums.
+const SUMS: &str = "count(*) FILTER (WHERE kind='sale'),COALESCE(sum(minor) FILTER (WHERE kind='sale'),0)::int8,
+  COALESCE(sum(minor) FILTER (WHERE kind='back'),0)::int8,COALESCE(sum(minor) FILTER (WHERE kind='guest'),0)::int8,
+  COALESCE(sum(minor) FILTER (WHERE kind='reversed'),0)::int8,count(*) FROM bank.till_lines WHERE user_id=$1 AND day IS NULL";
 /// Every rupiah that came, less what went back. Nothing is paid out from the partner, so all of it lies there.
-const HELD: &str = "
-SELECT ((SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL)
-  -(SELECT COALESCE(sum(minor),0) FROM bank.till_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL))::int8";
+const HELD: &str = "SELECT COALESCE(sum(CASE WHEN kind='sale' THEN minor ELSE -minor END),0)::int8 FROM bank.till_lines WHERE user_id=$1";
 pub(super) fn held(d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
     with(d.store(), |c| {
         c.query_one(HELD, &[&owner])
@@ -58,14 +58,10 @@ pub(super) fn held(d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
     })
 }
 const LINES: &str = "
-SELECT 'sale',t.made_ms,t.arrived_ms,t.receipt,NULL::text,t.minor,t.what,w.name,t.day,NULL::text FROM bank.till_sales t
-  LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.arrived_ms IS NOT NULL
-  AND CASE WHEN $2::int4 IS NULL THEN t.arrived_ms>=$3 AND t.arrived_ms<$4 ELSE t.day=$2 END
-UNION ALL
-SELECT CASE WHEN f.new_guest THEN 'guest' ELSE 'back' END,f.made_ms,f.gave_ms,f.ref::text,t.receipt,f.minor,t.what,w.name,f.day,
-  CASE WHEN NOT f.new_guest THEN bank.refund_asked_by(f.user_id,f.sale,f.id,f.made_ms) END FROM bank.till_refunds f LEFT JOIN bank.till_staff w ON w.id=f.staff
-  JOIN bank.till_sales t ON t.user_id=f.user_id AND t.id=f.sale WHERE f.user_id=$1 AND f.gave_ms IS NOT NULL
-  AND CASE WHEN $2::int4 IS NULL THEN f.gave_ms>=$3 AND f.gave_ms<$4 ELSE f.day=$2 END
+SELECT l.kind,l.made_ms,l.at_ms,l.ref,CASE WHEN l.kind<>'sale' THEN t.receipt END,l.minor,t.what,w.name,l.day,
+  CASE WHEN l.kind='back' THEN bank.refund_asked_by(l.user_id,l.sale,l.id,l.made_ms) END FROM bank.till_lines l LEFT JOIN bank.till_staff w ON w.id=l.staff
+  JOIN bank.till_sales t ON t.user_id=l.user_id AND t.id=l.sale WHERE l.user_id=$1
+  AND CASE WHEN $2::int4 IS NULL THEN l.at_ms>=$3 AND l.at_ms<$4 ELSE l.day=$2 END
 UNION ALL
 SELECT CASE WHEN c.kind='sale' THEN 'cash' WHEN c.kind='back' THEN 'cash back' WHEN c.delta<0 THEN 'missing' ELSE 'over' END,c.at_ms,c.at_ms,c.id::text,
   CASE WHEN c.kind='back' THEN c.sale::text END,abs(c.delta),COALESCE(t.what,''),w.name,g.day,
@@ -73,13 +69,15 @@ SELECT CASE WHEN c.kind='sale' THEN 'cash' WHEN c.kind='back' THEN 'cash back' W
   JOIN bank.till_drawers g ON g.user_id=c.user_id AND g.no=c.drawer LEFT JOIN bank.till_sales t ON t.user_id=c.user_id AND t.id=c.sale
   LEFT JOIN bank.till_staff w ON w.id=c.staff WHERE c.user_id=$1 AND c.kind<>'open' AND c.delta<>0
   AND CASE WHEN $2::int4 IS NULL THEN c.at_ms>=$3 AND c.at_ms<$4 ELSE g.day=$2 END
-ORDER BY 3,4 LIMIT $5";
+ORDER BY 3,5 NULLS FIRST,4 LIMIT $5";
 
-/// What went back lately, the newest first, with who gave it and who asked for it. None: the owner gave it, or nobody asked.
+/// What went back lately, the newest first, with who gave it and who asked for it. None: the owner gave it, or nobody asked. What the partner took back
+/// nobody gave.
 const GAVE: &str = "
-SELECT g.id::text,g.at_ms,g.minor,g.cash,t.what,(SELECT name FROM bank.till_staff WHERE id=g.staff),bank.refund_asked_by($1,g.sale,g.id,g.made_ms) FROM (
-  SELECT id,sale,minor,made_ms,gave_ms AS at_ms,staff,false AS cash FROM bank.till_refunds WHERE user_id=$1 AND NOT new_guest AND gave_ms>$2
-  UNION ALL SELECT id,sale,-delta,at_ms,at_ms,staff,true FROM bank.till_cash WHERE user_id=$1 AND kind='back' AND at_ms>$2
+SELECT g.id::text,g.at_ms,g.minor,g.kind='cash',t.what,(SELECT name FROM bank.till_staff WHERE id=g.staff),
+  CASE WHEN g.kind<>'reversed' THEN bank.refund_asked_by($1,g.sale,g.id,g.made_ms) END,g.kind='reversed',CASE WHEN g.kind='reversed' THEN t.receipt END FROM (
+  SELECT id,sale,minor,made_ms,at_ms,staff,kind FROM bank.till_lines WHERE user_id=$1 AND kind IN ('back','reversed') AND at_ms>$2
+  UNION ALL SELECT id,sale,-delta,at_ms,at_ms,staff,'cash' FROM bank.till_cash WHERE user_id=$1 AND kind='back' AND at_ms>$2
   ORDER BY at_ms DESC,id LIMIT 50) g JOIN bank.till_sales t ON t.user_id=$1 AND t.id=g.sale ORDER BY g.at_ms DESC,g.id";
 fn gave(r: &postgres::Row) -> Json {
     Json::obj([
@@ -90,6 +88,8 @@ fn gave(r: &postgres::Row) -> Json {
         ("what", Json::str(r.get::<_, String>(4))),
         ("by", or_null(r.get::<_, Option<String>>(5))),
         ("asked", or_null(r.get::<_, Option<String>>(6))),
+        ("reversed", Json::Bool(r.get(7))),
+        ("of", or_null(r.get::<_, Option<String>>(8))),
     ])
 }
 
@@ -103,10 +103,12 @@ pub(super) fn days(
 ) -> Result<Json, Refusal> {
     let owner = at.shop.as_str();
     let (open, closed, back) = with(d.store(), |c| {
-        let open = c.query_one(OPEN, &[&owner]).map_err(|e| pg(&e))?;
+        let open = c
+            .query_one(&format!("SELECT {SUMS}"), &[&owner])
+            .map_err(|e| pg(&e))?;
         let closed = c
             .query(
-                "SELECT no,closed_ms,sales::int8,gross,back,guests,(SELECT name FROM bank.till_staff WHERE id=staff) FROM bank.till_days WHERE user_id=$1 ORDER BY no DESC LIMIT $2",
+                "SELECT no,closed_ms,sales::int8,gross,back,guests,reversed,(SELECT name FROM bank.till_staff WHERE id=staff) FROM bank.till_days WHERE user_id=$1 ORDER BY no DESC LIMIT $2",
                 &[&owner, &DAYS_SHOWN],
             )
             .map_err(|e| pg(&e))?;
@@ -122,8 +124,8 @@ pub(super) fn days(
             Some(r.get(0)),
             Some(r.get(1)),
             r.get(2),
-            [3, 4, 5].map(|at| r.get(at)),
-            (drawers.get(&Some(r.get(0))).cloned(), r.get(6)),
+            [3, 4, 5, 6].map(|at| r.get(at)),
+            (drawers.get(&Some(r.get(0))).cloned(), r.get(7)),
         )
     };
     let gap = |g: &Gap| {
@@ -131,6 +133,7 @@ pub(super) fn days(
             ("receipt", Json::str(&g.receipt)),
             ("ours", or_null(g.ours)),
             ("theirs", or_null(g.theirs)),
+            ("reversed", Json::Bool(g.reversed)),
         ])
     };
     Ok(Json::obj([
@@ -140,7 +143,7 @@ pub(super) fn days(
                 None,
                 None,
                 open.get(0),
-                [1, 2, 3].map(|at| open.get(at)),
+                [1, 2, 3, 4].map(|at| open.get(at)),
                 (now, None),
             ),
         ),
@@ -184,21 +187,23 @@ pub(super) fn close(
     }
     collect()?;
     // What is looked through and what is closed are the same lines. Whatever comes in meanwhile is on the next day.
-    let ids = |sql: &str| {
+    let ids = |kinds: &[&str]| {
         with(d.store(), |c| {
-            c.query(sql, &[&owner])
-                .map(|rows| rows.iter().map(|r| r.get(0)).collect::<Vec<String>>())
-                .map_err(|e| pg(&e))
+            c.query(
+                "SELECT id::text FROM bank.till_lines WHERE user_id=$1 AND kind=ANY($2) AND day IS NULL",
+                &[&owner, &kinds],
+            )
+            .map(|rows| rows.iter().map(|r| r.get(0)).collect::<Vec<String>>())
+            .map_err(|e| pg(&e))
         })
     };
-    let sold = ids(
-        "SELECT id::text FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL",
-    )?;
-    let gave = ids(
-        "SELECT id::text FROM bank.till_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL",
-    )?;
+    let (sold, gave, reversed) = (
+        ids(&["sale"])?,
+        ids(&["back", "guest"])?,
+        ids(&["reversed"])?,
+    );
     let cash = in_tx(d.store(), |tx| cash::is_open(tx, owner))?;
-    if sold.is_empty() && gave.is_empty() && !cash {
+    if sold.is_empty() && gave.is_empty() && reversed.is_empty() && !cash {
         return Err(refuse(
             "bank.till_day_open",
             "Nothing has come in since you last closed.",
@@ -230,31 +235,32 @@ pub(super) fn close(
         // Two presses at once: the second one finds everything closed already.
         let sums = tx
             .query_one(
-                "SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL)::int8,
-                   (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL)::int8,
-                   (SELECT count(*) FROM bank.till_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL)::int8,
-                   (SELECT COALESCE(sum(minor),0) FROM bank.till_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL AND NOT new_guest)::int8,
-                   (SELECT COALESCE(sum(minor),0) FROM bank.till_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL AND new_guest)::int8",
-                &[&owner, &sold, &gave],
+                &format!(
+                    "SELECT {SUMS} AND id=ANY(CASE kind WHEN 'sale' THEN $2::text[] WHEN 'reversed' THEN $4::text[] ELSE $3::text[] END::uuid[])"
+                ),
+                &[&owner, &sold, &gave, &reversed],
             )
             .map_err(|e| pg(&e))?;
-        let (sales, gross, backs, back): (i64, i64, i64, i64) =
-            (sums.get(0), sums.get(1), sums.get(2), sums.get(3));
-        let guests: i64 = sums.get(4);
-        if sales == 0 && backs == 0 && !cash::is_open(tx, owner)? {
+        let sales: i64 = sums.get(0);
+        let [gross, back, guests, took]: [i64; 4] = [1, 2, 3, 4].map(|at| sums.get(at));
+        if sums.get::<_, i64>(5) == 0 && !cash::is_open(tx, owner)? {
             return Ok(());
         }
         let no: i32 = tx
             .query_one(
-                "INSERT INTO bank.till_days(user_id,no,id,closed_ms,sales,gross,fee,back,guests,staff)
-                 SELECT $1,COALESCE(max(no),0)+1,$2::text::uuid,$3,$4::int8::int4,$5,$6,$7,$8,$9::text::uuid FROM bank.till_days WHERE user_id=$1 RETURNING no",
-                &[&owner, &id, &now, &sales, &gross, &(FEE * sales), &back, &guests, &at.staff],
+                "INSERT INTO bank.till_days(user_id,no,id,closed_ms,sales,gross,fee,back,guests,reversed,staff)
+                 SELECT $1,COALESCE(max(no),0)+1,$2::text::uuid,$3,$4::int8::int4,$5,$6,$7,$8,$9,$10::text::uuid FROM bank.till_days WHERE user_id=$1 RETURNING no",
+                &[&owner, &id, &now, &sales, &gross, &(FEE * sales), &back, &guests, &took, &at.staff],
             )
             .map_err(|e| pg(&e))?
             .get(0);
-        for (table, ids) in [("till_sales", &sold), (gone, &gave)] {
+        for (table, day, ids) in [
+            ("till_sales", "day", &sold),
+            (gone, "day", &gave),
+            ("till_sales", "reversed_day", &reversed),
+        ] {
             tx.execute(
-                &format!("UPDATE bank.{table} SET day=$3 WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL"),
+                &format!("UPDATE bank.{table} SET {day}=$3 WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND {day} IS NULL"),
                 &[&owner, ids, &no],
             )
             .map_err(|e| pg(&e))?;
@@ -304,9 +310,10 @@ impl Bank {
             Json::obj([
                 ("back", Json::Bool(back)),
                 ("guest", Json::Bool(kind == "guest")),
+                ("reversed", Json::Bool(kind == "reversed")),
                 (
                     "cash",
-                    Json::Bool(!matches!(kind, "sale" | "back" | "guest")),
+                    Json::Bool(!matches!(kind, "sale" | "back" | "guest" | "reversed")),
                 ),
                 // No sale and no refund: a count found so much less or more than the book said.
                 ("off", Json::Bool(matches!(kind, "missing" | "over"))),

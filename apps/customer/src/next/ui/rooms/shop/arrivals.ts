@@ -37,7 +37,7 @@ export class Arrivals {
     const before = this.here.size,
       came: { at: number; text: string }[] = [];
     for (const sale of day.sales) {
-      if (sale.closed) this.here.delete(sale.id);
+      if (sale.closed || sale.unpaid === 'reversed') this.here.delete(sale.id);
       // In dollars it is there as soon as it is in a block, and the screen says that it can still be taken back.
       const since = sale.arrivedMs ?? (sale.onWay === 'received' ? day.nowMs : null),
         number = sale.receipt ?? sale.id;

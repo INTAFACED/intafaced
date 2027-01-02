@@ -1,7 +1,7 @@
 /** A shop's till, in rupiah or in dollars: one price, one code that is paid once, cash beside it, and what came in. It reads of no other money anywhere. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
 import { takenIn } from '@intafaced/money-contract/ways';
-import { clockTime, dayIn } from '../../../../shared/time.ts';
+import { clockTime, dayDate, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
 import { BACK_THERE_IN_LIST, MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
@@ -539,7 +539,7 @@ function Sale({
   kept: ShopPart;
 }): JSX.Element {
   const { busy, bad, run } = useOne(),
-    { say, heard, usd, show } = useShopMoney(),
+    { say, heard, usd, show, date } = useShopMoney(),
     [inCash, take] = useState(false),
     split = sale?.split,
     open = split ? partsOf(split, sales) : null;
@@ -576,7 +576,8 @@ function Sale({
       />
     );
   // The shop in dollars has PDF receipts for code sales; cash sales share a text receipt.
-  const isReversed = sale.unpaid === 'reversed';
+  const isReversed = sale.unpaid === 'reversed',
+    reversedMs = Number(sale.reversed?.atMs ?? 0);
   const takeAlong = (!usd || sale.cash) && shop && hasReceipt(sale) && !isReversed ? <ShareReceipt shop={shop} sale={sale} /> : null;
   const payInCash = till ? (
     <button type="button" className="till-back" disabled={!!busy} onClick={() => take(true)}>
@@ -639,7 +640,14 @@ function Sale({
         <>
           <section className="till-receipt" role="status">
             {isReversed ? (
-              <h2>{say('{amount} reversed', { amount: show(minor) })}</h2>
+              <>
+                <h2>{say('{amount} reversed', { amount: show(sale.reversed?.minor ?? minor) })}</h2>
+                {reversedMs ? (
+                  <p>
+                    {date(dayDate(reversedMs), reversedMs)}, {clockTime(reversedMs)}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <h2 className="till-paid long">{say('{amount} received', { amount: show(minor) })}</h2>
             )}
@@ -647,6 +655,9 @@ function Sale({
             {handBack}
             {what ? <bdi>{what}</bdi> : null}
             <p>
+              {isReversed && sale.reversed && sale.reversed.minor !== minor
+                ? `${say('Total: {amount}', { amount: show(minor) })} · `
+                : null}
               {arrivedMs ? clockTime(Number(arrivedMs)) : null}
               {arrivedMs && by ? ' · ' : null}
               {by ? <Who name={by} /> : null}
@@ -750,13 +761,18 @@ function Sale({
   );
 }
 
-/** Nobody has said yet whether it arrived. It counts as gone until then. */
-const goingOf = ({ refunds }: ShopSale): string => add('0', ...refunds.filter((r) => r.state === 'checking').map((r) => r.minor));
+/** Nobody has said yet whether it arrived. It counts as gone until then. Of a sale that was reversed, what the partner hadn't given back went with the rest. */
+const goingOf = ({ refunds, unpaid }: ShopSale): string =>
+  add('0', ...refunds.filter((r) => r.state === 'checking' && (unpaid !== 'reversed' || r.onWayMs)).map((r) => r.minor));
 function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   const { arrivedMs, refunded, closed, cash, onWay } = sale,
     going = goingOf(sale);
   if (cash?.why) return say('cash, not in the book');
   if (cash?.waits) return say('cash, kept on this phone');
+  if (sale.unpaid === 'reversed')
+    return refunded === '0' || !sale.reversed
+      ? say('reversed')
+      : `${say('{amount} given back', { amount: show(refunded) })} · ${say('{amount} reversed', { amount: show(sale.reversed.minor) })}`;
   if (sale.backAgreed) return say('{amount} going back', { amount: show(sale.backAgreed) });
   if (going !== '0') return usd ? say(BACK_THERE_IN_LIST, { amount: show(going) }) : say('{amount} going back', { amount: show(going) });
   if (refunded !== '0')
@@ -764,7 +780,6 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (cash) return say('cash');
   // `busy` is also a card whose owner is still being asked, or said no.
   if (!arrivedMs && onWay) return onWay === 'received' ? say(THERE_IN_LIST) : say('not confirmed yet');
-  if (sale.unpaid === 'reversed') return say('reversed');
   return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());
@@ -789,13 +804,22 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
           ),
       ),
     back = backOf(false),
+    // And so does what the partner took back.
+    reversed = add(
+      '0',
+      ...day.sales.flatMap(({ reversed: one }) => (one && dayIn(Number(one.atMs)) === dayIn(Date.now()) ? [one.minor] : [])),
+    ),
     going = add('0', ...day.sales.map(goingOf)),
     cashBack = backOf(true),
     sum = (of: ShopSale[]): string => add('0', ...of.map((one) => one.minor)),
     many = (of: ShopSale[]): string => (of.length === 1 ? say('1 sale') : say('{n} sales', { n: of.length })),
-    came = show(sub(sub(sum(paid), back), going)),
+    came = show(sub(sum(paid), add(back, going, reversed))),
     gone = (minor: string): string => say('{amount} given back', { amount: show(minor) }),
-    went = [back === '0' ? '' : gone(back), going === '0' ? '' : say('{amount} going back', { amount: show(going) })]
+    went = [
+      back === '0' ? '' : gone(back),
+      reversed === '0' ? '' : say('{amount} reversed', { amount: show(reversed) }),
+      going === '0' ? '' : say('{amount} going back', { amount: show(going) }),
+    ]
       .filter(Boolean)
       .join(' · ');
   return (

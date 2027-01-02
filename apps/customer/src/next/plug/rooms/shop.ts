@@ -28,6 +28,7 @@ export interface ShopSale {
  /** In dollars: what the owner has signed to give back, in cents, until the guest has it. */ backAgreed?:string|null|undefined;
  /** In rupiah: somebody has said yes to this code. Only with `arrivedMs` it is paid. */ paying?:boolean|undefined;
  /** In rupiah, of the last payment for it. `missed`: it never got here, and the code can be paid again. `reversed`: it was paid, and taken back later. */ unpaid?:'missed'|'reversed'|null|undefined;
+ /** In rupiah, with `unpaid: 'reversed'`: what the partner took back, which is all that the shop hadn't given back of it by then. */ reversed?:{minor:string;atMs:string}|null|undefined;
  /** Nothing of it can go back to the guest from here, so the shop gives it back in cash. Known before anybody pays. */ cashBack?:boolean|undefined;
  /** What went back. */
  refunded:string;
@@ -134,11 +135,13 @@ export interface BookDay {
  fee:string;
  back:string;
  /** What new guests cost. */ guests?:string|null|undefined;
+ /** What the partner took back of sales, of this day or an earlier one. */ reversed?:string|undefined;
  net:string;
  /** Null: no drawer was open. */ cash?:DrawerDay|null|undefined;
  /** The manager who closed it. Null: the owner, or nobody yet. */ by?:string|null|undefined;
 }
-/** One amount that went back. `by`: the manager who gave it, null for the owner. `asked`: who had asked for it. */
+/** One amount that went back. `by`: the manager who gave it, null for the owner. `asked`: who had asked for it. `reversed`: nobody gave it, the partner took the
+ * sale back, whose number is `of`. */
 export interface Gave {
  id:string;
  atMs:string;
@@ -147,12 +150,15 @@ export interface Gave {
  what:string;
  by:string|null;
  asked:string|null;
+ reversed?:boolean|undefined;
+ of?:string|null|undefined;
 }
-/** One payment or refund that the partner's statement has otherwise than the shop's book. Null: that side doesn't have it. */
+/** One payment, refund or reversal that the partner's statement has otherwise than the shop's book. Null: that side doesn't have it. */
 export interface Gap {
  receipt:string;
  ours:string|null;
  theirs:string|null;
+ reversed?:boolean|undefined;
 }
 export interface Book {
  open:BookDay;

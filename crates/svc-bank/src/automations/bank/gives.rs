@@ -1,5 +1,5 @@
 //! What a manager gives back without the owner. The owner sets how much of one sale, and how much within 24 hours for all managers together. Nothing until
-//! then, nothing of a sale the manager took, paid or asked about, and nothing of dollars that came with a code: those leave from the owner's own wallet.
+//! then, nothing of a sale that the partner took back, nothing of a sale the manager took, paid or asked about, and nothing of dollars that came with a code: those leave from the owner's own wallet.
 use super::{Bank, DAY, Deps, Json, Refusal, dollars, invalid, pg, positive, refuse};
 use super::{may::Role, staff::At, text, with};
 use crate::door::Ctx;
@@ -17,6 +17,7 @@ const GIVES: &str = "WITH mine AS (
   FROM bank.till_sales t JOIN bank.till_shops s ON s.user_id=t.user_id
   WHERE t.user_id=$1 AND t.id=ANY($3::text[]::uuid[]) AND s.most_day IS NOT NULL
     AND (t.given IS NOT NULL OR NOT starts_with(t.user_id,'usd:'))
+    AND NOT EXISTS (SELECT 1 FROM bank.till_reversals v WHERE v.user_id=$1 AND v.sale=t.id)
     AND (t.staff IS NULL OR t.staff NOT IN (SELECT staff FROM mine))
     AND NOT EXISTS (SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.till_worked w ON w.worker=p.user_id
       WHERE o.id::text=t.receipt AND w.staff IN (SELECT staff FROM mine))
