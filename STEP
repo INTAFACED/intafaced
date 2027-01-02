@@ -1,4 +1,1 @@
-globalThis.who=async()=>{await M.goto('https://app.local-test.invalid/uc/account'); await UN(M,/Your wallet .*Open/,15); return M.url().slice(27)+' '+((await S(M,9000)).match(/Your wallet 0x\S+( MetaMask)?/)?.[0]);};
-print('now',await who()); await M.getByRole('button',{name:/^Your wallet/}).last().click(); await M.waitForTimeout(2000); print((await M.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
-await M.getByRole('dialog').last().getByRole('button',{name:/^MetaMask/}).last().click(); await M.waitForTimeout(2500); print(M.url().slice(27),(await S(M,9000)).match(/Your wallet 0x\S+( MetaMask)?/)?.[0]); const q=await mm.asks(); print('asks',q?.slice(0,80)??'nothing');
-print('after load',await who()); await M.waitForTimeout(4000); print('again',await who());
+print(await figs('MM open')); print('at end',await who()); await M.getByRole('button',{name:/^Your wallet/}).last().click(); await M.waitForTimeout(1800); print((await M.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,500));
