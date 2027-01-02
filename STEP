@@ -1,6 +1,7 @@
-await me.page.waitForTimeout(500);
+const v = me.page.viewportSize();
+globalThis.hx = 585/1170*v.width; globalThis.hy = 2406/2532*v.height;
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Allow trading, agree to the fee' }).click({ timeout: 8000 });
+await me.page.mouse.click(hx, hy);
 await me.page.waitForTimeout(700);
-await me.snap('06');
-return Date.now() - s;
+await me.snap('07');
+return [Date.now() - s, v];
