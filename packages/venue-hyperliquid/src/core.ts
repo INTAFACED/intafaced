@@ -89,10 +89,11 @@ const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'subA
 const MARKET_LISTS = new Set(['meta', 'spotMeta']);
 const STATE = 'clearinghouseState';
 /**
- * What goes before what: each goes ahead of whatever hasn't waited so much longer. Money weighs 2 and a list 20, so ten people see theirs for what
- * one list costs. Without somebody's mode their balance can't be told at all. And a figure that is there, only old, lets go before it what was never there.
+ * What goes before what: each goes ahead of whatever hasn't waited so much longer. `shown` is what moved of somebody whose figures are on their
+ * screen: it weighs little, and nobody's money gets old because somebody new came. `first` is what a newcomer needs, one whole person after the
+ * other, because money without the list of orders can't be told to stay true and would be asked for again and again.
  */
-const AHEAD_MS = { money: 60_000, mode: 60_000, orderByOrder: 40_000, firstOrders: 30_000, markets: 30_000, rest: 0 } as const;
+const AHEAD_MS = { shown: 600_000, markets: 600_000, first: 60_000, rest: 0 } as const;
 const LACKED_MS = 60_000;
 /** With the two seconds between two looks of a page no figure of it is older than ten. */
 const MONEY_KEPT_MS = 6_000;
@@ -1205,19 +1206,18 @@ export abstract class HyperliquidCore {
     for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
     const sinceMs = this.lackingSince.get(key)?.sinceMs ?? now;
     this.lackingSince.set(key, { sinceMs, askedMs: now });
-    const ahead = MONEY_READS.has(type)
-      ? 'money'
-      : type === 'orderStatus'
-        ? 'orderByOrder'
-        : MODE_READS.has(type)
-          ? 'mode'
-          : MARKET_LISTS.has(type)
-            ? 'markets'
-            : type === 'frontendOpenOrders' && !this.kept.has(key)
-              ? 'firstOrders'
-              : 'rest';
+    const isState = MONEY_READS.has(type) || type === 'orderStatus' || type === 'frontendOpenOrders';
+    const ahead = MARKET_LISTS.has(type) ? 'markets' : isState ? this.aheadOf(key, type) : MODE_READS.has(type) ? 'first' : 'rest';
     const isLater = ahead === 'rest' && (RARE_READS.has(type) || type === 'referral' || isLongList(type));
     return { key, sinceMs: sinceMs - AHEAD_MS[ahead], isLater };
+  }
+
+  /** A whole list goes before what newcomers wait for only where money can't be told to be true without it. */
+  private aheadOf(key: string, type: string): 'shown' | 'first' {
+    const body = parseJson(key);
+    const user = body !== null && typeof body === 'object' && !Array.isArray(body) ? body.user : undefined;
+    const has = typeof user === 'string' ? this.standing?.hasAll(user.toLowerCase()) : undefined;
+    return has === 'outdated orders' || (has === 'all' && type !== 'frontendOpenOrders') ? 'shown' : 'first';
   }
 
   private noRoomFor(type: string, { reason, retryInMs }: BudgetRefusal): VenueRefusalError {

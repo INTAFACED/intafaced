@@ -272,6 +272,14 @@ export class StandingAnswers {
     return ORDER_LISTS.has(answer.type) ? answer.askedMs : Math.max(untilMs, answer.askedMs);
   }
 
+  /** What was ever read of their positions and the orders that wait. With both, a quiet market keeps their money true. */
+  hasAll(user: string): 'all' | 'outdated orders' | null {
+    const person = this.people.get(user);
+    const orders = person?.known.get(`${ORDERS}:`);
+    if (person === undefined || orders === undefined || !person.known.has(`${STATE}:`)) return null;
+    return orders.knowsMs < person.movedMs ? 'outdated orders' : 'all';
+  }
+
   /** When something was last heard of this account that no order of ours explains. */
   elsewhereMs(user: string): number {
     const person = this.people.get(user);
