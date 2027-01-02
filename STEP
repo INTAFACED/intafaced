@@ -1,7 +1,6 @@
 const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,900)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,1200)}`); } };
 t = await open('phone');
-await t.snap('p-7-order-sheet');
-await s('cancel', async () => { await t.page.getByRole('button', { name: 'Cancel it' }).click(); await t.page.waitForTimeout(700); });
-await t.snap('p-8-cancel-review');
-await s('dialog', async () => (await t.page.getByRole('dialog').last().innerText()).slice(0, 500));
+await s('hold', async () => { const b = t.page.getByRole('button', { name: /Hold to cancel the order/ }); const box = await b.boundingBox(); await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1800); await t.page.mouse.up(); await b.waitFor({ state: 'detached', timeout: 10000 }); await t.page.waitForTimeout(1000); });
+await t.snap('p-9-cancelled');
+await s('book', () => t.book());
 return log;
