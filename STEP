@@ -1,5 +1,29 @@
-globalThis.calls = []; q.on('response', async (r) => { if (/money|wallet|venue/i.test(r.url()) && r.request().postData()?.includes('onnections')) calls.push(r.url()); });
-const at = async (n) => { const seen = []; const t0 = Date.now(); while (Date.now() - t0 < 14000) { const s = await sum(); if (seen.at(-1)?.[1] !== s) seen.push([Math.round((Date.now() - t0) / 1000), s]); await q.waitForTimeout(600); } print(n + '\n' + seen.slice(0, 6).map((x) => x.join('s ')).join('\n')); };
-await q.goto(kit.PUBLIC + '/money'); await at('META reload');
-await q.getByRole('button', { name: /^Open your INTAFACED wallet/ }).first().click(); await at('OURS switched'); await q.goto(kit.PUBLIC + '/money'); await at('OURS reload'); await mm.t.snap('ours');
-await toMeta(); await q.goto(kit.PUBLIC + '/money'); await at('META again'); await mm.t.snap('meta');
+const { t: p, page: q } = await kit.another('phone', 'whatif');
+await p.long('ETH', 720, { stop: 2864 });
+await q.goto(new URL('/home', q.url()).href);
+const look = () => q.evaluate(() => {
+  const text = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
+  return {
+    notice: shown('.price-notice').map(text),
+    wouldBe: shown('.price-notice').some((e) => /^(?:This account, i|I)f .+ (?:falls|rises) [\d.]+%/.test(text(e))),
+    total: shown('strong.total, .total').map(text)[0],
+    trades: shown('.trades .ln-row.trade').map(text),
+    places: shown('[data-goes^="place "]').map(text),
+  };
+});
+await new Promise((r) => setTimeout(r, 4000));
+print('NOW', JSON.stringify(await look()));
+print('SAID', await p.ask('What if everything falls 10%?'));
+const row = q.getByText('What if everything falls 10%?').filter({ visible: true });
+if (await row.count()) await row.last().click().catch((e) => print('row', String(e).slice(0, 200)));
+await new Promise((r) => setTimeout(r, 2500));
+print('ASKED', JSON.stringify(await look()));
+const keep = q.getByRole('button', { name: 'Keep it so' }).filter({ visible: true });
+print('keep', await keep.count());
+if (await keep.count()) await keep.first().click();
+await new Promise((r) => setTimeout(r, 2500));
+print('KEPT', JSON.stringify(await look()));
+await q.getByRole('button', { name: 'Back to now' }).filter({ visible: true }).first().click();
+await new Promise((r) => setTimeout(r, 2500));
+print('BACK', JSON.stringify(await look()));
