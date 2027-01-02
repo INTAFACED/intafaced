@@ -51,6 +51,8 @@ export interface Compared {
   before: readonly Page[];
 }
 /** A payment whose money has to come over first: its form as it was filled in, or its review. */
+/** Its address alone opens it again. Every other page is a form, an answer or a choice that somebody is in the middle of. */
+export const opensAgain = (page: { readonly k: string }): boolean => page.k === 'coin' || page.k === 'deal' || page.k === 'account';
 export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft; simulated?: true };
 export type Page =
   | { k: 'home' }

@@ -5,6 +5,7 @@ import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRe
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { AGAIN, useWentOn } from '../../base/go-on.ts';
+import { staysFor } from '../../base/renews.ts';
 import { bringWayOut } from '../../base/way-out.ts';
 import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
@@ -347,6 +348,8 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
+  const holdsOn = useEffectEvent(() => tuner || asks || ALONE.has(room) || !trail.every(opensAgain));
+  useEffect(() => staysFor(() => holdsOn()), []);
   const [replayDeskOpen, setReplayDeskOpen] = useState(false);
   const covered = !!under || (room === 'replay' && replayDeskOpen);
   useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : back(trail.length - 1)));
