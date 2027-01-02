@@ -1,0 +1,14 @@
+const m = page.locator('main.fo')
+await page.evaluate(() => { window.__c = []; const w = async (x) => { window.__c.push(x) }; try { Object.defineProperty(navigator.clipboard, 'writeText', { value: w, configurable: true }) } catch (e) { window.__c.push('nohook '+e) } })
+const out = []
+for (const name of ['Profitable trader, profitable copy','Profitable trader, losing copy','Too fast to copy']) {
+  await page.getByRole('button',{name}).click()
+  await page.waitForTimeout(2500)
+  const txt = await m.innerText()
+  const lines = txt.split('\n')
+  const i = lines.findIndex(l=>l.startsWith('Fictional trader'))
+  out.push('=== '+name+'\n'+lines.slice(i, i+60).join(' | '))
+  out.push('PAID: '+(txt.match(/Paid to the exchange[\s\S]{0,300}/)?.[0]||'none').replace(/\n/g,' | '))
+  out.push('BUTTONS: '+(await m.getByRole('button').allInnerTexts()).filter(s=>/copy|read|delete|follow|practice/i.test(s)).join(' ; '))
+}
+return out.join('\n')
