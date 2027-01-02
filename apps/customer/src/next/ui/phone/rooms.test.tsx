@@ -102,7 +102,7 @@ test('marks a missing fee on its own day and keeps earlier exact days', () => {
   expect(sums()).toEqual(['Fee unknown', 'trades and fees +$11.10']);
   expect(box.querySelector('.lead-in')?.textContent).toContain('Known subtotal');
   expect(box.querySelector('.lead-in')?.textContent).toContain('1 network fee missing');
-  expect(box.textContent).not.toContain('all fees inside');
+  expect(box.textContent).not.toContain('after fees');
   expect(box.textContent).toContain('Closed before fees −$541.66');
   read([{ ...day(60, '11.10'), missingFees: 1 }, day(1, '-541.66'), day(0, '0')]);
   expect(box.querySelector('.lead-in')?.textContent).not.toContain('Known subtotal');
@@ -162,7 +162,7 @@ test('the phone checks the whole history before saying no trade has ended yet', 
 test('a sum that came from closed parts says that no trade closed in full', () => {
   const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
   read([closed('-210294.25')]);
-  expect(box.textContent).toContain('No trade closed in full yetall fees inside');
+  expect(box.textContent).toContain('No trade closed in full yetafter fees');
   expect(box.textContent).not.toContain('0 won');
   read([closed('0')]);
   expect(box.textContent).toContain('No closed trades yet');
@@ -379,7 +379,7 @@ test('a day that ends a trade from before it says what that trade counts, and no
   expect(show(noon(1) - 3_600_000)).not.toContain(said);
 });
 
-// Catches: "all fees inside" and "Nothing yet" on the phone for the minutes in which funding is taken and its rate isn't published (#21876).
+// Catches: "after fees" and "Nothing yet" on the phone for the minutes in which funding is taken and its rate isn't published (#21876).
 test('funding that is taken and not told yet says so, on its line, on its day and on top', () => {
   const waits = partial<Line>({
     ...line('waits', 'funding', 0, '0'),
@@ -396,7 +396,7 @@ test('funding that is taken and not told yet says so, on its line, on its day an
     read([day(1, '-541.66'), { ...day(0, '0'), pending: 1 }]);
     expect(box.querySelector('.dayof')?.textContent).toMatch(/1 amount pending.*Funding for 11:00.*amount pending/);
     expect(box.querySelector('.lead-in')?.textContent).toContain('1 amount pending');
-    expect(box.textContent).not.toContain('all fees inside');
+    expect(box.textContent).not.toContain('after fees');
     pick('Funding');
     expect(box.querySelector('.dayof')?.textContent).toMatch(/1 amount pending.*Funding for 11:00.*amount pending/);
     expect(box.textContent).not.toContain('$0.00');

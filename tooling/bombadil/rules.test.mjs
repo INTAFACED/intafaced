@@ -16,7 +16,7 @@ const STUBS = {
 registerHooks({
   resolve: (name, from, next) => (STUBS[name] ? { url: STUBS[name], shortCircuit: true } : next(name, from)),
 });
-const { nothingCrashes, nothingOfAnother, positionsAreReal } = await import('./rules.ts');
+const { everythingIsReal, nothingCrashes, nothingOfAnother, onItsWayOnce, positionsAreReal } = await import('./rules.ts');
 const cell = globalThis.__look;
 const { Window } = createRequire(path.join(import.meta.dirname, '../../apps/customer/package.json'))('happy-dom');
 
@@ -151,4 +151,88 @@ test('a page or a box that stopped is a crash, in the words the app has for it',
   ].map((found) => found?.[1]);
   for (const one of words) assert.ok(one && says(one), `${one}`);
   assert.ok(!says('Stop loss 2,900. The price stopped rising.'));
+});
+
+/** Money on a laptop for a minute of good weather. The figures are those of the night of 2 January (run 53296231000). */
+function wholeIs(said, { apart, wallet = {} }) {
+  const window = new Window({ url: 'https://app.test/money', width: 1440, height: 900 });
+  const { document } = window;
+  document.body.innerHTML = `<div class="m-all"><strong>${said}</strong></div>`;
+  window.Element.prototype.checkVisibility = () => true;
+  const [now, was] = [Date.now, globalThis.document];
+  const began = now();
+  globalThis.document = document;
+  try {
+    for (let second = 0; second <= 60; second++) {
+      Date.now = () => began + second * 1000;
+      const none = { paying: '0', entering: '0', lately: [], others: { came: 0, went: 0 } };
+      window.__truth = {
+        at: Date.now(),
+        calmFor: 90_000,
+        who: 'a',
+        positions: [],
+        orders: [],
+        wrong: [],
+        prices: { ETH: 2984.9 },
+        total: '0.001092',
+        coins: 0.13611144,
+        wallet: { dollars: '690.41322', eth: '0.000999999999515418', way: '0', ...none, ...wallet, apart },
+      };
+      cell.current = cell.look({ document, window });
+    }
+  } finally {
+    Date.now = now;
+    globalThis.document = was;
+  }
+  return everythingIsReal() && onItsWayOnce();
+}
+const GIVEN = { dollars: 10_000, eth: 6, prices: [2984.9, 3000] };
+const NONE = { dollars: 0, eth: 0, prices: [2984.9] };
+const WAY = { way: '8080.46', lately: [250.005, 250.375] };
+
+// Catches: the false alarms of that night, where what lies in the wallet for orders was unknown to the judge.
+test('the whole sum has what lies in the wallet for orders, also while dollars are on their way', () => {
+  assert.ok(wholeIs('$28,602.94', { apart: GIVEN }));
+  assert.ok(wholeIs('$36,683.40', { apart: GIVEN, wallet: WAY }));
+  assert.ok(wholeIs('$693.53', { apart: NONE }));
+  assert.ok(wholeIs('$28,693.53', { apart: GIVEN }), 'at the price of a moment before');
+});
+test('and a sum that is wrong beside it still is', () => {
+  assert.ok(!wholeIs('$28,602.94', { apart: NONE }), 'dollars that nobody has');
+  assert.ok(!wholeIs('$693.53', { apart: GIVEN }), 'left out');
+  assert.ok(!wholeIs('$28,577.94', { apart: GIVEN }), 'twenty-five too little');
+  assert.ok(!wholeIs('$36,708.40', { apart: GIVEN, wallet: { ...WAY, lately: [] } }), 'twenty-five of a transfer twice');
+});
+
+/** One trade in the desk's table for 15 seconds, while its sizes are being changed. `is`: the size that stands behind the field. */
+function whileEdited(typed, is) {
+  const window = new Window({ url: 'https://app.test/trade/futures', width: 1710, height: 980 });
+  const { document } = window;
+  const cells = `<td><b class="marketLink"><b>BNB</b></b> Long 10×</td><td class="keepSize"><div aria-hidden="true">${is} BNB</div><input value="${typed}"></td>`;
+  document.body.innerHTML = `<table class="openPositions"><tbody><tr>${cells}${'<td></td>'.repeat(8)}</tr></tbody></table>`;
+  // The browser says nothing of what is out of sight, and the size behind the field is.
+  const hides = document.querySelector('[aria-hidden]');
+  Object.defineProperty(hides, 'innerText', { get: () => '' });
+  Object.defineProperty(hides.parentElement, 'innerText', { get: () => '' });
+  window.Element.prototype.checkVisibility = () => true;
+  const [now, was] = [Date.now, globalThis.document];
+  const began = now();
+  globalThis.document = document;
+  try {
+    for (let second = 0; second <= 15; second++) {
+      Date.now = () => began + second * 1000;
+      const bnb = { market: 'BNB-PERP', side: 'long', size: '0.5', entry: '600.01', mark: '600', pnl: '0' };
+      window.__truth = { at: Date.now(), calmFor: 60_000, who: 'a', positions: [bnb], orders: [], wrong: [], prices: { ETH: 3000 } };
+      cell.current = cell.look({ document, window });
+    }
+  } finally {
+    Date.now = now;
+    globalThis.document = was;
+  }
+  return positionsAreReal();
+}
+// Catches: the false alarm of the same night, letters in the field for a size taken for a trade without one.
+test('what is typed into the field for a size is not the size of the trade', () => {
+  assert.ok(whileEdited('sSBY6DL9BD', '0.5'));
+  assert.ok(!whileEdited('0.5', '0.4'));
 });

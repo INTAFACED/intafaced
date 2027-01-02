@@ -597,14 +597,16 @@ export function nearest({ features }, asked) {
 function placeFor(world, refs, words) {
   const matches = (text) => {
     const has = new Set(stems(text.replace(/([a-z])(?=[A-Z])/g, '$1 ')));
-    return words.filter((w) => has.has(w) || has.has(w + 'd') || has.has(w + 'ed')).length;
+    return words.filter((w) => [w, `${w}d`, `${w}ed`, `${w}${w.at(-1)}ed`].some((form) => has.has(form))).length;
   };
   const fits = (ref) => {
     const path = ref.split('#')[0];
-    if (!TESTS.test(path) || !world.isFile?.(path)) return matches(ref);
+    // The app lies in a folder called "next", which says nothing about "the next payment".
+    const own = matches(short(ref));
+    if (!TESTS.test(path) || !world.isFile?.(path)) return own;
     // Words from unrelated tests in a large file don't describe one case.
     const titles = all(world.read(path), /^\s*(?:it|test|describe)\(['"](.+?)['"],/gm);
-    return Math.max(matches(ref), ...titles.map(matches));
+    return Math.max(own, ...titles.map(matches));
   };
   return (refs ?? [])
     .filter((ref) => !wrongRef(world, ref))

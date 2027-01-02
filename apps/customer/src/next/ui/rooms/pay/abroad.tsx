@@ -1,5 +1,5 @@
 /** Paying at a shop's till in Singapore, Thailand, Malaysia, Brazil or India: the price in its money and in dollars, one hold, and what became of it. */
-import { useCallback, useContext, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
@@ -49,6 +49,8 @@ export const isPaidHere = (code: ShopCode | null | undefined): boolean => !!code
 export const isAbroad = (code: ShopCode | null | undefined): boolean => isPaidHere(code) && code?.currency !== 'IDR';
 
 const AWAY = 'from-wallet-';
+/** So long a payment that nobody knows yet may still be on its way to us. */
+export const WAITS_MS = 60_000;
 /** The number of a payment that went from the wallet, out of its place in this room. */
 export const receiptOf = (id: string | undefined): string | null => (id?.startsWith(AWAY) ? id.slice(AWAY.length) : null);
 
@@ -89,7 +91,7 @@ interface Props {
   readonly back: () => void;
 }
 export function Abroad({ engine, code, to, hold, bring, back }: Props): JSX.Element {
-  const { abroad } = engine,
+  const { abroad, leftOpen } = engine,
     asked = useAsked(
       useCallback(() => abroad.shop(code), [abroad, code]),
       null,
@@ -128,7 +130,7 @@ export function Abroad({ engine, code, to, hold, bring, back }: Props): JSX.Elem
         )}
       </>
     );
-  return <Ask abroad={abroad} shop={shop} code={code} to={to} hold={hold} bring={bring} back={back} />;
+  return <Ask abroad={abroad} leftOpen={leftOpen} shop={shop} code={code} to={to} hold={hold} bring={bring} back={back} />;
 }
 
 const Row = ({ name, children }: { name: string; children: ReactNode }): JSX.Element => (
@@ -145,7 +147,16 @@ const adds = ({ bill, charge, tip }: AbroadPrice, currency: string): string | nu
   ];
   return more.some(Boolean) ? `${local(currency, bill)}, ${more.filter(Boolean).join(', and ')}.` : null;
 };
-function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'> & { abroad: AbroadPart; shop: AbroadShop }): JSX.Element {
+function Ask({
+  abroad,
+  leftOpen,
+  shop,
+  code,
+  to,
+  hold,
+  bring,
+  back,
+}: Omit<Props, 'engine'> & Pick<PayPart, 'abroad' | 'leftOpen'> & { shop: AbroadShop }): JSX.Element {
   const { currency } = shop,
     [typed, type] = useState(''),
     [more, tip] = useState(''),
@@ -200,11 +211,14 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !is) return;
+      // Written down first: the page can go at any moment from here on.
+      leftOpen.pressed(AWAY + id);
       try {
         await abroad.pay(id, { ...is.said, shop: shop.name, savings: both?.savings }, is.price);
       } catch (error) {
         // Only a clear no leaves the shop open here, and the next press is a new payment. After anything else the payment itself is looked up.
         if (error instanceof Error && error.name === 'AbroadNo') {
+          leftOpen.told(AWAY + id);
           renew(crypto.randomUUID());
           void asked.again();
           throw error;
@@ -345,18 +359,39 @@ export const cameBack = ({ amount, refunded, backs }: AbroadPaid): { readonly of
 };
 const isOver = (state: SpendState): boolean => state === 'paid' || state === 'returned' || state === 'missed';
 /** What became of it. While nobody knows, it says so and offers no second payment. */
-export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: string; done(): void }): JSX.Element {
+export function AbroadReceipt({
+  abroad,
+  id,
+  since,
+  told,
+  done,
+}: {
+  abroad: AbroadPart;
+  id: string;
+  /** When it was pressed, where the page went before an answer came. */ since?: number | undefined;
+  /** Its end stands there to be read. */ told?: () => void;
+  done(): void;
+}): JSX.Element {
   const [every, set] = useState<number | null>(1_500),
     asked = useAsked(
       useCallback(async () => {
         const now = await abroad.look(id);
+        // It may not have reached us yet, so nobody says that nothing was paid.
+        if (!now && since !== undefined && Date.now() - since <= WAITS_MS) {
+          set(1_500);
+          return undefined;
+        }
         // A shop at our own till can give back long after the payment itself is final.
         set(now && !isOver(now.state) ? 1_500 : now?.final && (now.backs === undefined || cameBack(now).all) ? null : 10_000);
         return now;
-      }, [abroad, id]),
+      }, [abroad, id, since]),
       every,
     ),
-    one = asked.is;
+    one = asked.is,
+    isEnd = one === null || (!!one && isOver(one.state));
+  useEffect(() => {
+    if (isEnd) told?.();
+  }, [isEnd, told]);
   if (!one)
     return (
       <>

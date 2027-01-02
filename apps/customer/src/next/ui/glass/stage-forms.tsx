@@ -1307,7 +1307,6 @@ function One({
     past = p && !p.coin ? sinceAt(v, what) : null,
     spot = m?.kind === 'spot',
     none = useNoneInTrading(a?.symbol ?? id),
-    it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
     positions = useKnown(plug.positions),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
@@ -1463,10 +1462,10 @@ function One({
               {ahead
                 ? aheadSays(brings)
                 : stops
-                  ? `If it fires, ${it} makes`
+                  ? 'Est. PnL at stop loss'
                   : several
-                    ? `At all take profits, ${it} makes`
-                    : `If it gets there, ${it} makes`}
+                    ? 'Est. PnL at all take profits'
+                    : 'Est. PnL at take profit'}
             </span>
             <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
           </>
