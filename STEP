@@ -1,7 +1,9 @@
 const key = globalThis.__key;
-const box = key.getByRole('textbox', { name: /^A friend/ });
-for (const c of ['1','2','3']) { await box.fill('0x' + c.repeat(40)); await key.getByRole('button', { name: 'Add', exact: true }).first().click(); await kit.wait(800); }
-await key.getByRole('button', { name: 'Review', exact: true }).click();
-await kit.wait(1500);
+const b = key.getByRole('button', { name: 'Hold to protect' });
+await b.scrollIntoViewIfNeeded();
+const r = await b.boundingBox();
+await key.mouse.move(r.x + r.width/2, r.y + r.height/2); await key.mouse.down(); await kit.wait(2500); await key.mouse.up();
+await kit.wait(20000);
 print((await kit.squash(key.locator('[role=dialog]').last())).slice(0, 2000));
 print(JSON.stringify(await kit.pressable(key)).slice(0, 800));
+await key.screenshot({ path: '/tmp/k.png' });
