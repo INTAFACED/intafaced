@@ -1,8 +1,6 @@
-await t.snap('rent-checked');
-const h = page.getByRole('button', { name: /Hold to set up/ }); const b = await h.boundingBox();
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(6000);
-print(page.url() + ' ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 900));
-await t.snap('rent-waits');
-print('rang: ' + JSON.stringify(kit.phone().slice(globalThis.n).map((p) => [p.kind, p.title, p.body, p.url ?? p.link ?? p.data])).slice(0, 900));
-const keys = Object.keys(kit.phone().at(-1) ?? {}); print('keys ' + keys.join(' '));
-await page.goto('/money'); await page.waitForTimeout(4000); print('wallet: ' + ((await page.locator('body').innerText()).match(/Dollars\s+\$[\d,.]+/g) ?? []).join(' | '));
+print('rang: ' + JSON.stringify(kit.phone().slice(globalThis.n).map((p) => [p.kind, p.title, p.body, p.quiet, p.href])).slice(0, 1200));
+await page.goto('/uc/account'); await page.waitForTimeout(3000);
+await page.locator('.y-you').getByText('Notifications').first().click(); await page.waitForTimeout(2000);
+print('hand: ' + (await page.locator('.y-hand').innerText()).slice(0, 600).replace(/\n/g, ' · '));
+await page.goto('/my/pay'); await page.waitForTimeout(5000);
+print('pay: ' + (await page.locator('.py').first().innerText()).replace(/\n+/g, ' · ').slice(0, 900)); await t.snap('pay-room');
