@@ -145,6 +145,16 @@ describe('what may be seen', () => {
     await vi.advanceTimersByTimeAsync(1_300);
     expect(late.read()).toMatchObject({ is: 'unknown', why: 'The candles are late. We keep asking.' });
   });
+  it('hands out the candles of all markets in the order of time', async () => {
+    // Catches: a hedge that is liquidated in a long step because its other side still stood at the price from before.
+    const tape = new Tape(source(), 'BTC-PERP', '1h', T0 + 30 * H, () => NOW),
+      met: number[] = [];
+    tape.price('BTC-PERP');
+    tape.price('ETH-PERP');
+    await soon();
+    expect(tape.on(T0 + 34 * H, (_, c) => void met.push((c.t - T0) / H), ['ETH-PERP'])).toBe(true);
+    expect(met).toEqual([30, 30, 31, 31, 32, 32, 33, 33]);
+  });
   it('leaves out a drawing that stands on a later candle', () => {
     // Catches: a line between next week's highs, which tells where they are.
     const old = {
@@ -220,6 +230,14 @@ describe('the practice account', () => {
     stop.decide(open({ orderType: 'limit', price: '98' }), 1);
     stop.meets('BTC-PERP', bar('100', '111', '94', '99'), 5);
     expect(stop.trades[0]).toMatchObject({ result: '-3', ended: 'stop' });
+  });
+  it('liquidates a limit entry in its own candle, also one without a stop', () => {
+    // Catches: a trade that ends in profit though the same candle had taken everything.
+    const it_ = fresh();
+    it_.decide(open({ orderType: 'limit', price: '99', size: '4000', leverage: 40, stopPrice: null, targetPrice: null }), 1);
+    it_.meets('BTC-PERP', bar('100', '101', '80', '100'), 5);
+    expect(it_.positions).toEqual([]);
+    expect(it_.said?.words).toMatch(/Liquidated/);
   });
   it('counts every fee once: on the way in, on the way out, and in the money', () => {
     // Catches: a result and a balance that don't agree.

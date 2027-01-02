@@ -15,7 +15,7 @@ const AHEAD = 240;
 /** What the exchange hands over at once, `live/market.ts#OLDER_PAGE`. */
 const PAGE = 720;
 /** So many pages are read at most so that a wide candle has its beginning: three days of hours in a week, a day of minutes in a day. */
-const DEEP = 3;
+const PAGES_BACK = 3;
 /** So many questions stand before the exchange at once. The chart they pressed waits for nobody, and its other intervals go next. */
 const SIDE_BY_SIDE = 2;
 /** A page nobody asked for lately takes the exchange a moment. So the first times are soon, then every two and a half seconds. */
@@ -254,7 +254,7 @@ export class Tape {
       to = firstAfter(rows, this.moment),
       first = rows[0];
     if (!first) return null;
-    if (first.t > t && !finer.begins && !finer.busy && (this.moment - t) / closes(0, this.finest) <= PAGE * DEEP)
+    if (first.t > t && !finer.begins && !finer.busy && (this.moment - t) / closes(0, this.finest) <= PAGE * PAGES_BACK)
       finer.busy = this.back(finer, t).finally(() => (finer.busy = null));
     if (first.t > t) return null;
     let from = to;
@@ -273,7 +273,7 @@ export class Tape {
   private async back(finer: Strip, t: Time): Promise<void> {
     const market = [...this.strips].find(([, one]) => one === finer)?.[0].split(' ')[0];
     if (!market) return;
-    for (let i = 0; i < DEEP && !finer.begins && !finer.why && (finer.rows[0]?.t ?? 0) > t; i++)
+    for (let i = 0; i < PAGES_BACK && !finer.begins && !finer.why && (finer.rows[0]?.t ?? 0) > t; i++)
       await this.take(market, this.finest, finer, (finer.rows[0] as Row).t, false);
   }
 
@@ -337,11 +337,12 @@ export class Tape {
     const mine = [...this.strips].filter(([key]) => key.endsWith(' ' + this.finest));
     const from = this.moment;
     this.moment = until;
-    for (const [key, one] of mine) {
+    // In the order of time over all markets: where one of them is liquidated hangs on what the others were worth just then.
+    const met = mine.flatMap(([key, { rows }]) => {
       const market = key.slice(0, key.lastIndexOf(' '));
-      for (let i = firstAfter(one.rows, from); i < one.rows.length && (one.rows[i] as Row).end <= until; i++)
-        meets(market, one.rows[i] as Row);
-    }
+      return rows.slice(firstAfter(rows, from), firstAfter(rows, until)).map((row) => ({ market, row }));
+    });
+    for (const { market, row } of met.sort((a, b) => a.row.end - b.row.end)) meets(market, row);
     for (const [key, one] of this.strips) {
       const step = key.slice(key.lastIndexOf(' ') + 1) as Step;
       if (one.ended && closes(one.until, step) <= this.moment) one.ended = false;

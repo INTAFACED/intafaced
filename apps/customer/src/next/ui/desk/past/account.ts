@@ -335,6 +335,7 @@ export class PastAccount {
   /** One more candle has closed: what it reached is done. */
   meets(market: MarketId, c: PastCandle, at: Time): void {
     const fresh = new Set<string>();
+    let entered = false;
     this.exits(market, c, at, null);
     for (const one of this.orders) {
       if (one.market !== market || one.kind !== 'limit' || (one.side === 'buy' ? cmp(c.l, one.price) > 0 : cmp(c.h, one.price) < 0))
@@ -349,14 +350,19 @@ export class PastAccount {
       this.fill(market, one.side, size, price, at, { maker: true, ...(one.leverage ? { leverage: one.leverage } : {}) });
       this.say(market, `${one.side === 'buy' ? 'Buy' : 'Sell'} limit filled at`, price, at);
       const known = new Set(this.orders.map((x) => x.id));
-      if (this.held.get(market)?.side === sideOf(one.side) && cmp(size, before) > 0)
+      if (this.held.get(market)?.side === sideOf(one.side) && cmp(size, before) > 0) {
+        entered = true;
         this.guard(market, sub(size, before), one.stop, one.target, at);
+      }
       for (const x of this.orders) if (!known.has(x.id)) fresh.add(x.id);
     }
-    if (fresh.size) this.exits(market, c, at, fresh);
+    if (entered) this.exits(market, c, at, fresh);
     this.sees(market, c.c);
   }
-  /** `fresh`: only the stops that came with an entry of this very candle. When their price was met isn't known, so they count, and a target doesn't. */
+  /**
+   * `fresh`: after an entry in this very candle. Only the stops that came with it, and the liquidation: when their price was met isn't known, so they
+   * count, and a target doesn't.
+   */
   private exits(market: MarketId, c: PastCandle, at: Time, fresh: ReadonlySet<string> | null): void {
     for (;;) {
       const it = this.held.get(market);
