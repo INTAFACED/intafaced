@@ -98,6 +98,8 @@ export interface BankOrder extends BankPrice,Repeat {
  backCents?:string|undefined;
  /** Cents that the shop gave back and that aren't with them yet, and since when. */
  backOnWay?:{cents:string;sinceMs:string}|undefined;
+ /** Cents that the shop asked to give back, and the partner hasn't answered. It can still refuse. */
+ backAsked?:string|undefined;
  /** At a till: cents of `debit` that stayed with us. */
  ours?:string|undefined;
  /** And those that the partner asked beyond its own rate. Missing: nobody can say, and that isn't none. */

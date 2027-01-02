@@ -167,9 +167,21 @@ it('two people approve, ten are paid once, and each sees their own part and nobo
   // Whoever paid finds it under their own payment, once. The second person paid nothing and got nothing.
   expect(await owner.does('GET', '/moved')).toEqual({
     received: [],
-    paid: [{ id: payout.id, transaction: paid.transaction, title: 'January', people: 10 }],
+    paid: [{ id: payout.id, transaction: paid.transaction, title: 'January', people: 10, firm: 'North Studio', back: null }],
   });
   expect(await second.does('GET', '/moved')).toEqual({ received: [], paid: [] });
+});
+
+// Catches: a payout to the payer's own second wallet that reads as money that came back, because nobody hears how much did (#23792).
+it('whoever paid hears how much of a payout nobody could take and came back', async () => {
+  const { owner, second } = await opened();
+  const list = people(3);
+  const payout = await owner.asks(await owner.makes(list));
+  await town.world.chain.block(list[1]!.address);
+  await owner.signs(payout);
+  await second.signs(payout);
+  await owner.until(payout.id, 'paid');
+  expect(await owner.does('GET', '/moved')).toMatchObject({ paid: [{ id: payout.id, people: 3, back: list[1]!.amount }] });
 });
 
 it('nobody signs for somebody else, and a signature that isn’t theirs asks for no dollars', async () => {

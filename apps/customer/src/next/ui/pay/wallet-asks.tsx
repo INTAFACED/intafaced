@@ -29,6 +29,19 @@ export function WalletAsking(): JSX.Element | null {
     </p>
   ) : null;
 }
+/** Where somebody lands who went back from it: the question still stands in that wallet, and here is nothing else of it. */
+export const WalletLeft = (): JSX.Element | null => (useKnown(usePlug().pay?.asking)?.left ? <WalletAsking /> : null);
+/** Takes the question back without leaving the page. Nothing where only a no in that wallet ends it. */
+export function WalletCancel(): JSX.Element | null {
+  const { pay } = usePlug(),
+    now = useKnown(pay?.asking),
+    { say } = useSpeech();
+  return now && !now.left && !now.stays && pay?.leaveAsked ? (
+    <button type="button" className="press quiet" onClick={() => pay.leaveAsked!()}>
+      {say('Cancel')}
+    </button>
+  ) : null;
+}
 /** It isn't connected any more, so it takes the place of the button that pays. Once it is open again, or the one we made is, that button is back. */
 export function WalletCut({
   words,

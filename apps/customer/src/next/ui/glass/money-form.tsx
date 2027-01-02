@@ -54,7 +54,7 @@ import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
-import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
+import { useAsking, WalletAsking, WalletLeft } from '../pay/wallet-asks.tsx';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
@@ -555,6 +555,7 @@ export function Form({
         }}
         label="What you want to do"
       />
+      <WalletLeft />
       <div className="m-inside" key={shown}>
         {t.mode === 'move' ? (
           <MoveForm t={t} set={set} go={go} />

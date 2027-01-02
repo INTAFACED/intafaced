@@ -561,3 +561,24 @@ test('a wallet that was never connected for trading has its line and both ways o
     expect(box.textContent).not.toMatch(/not connected to your account|trading account isn’t shown/);
   }
 });
+
+// Catches: whoever goes back while MetaMask asks and lands on a form that says nothing of the question still standing there (#23792).
+test('a question in the wallet that somebody went back from is named in Money on both faces, and one that is asked now isn’t', () => {
+  const plug = (left: boolean): Plug => ({
+    ...plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
+    pay: partial<NonNullable<Plug['pay']>>({
+      here: live(false),
+      items: live([]),
+      people: live([]),
+      elsewhere: live([]),
+      asking: live({ name: 'MetaMask', older: false, ...(left ? { left } : {}) }),
+    }),
+  });
+  for (const left of [true, false])
+    for (const room of [<PhoneMoney key="phone" />, <LaptopMoney key="laptop" {...partial<RoomProps>({ trail: [] })} />]) {
+      show(plug(left), room);
+      expect(texts('.wallet-asks')).toEqual(
+        left ? ['MetaMask still shows a question you went back from. A yes to it now does nothing.'] : [],
+      );
+    }
+});

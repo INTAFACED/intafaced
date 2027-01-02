@@ -52,6 +52,7 @@ import { useCountedOn } from '../from-wallet/form.ts';
 import { PhoneFromWallet } from '../from-wallet/phone.tsx';
 import { usePay } from '../pay/here.ts';
 import { PhonePeople } from '../pay/phone.tsx';
+import { WalletLeft } from '../pay/wallet-asks.tsx';
 import { PhoneSpend } from '../spend/phone.tsx';
 import { useSpend } from '../spend/said.ts';
 import { came, saidOf } from './add.tsx';
@@ -712,6 +713,7 @@ export function MoneyRoom(): JSX.Element {
           <ShutWallet next={shut} />
         </p>
       ) : null}
+      <WalletLeft />
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />

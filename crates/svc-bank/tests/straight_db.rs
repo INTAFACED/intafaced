@@ -664,12 +664,20 @@ fn what_the_shop_gives_back_comes_from_the_partner_in_parts_and_each_once() {
     till.bank.hand("lose", &["\"refund\""]);
     let first = uuid();
     assert_eq!(text(&gives(&first, "15000").ok(), "state"), "checking");
+    // Nobody heard the partner yet, so the receipt names what the shop asked for and no more (#23792).
+    let asked = till.order(&id);
+    assert!(text(&asked, "backAsked").parse::<i64>().unwrap() > 0);
+    assert_eq!(asked.get("backOnWay"), None);
     till.later(0);
     for _ in 0..2 {
         let said = gives(&first, "15000").ok();
         assert_eq!(text(&said, "state"), "checking");
         assert!(said.get("onWayMs").is_some(), "{}", said.compact());
     }
+    let heard = till.order(&id);
+    assert_eq!(heard.get("backAsked"), None);
+    let going = heard.get("backOnWay").unwrap();
+    assert_eq!(text(going, "cents"), text(&asked, "backAsked"));
     assert_eq!(refunds().len(), 1);
     till.wallet.0.lock().unwrap().shows_back = true;
     till.later(0);

@@ -191,6 +191,7 @@ export default {
   'On its way back': 'Sedang dikembalikan',
   '{cash} left your wallet. No fee.': '{cash} keluar dari dompet Anda. Tanpa biaya.',
   '{cash} left Spending. No fee.': '{cash} keluar dari Spending. Tanpa biaya.',
+  'The shop is giving back {cash}. Not confirmed yet.': 'Toko sedang mengembalikan {cash}. Belum dikonfirmasi.',
   '{cash} left your wallet.': '{cash} keluar dari dompet Anda.',
   '{cash} left Spending.': '{cash} keluar dari Spending.',
   '{cash} left your wallet, {cash2} of it the partner’s fee.': '{cash} keluar dari dompet Anda, {cash2} untuk biaya mitra.',

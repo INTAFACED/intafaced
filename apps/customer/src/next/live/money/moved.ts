@@ -5,6 +5,7 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueOwnMoves } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { cmp } from '../../base/dec.ts';
 import { A_LINK, YOUR_LINK } from '../../base/pay-link-names';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
@@ -390,6 +391,9 @@ export interface Sold {
   readonly card?: string;
   /** What it is called when it comes in: a part of what this transaction paid out that came back in the same step. */
   readonly cameBack?: string;
+  /** How much of it came back. Null: nothing did. Another amount that comes in is a payment to a wallet of their own, and is called `comesIn`. */
+  readonly returned?: Dec | null;
+  readonly comesIn?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
@@ -419,8 +423,11 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
     const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
     if (typeof name === 'object') {
-      const { did, who, card, as = 'name', cameBack } = name;
-      if (cameBack !== undefined && one.kind === 'in') return { ...one, more: name.under ?? null, between: true, words: cameBack };
+      const { did, who, card, as = 'name', cameBack, returned, comesIn } = name;
+      if (cameBack !== undefined && one.kind === 'in') {
+        const isBack = comesIn === undefined || (!!returned && one.amount !== null && cmp(one.amount, returned) === 0);
+        return { ...one, more: name.under ?? null, between: true, words: isBack ? cameBack : comesIn };
+      }
       if (card !== undefined && one.kind === 'in')
         return { ...one, name: `@${card}`, more: `For ${name.for}`, between: true, words: `Came from @${card}’s card` };
       return {

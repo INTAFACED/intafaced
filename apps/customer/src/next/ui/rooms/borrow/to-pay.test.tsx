@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Account, Dec, Plug, Position } from '../../../plug.ts';
+import type { PayAsking } from '../../../plug/pay.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { Lend, type Borrow } from './parts.tsx';
@@ -244,4 +245,31 @@ it('takes a hold in the Borrow room too, and Enter in the field borrows nothing'
   await press.mock.calls[0]![1]();
   expect(borrow).toHaveBeenCalledWith({ amount: '50', coin: 'BTC', behind: expect.any(String), changes: 3 });
   act(() => root.unmount());
+});
+
+// Catches: a loan their wallet is asked to sign with no way back from it in the room, and one that only a no in that wallet ends offering one (#23792).
+it('takes the question back from the wallet beside the loan, and only while that ends it', async () => {
+  const leaveAsked = vi.fn(),
+    room = async (asking: PayAsking) => {
+      const host = document.body.appendChild(document.createElement('div')),
+        root = createRoot(host),
+        plug = partial<Plug>({
+          pay: partial<NonNullable<Plug['pay']>>({ leaveAsked, asking: still({ is: 'known', at: 1, value: asking }) }),
+        });
+      await act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug })}>
+            <Lend is={partial<Borrow>({ busy: 'borrow' })} engine={partial<BorrowPart>({})} now={now} />
+          </HouseIs.Provider>,
+        ),
+      );
+      const back = [...host.querySelectorAll('button')].find((one) => one.textContent === 'Cancel');
+      await act(async () => back?.click());
+      act(() => root.unmount());
+      return back !== undefined;
+    };
+  expect(await room({ name: 'MetaMask', older: false })).toBe(true);
+  expect(leaveAsked).toHaveBeenCalledTimes(1);
+  expect(await room({ name: 'MetaMask', older: false, left: true })).toBe(false);
+  expect(await room({ name: 'MetaMask', older: false, stays: true })).toBe(false);
 });

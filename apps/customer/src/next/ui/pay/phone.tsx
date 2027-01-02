@@ -19,7 +19,7 @@ import { WhichNumber } from '../columns/which-number.tsx';
 import { Anew } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
-import { ASKED, useAsking, WalletAsking, WalletCut } from './wallet-asks.tsx';
+import { ASKED, useAsking, WalletAsking, WalletCut, WalletLeft } from './wallet-asks.tsx';
 import { Amount, Fact, GoBar } from '../phone/forms.tsx';
 import { Title } from '../phone/home.tsx';
 import { afterLift, useOpens } from '../phone/opens.ts';
@@ -196,6 +196,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             {refused}
           </p>
         ) : null}
+        <WalletLeft />
         {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open(to, at)} /> : null}
         <div className="sh-end" />
       </div>
