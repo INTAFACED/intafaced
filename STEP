@@ -1,7 +1,6 @@
-await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(9000);
-await page.getByRole('button', { name: /^Language/ }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^(Bahasa|Idioma|Language)/ }).first().click(); await page.waitForTimeout(2000);
 const press = (await kit.pressable(page)).slice(-500);
-await page.getByRole('button', { name: /Español/ }).first().click().catch(async()=>page.getByText('Español').first().click());
-await page.waitForTimeout(6000);
+await page.getByRole('button', { name: 'Español', exact: true }).click().catch(async()=>page.getByText('Español', {exact:true}).first().click());
+await page.waitForTimeout(8000);
 await t.snap('es-00-account');
-return { press, text: (await page.locator('body').innerText()).slice(0,1500) };
+return { press, text: (await page.locator('body').innerText()).slice(0,2500) };
