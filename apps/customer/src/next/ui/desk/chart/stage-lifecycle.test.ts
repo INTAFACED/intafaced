@@ -665,10 +665,11 @@ describe('Stage pause/resume lifecycle', () => {
     };
     const stage = new Stage(host, [makeCanvas(), makeCanvas(), makeCanvas()] as const, plug, market, setup, ears);
     try {
-      Reflect.set(stage, 'asked', { mark: { key: 'stop', kind: 'stop', value: '95' }, to: '94', as: 'stop' });
+      const hand = Reflect.get(stage, 'money') as object;
+      Reflect.set(hand, 'asked', { mark: { key: 'stop', kind: 'stop', value: '95' }, to: '94', as: 'stop' });
       stage.answered(true);
       stage.pause();
-      expect(Reflect.get(stage, 'asked')).toBeNull();
+      expect(Reflect.get(hand, 'asked')).toBeNull();
     } finally {
       stage.end();
     }

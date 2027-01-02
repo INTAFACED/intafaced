@@ -275,7 +275,7 @@ export class PhoneStage extends Stage {
   }
   /** It only asks: letting go opens the review of it, and an alert moves. */
   private pulled(mark: Mark, y0: number): Hand {
-    this.drag = { mark, from: mark.value, to: mark.value, y: y0, moved: false, move: undefined };
+    this.money.take(mark, y0, 0, true);
     this.lay('live');
     const over = (): void => {
       this.pointer = null;
@@ -285,22 +285,19 @@ export class PhoneStage extends Stage {
     };
     return {
       go: (_x, y) => {
-        const d = this.drag;
-        if (!d) return;
-        d.moved = true;
-        d.to = this.tug(y);
+        if (!this.money.to(y)) return;
         this.pointer = { x: this.X - 1, y };
         this.keys = false;
         this.redraw();
       },
       end: (x, y, far) => {
         if (far) this.dropped({ x, y });
-        else this.letGo();
+        else this.money.letGo();
         over();
         return !far;
       },
       drop: () => {
-        this.letGo();
+        this.money.letGo();
         this.manual = null;
         over();
       },

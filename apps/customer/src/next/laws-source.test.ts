@@ -8181,6 +8181,8 @@ ui/desk/chart/anchors.ts
   =older → step | from
   =strokeStyle → abs#0:far
   =to → min#0:end
+ui/desk/chart/by-market.ts
+  =val → value
 ui/desk/chart/city-sessions.ts
   =at → month | hour
   hoursOf() UTC#1 → month
@@ -8244,6 +8246,29 @@ ui/desk/chart/marks.ts
   marksOf() cmp#0 → value
   marksOf() cmp#1 → value
   marksOf() → add#0:orderId | waits
+ui/desk/chart/money-hand.ts
+  () Number#0 → from
+  () asks#0 → mark
+  () asks#1 → to
+  () asks#3 → to
+  () exact#0 → to
+  () exitAt#1 → to
+  () exitAt#2 → to
+  () hear#0 → plug.waits ×2
+  () name#0 → value
+  () press#0 → mark
+  () takeBack#0 → mark
+  () tell#1 → from
+  () → moving | mark | moved ×2 | to ×2
+  .cash → v
+  .from → value ×2 | from
+  .move → held.move ×2 | move
+  .share → percent·0 | v
+  .step → toStep·half-up | toStep#0:v
+  .to → value
+  =from → to | value
+  =sized → sizeStep
+  Stop · if hit .value → moving
 ui/desk/chart/noise.ts
   =finished → last
   from the # → open
@@ -8331,12 +8356,12 @@ ui/desk/chart/snap.ts
   =snapped → toFixed·10
 ui/desk/chart/stage.ts
   # more# .value → value
-  () Number#0 → from
   () aimed#2 → before ×2
   () bodies#2 → min#0:to
   () clip#3 → others
   () cross#4 → price
-  () exact#0 → value | v | best | to
+  () drop#0 → left ×2
+  () exact#0 → value | v | best
   () exp#0 → max#1:min·140 | min#1:dy
   () fillRect#1 → min#0:from ×2 | min#1:y ×2
   () fillRect#2 → max·1 | max·0
@@ -8348,15 +8373,10 @@ ui/desk/chart/stage.ts
   () menu#2 → value
   () moveTo#0 → left ×2
   () of#1 → here
-  () press#1 → value
   () priceStep#0 → toFixed·12
-  () pull#0 → drag.mark | mark
-  () pull#1 → from
   () read#0 → max·0
   () rect#3 → max#0:one ×3
   () roundRect#0 → left
-  () settle#0 → mark
-  () settle#1 → to ×2
   () show#0 → from
   () show#1 → to
   () stack#1 → min#0:GAP | min#1:max·1
@@ -8366,45 +8386,37 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | others ×6 | anchor ×8 | picked ×9 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | add#0:id | min·300 | was | add#0:what | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
-  .as → quote.mark
+  () → fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | add#0:id | min·300 | was | add#0:what | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
-  .cash → v
-  .draft → drag.to
-  .exact → p
-  .from → value ×2 | from
+  .exact → v | p
   .h → max#0:h ×2 | max#1:p ×2
   .hi → max#0:hi | max#1:hi
   .l → min#0:l ×2 | min#1:p ×2
   .lo → min#0:lo | min#1:lo
-  .move → held.move ×2 | move
+  .mark → quote.mark
   .open → to
   .p → price | exact·1
   .picked → picked
   .price → price ×2 | drag.to | value
   .profile → min#0:t | min#1:t | max#0:t | max#1:t
-  .share → percent·0 | v
-  .step → toStep·half-up | toStep#0:v
   .text → was
-  .to → value
   .v → value
   .whole → feed.whole
   .x → left ×2
   .y → price
   =a → max·0 | max#1:from
-  =as → drag.to | quote.mark | mark
+  =as → quote.mark | position.mark
   =at → stands | min#1:x | max·0
   =away → toFixed·1 | abs#0:value
   =bar → min·7 | min#0:bar | max#0:THIN | min#0:WIDE
   =barTo → min·18 | max#0:THIN ×4 | min#0:WIDE ×3 | min#1:bar | min#1:max·20 | max#1:apart
   =base → max·0
-  =busy → moved
+  =busy → drag.moved
   =by → max#0:step
   =c → max·0
   =color → fall | up
   =copied → picked
   =count → max·24
-  =draft → quote.mark
   =dx → round#0:left | left
   =e → position.entry
   =end → min#0:until | min#1:to
@@ -8414,7 +8426,7 @@ ui/desk/chart/stage.ts
   =fillStyle → last ×5 | fall ×5 | up | down
   =finest → hi ×2
   =first → max·0 ×2
-  =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
+  =from → max·0 ×2 | price ×2 | max#0:PAD
   =gutter → max·131 | max#1:min·172
   =here → left
   =hi → max#0:hi ×4 | max#1:p ×2 | quote.high24h
@@ -8423,17 +8435,15 @@ ui/desk/chart/stage.ts
   =jump → abs#0:far
   =k → max·0
   =key → feed.whole ×2
-  =kind → drag.to
   =last → stands ×2
   =lo → min#0:lo ×4 | min#1:p ×2 | quote.low24h
   =loose → drag.mark
-  =m → drag.mark | mark
+  =m → drag.mark
   =making → before ×2
   =manual → max#1:min·120 | min#1:dy
   =most → max·2 | max·4 | max#0:most | max#1:size
   =n → max·0
-  =name → market.sizeStep
-  =now → stands ×2 | min#0:to | quote.mark | drag.to | pencil.from | v
+  =now → stands ×2 | min#0:to | pencil.from | v
   =of → from
   =off → abs#0:value
   =on → picked
@@ -8461,7 +8471,6 @@ ui/desk/chart/stage.ts
   =top → min#0:yo | min#1:yc
   =tradedAt → stands
   =v → max·1e-9 | max#0:value
-  =val → value
   =value → drag.to | value
   =w → max·1
   =want → max#1:finest
@@ -8473,7 +8482,6 @@ ui/desk/chart/stage.ts
   New stop New take profit . → drag.mark
   New stop New take profit .value → drag.to
   New stop New take profit .y → drag.to
-  Stop · if hit .value → pickedStop
   reachOf() → far
 ui/desk/chart/steps.ts
   .h → max#0:h | max#1:open | max#2:close
@@ -13730,11 +13738,9 @@ ui/phone/study-stage.ts
   () near#1 → left ×2
   () values#0 → used
   () → picked | pointed | anchor
-  .from → p | value
-  .go → moved | to
+  .from → p
   .left → left
   .price → p
-  .to → value
   .value → price | pointed
   .x → max·0 ×2 | min#1:x
   .y → max·0 | min#1:y | max#0:top | pointed
@@ -16913,6 +16919,7 @@ ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/Replay.tsx → 0 | 2
 ui/desk/chart/Traded.tsx → 0 | 1
 ui/desk/chart/Typed.tsx → 0 | 1
+ui/desk/chart/by-market.ts → 2 | 0
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
 ui/desk/chart/city-sessions.ts → 0 | 1
@@ -16920,9 +16927,10 @@ ui/desk/chart/drawing.feature.ts → 0 | 1
 ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 9 | 1
+ui/desk/chart/money-hand.ts → 2 | 0
 ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/profile.ts → 2 | 0
-ui/desk/chart/stage.ts → 24 | 5
+ui/desk/chart/stage.ts → 20 | 5
 ui/desk/chart/studies.ts → 0 | 1
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 13 | 0
