@@ -1,4 +1,1 @@
-const b = buyer; await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(5000);
-await b.page.getByRole('button',{name:'Pay', exact:true}).first().click(); await b.page.waitForTimeout(6000); await b.snap('59-buyer-pay');
-print((await b.page.locator('body').innerText()).slice(-900));
-print((await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Opening|\$/.test(x)).slice(0,6));
+console.log("hello", page.url()); return 1;
