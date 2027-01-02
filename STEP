@@ -1,6 +1,10 @@
-const pg=t.page; const cv=pg.locator('.workArea .chart canvas').first(); const b=await cv.boundingBox();
+const pg=t.page; for(let i=0;i<3;i++)await pg.keyboard.press('Escape');
+const cv=pg.locator('.workArea .chart canvas').first(); const b=await cv.boundingBox();
 const draw=pg.locator('.workArea').getByRole('button',{name:'Draw',exact:true}).first();
-await draw.click({timeout:3000}); await pg.locator('button').filter({hasText:/^Text/}).last().click({timeout:3000});
-await pg.mouse.click(b.x+300,b.y+480); await pg.waitForTimeout(500);
-print(await pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+a.className+' '+a.getAttribute('aria-label')}));
-await pg.keyboard.type('breakout',{delay:30}); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500); print(await t.snap('tools-5'));
+await draw.click({timeout:3000}); await pg.waitForTimeout(300);
+const m=pg.locator('button').filter({hasText:/^Text/}); print(await m.count(), JSON.stringify(await m.evaluateAll(a=>a.map(x=>x.outerHTML.slice(0,200)))));
+await m.last().click({timeout:3000}); await pg.waitForTimeout(300);
+const cur=()=>pg.evaluate(()=>[...document.querySelectorAll('.workArea .chart')].map(x=>[x.style.cursor,...[...x.querySelectorAll('*')].filter(y=>y.style.cursor).map(y=>y.style.cursor)]));
+print(JSON.stringify(await cur())); print(await t.snap('tools-6'));
+await pg.mouse.move(b.x+300,b.y+480,{steps:3}); await pg.mouse.down(); await pg.waitForTimeout(80); await pg.mouse.up(); await pg.waitForTimeout(500);
+print(await pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+a.className+' '+(a.getAttribute('aria-label')||'').slice(0,30)})); print(await t.snap('tools-7'));
