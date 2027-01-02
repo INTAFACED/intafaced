@@ -3,6 +3,4 @@ globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name 
 globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-await text(p, 420); say('usdc', await usdc(addr));
-const pool = await rpc('txpool_content'); say(JSON.stringify(pool).slice(0, 500));
-for (let n = Number(await rpc('eth_blockNumber')), i = 0; i < 400; i++, n--) { const b = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), true]); for (const x of b?.transactions ?? []) if (x.from.startsWith('0xd24f49')) { const r = await rpc('eth_getTransactionReceipt', [x.hash]); say(n, x.nonce, x.input.slice(0, 10), r.status); } }
+await rpc('anvil_mine', ['0x20']); await kit.wait(15000); await text(p, 420); await rpc('anvil_mine', ['0x200']); await kit.wait(25000); await text(p, 420); await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000); await text(p, 600); await mm.t.snap('e5-stopped'); say('usdc', await usdc(addr));
