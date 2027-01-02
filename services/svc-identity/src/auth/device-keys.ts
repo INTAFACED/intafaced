@@ -9,6 +9,7 @@ import {
   type DeviceKeyView,
   type DeviceSignatureRefusal,
 } from '@intafaced/contracts/device-signature';
+import { assertFactorsMayChange } from './factor-gate.js';
 import { hybridFingerprintOf, verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession } from './live-device-key.js';
 import { SqlChallengeStore } from './webauthn.js';
@@ -99,6 +100,7 @@ export class DeviceKeys {
     const deviceTakingKey = async (tx: Queryable): Promise<string | null> => {
       const [user] = UserStatusRow.array().parse(await tx`SELECT status FROM users WHERE id = ${principal.userId} FOR UPDATE`);
       if (!user || user.status !== 'active') throw new DeviceKeyError('identity.device_not_trusted');
+      await assertFactorsMayChange(tx, principal.userId);
       const device = await trustedDeviceOfSession(tx, { userId: principal.userId, sessionId: principal.sid, now: this.now() });
       if (!device) throw new DeviceKeyError('identity.device_not_trusted');
       const [live] = FingerprintRow.array().parse(

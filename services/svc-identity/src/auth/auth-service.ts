@@ -2474,8 +2474,8 @@ export class AuthService {
     return accountHasSecondFactor(rows[0]);
   }
 
-  async assertNotSecurityLocked(userId: string): Promise<void> {
-    await assertNotSecurityLocked(this.sql, userId);
+  async assertFactorsMayChange(userId: string): Promise<void> {
+    await assertFactorsMayChange(this.sql, userId);
   }
 
   assertTotpSecretKeyConfigured(): void {
@@ -2722,7 +2722,7 @@ export class AuthService {
     const ended = await transaction(this.sql, async (tx) => {
       const rows = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-      await assertNotSecurityLocked(tx, userId);
+      await assertFactorsMayChange(tx, userId);
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
       if (next.length === creds.length) return null;

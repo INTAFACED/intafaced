@@ -438,7 +438,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       routes.push({ method, url: route.url, body: (route.schema as { body?: unknown } | undefined)?.body });
     }
   });
-  const refreshCookieOf = installRefreshCookieHooks(app);
+  const refreshCookieOf = installRefreshCookieHooks(app, { localStack: true });
   app.addHook('onRequest', (req, _reply, done) => {
     const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;

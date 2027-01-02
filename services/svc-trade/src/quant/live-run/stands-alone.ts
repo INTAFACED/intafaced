@@ -25,9 +25,9 @@ export function standsAlone(
   },
   there: OpenPosition | undefined,
 ): NonNullable<Opening['alone']> {
-  const farthest = (there?.stops ?? []).reduce((far, { trigger }) => {
-    if (!trigger) return far;
-    return compare(trigger.price, far) < 0 === (part.side === 'buy') ? trigger.price : far;
-  }, part.stop);
+  const farthest = (there?.stops ?? []).reduce(
+    (far, price) => (compare(price, far) < 0 === (part.side === 'buy') ? price : far),
+    part.stop,
+  );
   return { reference: part.reference, stop: farthest, forcedAt: forcedCloseAlone(market, { ...part, there: there?.position }) };
 }
