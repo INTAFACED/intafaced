@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from '../features/feature.mjs';
-import { brought, counts, picks } from './before.mjs';
+import { counts, judged, picks, table } from './before.mjs';
+import { replays } from './compare.mjs';
 
 const world = await load(process.cwd());
 const at = (...files) => picks(files, world);
@@ -45,13 +46,75 @@ test('most changes wait for nothing', async () => {
   assert.deepEqual(await at(...none), []);
 });
 
-const met = (rule, more) => ({ rule, games: 1, again: false, ...more });
-// Catches: a change stopped for what main does as well, or for one single sight.
-test('only what this change brought stops it', () => {
-  const twice = met('sentOnlyAfterYes', { games: 2 });
-  assert.deepEqual(brought([twice], []), [twice]);
-  assert.deepEqual(brought([met('sentOnlyAfterYes', { again: true })], [met('worthIsReal')]).length, 1);
-  assert.deepEqual(brought([twice], [met('sentOnlyAfterYes')]), []);
-  assert.deepEqual(brought([met('worthIsReal')], []), []);
-  assert.equal(counts(met('worthIsReal')), false);
+const click = (name) => ({ Click: { fingerprint: { accessible_name: name, tag: 'button' }, point: { x: 1, y: 2 } } });
+const list = [click('Close BTC'), click('Confirm close 0.02 BTC')];
+const example = { rule: 'sentOnlyAfterYes', list, names: ['sell # BTC left without a press'], start: 'day' };
+const met = (more) => ({ rule: example.rule, name: 'An order left', games: 1, again: true, private: true, example, steps: [], ...more });
+/** What becomes of a fault when main answers so, game by game. */
+async function against(runs, fault = met(), onMain = []) {
+  const left = [...runs];
+  const compared = await replays(
+    [example],
+    async () => left.shift()(),
+    () => left.length > 0,
+  );
+  return judged([fault], compared, onMain)[0];
+}
+const broke =
+  (names, made = list) =>
+  () => ({ names, made, ended: false });
+const held =
+  (made = list) =>
+  () => ({ names: [], made, ended: true });
+const fails = () => {
+  throw new Error('the world failed: sell 0.02 BTC');
+};
+
+// Catches: a change stopped for what main does as well, because main's random games missed it.
+test('a fault that main has at the same presses stops nobody, even if it takes a second game', async () => {
+  const one = await against([held(), broke(example.names, [list[0], click('Confirm close 0.03 BTC')])]);
+  assert.deepEqual([one.how, one.stops], ['same', false]);
+});
+// Catches: a fault let in because main's own games broke the same rule at something else.
+test('a fault that the same presses do not bring on main stops the change, whatever else main met', async () => {
+  const one = await against([held(), held(), held()], met(), [met({ example: null })]);
+  assert.deepEqual([one.how, one.stops], ['held', true]);
+  assert.match(one.why, /played there 3 times.*may be something else/);
+});
+test('the same rule broken in another way is another fault', async () => {
+  const other = ['buy # ETH left without a press'];
+  assert.deepEqual([(await against([broke(other)])).how, (await against([broke(other)])).stops], ['other', true]);
+  // Two of the change's games met the other one, and the example shows only the first.
+  const fault = met({ games: 3, names: [example.names, other, other] });
+  assert.equal((await against([broke(example.names)], fault)).how, 'more');
+  assert.equal((await against([broke(example.names)], met({ names: [example.names, other] }))).how, 'same');
+});
+// Catches: "main is fine", or "main does it too", said of a game that never got there.
+test('what could not be compared says so and stays red', async () => {
+  const cut = () => ({ names: [], made: list, ended: false });
+  for (const [runs, how] of [
+    [[fails], 'failed'],
+    [[held([list[0]])], 'astray'],
+    [[broke(example.names, [list[0]])], 'astray'],
+    [[cut], 'astray'],
+    [[], 'no time'],
+  ]) {
+    const one = await against(runs);
+    assert.deepEqual([one.how, one.stops], [how, true]);
+    assert.match(one.why, /NOT COMPARED/);
+  }
+  const never = met({ again: false, games: 2, example: null });
+  assert.deepEqual([judged([never], [], [never])[0].how, judged([never], [], [never])[0].stops], ['none', true]);
+  assert.equal(judged([met()], [], [])[0].stops, true);
+});
+test('one single sight stops nobody', () => {
+  const once = met({ again: false, example: null });
+  assert.equal(counts(once), false);
+  assert.equal(judged([once], [], [])[0].stops, false);
+});
+// Catches: a rule, an amount or a press near money on a public page.
+test('the table says of what is near money only that it is there', async () => {
+  const said = table([await against([fails]), await against([broke(example.names)])]);
+  assert.match(said, /Something near money .* NOT COMPARED.* yes \|\n\| Something near money .* no \|/);
+  assert.doesNotMatch(said, /An order left|sell|BTC|sentOnlyAfterYes/);
 });

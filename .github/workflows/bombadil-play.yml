@@ -147,11 +147,13 @@ jobs:
         run: |
           node tooling/scripts/local-test-stack.mjs start --no-admin
           node tooling/scripts/local-test-gates.mjs apply
+      # First what the change met, press by press, and then games of its own.
       - name: Play main
         if: steps.met.outputs.met == 'true'
         continue-on-error: true
         env:
           BOMBADIL_MINUTES: '4'
+          BOMBADIL_EXAMPLES: ${{ runner.temp }}/hunt-of-the-change
           BOMBADIL_ROW: ${{ matrix.on }}
         uses: ./tooling/walk
       - name: What this change brought
