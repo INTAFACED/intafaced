@@ -1,7 +1,8 @@
 const s = Date.now();
-let how='name';
-try { await me.page.getByRole('button', { name: 'Shares', exact: true }).click({ timeout: 2000 }); } catch { how='mouse'; await me.page.mouse.click(142, 303); }
+await me.page.mouse.click(120, 617);
 await me.page.waitForTimeout(700);
 const c = Date.now()-s;
-await me.snap('05');
-return [how,c];
+await me.snap('06');
+await me.page.waitForTimeout(2000);
+await me.snap('06b');
+return c;
