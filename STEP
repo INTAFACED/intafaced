@@ -1,0 +1,5 @@
+globalThis.mm = await kit.metamask();
+await mm.t.page.goto('/');
+await kit.wait(5000);
+print(await mm.t.snap('a'));
+print((await mm.t.page.locator('body').innerText()).slice(0,1500));
