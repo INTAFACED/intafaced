@@ -42,11 +42,11 @@ const row =
   };
 
 export default {
-  'Fair weather': row('fair'),
-  Storm: row('storm'),
-  'Two devices': row('two devices'),
+  Desk: row('all'),
+  'Phone in fair weather': row('fair', PHONE),
   Phone: row('all', PHONE),
   'Money rooms': row('money', MONEY),
+  'Money on the phone': row('money', { ...MONEY, ...PHONE }),
   'Two people': row('two people', TWO),
   'Two people on the phone': row('two people', { ...PHONE, ...TWO }),
 };
