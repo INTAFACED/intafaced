@@ -1,9 +1,5 @@
-const ask = async (q, name) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(1800); await t.snap(name); const x = (await page.locator('body').innerText()).match(/[^\n]*(yesterday|UTC|Day limit|until)[^\n]*/gi); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); return x; };
-await t.go('/home');
-return {
- one: await ask("alert me if BTC breaks yesterday's high", '14-alert-one'),
- curly: await ask("alert me if BTC breaks yesterday’s high", '15-alert-curly'),
- morning: await ask("set up my morning: alert me if BTC breaks yesterday's high", '16-alert-morning'),
- two: await ask("alert me if BTC breaks yesterday's high, no trades before 9", '17-alert-two'),
- limit: await ask("block trading after I lose $400 today", '18-daylimit'),
-};
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type("set up my morning: alert me if BTC breaks yesterday's high"); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+await t.snap('19-morning-page');
+return (await page.locator('body').innerText()).match(/[^\n]*(yesterday|UTC)[^\n]*/gi);
