@@ -1,17 +1,17 @@
-const warung = '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934';
-const out = {};
-for (const size of ['laptop', 'phone']) {
-  const p = size === 'laptop' ? t : await open('phone'); const pg = p.page;
-  await pg.reload(); await pg.waitForTimeout(4000);
-  await p.go('/my/pay'); await pg.waitForTimeout(3000);
-  await pg.getByRole('textbox', { name: 'Pay to' }).fill(warung);
-  await pg.waitForTimeout(5000);
-  const boxes = await pg.getByRole('textbox').evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.labels?.[0]?.textContent || x.placeholder));
-  const amount = pg.getByRole('textbox', { name: /Amount|Rp|bill|much/i }).last();
-  await amount.fill('60000000').catch(e => (out[size+'err'] = e.message.slice(0,150) + JSON.stringify(boxes)));
-  await pg.waitForTimeout(6000);
-  const b = await pg.locator('body').innerText();
-  await p.snap('shop-big');
-  out[size] = b.slice(b.indexOf('Warung'), b.indexOf('Warung') + 700).replace(/\n+/g,' | ');
-}
-return out;
+const pg = page;
+await pg.reload(); await pg.waitForTimeout(4000);
+await t.go('/my/pay'); await pg.waitForTimeout(3000);
+await pg.getByRole('textbox', { name: 'Pay to' }).fill('00020101021251440014ID.CO.QRIS.WWW0215ID00000000000010303UMI5204581453033605405450005802ID5919Simulated Kopi Satu6007Jakarta62140110T86607791963046215');
+await pg.waitForTimeout(6000);
+let b = await pg.locator('body').innerText();
+const ask = b.slice(b.indexOf('Kopi Satu'), b.indexOf('Kopi Satu') + 500).replace(/\n+/g,' | ');
+await t.snap('shop-review');
+const btn = pg.getByRole('button', { name: /^Hold to pay/ });
+await btn.hover(); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
+await pg.waitForTimeout(25000);
+b = await pg.locator('body').innerText();
+await t.snap('shop-paid');
+const after = b.slice(b.indexOf('Kopi Satu') - 200, b.indexOf('Kopi Satu') + 600).replace(/\n+/g,' | ');
+await t.go('/money'); await pg.waitForTimeout(4000);
+b = await pg.locator('body').innerText();
+return { ask, after, money: b.slice(b.indexOf('You can spend'), b.indexOf('You can spend') + 120) };
