@@ -1,1 +1,1 @@
-globalThis.GIVE=async(p,rp)=>{await p.getByRole('button',{name:/^Give money back/}).first().click(); await p.waitForTimeout(1200); await p.getByLabel(/Give back in rupiah/).fill(String(rp)); await p.waitForTimeout(700); await HO(p,/^Hold to give back/,2100); await UN(p,/given back ·/,15); return now()+' '+(await S(p,330,60));}; 
+const c=await sellR(K,55500,'Lunch C'); print(await PAYC(E,c)); print(await GIVE(K,18500)); 
