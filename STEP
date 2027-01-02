@@ -1,10 +1,7 @@
-const p = await home('phone');
-await p.page.getByRole('button', {name:'Sell', exact:true}).last().click(); await p.page.waitForTimeout(5000);
+const p = await open('phone');
+await p.go('/money').catch(()=>{}); await p.page.waitForTimeout(2000);
+await p.page.getByRole('button', {name:'Home'}).or(p.page.getByRole('tab',{name:'Home'})).first().click(); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', {name:'Sell', exact:true}).first().click(); await p.page.waitForTimeout(5000);
 await p.snap('sell-phone-1');
-const all = p.page.getByRole('button', {name:/^All( of it)?$/}).last();
-await all.click(); await p.page.waitForTimeout(3000);
-await p.snap('sell-phone-2');
-const rv = p.page.getByRole('button', {name:/^Review/}).last();
-print('review disabled', await rv.isDisabled()); await rv.click(); await p.page.waitForTimeout(4000);
-await p.snap('sell-phone-3');
-print((await p.page.getByRole('dialog').last().innerText()).slice(-1100));
+print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)+(e.disabled?' (off)':'')))).join(' | ').slice(-500));
+print((await p.page.locator('body').innerText()).match(/[\s\S]{200}free to sell[\s\S]{200}/)?.[0]);
