@@ -747,8 +747,8 @@ const payFromTo = (where: 'wallet' | 'trading') => ({
   k: 'suremoney',
   draft: { do: 'send', asset: 'USDC', amount: '200', from: where, to: SOMEBODY },
 });
-// Catches: one way into a payment that stops, or takes the money from another place than the others do. It was repaired five times, each time for the one
-// screen that still lacked it (2 Jan 2027, #23632, #23640, #23647, #23666, #23686).
+// Catches: one way into a payment that stops, or takes the money from another place than the others do. It was repaired four times, each time for the
+// screens that still lacked it (2 Jan 2027, #23632: #23640, #23647, #23666, #23686).
 test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; brings?: unknown; says?: string }]>([
   [
     'the wallet has enough',
