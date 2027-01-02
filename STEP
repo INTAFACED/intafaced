@@ -1,10 +1,4 @@
-const out=[];
-const ph=await kit.sameAt('phone', o, o.who, {shotName:(x)=>`older-phone-${x}.webp`}); globalThis.oph=ph;
-const q=ph.page; const U=(s)=>new URL(s,q.url()).href;
-await q.goto(U('/my/card')); await q.waitForTimeout(8000); await ph.snap('card-wallet');
-out.push((await q.locator('body').innerText()).slice(0,700));
-await q.getByRole('button',{name:/6646/}).click(); await q.waitForTimeout(4000); await ph.snap('card-oldopen');
-out.push((await q.locator('body').innerText()).slice(0,300));
-await q.goto(U('/my/pay')); await q.waitForTimeout(8000); await ph.snap('pay-wallet');
-out.push((await q.locator('body').innerText()).slice(-600));
-return out.join('\n====\n');
+const p=page; const U=(s)=>new URL(s,p.url()).href;
+await p.goto(U('/my/pay')); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/Take a payment/}).click(); await p.waitForTimeout(5000); await t.snap('shop-1');
+return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,1500)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
