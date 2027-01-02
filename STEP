@@ -1,7 +1,4 @@
-globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(); await me.snap(name); const d = me.page.getByRole('dialog').filter({visible:true}).last(); print('##', name, at(), me.page.url().replace(kit.PUBLIC,'')); print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,n)); print('PRESS', (await kit.pressable(me.page)).slice(0,900)); };
-globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
-globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
-await tap(b(/^Create an account/)); await say('05-account');
-await tap(b(/^Review/)); await say('06-review');
-const h = b(/^Hold to|^Confirm/); print('HOLD', await h.innerText().catch(e=>String(e).slice(0,100)));
-await h.click({delay:1300}); await kit.wait(2500); await say('07-bought',2500);
+me.page.setDefaultTimeout(8000);
+await tap(b(/^Allow trading/)); await say('08-allowed', 1500);
+const h = b(/^Hold to/); print('HOLD', await h.innerText());
+await h.click({delay:1300}); await kit.wait(2000); await say('09-bought',2500);
