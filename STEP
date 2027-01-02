@@ -1,10 +1,12 @@
-globalThis.before = kit.phone().length;
-await page.goto('/my/limits'); await page.waitForTimeout(4000);
-const lm = page.locator('.lm');
-await lm.getByText('$5,000, the most').click(); await page.waitForTimeout(500);
-print((await lm.locator('.lm-set').innerText()));
-await lm.getByRole('button', { name: /^Raise to/ }).click(); await page.waitForTimeout(7000);
-print('after: ' + (await lm.locator('.lm-set').innerText())); await t.snap('raise-asked');
-print(JSON.stringify(kit.phone().slice(globalThis.before), null, 1));
-const tg = page.context().pages().find((p) => p.url().includes('practice_bot')); await tg.reload(); print('chat: ' + (await tg.locator('body').innerText()).slice(-700)); await tg.screenshot({ path: '/tmp/x.png' }).catch(() => {});
-await page.waitForTimeout(500);
+const lm = page.locator('.lm'); const tg = page.context().pages().find((p) => p.url().includes('practice_bot'));
+// take it back from the page the notice opens
+await lm.getByRole('button', { name: 'Keep $1,000' }).click(); await page.waitForTimeout(3000);
+print('kept: ' + (await lm.locator('.lm-set').innerText()).slice(0, 200).replace(/\n/g, ' · ') + ' | now: ' + (await lm.locator('.lm-now').innerText()).replace(/\n/g, ' · '));
+// lower: at once
+await lm.getByText('$250', { exact: true }).click(); await lm.getByRole('button', { name: /^\$250 a day/ }).click(); await page.waitForTimeout(3000);
+print('lower: ' + (await lm.locator('.lm-now').innerText()).replace(/\n/g, ' · ')); await t.snap('lowered');
+// back to what everybody has is a raise again: it waits
+await lm.getByText('$5,000, the most', { exact: true }).click(); await lm.getByRole('button', { name: /^Raise to/ }).click(); await page.waitForTimeout(6000);
+print('raised again: ' + (await lm.locator('.lm-set').innerText()).slice(0, 80).replace(/\n/g, ' · ') + ' | now ' + (await lm.locator('.lm-now').innerText()).replace(/\n/g, ' · '));
+print('notices on the phone: ' + kit.phone().slice(globalThis.before).map((p) => p.quiet?.body ?? p.body).join(' || '));
+await tg.reload(); await tg.setViewportSize({ width: 520, height: 900 }); print('chat notices: ' + (await tg.locator('body').innerText()).split('Your limit for a day goes up').length);
