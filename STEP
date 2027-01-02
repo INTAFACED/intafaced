@@ -1,5 +1,5 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
-print(await t.close('ETH').catch(e=>String(e).slice(0,300)));
-print(await t.long('BTC', 30000, { leverage: 5, stop: 10 }).catch(e=>String(e).slice(0,300)));
-await t.go('/money'); await page.waitForTimeout(2000);
-print((await kit.pressable(page)).slice(0,2500));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(3000);
+await page.getByRole('button', {name:'Savings'}).click(); await page.waitForTimeout(6000); await t.snap('sav');
+print((await page.locator('main').last().innerText()).slice(0,600));
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(3000);
+print(await t.long('BTC', 30000, { leverage: 5, stop: 43000 }).catch(e=>String(e).slice(0,300)));
