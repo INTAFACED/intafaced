@@ -1,9 +1,5 @@
-globalThis.say = print; const p = mm.t.page; globalThis.end = async (n = 420) => say((await kit.squash(p.locator('body'))).slice(55, 55 + n));
-await p.getByRole('button', { name: 'Connect again' }).last().click(); await kit.wait(1200); await end(200); await mm.t.snap('3-waits');
-await yesAll('again'); await end(560); await mm.t.snap('4-back');
-await hold(p, /Hold to pay/); await kit.wait(1200); await end(560); await mm.t.snap('5-asking');
-await yesAll('pay'); await kit.wait(4000); await end(300);
-print('--- 2: ours');
-await to(15); await cut(); await kit.wait(3000);
-await p.getByRole('button', { name: 'Pay from your INTAFACED wallet' }).last().click(); await kit.wait(5000); await end(560); await mm.t.snap('6-ours');
+globalThis.say = print; const p = mm.t.page;
+await p.getByRole('button', { name: /Open a new review/ }).last().click(); await kit.wait(4000); await end(400);
 await hold(p, /Hold to pay/); await kit.wait(9000); await end(300); await yesAll('unexpected');
+print('--- 3: timeout'); await wal(/MetaMask/); await yesAll('mm');
+await to(10); await hold(p, /Hold to pay/); await kit.wait(125000); await end(600); await mm.t.snap('7-late');
