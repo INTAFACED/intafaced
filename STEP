@@ -1,4 +1,3 @@
-await page.locator('[role=option]:visible').filter({hasText:'Ethereum'}).first().click(); await page.waitForTimeout(2500);
-print((await kit.pressable(page)).slice(0,900));
-await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(2000);
-await t.snap('m-phone-sheet'); print((await kit.pressable(page)).slice(0,1200));
+await t.go('/home'); await page.waitForTimeout(1500);
+await t.ask('long ETH risk $100 stop 1494.5'); await page.waitForTimeout(2500);
+await t.snap('m-phone-ask'); print((await kit.squash(page.locator('body'))).slice(0,900)); print((await kit.pressable(page)).slice(0,900));
