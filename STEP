@@ -1,2 +1,3 @@
 const p = page; await p.getByRole('button', {name:'Close', exact:true}).first().click(); await p.waitForTimeout(1500);
-const f = p.getByRole('combobox', {name:'Search or say what to do'}); await f.fill('buy eth 100 from my wallet at 1400'); await p.waitForTimeout(2000); print((await p.getByRole('option').allInnerTexts()).slice(0,3).join(' | ').replace(/\n/g,' ').slice(0,300)); await f.press('Enter'); await p.waitForTimeout(5000); await t.snap('frozen-new'); print((await kit.pressable(p)).slice(0,700));
+await p.getByRole('button', {name:/Buy ETH for \$100/}).click(); await p.waitForTimeout(5000); await t.snap('frozen-order');
+await p.getByRole('button', {name:'Cancel order'}).click(); await p.waitForTimeout(15000); await t.snap('frozen-cancel'); print((await kit.pressable(p)).slice(0,700)); 
