@@ -1,5 +1,9 @@
-const out={};
-await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws(8); await t.snap('l-weekly-review');
-const d=page.getByRole('dialog'); out.d=(await d.count())? (await d.first().innerText()).slice(0,900) : (await page.locator('body').innerText()).slice(0,900);
-out.btns=(await d.getByRole('button').allInnerTexts()).slice(0,10);
+const out={reqs:[]};
+const on=r=>{ if(r.method()!=='GET') out.reqs.push(r.method()+' '+new URL(r.url()).pathname); };
+page.on('request',on);
+globalThis.hold = async (p, name='Hold to pay') => { const b=p.getByRole('button',{name}); const bb=await b.first().boundingBox(); await p.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await p.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await p.mouse.up(); };
+await globalThis.hold(page); await t.draws(20); page.off('request',on);
+await t.snap('l-weekly-sent');
+const s=await page.locator('body').innerText(); const i=s.indexOf('Pay\nAsk\nSplit'); out.after=s.slice(i,i+800); out.spend=s.slice(s.indexOf('You can spend'),s.indexOf('You can spend')+120);
+out.reqs=out.reqs.slice(0,40);
 return out;
