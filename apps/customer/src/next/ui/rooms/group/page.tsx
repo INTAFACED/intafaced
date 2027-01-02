@@ -306,7 +306,7 @@ export function Picture({ of }: { of: GroupDesk }): JSX.Element {
       <div className="gp-desk" role="img" aria-label={`How the desk ${of.name} looks`} style={{ aspectRatio: `${room.w} / ${room.h}` }}>
         {pictureOf(of, room, kinds).map(({ key, x, y, w, h, name, more }) => (
           <i key={key} style={{ insetInlineStart: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
-            <span>{h < 4 ? null : `${name}${more ? ` +${more}` : ''}`}</span>
+            <span>{h < 4 ? null : [name, more ? <b key="more"> +{more}</b> : null]}</span>
           </i>
         ))}
       </div>
@@ -520,7 +520,8 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
               <li key={`${one.market}${one.openedAt}${one.closedAt}`}>
                 <b>{coin(one.market)}</b>
                 <small>
-                  {capital(one.side)}, {day(Date.parse(one.closedAt))} {hour(Date.parse(one.closedAt))}
+                  {capital(one.side)},{' '}
+                  <time dateTime={one.closedAt}>{`${day(Date.parse(one.closedAt))}, ${hour(Date.parse(one.closedAt))}`}</time>
                 </small>
                 <span className={tone(one.net)}>{one.net === null ? 'Unknown' : signed(one.net)}</span>
               </li>

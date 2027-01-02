@@ -26,6 +26,11 @@ export default {
   'Markets to add': 'Mercados para añadir',
   'No other market by this name.': 'No hay otro mercado con este nombre.',
   // ---- scans
+  'button: Share': 'Compartir',
+  'vs BTC {span} ≥{n}': 'vs BTC {span} ≥{n}',
+  'vs BTC {span} ≤{n}': 'vs BTC {span} ≤{n}',
+  '24h range ≥{n}': 'Rango 24h ≥{n}',
+  '24h range ≤{n}': 'Rango 24h ≤{n}',
   'In your scans': 'En tus escaneos',
   'Copy {name}': 'Copiar {name}',
   'Share {name}': 'Compartir {name}',

@@ -265,6 +265,9 @@
         color: transparent;
       }
     }
+    & b {
+      font-weight: inherit;
+    }
     & > span {
       display: block;
       width: 100%;
