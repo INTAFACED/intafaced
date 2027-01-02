@@ -1,10 +1,20 @@
-const url = page.url();
-const w2 = await t.ctx.newPage(); await w2.goto(url); 
-for (const w of [page,w2]) { const b=w.getByRole('button',{name:'Walk away',exact:true}).first(); await b.waitFor({timeout:20000}); await b.click(); await w.getByRole('button',{name:/^Set 1 stop loss/}).waitFor({timeout:20000}); }
-const sends=[]; for (const w of [page,w2]) w.on('request',r=>{ if(/venue\/submit/.test(r.url())) sends.push((w===page?'A ':'B ')+(r.postData()||'').slice(14,60).replace(/0x[0-9a-f]+/g,'w')); });
-await Promise.all([page,w2].map(w=>w.getByRole('button',{name:/^Set 1 stop loss/}).click({timeout:9000}).catch(e=>print('click '+e.message.slice(0,100)))));
-await page.waitForTimeout(9000);
-for (const w of [page,w2]) print('---', (await w.locator('.receipt').first().innerText().catch(async()=>'none: '+(await w.locator('body').innerText()).match(/Before you walk[\s\S]{0,700}/)?.[0])).replace(/\n+/g,' | ').slice(0,1100));
-print(sends.join('\n'));
+await page.keyboard.press('Enter');
+await t.long('SOL', 800, {limit:145, stop:false});
+// Close all with the tick, and the order fills just before its cancel arrives
+await page.getByRole('button',{name:'Close all',exact:true}).first().click();
+await page.waitForTimeout(3500);
+await t.snap('closeall-review');
+const tick = page.getByRole('checkbox',{name:/Also cancel/}); print('tick', await tick.count());
+await tick.click(); await page.waitForTimeout(3000);
+await t.snap('closeall-ticked');
+print((await page.locator('.review, [role=dialog]').last().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,900));
+const cdp = await t.ctx.newCDPSession(page); let held=0;
+cdp.on('Fetch.requestPaused', async ({requestId, request}) => { if (!held && /cancel/.test((request.postData||'').slice(0,80))) { held++; await kit.price('SOL',144); await new Promise(r=>setTimeout(r,1500)); } await cdp.send('Fetch.continueRequest',{requestId}).catch(()=>{}); });
+await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*/api/v1/venue/submit*',requestStage:'Request'}]});
+const go = page.locator('.confirmFoot button, .review button').filter({hasText:/Close|Confirm/}).last(); print('press', await go.innerText());
+await go.click();
+await page.waitForTimeout(10000);
+await t.snap('closeall-receipt');
+print((await page.locator('.receipt').innerText().catch(()=>'no receipt')).replace(/\n+/g,' | '), 'held', held);
+await cdp.detach();
 print(await t.book());
-await w2.close();
