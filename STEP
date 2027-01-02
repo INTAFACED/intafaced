@@ -1,6 +1,0 @@
-const out = [], B = async (m) => (await m.page.locator('.first-stop').allInnerTexts()).join(' | ');
-await P.page.getByRole('button', { name: 'Buy', exact: true }).first().click({ timeout: 6000 }).catch((e) => out.push(String(e).slice(0, 120)));
-await P.page.waitForTimeout(1500); await P.snap('04'); out.push('P ' + P.page.url(), await B(P));
-await L.page.getByRole('button', { name: /^Buy/ }).last().click({ timeout: 6000 }).catch((e) => out.push(String(e).slice(0, 120)));
-await L.page.waitForTimeout(1800); await L.snap('04'); out.push('L ' + L.page.url(), await B(L));
-return out.join('\n');
