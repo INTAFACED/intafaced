@@ -1,11 +1,8 @@
-await globalThis.mm.t.ctx.close();
-const mm = globalThis.mm = await kit.metamask(); const p=mm.t.page;
-await kit.signUp(mm.t, kit.freshTester()); await mm.t.go('/home'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Your account',exact:true}).click(); await p.waitForTimeout(2500);
-await p.getByRole('button',{name:/^Your wallet .*Open$/}).click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'MetaMask Connect'}).click(); await p.waitForTimeout(3000);
-for (let i=0;i<4;i++){ const q=await mm.asks(); print('ask',i,q&&q.slice(0,80)); if(!q) break; if(/Add Base Sepolia/.test(q)) await mm.no(); else await mm.yes(); await p.bringToFront(); await p.waitForTimeout(3000); }
-await p.waitForTimeout(3000); print('card', (await kit.squash(p.locator('[role=dialog]:visible, dialog[open]').last())).slice(0,400));
-await mm.t.go('/home'); await p.waitForTimeout(4000);
-print('chain', await p.evaluate(()=>window.ethereum.request({method:'eth_chainId'})));
-print('HOME', (await kit.squash(p.locator('body'))).slice(0,500));
+const mm = globalThis.mm, p=mm.t.page;
+const chain=()=>p.evaluate(()=>window.ethereum.request({method:'eth_chainId'}));
+const home=async()=>(await kit.squash(p.locator('body'))).match(/(What could be read|Everything you have).{0,300}/)?.[0];
+await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
+for (let i=0;i<5;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,120)); if(!q) break;
+  if (/Add Base Sepolia|^Switch/.test(q)) { await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break; }
+  await mm.yes(); await p.bringToFront(); await p.waitForTimeout(4000); }
+print('chain', await chain()); await mm.t.snap('m-mm-net-no'); print('HOME', await home());
