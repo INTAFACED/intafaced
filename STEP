@@ -1,5 +1,4 @@
-await t.go('/money');
-await page.getByRole('tab',{name:'People'}).click();
-await page.getByRole('button',{name:'By link'}).click(); await page.waitForTimeout(800);
-await page.getByRole('textbox',{name:/Amount|They get/}).first().fill('20').catch(async e=>{print(e.message.slice(0,200))});
-await t.snap('a-link-form'); print(JSON.stringify(await kit.pressable(page)).slice(-1200));
+await page.getByRole('textbox',{name:'In the link $'}).fill('20');
+await page.getByRole('textbox',{name:'For'}).fill('Lunch'); await page.waitForTimeout(800);
+await t.snap('a-link-20'); print(JSON.stringify(await kit.pressable(page)).slice(-300));
+print((await page.locator('body').innerText()).split('People').pop().slice(0,600));
