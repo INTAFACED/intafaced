@@ -1,11 +1,6 @@
-const pg = ph.page;
-await prooms(/^Card/); const f = pg.getByPlaceholder('Per purchase · $').or(pg.getByLabel(/Per purchase/)).first(); await f.fill('40'); await pg.getByPlaceholder('Per day · $').or(pg.getByLabel(/Per day/)).first().fill('60'); await pg.getByRole('button',{name:'Save limits'}).click(); await pg.waitForTimeout(14000); await ph.snap('card-limits-saved');
-const a=(await pg.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | ');
-const out=[a];
-// codes
-for (const k of ['sg','two']) { await prooms(/^Pay Pay people/); await pg.getByPlaceholder('Name, shop, address or link').fill(globalThis.codes[k]); await pg.waitForTimeout(1200); await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000); await ph.snap('code-'+k); out.push((await pg.locator('body').innerText()).slice(0,450).replace(/\n+/g,' | ')); }
-await prooms(/^Pay Pay people/); await pg.getByPlaceholder('Name, shop, address or link').fill(globalThis.epc.replace(/\n/g,'\n')); await pg.waitForTimeout(800);
-const line=pg.getByPlaceholder('Name, shop, address or link'); 
-await line.fill(''); await line.click(); await pg.evaluate(([v])=>{const el=document.activeElement; const d=new DataTransfer(); d.setData('text/plain',v); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));},[globalThis.epc]); await pg.waitForTimeout(1200); await pg.keyboard.press('Enter'); await pg.waitForTimeout(3500); await ph.snap('invoice');
+const pg = ph.page; const out=[];
+const line=()=>pg.getByRole('textbox',{name:'Pay to'});
+for (const k of ['sg','two']) { await prooms(/^Pay Pay people/); await line().fill(globalThis.codes[k]); await pg.waitForTimeout(1200); await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000); await ph.snap('code-'+k); out.push((await pg.locator('body').innerText()).slice(0,450).replace(/\n+/g,' | ')); }
+await prooms(/^Pay Pay people/); await line().click(); await pg.evaluate(([v])=>{const el=document.activeElement; const d=new DataTransfer(); d.setData('text/plain',v); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));},[globalThis.epc]); await pg.waitForTimeout(1500); await pg.keyboard.press('Enter').catch(()=>{}); await pg.waitForTimeout(3500); await ph.snap('invoice');
 out.push(pg.url().replace('https://app.local-test.invalid','')+' '+(await pg.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.value.slice(0,50)))).join(' / '));
 return out.join('\n---\n');
