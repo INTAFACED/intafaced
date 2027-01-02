@@ -114,6 +114,7 @@ test('try a types an amount many times', async ({ page }) => {
           try {
             broke.length = 0;
             await coin(page);
+            // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the trial needs a random moment after the load
             await page.evaluate((ms) => new Promise((done) => setTimeout(done, ms)), Math.random() * 5000);
             const first = [
               ['Sell', /^You sell/, '0.001'],
