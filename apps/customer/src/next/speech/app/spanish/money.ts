@@ -1155,8 +1155,15 @@ export default {
   '{cash} paid · {cash2} open': '{cash} pagadas · {cash2} abiertas',
   '{cash} is still missing.': 'Aún falta {cash}.',
   '{cash} missing. Since {clock}: you gave back {cash2}.': 'Faltan {cash}. Desde las {clock}: devolviste {cash2}.',
-  '{cash} on its way back. No response yet, so don’t give it back another way.':
-    '{cash} en camino de vuelta. Aún sin respuesta, así que no las devuelvas de otra forma.',
+  '{cash} is on its way to the guest. Usually there within a minute.': '{cash} en camino a tu cliente. Suele llegar en un minuto.',
+  '{cash} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+    '{cash} en camino a tu cliente, pero tarda más de lo normal. Llega solo, así que no lo devuelvas de otra forma.',
+  'Giving back {cash}. No response yet, so don’t give it back another way.':
+    'Devolviendo {cash}. Aún sin respuesta, así que no lo devuelvas de otra forma.',
+  'This reached the shop after you paid another way. {cash} is on its way to your wallet.':
+    'Esto llegó a la tienda después de que pagaras de otra forma. {cash} en camino a tu billetera.',
+  'This reached the shop after you paid another way. {cash} is on its way to your Spending.':
+    'Esto llegó a la tienda después de que pagaras de otra forma. {cash} en camino a tu Spending.',
   '{cash} of yours is at the payment partner. Nothing has been paid out.':
     '{cash} tuyas están en el socio de pagos. Aún no se ha pagado nada.',
   '{cash} · {n} sales': '{cash} · {n} ventas',
