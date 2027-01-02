@@ -19,7 +19,7 @@ const now = (p: Plug): ByHand => {
   return (one && val(one.read())) ?? NONE;
 };
 export function countHand(p: Plug, d: Draft, out: Outcome): void {
-  if (out.result !== 'accepted' || (d.do !== 'open' && d.do !== 'close')) return;
+  if (out.result !== 'accepted' || (d.do !== 'open' && d.do !== 'close' && d.do !== 'ladder')) return;
   const was = now(p);
   // Nothing is asked of the count past that, and nothing that is kept is written for nothing.
   if (was.sent < ENOUGH) shelf(p)?.set({ ...was, sent: was.sent + 1 });
@@ -40,7 +40,7 @@ export function goesSmall(p: Plug, d: Draft, out: Outcome): boolean {
   if (!sentOf(p).stand()) return false;
   if (d.do === 'close all' || d.do === 'protect all' || d.do === 'withdraw') return false;
   if (out.result === 'refused') return !LATE.has(out.code) && !val(p.who.read())?.next;
-  return out.result === 'unanswered' || d.do !== 'open' || !isFirst(p, out);
+  return out.result === 'unanswered' || (d.do !== 'open' && d.do !== 'ladder') || !isFirst(p, out);
 }
 /** An order that has left needs nobody at its review any more. So long its answer may still come there, because most are faster. */
 export const ANSWERS_MS = 1_000;

@@ -58,27 +58,34 @@ function stopFacts({ d, pos, status, checked, parted, reads, over, waiting, noth
   if (reads) return [...whole, said('SL checking…')];
   return [...whole, said(status?.status ?? 'SL unconfirmed', 'warn')];
 }
+/** What filled is open, and the stop that was asked for isn't there or isn't where it was asked for. Nothing matters more. */
+function stopMissing(
+  { pos, status, asked, missing, reads, covers, over, ended }: Done,
+  market: string,
+  did: string,
+  part: boolean,
+): Line | null {
+  if (!missing || reads || !asked) return null;
+  const b = base(market);
+  if (!pos)
+    return over || ended
+      ? null
+      : { is: 'bad', rank: NO_STOP, head: `${b} stop loss unconfirmed`, facts: [said(did), said('Positions can’t be read right now.')] };
+  if (!covers && !over && !ended) {
+    const how = status?.none
+      ? `${b} has no stop loss`
+      : status?.uncovered
+        ? `${units(status.uncovered)} of ${units(pos.size)} ${b} has no stop loss`
+        : `${b} stop loss: ${(status?.status ?? 'unconfirmed').toLowerCase()}`;
+    return { ...noStop(market, asked, [said(did), said(`${units(pos.size)} ${pos.side} open`)], how), part };
+  }
+  // It is covered, and not where they asked: another stop stood there already.
+  return covers && status?.trigger && cmp(status.trigger, asked) !== 0
+    ? noStop(market, asked, [said(did)], `${b} stop loss stands at ${price(status.trigger)}, not at ${price(asked)}`)
+    : null;
+}
 function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undefined): Line {
-  const {
-      d,
-      out,
-      pos,
-      status,
-      asked,
-      made,
-      filled,
-      requested,
-      partial,
-      rest,
-      reads,
-      missing,
-      covers,
-      over,
-      ended,
-      nothing,
-      became,
-      waitingStop,
-    } = j,
+  const { d, out, pos, status, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
     { early, orders, title } = j;
   if (d.do !== 'open' && d.do !== 'close' && d.do !== 'flip') return { is: 'good', rank: FINE, head: title, facts: [] };
   const b = base(d.market),
@@ -125,15 +132,6 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       facts: [said(did)],
       next: { words: 'Open orders', open: 'orders' },
     };
-  // The trade is there and the stop that was asked for isn't. Nothing matters more.
-  if (opens && !coin && missing && !reads && !over && !ended && !nothing && pos && asked && !covers) {
-    const how = status?.none
-      ? `${b} has no stop loss`
-      : status?.uncovered
-        ? `${units(status.uncovered)} of ${units(pos.size)} ${b} has no stop loss`
-        : `${b} stop loss: ${(status?.status ?? 'unconfirmed').toLowerCase()}`;
-    return { ...noStop(d.market, asked, [said(did), said(`${units(pos.size)} ${pos.side} open`)], how), part: !!partial };
-  }
   if (nothing)
     return {
       is: 'bad',
@@ -142,11 +140,8 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       facts: brought,
       next: { words: 'Open orders', open: 'orders' },
     };
-  if (opens && !coin && missing && !reads && !over && !ended && asked && !pos)
-    return { is: 'bad', rank: NO_STOP, head: `${b} stop loss unconfirmed`, facts: [said(did), said('Positions can’t be read right now.')] };
-  // It is covered, and not where they asked: another stop stood there already.
-  if (opens && !coin && missing && !reads && asked && covers && status?.trigger && cmp(status.trigger, asked) !== 0)
-    return noStop(d.market, asked, [said(did)], `${b} stop loss stands at ${price(status.trigger)}, not at ${price(asked)}`);
+  const bare = opens && !coin ? stopMissing(j, d.market, did, !!partial) : null;
+  if (bare) return bare;
   if (partial && d.do !== 'flip') {
     const open = sub(requested!, out.filled),
       read = orders.is === 'known' && !early;
@@ -197,16 +192,18 @@ function changeLine(j: Done, one: Sent, markets: readonly Market[] | undefined):
       return good(`${b} leverage ${units(d.leverage)}×`, [said(d.marginMode)]);
     case 'change order':
       return good('Order changed', [said(dollars(one.sealed.words))]);
-    default:
-      return good(
-        dollars(
-          answered(
-            d,
-            out,
-            markets?.find((m) => m.id === market),
-          ),
+    default: {
+      const became = dollars(
+        answered(
+          d,
+          out,
+          markets?.find((m) => m.id === market),
         ),
       );
+      // Several orders into one trade: what filled at once is open, and needs its stop like any other. One that wasn't placed stays its own news.
+      const bare = d.do === 'ladder' ? stopMissing(j, d.market, became, !!out.parts?.some((r) => r.state !== 'done')) : null;
+      return bare ?? good(became);
+    }
   }
 }
 const PARTS: readonly string[] = ['ladder', 'move orders', 'cancel', 'protect all'];

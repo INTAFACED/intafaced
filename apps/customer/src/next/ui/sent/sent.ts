@@ -134,11 +134,13 @@ export interface Unseen {
 const NOTHING: readonly Unseen[] = [],
   A_DAY = 86_400_000,
   MOST = 9;
-const unseenOf = (p: Plug): Stored<readonly Unseen[]> | null =>
-  p.kept ? keptOnce(p, 'desk:unseen', () => p.kept!('desk:unseen', NOTHING)) : null;
+/** One shelf for each account: somebody can have several, and none says what another sent. Empty: not known whose, so nothing is kept or shown. */
+function unseenOf(p: Plug, scope: string): Stored<readonly Unseen[]> | null {
+  return p.kept && scope !== '' ? keptOnce(p, `desk:unseen:${scope}`, () => p.kept!(`desk:unseen:${scope}`, NOTHING)) : null;
+}
 /** `next`: null takes it away. Its stop and its position aren't kept: after a reload the account itself says how they stand. */
-export function keepUnseen(p: Plug, id: string, next: Omit<Unseen, 'id'> | null): void {
-  const shelf = unseenOf(p);
+export function keepUnseen(p: Plug, { id, scope }: Pick<Entry, 'id' | 'scope'>, next: Omit<Unseen, 'id'> | null): void {
+  const shelf = unseenOf(p, scope);
   (shelf as { look?(): unknown } | null)?.look?.();
   const now = shelf?.read(),
     was = now && 'value' in now ? now.value : null;
@@ -156,8 +158,8 @@ export function useSent(p: Plug): { readonly all: readonly Entry[]; readonly bad
       return line ? [{ of, line: isSent(of) && of.more ? { ...line, facts: [...line.facts, { words: of.more }] } : line }] : [];
     });
   // What went wrong before this page was loaded.
-  const kept = useLive<readonly Unseen[]>(unseenOf(p) ?? NOT_YET);
-  if (scope !== '' && 'value' in kept)
+  const kept = useLive<readonly Unseen[]>(unseenOf(p, scope) ?? NOT_YET);
+  if ('value' in kept)
     for (const { id, at, rank, head, facts } of kept.value)
       if (!every.some((x) => x.id === id) && Date.now() - at < A_DAY)
         shown.push({ of: { id, scope, heard: at, words: head, bad: true }, line: { is: 'bad', rank, head, facts } });

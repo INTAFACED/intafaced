@@ -97,7 +97,9 @@ beforeEach(() => {
     noticeScope: scope,
     who: cell<Who>(known(partial<Who>({ as: 'person', name: 'TEST', blocked: null }))),
     markets: cell<readonly Market[]>(
-      known([...['SOL', 'BTC'].map((base) => partial<Market>({ id: `${base}-PERP`, base, quote: 'USDC', kind: 'perp' }))]),
+      known([
+        ...['SOL', 'BTC'].map((base) => partial<Market>({ id: `${base}-PERP`, base, quote: 'USDC', kind: 'perp', sizeStep: '0.01' })),
+      ]),
     ),
     positions,
     orders: cell<readonly Order[]>(known([])),
@@ -243,6 +245,44 @@ it('still says after a reload what nobody has seen, without a stop that may be o
   plug = { ...plug };
   await render();
   expect(wrong()).toEqual(['Bought 2 of 5 BTC at 150.003 not filled×']);
+});
+
+// Catches: the refusal of one wallet shown, and taken away, at another one of the same person after a reload.
+it('keeps what nobody has seen for the account that sent it alone', async () => {
+  await render();
+  await goes(filled('2'), IN_BTC);
+  await pass(6_000);
+  scope.set(known('TEST two'));
+  plug = { ...plug };
+  await render();
+  expect(wrong()).toEqual([]);
+  await act(async () => scope.set(known('TEST one')));
+  expect(wrong()).toEqual(['Bought 2 of 5 BTC at 150.003 not filled×']);
+});
+
+// Catches: several orders in one, filled and open without a stop, told as a good answer that leaves by itself.
+it('says that a ladder which filled has no stop, and keeps saying it', async () => {
+  await render();
+  const LADDER: Draft = {
+    do: 'ladder',
+    market: 'SOL-PERP',
+    side: 'long',
+    count: 3,
+    from: '150',
+    to: '140',
+    size: LONG.size,
+    leverage: '5',
+    stop: '130',
+    target: 'none',
+  };
+  const parts = [1, 2, 3].map((n) => ({ press: `TEST ${n}`, market: 'SOL-PERP', state: 'done' as const, words: 'TEST', placed: true }));
+  await goes({ ...filled('2', false), parts } as Outcome, LADDER);
+  await pass(60_000);
+  expect(wrong()).toHaveLength(1);
+  expect(wrong()[0]).toContain('SOL has no stop loss');
+  expect(wrong()[0]).toContain('All 3 orders are in');
+  await press('Set 130.00 again');
+  expect(review).toHaveBeenCalledExactlyOnceWith({ do: 'protect', market: 'SOL-PERP', stop: '130', target: 'keep' });
 });
 
 // Catches: "no answer yet" that stands on after the answer came.

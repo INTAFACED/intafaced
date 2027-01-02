@@ -7,7 +7,7 @@ import { toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueInfo, venueRecord } from './venue.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
-import { saidOnVenue, venueNow } from './venue-door.mjs';
+import { signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 import { answer, expectFront, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
 import { allow, button, coin, openReview } from './next-phone.mjs';
 
@@ -48,7 +48,10 @@ const stopGone = (owner, privateKey) => [
       (await venueRecord(owner, '/open-orders')).value.filter((o) => o.trigger && toUnits(o.trigger.price) === toUnits(HIGHER));
     const orders = (await stops()).map((o) => ({ symbol: market, venueClientOrderId: o.venueClientOrderId }));
     expect(orders).toHaveLength(1);
-    await saidOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'cancel_orders', orders });
+    // TEST setup: it takes this cancel by the order's own name only while it offers several in one.
+    await venueAt('/test/switches', { cancelsPerAction: 20 });
+    await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'cancel_orders', orders });
+    await venueAt('/test/switches', { cancelsPerAction: null });
     expect(await stops()).toEqual([]);
   },
 ];

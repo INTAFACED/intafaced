@@ -58,7 +58,7 @@ function Judge({ p, one, last, still }: { p: Plug; one: Sent; last: boolean; sti
     told = JSON.stringify(
       unseen ? { at: one.heard, rank: line.rank, head: line.head, facts: line.facts.filter((x) => lasts(x, line)) } : null,
     );
-  useEffect(() => keepUnseen(p, one.id, JSON.parse(told)), [p, one.id, told]);
+  useEffect(() => keepUnseen(p, { id: one.id, scope: one.scope }, JSON.parse(told)), [p, one.id, one.scope, told]);
   useEffect(() => {
     if (!good || still) return;
     const t = setTimeout(() => list.drop(one.id), last ? (one.back ? BACK_MS : READ_MS) : 0);
@@ -100,6 +100,6 @@ export function seen(p: Plug, { of, line }: Shown): void {
   );
   for (const one of [...same, of]) {
     list.drop(one.id);
-    keepUnseen(p, one.id, null);
+    keepUnseen(p, one, null);
   }
 }
