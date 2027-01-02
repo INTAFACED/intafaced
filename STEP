@@ -1,15 +1,16 @@
-await t.long('BTC', 1000, { stop: false });
-await t.long('ETH', 500, { limit: 1000, stop: false });
-const p = await home('phone');
-await p.page.getByRole('button', { name: 'Walk away', exact: true }).filter({ visible: true }).first().tap();
+const p = await open('phone');
+await p.page.getByRole('button', { name: 'Allow trading', exact: true }).filter({ visible: true }).last().tap();
 await p.page.waitForTimeout(3000);
-await p.snap('review');
+await p.snap('allowed');
+const btn = p.page.getByRole('button', { name: /^(Hold|Allow|Set)/ }).filter({ visible: true });
+print(await btn.allInnerTexts());
 const hold = p.page.getByRole('button', { name: /^Hold/ }).filter({ visible: true }).last();
-print(await hold.innerText());
+if (await hold.count()) {
 const b = await hold.boundingBox();
 await p.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
 await p.page.mouse.down(); await p.page.waitForTimeout(1600); await p.page.mouse.up();
-await p.page.getByText('You can go').filter({ visible: true }).first().waitFor({ timeout: 15000 });
-await p.page.waitForTimeout(2500);
+await p.page.waitForTimeout(6000);
 await p.snap('receipt');
+}
 print(await p.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.tellme')].map(e => [e.className, getComputedStyle(e).visibility, e.innerText]))));
+print((await p.page.getByRole('dialog').last().innerText()).slice(0, 700));
