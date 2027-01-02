@@ -1,5 +1,13 @@
-await t.snap('36-receipt'); print((await page.locator('body').innerText()).slice(-600));
-let n=0; await page.route('**/*', async (route)=>{ n++; return route.fallback(); }); 
-const reqs=[]; const l=r=>reqs.push(r.method()+' '+new URL(r.url()).pathname); page.on('request',l);
-await page.waitForTimeout(12000); page.off('request',l); await page.unroute('**/*');
-print('routed', n, 'seen', reqs.length, [...new Set(reqs)].filter(x=>/paid|together/.test(x)), await page.evaluate(()=>!!navigator.serviceWorker?.controller));
+// The service keeps saying "still to send" for 12 seconds after it first says so, as a slow service would.
+const kept = new Map(); let until = 0, replayed = 0;
+const isIt = (u) => /\/api\/get-paid\/v1\/sales\/|\/api\/v1\/together/.test(u);
+const on = async (res) => { const u = res.url(); if (res.request().method() !== 'GET' || !isIt(u) || kept.has(u)) return; const body = await res.body().catch(()=>null); if (body && /\\?"toSend\\?":\s*\{/.test(String(body))) { kept.set(u, { status: res.status(), headers: res.headers(), body }); until ||= Date.now() + 12000; } };
+page.on('response', on);
+await page.route('**/*', async (route) => { const u = route.request().url(); if (route.request().method() === 'GET' && Date.now() < until && kept.has(u)) { replayed++; return route.fulfill(kept.get(u)); } return route.fallback(); });
+await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:'Refund amount'}).fill('2.50'); await page.waitForTimeout(1500);
+await hold(page, /^Hold to refund/);
+const seen = [];
+for (let i=0;i<18;i++){ const s = await page.locator('body').innerText(); seen.push(i+': '+s.split('\n').filter(l=>/refund|sent|send|way|going back|keep it|leav|kept/i.test(l)).join(' / ')); if(i===5) await t.snap('34-refund-onway'); await page.waitForTimeout(1000); }
+print(seen.join('\n')); print('replayed', replayed, [...kept.keys()].map(u=>new URL(u).pathname));
+await t.snap('35-refund-after'); page.off('response', on); await page.unroute('**/*');
