@@ -1,1 +1,12 @@
-print('SHOP', (await kit.squash(page.locator('body'))).slice(60, 480)); print('GUEST', (await kit.squash(guest.page.locator('body'))).slice(0, 420));
+const g = guest.page, say = async (p, from) => { const s = await kit.squash(p.locator('body')); return s.slice(Math.max(0, s.indexOf(from)), s.indexOf(from) + 330); };
+await page.getByRole('button', { name: 'Transaksi baru' }).click(); await kit.wait(500);
+await sells({ amount: /Jumlah/, show: /Tampilkan QRIS/, copy: 'Salin kode' });
+await g.locator('button.hold').last().click({ delay: 2500 });
+const open = page.getByRole('button', { name: 'Refund', exact: true }); await open.waitFor({ timeout: 30000 }); await open.click();
+await page.locator('.till-giveback input').first().fill('15.000'); await page.locator('.till-giveback button.hold').click({ delay: 2000 });
+const seen = new Set();
+for (const end = Date.now() + 25000; Date.now() < end; await kit.wait(300)) {
+  const now = (await say(page, 'Rp 45.000 diterima')) + '\n   ' + (await say(g, 'Pagado')); if (seen.has(now)) continue; seen.add(now); print(now);
+  if (/sedang dikirim/.test(now) && /en camino/.test(now) && !globalThis.shot) { globalThis.shot = 1; await t.snap('id-1-shop-on-its-way'); await guest.snap('es-2-guest-on-its-way'); }
+  if (/devolvió/.test(now) && /15\.000 di-refund ·/.test(now)) break;
+}
