@@ -1,5 +1,8 @@
 const o = globalThis.__b; 
-await o.go('/money'); await kit.wait(2000);
-await o.page.getByRole('button', { name: 'Ask', exact: true }).click(); await kit.wait(2000);
-await o.snap('ask-form');
-print(JSON.stringify(await kit.pressable(o.page)).slice(-600));
+await o.page.getByRole('button', { name: /^T trader_18adb19f4502/ }).click();
+await o.page.getByRole('textbox', { name: 'You ask for' }).fill('4.17');
+await o.page.getByRole('textbox', { name: 'For' }).last().fill('TEST tickets'); await kit.wait(1500);
+print(JSON.stringify(await kit.pressable(o.page)).slice(-300));
+await o.page.getByRole('button', { name: /^Ask (for|\$|T|trader)|^Send|^Ask$/ }).last().click().catch(e=>print('x', e.message.slice(0,100))); await kit.wait(5000);
+await o.snap('asked');
+print((await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,600));
