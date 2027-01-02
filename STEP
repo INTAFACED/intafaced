@@ -1,13 +1,12 @@
-await page.getByRole('button', { name: /^(Open the desk|Desk)$/ }).first().click(); await page.waitForTimeout(6000);
-for (const b of await page.getByRole('button', { name: 'Close', exact: true }).all()) if (await b.isVisible()) await b.click().catch(() => {});
-await t.snap('desk');
-const size = page.locator('.field:has(.unitNow) input:visible').first();
+const stop = page.getByLabel('Stop loss price').first();
+await stop.fill('45.000'); await page.waitForTimeout(900);
 const act = async () => (await page.locator('.orderAction:visible').first().innerText()).replace(/\n/g,' ');
-const asked = async () => (await page.locator('.which-number:visible').allInnerTexts()).join(' ').replace(/\n/g,' ');
-for (const raw of ['1.000','58.068','1.000,50','0,5','1000','1.000']) { await size.fill(raw); await page.waitForTimeout(700); print(raw, '→', await size.inputValue(), '|', await asked(), '|', await act()); }
-await t.snap('desk-1000');
-await page.locator('.orderAction:visible .cta').first().click(); await page.waitForTimeout(1200);
-print('review open while asked:', await page.locator('dialog[open]').count());
-await page.locator('.which-number:visible button').nth(1).click(); await page.waitForTimeout(600);
-print('picked', await size.inputValue(), '|', await act());
-print(await page.locator('input:visible').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label') ?? x.labels?.[0]?.innerText ?? x.id).join(' | ')));
+print('stop 45.000 →', await stop.inputValue(), '|', await act()); await stop.blur(); await page.waitForTimeout(400); print('left', await stop.inputValue());
+await page.locator('.orderAction:visible .cta').first().click(); await page.waitForTimeout(3000); await t.snap('desk-review');
+print((await page.locator('dialog[open]').first().innerText()).replace(/\n/g,' ').slice(0,700));
+await page.keyboard.press('Escape');
+const p = await home('phone');
+await p.page.evaluate(() => localStorage.setItem('if.speech','es')); await p.page.reload(); await p.page.waitForTimeout(5000);
+await p.snap('es-home');
+await p.go('/money'); await p.page.waitForTimeout(2000); await p.snap('es-money');
+print((await p.page.locator('button:visible').allInnerTexts()).slice(0,40).join(' | ').replace(/\n/g,' '));
