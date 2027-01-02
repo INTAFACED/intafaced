@@ -10,6 +10,12 @@ export const units = (text) => {
   );
   return m ? BigInt(`${m[1]}${m[2]}${(m[3] ?? '').padEnd(18, '0')}`) : null;
 };
+/** The most of `amount` that an exchange takes in whole steps, as it is written. */
+export const inSteps = (amount, step) => {
+  const [all, one] = [units(amount), units(step)];
+  const most = String(all - (all % one)).padStart(19, '0');
+  return `${most.slice(0, -18)}.${most.slice(-18)}`.replace(/\.?0+$/, '');
+};
 const ordersOf = (intent) => (intent?.kind === 'place_order' ? [intent] : intent?.kind === 'place_orders' ? intent.orders : []);
 /** The order a person meant: the first that is no exit of another one. */
 const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
