@@ -1,2 +1,4 @@
 globalThis.say = print;
-await toCode(); out.length=0; await yesAll('yes',20); await kit.wait(12000); say('stayed, yes'); await bal(); say(sent());
+await p.goto(kit.PUBLIC+'/home'); await kit.wait(5000); await p.getByRole('button',{name:/Order from your own wallet|Wallet orders/}).first().click(); await kit.wait(4000);
+await p.getByRole('button',{name:/Verify your wallet/}).click(); await kit.wait(5000);
+say('ASK', ((await mm.asks())||'none').slice(0,300)); const q = mm.t.ctx.pages().find(x=>/notification/.test(x.url())); say(q?.url().slice(-50)); await q?.screenshot({type:'webp',quality:75,path:kit.here.out+'/stuck.webp'}); await mm.t.snap('fw1');
