@@ -311,6 +311,21 @@
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
+  /* A long first line takes a second one and never pushes the button out. Where it would get less than 200, the button goes below it. */
+  & .a-top:not(:has(> small:not(:empty))) {
+    flex-wrap: wrap;
+    & > small {
+      display: none;
+    }
+    & > h4 {
+      flex: 1 1 200px;
+      min-width: 0;
+      max-width: max-content;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-wrap: pretty;
+    }
+  }
   /* Whose answer it is and what it comes to: a second line before a cut one. */
   & .a-top small {
     font-size: 12px;
