@@ -36,6 +36,7 @@ import { cash, many, pct, tone } from './figure.ts';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
 import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { baseOf, coinOf, known, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -476,6 +477,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
     [code, type] = useState(''),
     [bad, tell] = useState<string | null>(null),
     [busy, work] = useState(false);
+  useAsking();
   if (!m)
     return (
       <>
@@ -509,6 +511,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
       <div className="body">
         {o.now ? <p className="lead">{o.now}</p> : null}
         {m.problem ? <Words warn>{heard(m.problem)}</Words> : null}
+        <WalletAsking />
         {need?.what === 'code' ? (
           <>
             <Words>{heard(need.words)}</Words>

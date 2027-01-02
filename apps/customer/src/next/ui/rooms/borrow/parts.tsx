@@ -12,6 +12,7 @@ import { cash } from '../../columns/figure.ts';
 import { unsureIn } from '../../../base/command/field-number.ts';
 import { useAmount } from '../../columns/which-number.tsx';
 import { Hold } from '../../glass/hold.tsx';
+import { WalletAsking } from '../../pay/wallet-asks.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
 import { backStops, costSays, many, rateSays, sellsSays, share, soldSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
@@ -92,7 +93,13 @@ export function Sold({ engine }: { engine: BorrowPart }): JSX.Element | null {
   return 'value' in sold && sold.value ? <p className="rk-note">{soldSays(sold.value, when(sold.value.at))}</p> : null;
 }
 /** What the last press came to. */
-export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>
+export const Bad = ({ is }: { is: Borrow }): JSX.Element => (
+  <>
+    <WalletAsking />
+    <Came is={is} />
+  </>
+);
+const Came = ({ is }: { is: Borrow }): JSX.Element | null =>
   is.bad ? (
     <p className="rk-warn" role="alert">
       {is.bad}

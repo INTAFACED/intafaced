@@ -51,7 +51,7 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
         </ColIs.Provider>
       ) : last.k === 'move' ? (
         <ColIs.Provider value={after}>
-          <MoveIn id={last.id} />
+          <MoveIn key={last.id} id={last.id} />
         </ColIs.Provider>
       ) : last.k === 'surepay' ? (
         <ColIs.Provider value={after}>
