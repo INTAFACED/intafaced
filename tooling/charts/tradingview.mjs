@@ -13,6 +13,7 @@
  * Read are the markets that traded a million dollars in the last day, the ones already in the table, and the ones named in `ALWAYS`.
  */
 import { writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { EXCHANGES, FUTURES, SPOT } from '../../apps/customer/src/next/base/tradingview-markets.ts';
 
 const TABLE = new URL('../../apps/customer/src/next/base/tradingview-markets.ts', import.meta.url);
@@ -25,7 +26,6 @@ const ALWAYS =
     /\s+/,
   );
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function hyperliquid(body) {
   const r = await fetch('https://api.hyperliquid.xyz/info', {
     method: 'POST',
@@ -118,7 +118,7 @@ for (const m of asked) {
     const began = Date.now();
     last = await ask(m, name);
     console.log(`${m.key}\t${last.symbol ?? '-'}\t${last.no ?? `opened at ${last.open} on both`}`);
-    await wait(Math.max(0, EVERY_MS - (Date.now() - began)));
+    await sleep(Math.max(0, EVERY_MS - (Date.now() - began)));
     if (last.symbol) break;
   }
   if (last.symbol) found.set(m.key, last.symbol);

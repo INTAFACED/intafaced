@@ -3,6 +3,7 @@ import type { Market, Plug } from '../plug.ts';
 import { still } from './known.ts';
 import { atTradingView, placesAtTradingView, tradingViewSaid } from './tradingview.ts';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 const symbolOf = (market: string): string | null => {
   const at = atTradingView(market);
   return at && new URL(at).searchParams.get('symbol');
@@ -51,13 +52,13 @@ it('takes the candle size along', () => {
 });
 it('is found in Search for the market in front or the one that is named, and carries nothing of the person', () => {
   const market = (id: string, base: string, name: string) => ({ id, base, name, quote: 'USDC', kind: 'perp', group: 'crypto' }) as Market,
-    plug = {
+    plug = partial<Plug>({
       markets: still({
         is: 'known',
         value: [market('BTC-PERP', 'BTC', 'Bitcoin'), market('xyz:GOLD-PERP', 'GOLD', 'Gold'), market('NEW-PERP', 'NEW', 'New')],
         at: 0,
       }),
-    } as unknown as Plug,
+    }),
     open = vi.fn();
   vi.stubGlobal('window', { open });
   expect(placesAtTradingView(plug, 'NEW-PERP', () => '1h')).toEqual([]);
