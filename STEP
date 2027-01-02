@@ -1,13 +1,6 @@
 globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(); await me.snap(name); const d = me.page.getByRole('dialog').filter({visible:true}).last(); print('##', name, at(), me.page.url().replace(kit.PUBLIC,'')); print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,n)); print('PRESS', (await kit.pressable(me.page)).slice(0,900)); };
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
-me.page.setDefaultTimeout(8000); B.page.setDefaultTimeout(8000);
-const ph = me.size==='phone';
-const bb = (name, exact=false) => B.page.getByRole('button',{name,exact}).filter({visible:true}).last();
-const tb = async (l)=> ph? l.tap(): l.click();
-if (ph) { const to = me.page.getByRole('textbox',{name:'Pay to'}); await to.fill(NAME); await kit.wait(800); await tap(b(/^Find @/)); await kit.wait(2000); await say('32-notfound', 500); }
-await B.page.getByRole('textbox',{name:'Others see'}).fill(NAME); await kit.wait(800); await tb(bb('Take it')); await kit.wait(2500); await B.settle(); await B.snap('04-named');
-print('B NAMED', (await kit.squash(B.page.locator('body'))).match(new RegExp('.{0,80}'+NAME+'.{0,80}'))?.[0]);
-if (ph) { await me.go('/my/pay'); const to = me.page.getByRole('textbox',{name:'Pay to'}); await to.fill(NAME); await kit.wait(2000); await say('33-found', 700); }
-else { const pane = me.page.getByRole('region',{name:'Move, send, add',exact:true}); await pane.getByRole('textbox',{name:'They get $'}).fill('5'); const to=pane.getByRole('textbox',{name:'To',exact:true}); await to.fill(''); await to.fill(NAME); await kit.wait(2500); await me.snap('33-found'); print('FOUND', await kit.squash(pane)); }
-print('PRESS', (await kit.pressable(me.page)).slice(-700));
+me.page.setDefaultTimeout(8000);
+const reqs=[]; me.page.on('request',r=>{ if(/handle|find|people|person|resolve|identity/i.test(r.url())) reqs.push(r.url().replace(kit.PUBLIC,'').slice(0,160)); });
+await tap(b(/^Find @/)); await kit.wait(2500); await say('34-again', 500); print('asked', reqs);
