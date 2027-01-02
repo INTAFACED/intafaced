@@ -1,6 +1,7 @@
-const { who, t } = su; const p = t.page;
-await t.go('/home'); await kit.btn(p, 'Your account').first().click(); await t.settle(); await wait(1500); await t.snap('5-account');
-const said = await kit.squash(p.locator('body'));
-print(p.url()); print(said.slice(said.indexOf('Your account'), 400)); 
-for (const w of ['signs you in','Password','password','Freeze everything','Sign out']) { const i = said.indexOf(w); print(w, '=>', i < 0 ? 'none' : said.slice(Math.max(0, i - 150), i + 150)); }
-print(JSON.stringify(await p.getByRole('button').evaluateAll((b) => b.filter((x) => x.offsetParent).map((x) => (x.getAttribute('aria-label') ?? x.textContent).slice(0, 40)))).slice(0, 2500));
+const { who, t } = su; const p = t.page, sleep = (n) => new Promise((r) => setTimeout(r, n));
+await t.snap('5-account');
+const row = p.getByRole('button', { name: /^Protect your money/ }); print(await kit.squash(row));
+await p.getByRole('button', { name: /^Freeze everything/ }).click(); await sleep(1500);
+await t.snap('6-freeze');
+print(JSON.stringify(await p.getByRole('button').evaluateAll((b) => b.filter((x) => x.offsetParent).map((x) => (x.getAttribute('aria-label') ?? x.textContent).slice(0, 60)))).slice(0, 2500));
+const d = p.getByRole('dialog').or(p.locator('form')); print((await kit.squash(d.last())).slice(0, 600));
