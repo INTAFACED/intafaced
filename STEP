@@ -26,23 +26,6 @@ const A = D + '/assets/', H = D + '/held/';
 const free = () => { if (fs.existsSync(H)) for (const f of fs.readdirSync(H)) fs.renameSync(H + f, A + f); };
 free(); fs.mkdirSync(H, { recursive: true });
 
-const who = t;
-const pg = who.page, c = await pg.context().newCDPSession(pg); await c.send('Network.clearBrowserCache');
-await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(3000);
-for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
-const late = lateOn(pg);
-const screen = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ');
-const around = (s) => { const i = s.search(/didn’t go out|up to date|newer version/); return i < 0 ? 'NOT THERE: ' + s.slice(-300) : s.slice(Math.max(0, i - 80), i + 260); };
-try {
-  await c.send('Network.clearBrowserCache'); await pg.reload(); await pg.waitForTimeout(9000);
-  await pg.evaluate(() => { const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; }; });
-  print('press: ' + String(await who.close('BTC', { half: true }).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 300));
-  print('says: ' + around(await screen())); print('asked for: ' + [...new Set(late)].join(' ')); print('book: ' + await t.book());
-  await who.snap('rooms-missing-says'); free();
-  await pg.getByRole('button', { name: /Load it and go on/ }).last().click(); await pg.waitForTimeout(9000);
-  print('back at ' + pg.url() + ': ' + around(await screen())); print('book: ' + await t.book()); await who.snap('rooms-missing-back');
-  await pg.getByRole('button', { name: /Review it again/ }).last().click(); await pg.waitForTimeout(3000);
-  print('review: ' + (await screen()).slice(-350)); print('book: ' + await t.book()); await who.snap('rooms-missing-review');
-  await pg.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1500 }); await pg.waitForTimeout(4000);
-  print('sent, book: ' + await t.book()); await who.snap('rooms-missing-sent');
-} finally { free(); }
+await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(5000);
+print(page.url() + ' ' + (await page.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-40).join(' ; '));
+await t.snap('rooms');
