@@ -2,7 +2,7 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 58] = [
+pub const FILES: [(&str, &str); 59] = [
     (
         "20261222090000_auto_invest_starts_at.sql",
         include_str!("../migrations/20261222090000_auto_invest_starts_at.sql"),
@@ -234,6 +234,10 @@ pub const FILES: [(&str, &str); 58] = [
     (
         "20270103020000_refund_sure.sql",
         include_str!("../migrations/20270103020000_refund_sure.sql"),
+    ),
+    (
+        "20270103030000_partner_heard.sql",
+        include_str!("../migrations/20270103030000_partner_heard.sql"),
     ),
 ];
 
