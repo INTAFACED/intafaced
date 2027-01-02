@@ -1,4 +1,5 @@
-const txt = async (n=1500) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').slice(0,n);
+const txt = async (n=900) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
 const out = {};
-await page.keyboard.press('Enter'); await t.draws(40); await t.snap('l-card-first'); out.card = await txt(); out.press = (await kit.pressable(page)).toString().slice(0,1500);
+await page.getByRole('textbox', { name: 'Per purchase' }).fill('120'); await page.getByRole('textbox', { name: 'Per day' }).fill('300');
+await page.getByRole('button', { name: 'Create wallet card' }).click(); await page.waitForTimeout(9000); await t.draws(20); await t.snap('l-card-made'); out.made = await txt(); out.press = (await kit.pressable(page)).toString().slice(900,1900);
 return JSON.stringify(out);
