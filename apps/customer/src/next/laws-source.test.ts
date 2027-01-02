@@ -10445,6 +10445,8 @@ ui/from-wallet/acts.ts
   =ready → stop
   =useWalletOrder → was
   useFuelPrice() → mark
+ui/from-wallet/coin-lines.tsx
+  b=<Line → got
 ui/from-wallet/form.ts
   .amount → about | least | round·6·floor | round#0:div·floor | div#0:give | div#1:price | noBetter#0:mul·floor | mul#0:give | mul#1:price
   .far → sub#0:div·half-up | div#0:price | div#1:mark
@@ -10502,7 +10504,6 @@ ui/from-wallet/phone.tsx
   From your wallet → says
   You get at least → least
   answer=<GoBar → gets
-  b=<Line → got
   disabled=Once more → now.most
   far=Stop price Limit price → pct·1 | far
   have=Each order You pay You sell → have
@@ -13820,16 +13821,23 @@ ui/phone/sent.tsx
   data-sent=<div → out.result | out
   done .out → out
   …Take it back → words
-ui/phone/sheet.tsx
+ui/phone/sheet-more.tsx
   .amount → amount ×4
   .from → from
   .leaves → from
+  .share → share
+  ask=<PhoneSureSell → ask
+  ask=<PhoneSureWallet → ask
+  beside=<PhoneSure → beside
+  from=<ShiftForm → from
+  to=<SendForm → to
+  to=<ShiftForm → to
+ui/phone/sheet.tsx
   .left → left ×3
   .nx → left | t.left
   .opacity → toFixed·3
   .out → out ×2
   .p → max·0
-  .share → share
   .x → left ×2
   =current → out
   =f → face
@@ -13848,15 +13856,9 @@ ui/phone/sheet.tsx
   =y0 → min·8 | abs#0:dy
   SheetIs() fly#0 → current.out | out
   SheetIs() useLayoutEffect#1 → out
-  ask=<PhoneSureSell → ask
-  ask=<PhoneSureWallet → ask
-  beside=<PhoneSure → beside
-  from=<ShiftForm → from
   px) scale(#) → toFixed·4
   px,#px) scale( → toFixed·2
   px,0) scale(#) → toFixed·4
-  to=<SendForm → to
-  to=<ShiftForm → to
   translate(#px, → toFixed·2
   translate(#px,0) scale( → toFixed·2
   translate3d(#px,0,0) → toFixed·2

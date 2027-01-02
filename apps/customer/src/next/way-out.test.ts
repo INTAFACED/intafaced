@@ -108,6 +108,7 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
   ],
   'next/ui/desk/after/LastTrade.tsx': [[DESK, 'closedHere']],
   'next/ui/desk/SentLine.tsx': [[DESK, 'SentAtFoot.prefetch']],
+  'next/ui/phone/sheet-more.tsx': [[PHONE, 'moreSheetsHere']],
   'next/ui/phone/pro.tsx': [[PHONE, 'ProForm.prefetch']],
   'next/ui/phone/study.tsx': [[PHONE, 'Study.prefetch']],
 };

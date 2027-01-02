@@ -17,15 +17,10 @@ import {
 } from 'react';
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
-import { PageOf } from '../columns/pages.tsx';
-import { goBack } from '../columns/later.tsx';
-import { Times } from '../columns/times.tsx';
+import { goBack, later } from '../columns/later.tsx';
 import type { Page } from '../columns/trail.ts';
-import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
-import { PhoneDeal } from './deal.tsx';
 import { Feedback } from '../../base/feedback.tsx';
-import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { BehindSheet } from './pool.tsx';
 import { firstPicture } from '../../base/first-picture.ts';
@@ -33,17 +28,14 @@ import type { Asked } from './compared.ts';
 import { Opens, useOpens, type Any, type Open } from './opens.ts';
 import type { Keyboard } from './keyboard.ts';
 import { useKeyboard } from './keyboard.ts';
-import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { usePro } from './pro-way.ts';
-import { PhoneLeave, PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
-import { InShop } from '../../speech/in-shop.tsx';
-import { ShareTrade, TakenForm } from './taken.tsx';
-import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
-import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhoneSurePay } from '../pay/phone.tsx';
-import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
+
+/** Every sheet other than a coin page comes in its own file so opening a coin never waits behind the other 24 sheets. */
+const More = later<{ page: Exclude<Any, { k: 'coin' }>; at: number }>(() => import('./sheet-more.tsx').then((m) => m.OtherSheet));
+export const moreSheetsHere = More.prefetch;
 
 export interface Sheet {
   id: number;
@@ -619,179 +611,8 @@ function canScroll(x: HTMLElement | null, box: HTMLElement): boolean {
   return false;
 }
 
-/** What stands in a sheet: the phone's own pages where it has them, the shared ones where a list is all it takes. */
+/** What stands in a sheet: a coin page at once, and every other sheet from its own file. */
 function body(p: Any, at: number): JSX.Element {
-  switch (p.k) {
-    case 'coin':
-      return <PhoneCoin id={p.id} at={at} />;
-    case 'deal':
-      return <PhoneDeal {...p} at={at} />;
-    case 'sure':
-      return (
-        <div className="sh-body">
-          <PhoneSure draft={p.draft} said={p.said} beside={p.beside} at={at} />
-        </div>
-      );
-    case 'leave':
-      return (
-        <div className="sh-body">
-          <PhoneLeave at={at} />
-        </div>
-      );
-    case 'suremoney':
-      return (
-        <div className="sh-body">
-          <InShop is={!!p.shop}>
-            <PhoneSureMoney draft={p.draft} at={at} shop={p.shop} />
-          </InShop>
-        </div>
-      );
-    case 'suresell':
-      return (
-        <div className="sh-body">
-          <PhoneSureSell ask={p.ask} at={at} />
-        </div>
-      );
-    case 'sell':
-      return <PhoneSwap id={p.id} way="sell" at={at} alone={<SellForm id={p.id} at={at} />} />;
-    case 'trade':
-      return <TradeForm page={p} at={at} />;
-    case 'taken':
-      return <TakenForm at={at} />;
-    case 'share':
-      return <ShareTrade market={p.market} />;
-    case 'swap':
-      return (
-        <PhoneSwap
-          id={p.id}
-          way={p.way}
-          {...(p.amount ? { amount: p.amount } : {})}
-          {...(p.at ? { first: p.at } : {})}
-          {...(p.from ? { from: p.from } : {})}
-          at={at}
-        />
-      );
-    case 'surewallet':
-      return (
-        <div className="sh-body">
-          <PhoneSureWallet ask={p.ask} at={at} />
-        </div>
-      );
-    case 'fromwallet':
-      return (
-        <div className="sh-body">
-          {p.id ? <PhoneWalletOrder id={p.id} at={at} /> : <PhoneWalletPlace />}
-          <div className="sh-end" />
-        </div>
-      );
-    case 'exit':
-      return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
-    case 'margin':
-      return (
-        <MarginForm id={p.id} market={p.market} {...(p.way ? { way: p.way } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
-      );
-    case 'close':
-      return <CloseForm id={p.id} market={p.market} {...(p.share ? { share: p.share } : {})} at={at} />;
-    case 'shift':
-      return <ShiftForm from={p.from} to={p.to} {...(p.amount ? { amount: p.amount } : {})} at={at} />;
-    case 'send':
-      return (
-        <SendForm
-          to={p.to}
-          name={p.name}
-          {...(p.asset ? { asset: p.asset } : {})}
-          {...(p.amount ? { amount: p.amount } : {})}
-          {...(p.note ? { said: p.note } : {})}
-          {...(p.from ? { leaves: p.from } : {})}
-          at={at}
-        />
-      );
-    case 'pay':
-      return <PhonePay asked={p} at={at} />;
-    case 'surepay':
-      return (
-        <div className="sh-body">
-          <PhoneSurePay draft={p.draft} at={at} simulated={p.simulated} />
-        </div>
-      );
-    case 'collect':
-      return (
-        <div className="sh-body">
-          <PhoneCollect at={at} />
-        </div>
-      );
-    case 'move':
-      return (
-        <div className="sh-body">
-          <InShop is={!!p.shop}>
-            <PageOf page={p} />
-            <GoOnPaying id={p.id} at={at} />
-          </InShop>
-          <div className="sh-end" />
-        </div>
-      );
-    case 'paid':
-      return (
-        <div className="sh-body">
-          <PhonePaid id={p.id} at={at} />
-        </div>
-      );
-    case 'markets':
-      return (
-        <div className="sh-body">
-          <header>
-            <Sign of="wallet" />
-            <div className="title">
-              <h2>Buy a coin</h2>
-              <p>Pick one, then say how much</p>
-            </div>
-          </header>
-          <MarketsList buy at={at} />
-          <div className="sh-end" />
-        </div>
-      );
-    case 'alert':
-      return (
-        <AlertForm
-          id={p.id}
-          market={p.market}
-          {...(p.at ? { first: p.at } : {})}
-          {...(p.since === undefined ? {} : { since: { t: p.since, step: p.step ?? '1h' } })}
-          at={at}
-        />
-      );
-    case 'add':
-      return (
-        <div className="sh-body">
-          <AddMoney />
-          <div className="sh-end" />
-        </div>
-      );
-    case 'worth':
-      return <Worth />;
-    case 'account':
-      return <AccountSheet act={p.act} at={at} />;
-    default:
-      return (
-        <div className="sh-body">
-          <PageOf page={p} />
-          <div className="sh-end" />
-        </div>
-      );
-  }
-}
-/** Everything he has. The desktop's page counts its past from a line of its own; the phone's line stands on Home, so here only the spans show. */
-function Worth(): JSX.Element {
-  const h = useContext(HouseIs),
-    times = useMemo(() => new Times(h.plug), [h.plug]),
-    mine = useMemo<House>(() => ({ ...h, times }), [h, times]);
-  useEffect(() => () => times.close(), [times]);
-  return (
-    <HouseIs.Provider value={mine}>
-      <div className="sh-body">
-        <PageOf page={{ k: 'worth' }} />
-        <div className="sh-end" />
-      </div>
-    </HouseIs.Provider>
-  );
+  if (p.k === 'coin') return <PhoneCoin id={p.id} at={at} />;
+  return <More page={p} at={at} />;
 }

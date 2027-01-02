@@ -1238,7 +1238,10 @@ async function screens(plug: Plug) {
     import('./ui/columns/times'),
     import('./ui/glass'),
     import('./ui/phone'),
-    import('./ui/phone/sheet'),
+    import('./ui/phone/sheet').then(async (m) => {
+      await m.moreSheetsHere();
+      return m;
+    }),
     import('./ui/phone/rooms'),
     import('./ui/glass/money'),
     import('./ui/glass/activity'),
