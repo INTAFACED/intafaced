@@ -1,9 +1,9 @@
 const out={};
 const q=globalThis.pr;
 const w=async(n,ms=400)=>{for(let k=0;k<n;k++){await q.draws(3); await new Promise(r=>setTimeout(r,ms));}};
-await q.page.getByRole('button',{name:'Review',exact:true}).click(); await w(6);
-const box=q.page.getByText('I am not located in'); if(await box.count()){ await box.first().click(); await w(2); }
-const h=q.page.getByRole('button',{name:'Hold to deposit'}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); await w(6,500); await q.page.mouse.up();
+const cb=q.page.getByRole('checkbox').first(); await cb.check().catch(async()=>{await q.page.getByText('I am not located in').first().click();}); await w(2);
+const h=q.page.getByRole('button',{name:'Hold to deposit'}); out.en=await h.isEnabled(); if(!out.en){ await q.page.getByRole('button',{name:'Review',exact:true}).click().catch(()=>{}); await w(5); }
+await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); await w(6,500); await q.page.mouse.up();
 await w(30,1700);
-let s=await q.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Try again'), s.indexOf('Try again')+500); await q.snap('p-prot-deposited');
+let s=await q.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Try again'), s.indexOf('Try again')+400); await q.snap('p-prot-deposited');
 return out;
