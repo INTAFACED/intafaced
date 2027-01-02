@@ -1,6 +1,4 @@
-const f = globalThis.f;
-await f.page.getByRole('button',{name:/Others can find me by it/}).click(); await kit.wait(2500);
-print((await f.page.locator('body').innerText()).match(/You\n[\s\S]{0,200}/)?.[0]);
-await page.getByRole('button',{name:'Continue'}).click(); await kit.wait(3500);
-await t.snap('s8-share-found');
+await page.getByRole('button',{name:'Share card'}).click(); await kit.wait(6000);
+await t.snap('s9-shared');
 print((await page.locator('body').innerText()).slice(-600));
+print(JSON.stringify(await kit.pressable(page)).slice(0,700));
