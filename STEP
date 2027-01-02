@@ -1,9 +1,3 @@
 const g = globalThis.g; await g.bringToFront();
-globalThis.mailTo = 'walk-guest-'+Date.now()+'@local-test.invalid';
-await g.goto('https://app.local-test.invalid/findPwd?at=locked-out'); await g.waitForTimeout(6000);
-await g.getByRole('textbox',{name:'Your email'}).fill(globalThis.mailTo);
-await g.getByRole('textbox',{name:'What happened'}).fill('Walk check: I cannot sign in from a new phone.');
-await g.getByRole('button',{name:'Send message'}).press('Enter');
-await g.waitForTimeout(6000);
-const m = await kit.mailedCode(globalThis.mailTo).catch(e=>'ERR '+e.message.slice(0,150));
+const m = await kit.mailedCode({ email: globalThis.mailTo }).catch(e=>'ERR '+e.message.slice(0,150));
 return (typeof m)+' '+String(m).replace(/token=[^\s"&]+/g,'token=…').replace(/walk-guest-\d+@/g,'…@').replace(/\b\d{6}\b/g,'••••••').slice(0,200);
