@@ -1,11 +1,5 @@
-const om=page.locator('main.rm'), out=[];
-await om.getByRole('button',{name:'Kembali ke kasir'}).click(); await page.waitForTimeout(2000);
-await om.getByText('Laporan',{exact:true}).click(); await page.waitForTimeout(4000);
-await t.snap('P-book');
-out.push((await om.innerText()).replace(/\n+/g,' | '), await om.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).replace(/\n/g,' ').slice(0,40)+(e.disabled?' (off)':''))));
-const cp=globalThis.c.page, cm=cp.locator('main.rm');
-await cm.getByRole('button',{name:'Transaksi baru'}).click().catch(()=>{}); await cp.waitForTimeout(1500);
-await cm.getByRole('textbox').first().fill('1.500rb'); await cp.waitForTimeout(600);
-out.push('1.500rb → '+(await cm.innerText()).replace(/\n+/g,' | ').slice(0,300), await cm.locator('button:visible').evaluateAll(es=>es.slice(0,8).map(e=>e.innerText.replace(/\n/g,' ').slice(0,40)+(e.disabled?' (off)':''))));
-await globalThis.c.snap('L-cashier-1500rb');
+const cp=globalThis.c.page, cm=cp.locator('main.rm'), out=[];
+await cm.getByRole('textbox').first().fill('87.000'); await cm.getByRole('textbox').nth(1).fill('Meja 6'); await cp.waitForTimeout(800);
+out.push(await cm.locator('button:visible, a:visible, summary:visible').allInnerTexts());
+out.push((await cm.innerText()).replace(/\n+/g,' | ').slice(0,300));
 return out;
