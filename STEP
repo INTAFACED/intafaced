@@ -1,8 +1,7 @@
-const r=[];
-await page.locator('button:visible',{hasText:/^Home$/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,200))); await page.waitForTimeout(1500);
-await page.locator('button:visible',{hasText:/Backtest an idea/}).first().click({timeout:8000}); await page.waitForTimeout(3500);
-await t.snap('19-idea');
-r.push(page.url());
-r.push((await page.locator('body').innerText()).slice(0,1500));
-r.push((await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-1200));
-return r.join('\n');
+await page.locator('button:visible',{hasText:/^Buy the dip/}).first().click({timeout:8000}); await page.waitForTimeout(1000);
+await page.locator('button:visible',{hasText:/^Review strategy/}).first().click({timeout:8000}); await page.waitForTimeout(3500);
+const run = page.locator('button:visible',{hasText:/backtest|run|test it/i});
+const names = await run.allInnerTexts();
+if (names.length) { await run.first().click(); await page.waitForTimeout(12000); }
+await t.snap('20-idea-tested');
+return names.join(' | ') + '\n' + (await page.locator('body').innerText()).slice(0,2500) + '\n' + (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-700);
