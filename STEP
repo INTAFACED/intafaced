@@ -2,9 +2,10 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-await tap(b('Withdraw', true));
-await kit.wait(500);
 const pane = me.page.getByRole('region', { name: 'Move, send, add', exact: true });
-await me.snap('20-withdraw'); print('PANE', await kit.squash(pane));
-const box = pane.getByRole('textbox', { name: /^Amount/ }); await box.fill('50'); await kit.wait(2500); await me.settle();
-await me.snap('21-50'); print('PANE50', await kit.squash(pane));
+await tap(b(/^Review/)); await kit.wait(1500); await me.settle(); await me.snap('22-review'); 
+print('REVIEW', (await kit.squash(pane)) || (await kit.squash(me.page.getByRole('dialog').last())));
+const h = b(/^Hold to/); print('HOLD', await h.innerText());
+const s=Date.now(); await h.click({delay:1300}); await kit.wait(2500); await me.snap('23-sent'); print('AFTER', (await kit.squash(pane)).slice(0,900));
+for (let i=0;i<40;i++){ const x=await kit.squash(me.page.locator('body')); const m=/You can spend \$([\d,.]+)/.exec(x); if(m&&m[1]!=='1,000.00'){print('ARRIVED', m[1], ((Date.now()-s)/1000).toFixed(0)+'s'); break;} await kit.wait(1000);} 
+await me.snap('24-arrived'); print('NOW', at(), (await kit.squash(me.page.locator('main').last())).slice(0,900));
