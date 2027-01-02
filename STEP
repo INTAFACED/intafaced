@@ -1,9 +1,16 @@
-const p = ph2.page; const r=[];
-await p.bringToFront(); await p.goto('https://app.local-test.invalid/lab'); await p.waitForTimeout(8000);
-await p.locator('button:visible',{hasText:/See how it does|Buy BTC when|Buy the dip|\$200/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,200))); await p.waitForTimeout(5000);
-await ph2.snap('50-idea');
-r.push((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
-await p.locator('button:visible',{hasText:/^Stop it/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,300))); await p.waitForTimeout(3000);
-await ph2.snap('51-idea-stop');
-r.push('AFTER PRESS: '+(await p.locator('button:visible').allInnerTexts()).join('|').replace(/\n/g,' ').slice(-400));
+const r=[]; const p = ph2.page;
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(6000);
+await ph2.snap('52-home');
+const st = p.locator('button:visible',{hasText:/^Stop spread/}).first(); if (await st.count()) { await st.click(); await p.waitForTimeout(6000); }
+await page.bringToFront(); await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
+for (const c of ['SOL','HYPE']) { try { r.push(String(await t.close(c)).slice(0,250)); } catch(e) { r.push(c+': '+e.message.slice(0,200)); } }
+await p.bringToFront(); await p.goto('https://app.local-test.invalid/fees'); await p.waitForTimeout(7000); await ph2.snap('53-in-fees');
+r.push('FEES signed in: '+(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(7000);
+await p.locator('button:visible',{hasText:/^Sign out$/}).last().click({timeout:8000}); await p.waitForTimeout(3000);
+const yes = p.locator('button:visible',{hasText:/^Sign out/}).last(); if (await yes.count()) await yes.click().catch(()=>{}); await p.waitForTimeout(5000);
+r.push(p.url());
+for (const path of ['fees','status','security']) { await p.goto('https://app.local-test.invalid/'+path); await p.waitForTimeout(6000); await ph2.snap('54-out-'+path); r.push(path+' '+p.url()+' '+(await p.locator('body').innerText()).slice(0,120).replace(/\n/g,' ')); }
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(5000);
+for (const path of ['fees','status','security']) { await page.goto('https://app.local-test.invalid/'+path); await page.waitForTimeout(6000); await t.snap('55-out-'+path); r.push(path+' laptop '+page.url()+' '+(await page.locator('body').innerText()).slice(0,120).replace(/\n/g,' ')); }
 return r.join('\n');
