@@ -6,7 +6,6 @@ import { nowhere } from '../columns/later.tsx';
 import { useMove } from '../columns/state-move.tsx';
 import { paysOf, type Page } from '../columns/trail.ts';
 import { GlassCollect, GlassPaid, GlassSurePay } from '../pay/glass.tsx';
-import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { Form, MoveCard, Review, Waits, useCameFor, useTill } from './money-form.tsx';
 import './money.css';
 
@@ -73,10 +72,8 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
 /** Money that waits for the person is answered on top of its own page. */
 function MoveIn({ id }: { id: string }): JSX.Element {
   const { move: m } = useMove(id);
-  useAsking();
   return (
     <>
-      <WalletAsking />
       {m?.needs && !m.endedAt ? (
         <>
           <header className="f-head">

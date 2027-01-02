@@ -230,6 +230,7 @@ test.each([
 // Catches: a withdrawal that leaves by a late yes in MetaMask, because its own page took nothing back when they left it.
 test.each([
   ['the Mac', (id: string) => <MoneyIn trail={[{ k: 'move', id }]} />],
+  ['the Mac, where only its card closes', (id: string) => <MoveCard id={id} />],
   ['the phone', (id: string) => <MoveIs id={id} />],
 ])('on %s whoever leaves a move that waits takes its press back, and not while the wallet still asks', async (_, page) => {
   const waits = move('withdraw:1', HERE, {

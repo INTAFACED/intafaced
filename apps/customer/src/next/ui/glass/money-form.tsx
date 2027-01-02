@@ -1513,6 +1513,8 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
     { busy, bad, reply } = useReply(m?.id ?? id),
     speech = useBroughtIn(m),
     { say, heard } = speech;
+  // Also where only this card is closed and the room behind it stays.
+  useAsking();
   if (!m)
     return (
       <div className="m-form">
@@ -1528,6 +1530,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>
       {o.now ? <p className="m-lead">{o.now}</p> : null}
+      <WalletAsking />
       {m.problem ? <Trouble>{heard(m.problem)}</Trouble> : null}
       {bad ? <Trouble>{heard(bad)}</Trouble> : null}
       <div className="m-facts">
