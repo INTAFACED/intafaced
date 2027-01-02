@@ -1,6 +1,7 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-await page.getByRole('textbox', { name: 'To' }).fill(''); await page.getByRole('button', { name: 'Pay by name' }).click(); await page.waitForTimeout(2000);
-out.fields = (await kit.pressable(page)).toString().match(/textbox "[^"]*"/g);
-await page.getByRole('textbox', { name: 'To' }).fill('Pay to: Pretend Plumbing Ltd IBAN: GB82 WEST 1234 5698 7654 32 Total: £100.00'); await page.waitForTimeout(7000); await t.draws(30); await t.snap('l-invoice2'); out.a = (await txt()).slice(-1500); out.press=(await kit.pressable(page)).toString().slice(300,1500); out.url=page.url();
+await (await page.context()).grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
+const paste = async (v) => { const to = page.getByRole('textbox', { name: 'To' }); await to.fill(''); await to.click(); await page.evaluate(x => navigator.clipboard.writeText(x), v); await page.keyboard.press('Control+V'); await page.waitForTimeout(6000); await t.draws(20); };
+const grab = async () => { const a = await txt(); return { pay: (a.split('Add money |')[1]||'').slice(0,300), tail: a.slice(-400), fields: (await kit.pressable(page)).toString().match(/textbox "[^"]*"/g) }; };
+await paste('GB82 WEST 1234 5698 7654 32'); await t.snap('l-iban'); out.iban = await grab();
 return JSON.stringify(out);
