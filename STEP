@@ -1,6 +1,7 @@
 const r=[];
-await t.ask('connect telegram').catch(e=>r.push(e.message.slice(0,300))); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('23-notifications');
-r.push(page.url()); r.push((await page.locator('body').innerText()).split('\n').filter(x=>/telegram|notif|phone|alert|fill|margin/i.test(x)).join(' | '));
-r.push((await page.locator('button:visible, a:visible').allInnerTexts()).filter(x=>/telegram|connect|open/i.test(x)).join(' | '));
+const row = page.locator('button:visible',{hasText:/Telegram/}).last();
+await row.scrollIntoViewIfNeeded(); await row.click(); await page.waitForTimeout(3000);
+await t.snap('24-telegram');
+const els = await page.locator('button:visible, a:visible').allInnerTexts(); r.push(els.join(' | ').slice(-500));
+r.push((await page.locator('a[href*="start="]').evaluateAll(es=>es.map(e=>e.href.replace(/start=.*/,'start=…')))).join(' '));
 return r.join('\n');
