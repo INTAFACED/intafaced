@@ -23,6 +23,7 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { paidIntoOf } from './paid-into.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
 import { freeAt, liesNow } from './purse.js';
@@ -184,6 +185,9 @@ export function shutOf(
   offer: OfferRow,
   { group, paid }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: 'paid' | 'busy' | null },
 ): Page['shut'] {
+  if (isOnlyOnce(offer) && paid === 'paid') return paid;
+  // Also while somebody has signed it and hasn't sent it: nothing goes to the old wallet any more.
+  if (offer.state !== 'ended' && offer.moved_at !== null) return 'moved';
   if (isOnlyOnce(offer) && paid !== null) return paid;
   if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
@@ -460,6 +464,7 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
       paid: isOnlyOnce(o) && came.length > 0,
       wallet: o.to_wallet,
       signed: o.signed !== null,
+      ...(o.moved_at === null ? {} : { moved: true as const }),
       members: o.kind === 'member' ? mine.filter((w) => isMember(app, w)).length : mine.filter((w) => w.payments.some(isSold)).length,
       got: toAmount(sumOf(came.map(cameUnits)) - sumOf(back.map(cameUnits))),
       createdAt: o.created_at.toISOString(),
@@ -488,6 +493,7 @@ function toSendOf(app: App, own: PaymentRow | null): Came['toSend'] {
     amount: toAmount(BigInt(own.units)),
     until: iso(own.valid_before),
     over: !isToSend(own) || (now !== null && own.valid_before <= now),
+    ...(own.from_wallet === null ? {} : { from: own.from_wallet }),
   };
 }
 export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: Line): Came => ({
@@ -716,6 +722,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     practice: app.practice !== null,
     example: app.practice?.example ?? null,
     trading: (await app.trading?.read(me)) ?? null,
+    paidInto: await paidIntoOf(app, me),
     network: networkOf(app),
   };
 }

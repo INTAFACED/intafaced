@@ -1172,6 +1172,8 @@ export const Review = (p: { draft: MoneyDraft; leave?: () => void; pays?: Paying
   </Anew>
 );
 function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => void; pays?: Paying | null }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -1347,7 +1349,13 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
             {null}
           </Bright>
         ) : (
-          <Hold thumb off={!r || !ready || state !== 'read'} duration={isDip ? safeDip!.holdMs : undefined} go={go}>
+          <Hold
+            thumb
+            off={!r || !ready || state !== 'read'}
+            unsent={state === 'read' && !must.missing ? unsent : undefined}
+            duration={isDip ? safeDip!.holdMs : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? say('Sending…')
               : state === 'sent'

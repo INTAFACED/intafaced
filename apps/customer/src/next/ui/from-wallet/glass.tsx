@@ -2,7 +2,7 @@
  * "From my wallet" on the Mac: a choice in the form beside the chart, its review in the place of the form, the page of one order, and what the wallet has
  * allowed. What an order can be and what is said of it are shared with the phone (form.ts, acts.ts, words.ts).
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { buysWith } from '../../base/free-in.ts';
 import { cmp, mul, round, toStep } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
@@ -299,6 +299,8 @@ export const SureWallet = (p: { ask: WalletAsk; back(): void }): JSX.Element => 
   </Anew>
 );
 function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const after = useAfter(),
     open = useOpen(),
     a = useAsset(ask.coin),
@@ -345,7 +347,7 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} go={s.go}>
+          <Hold off={!s.ready || s.state !== 'read'} unsent={s.state === 'read' ? unsent : undefined} go={s.go}>
             {s.state !== 'read' ? (s.asks ?? 'Check your wallet') : ask.side === 'buy' ? 'Hold to buy' : 'Hold to sell'}
           </Hold>
         )}

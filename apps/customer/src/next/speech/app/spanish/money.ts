@@ -308,6 +308,10 @@ export default {
   'Bill tested as due now. Estimate only. Nothing moves.': 'Factura probada como si venciera ahora. Solo una estimación. No se mueve nada.',
   'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.':
     'Las facturas se pagan desde Spending, y ahí todavía no hay nada. Pasa dólares y luego aparta una.',
+  'Bills are paid from Spending, and you have none yet. Nothing was set aside.':
+    'Las facturas se pagan desde Spending, y todavía no tienes. No se apartó nada.',
+  'Bills are only set aside from Spending. You spend from your own wallet.':
+    'Las facturas solo se apartan desde Spending. Tú gastas desde tu propia billetera.',
   'Bills you have set aside keep their dates.': 'Las facturas que apartaste mantienen sus fechas.',
   'Borrower defaults': 'El prestatario no paga',
   'Bought this on another device? Connect the wallet you paid with.':
@@ -1327,9 +1331,9 @@ export default {
   'The shop cancelled this code. Nothing left your account. Ask for a new one.':
     'La tienda canceló este código. No salió nada de tu cuenta. Pide uno nuevo.',
   'The shop couldn’t be paid. {cash} is back in your Spending.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu Spending.',
+  'The shop was paid. {cash} is back in your wallet all the same.': 'La tienda cobró. Aun así, {cash} están de vuelta en tu billetera.',
   'The shop couldn’t be paid. {cash} is back in your wallet.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera.',
   'The shop gets': 'La tienda recibe',
-  'The shop has its rupiah. This is being written down.': 'La tienda tiene sus rupias. Se está anotando.',
   'The shop says {n} is right': 'La tienda dice que {n} es correcto',
   'The shop wasn’t paid. {cash} is on its way back to your wallet.': 'No se pagó a la tienda. {cash} van de vuelta a tu billetera.',
   'The wallet open here': 'La billetera abierta aquí',

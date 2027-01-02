@@ -38,6 +38,8 @@ interface Lie {
   lastsMs?: number;
   /** The answer to the signature never arrives. */
   lost?: boolean;
+  /** The line is gone before the words to sign came. */
+  gone?: boolean;
   off?: boolean;
   /** The part out of savings that the page showed. */
   read?: string;
@@ -121,6 +123,7 @@ function service(lie: Lie = {}) {
       return ok({ id: ID });
     }
     if (path.endsWith('/words')) {
+      if (lie.gone) return { ok: false as const, reason: 'uncertain', message: 'It may have gone through.' };
       const toSign = [{ id: ID, typedData: { ...typed, message: lie.signed?.(plain) ?? plain } }],
         said = { chainId: 31337, token: TOKEN, partner: PARTNER, guard: terms.guard, ours: sum(cost.ours), until: String(until) };
       return signatures.length
@@ -133,11 +136,11 @@ function service(lie: Lie = {}) {
   const sign = vi.fn<SpendDeps['sign']>(async () => ({ status: 'signed', signature: `0x${'1'.repeat(130)}` })),
     user = { read: () => 'ada' as string | null, watch: () => () => undefined },
     address = { read: () => ME as string | null, watch: () => () => undefined };
-  const pay = () =>
-    abroadPay({
+  const abroad = abroadPay({
       ...{ api: () => partial<ApiClient>({ scopedRest: scopedRest as never }), userId: user, address, sign, moved: () => undefined },
       alone: async (_, work) => ({ done: await work() }),
-    }).pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek', savings: lie.read }, price);
+    }),
+    pay = () => abroad.pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek', savings: lie.read }, price);
   return { pay, sign, bodies, signatures };
 }
 
@@ -215,5 +218,29 @@ it('doesn’t call it a no when the answer to the signature is lost', async () =
     done = s.pay();
   await vi.runAllTimersAsync();
   await expect(done).resolves.toBeUndefined();
+  vi.useRealTimers();
+});
+
+// Met at a till: "nothing was paid" and "it may have gone through" on one screen, before the wallet had signed anything.
+it('says for sure that nothing was paid when the line drops before the wallet signs', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  const s = service({ gone: true }),
+    done = expect(s.pay()).rejects.toThrow(/^Connection lost before your wallet signed\. Nothing was paid\./);
+  await vi.runAllTimersAsync();
+  await done;
+  expect(s.sign).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+it('doesn’t say so once a signature was handed in, whatever happened to the answer', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  const lie: Lie = { lost: true },
+    s = service(lie),
+    first = s.pay();
+  await vi.runAllTimersAsync();
+  await first;
+  lie.gone = true;
+  const again = expect(s.pay()).rejects.toThrow(/may have gone through/);
+  await vi.runAllTimersAsync();
+  await again;
   vi.useRealTimers();
 });
