@@ -1,16 +1,6 @@
-const ecdh = await page.evaluate(async () => {
-  const k = await crypto.subtle.generateKey({name:'ECDH', namedCurve:'P-256'}, true, ['deriveBits']);
-  const b = (x) => btoa(String.fromCharCode(...new Uint8Array(x))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const p = b(await crypto.subtle.exportKey('raw', k.publicKey)), a = b(crypto.getRandomValues(new Uint8Array(16)));
-  let sub = null;
-  Object.defineProperty(Notification, 'permission', {configurable:true, get:()=> 'granted'});
-  Notification.requestPermission = async () => 'granted';
-  const make = (o) => sub = { endpoint:'https://fcm.googleapis.com/fcm/send/walk-stand-in', options:o, toJSON(){ return {endpoint:this.endpoint, keys:{p256dh:p, auth:a}}; }, unsubscribe: async()=> (sub=null, true) };
-  PushManager.prototype.subscribe = async function(o){ return make(o); };
-  PushManager.prototype.getSubscription = async function(){ return sub; };
-  return true;
-});
-await page.getByRole('button', {name: 'Try again'}).click().catch(e=>print(kit.why(e)));
-await page.waitForTimeout(6000);
+const v = kit.phone().filter(x=>x.kind==='notify.channel.verify').at(-1);
+await page.evaluate((body)=>navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'intafaced:push-verify', body}})), v.body);
+await page.waitForTimeout(8000);
 print((await kit.squash(page.locator('body'))).match(/You can go.{0,300}/g));
-print(kit.phone());
+print(await t.snap('n3-on'));
+print(await kit.pressable(page));
