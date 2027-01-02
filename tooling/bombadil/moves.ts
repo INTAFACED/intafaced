@@ -431,6 +431,7 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
     if (!is && find(TABS)) throw new Error(what);
     return is;
   };
+  if (way === 'pay') throw new Error('planted, to see main play the same');
   if (way === 'pay') {
     if (!need(await press(TABS, /^(People|Send)$/), 'no tab for people')) return;
     // Paying by name comes first, and its button to an address only when it has been read.
