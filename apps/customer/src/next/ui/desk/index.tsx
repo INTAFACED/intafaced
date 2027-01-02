@@ -674,6 +674,7 @@ function WithHands({ children }: { children: ReactNode }) {
         if (stop) stop(price);
         else now.current.at(price, market, side, breaks);
       },
+      picks: (market) => link.stops.has(market),
       review: (draft) => now.current.review(draft),
       open: (what) => now.current.popup({ edit: what }),
       find: (words) => now.current.popup('search', words),

@@ -104,6 +104,11 @@ export interface Ears {
   write(drawing: Drawing): void;
   /** It shows another market than the one the desk trades. */
   beside?(): boolean;
+  /**
+   * On the desk a press among the candles only picks this chart, and a price for the order is pressed on the scale. True: the ticket waits for its stop,
+   * and any press names it. Without it every press is a price, as on the phone.
+   */
+  picks?(): boolean;
   still: boolean;
 }
 
@@ -2559,6 +2564,13 @@ export class Stage implements Drawn {
       this.card.set(null); // the review speaks now
       return;
     }
+    if (this.ears.picks && !h && !this.hold && !this.tool && p.x >= this.X && p.y < this.bottom + 8) {
+      // What a press there does, said at the price it means.
+      this.card.set(null);
+      const price = this.priceAt(p.y);
+      this.cross(c, -1, this.yAt(toPixel(price)), null, price, true, this.ears.picks() ? 'Stop ' : 'Limit ');
+      return;
+    }
     if (h && exit && p.x > this.X) {
       // To know what a stop costs, and whether it stands in the noise, pointing at it is enough.
       const was = this.card.read();
@@ -2660,7 +2672,7 @@ export class Stage implements Drawn {
     c.stroke();
     c.setLineDash([]);
   }
-  private cross(c: CanvasRenderingContext2D, x: number, y: number, place: number | null, price: Dec, mine = true): void {
+  private cross(c: CanvasRenderingContext2D, x: number, y: number, place: number | null, price: Dec, mine = true, does = ''): void {
     if (x > 0 && x < this.X) this.dash(c, x, this.top - 12, x, this.foot);
     if (y > this.top - 24 && y < this.bottom + 9) {
       this.dash(c, PAD, y, this.X, y);
@@ -2669,7 +2681,7 @@ export class Stage implements Drawn {
         if (place !== null) this.when(c, x, place);
         return;
       }
-      const text = stepped(price, this.market.priceStep(price)),
+      const text = does + stepped(price, this.market.priceStep(price)),
         w = this.width(text, face(560)) + 13,
         at = this.crisp(y);
       // A round price that would look out from behind the label stands back while the pointer is there.
@@ -3073,18 +3085,21 @@ export class Stage implements Drawn {
           this.follow = true;
       } else if (this.choosing && p.x < this.X) {
         this.choosing(this.closedAt(p.x));
-      } else if (p.y < this.bottom + 8 && !this.ghost) {
-        // Where the view was moved, a double click brings it back: wait for it, so that it doesn't also change the ticket.
-        const price = this.priceAt(p.y),
-          press = () => this.ears.hands.press(this.market.id, price);
-        if (this.away.read()) this.later = window.setTimeout(press, 230);
-        else press();
-      }
-    }
+      } else if (!this.ears.picks || this.ears.picks()) this.takes(p.y, this.away.read());
+    } else if (h.what === 'scale' && !h.moved && !this.choosing && this.ears.picks) this.takes(p.y, this.manual !== null);
     if (e.pointerType === 'touch') this.leave();
     this.redraw();
   }
   protected later = 0;
+  /** A pressed price goes to the ticket. Where a double click brings the view back, wait for it, so that it doesn't also change the ticket. */
+  private takes(y: number, waits: boolean): void {
+    if (y >= this.bottom + 8 || this.ghost) return;
+    const price = this.priceAt(y),
+      press = () => this.ears.hands.press(this.market.id, price);
+    window.clearTimeout(this.later);
+    if (waits) this.later = window.setTimeout(press, 230);
+    else press();
+  }
   private twice(e: MouseEvent): void {
     window.clearTimeout(this.later);
     const p = this.spot(e);
@@ -3277,7 +3292,8 @@ export class Stage implements Drawn {
       return !!again;
     }
     const n = this.shown.length;
-    if (command || !n) return false;
+    // A chart still without candles is left like any other.
+    if (command || (!n && e.key !== 'Escape')) return false;
     const many = e.shiftKey ? 10 : 1,
       now = this.reading.read(),
       at = this.keys || now.chosen ? now.place : n - 1;
@@ -3321,10 +3337,13 @@ export class Stage implements Drawn {
         this.zoom(0.8);
         return true;
       case 'Enter':
+        // The price the arrows went to. Where a resting mouse happens to point is nobody's choice.
+        if (this.ears.picks && !this.keys) return false;
         if (this.pointer) this.ears.hands.press(this.market.id, this.priceAt(this.pointer.y));
         return !!this.pointer;
       case 'Escape':
         if (this.cancel()) return true;
+        if (this.ears.picks && !this.picked.read() && !this.keys) this.sheets[2]?.blur();
         if (this.picked.read()) this.picked.set(null);
         this.leave();
         return true;

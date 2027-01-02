@@ -5,6 +5,7 @@ import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { inTime, soon } from '../../shared/test-clock.testkit';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
+import { heldKey } from '../../features/protocol/plain';
 import { askedNext, createAccess, mayCancelAway, type Access } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
@@ -146,12 +147,13 @@ function stand(
     user = yes ? 'TEST person' : null;
     for (const change of watchers) change();
   };
-  const access = createAccess(person, { address: () => OWNER, sign, watch });
+  const wallet = { open: OWNER };
+  const access = createAccess(person, { address: () => wallet.open, sign, watch });
   const missing = () => {
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
   };
-  return { access, sign, closers, waiting, missing, asked, ended, changes, kept, signedIn };
+  return { access, sign, closers, waiting, missing, asked, ended, changes, kept, signedIn, wallet };
 }
 
 // Catches: a permission that nobody could read, taken for one that was given (#17515).
@@ -206,6 +208,38 @@ describe('a permission that was just given', () => {
     expect(missing()).toEqual([]);
     await inTime(Promise.all([access.look(), answerNext(3, false)]));
     expect(missing()).toEqual(['trading']);
+  });
+});
+
+describe('the key this tab signs orders with', () => {
+  /** Trading is allowed, and the key is here. */
+  const trading = async () => {
+    const one = stand({}, [], undefined, {});
+    const answerNext = async (count: number, allowed: boolean) => {
+      await vi.waitFor(() => expect(one.waiting).toHaveLength(count), QUICK);
+      one.waiting[count - 1]!.answer(allowed);
+    };
+    await inTime(Promise.all([one.access.look(), answerNext(1, false)]));
+    await inTime(Promise.all([one.access.allow('trading'), answerNext(2, true)]));
+    expect(heldKey('TEST person')).not.toBeNull();
+    return { ...one, answerNext };
+  };
+
+  // Catches: a key that the exchange still takes, left in the page under another wallet.
+  it('leaves with its wallet, and one that looks again keeps it', async () => {
+    const { access, answerNext, wallet } = await trading();
+    await inTime(Promise.all([access.look(), answerNext(3, true)]));
+    expect(heldKey('TEST person')).not.toBeNull();
+    wallet.open = OTHER;
+    await inTime(Promise.all([access.look(), answerNext(4, false)]));
+    expect(heldKey('TEST person')).toBeNull();
+  });
+
+  it('leaves when its permission is taken back, before the exchange has confirmed that', async () => {
+    const { access, answerNext } = await trading();
+    void access.end('trading');
+    await answerNext(3, true);
+    expect(heldKey('TEST person')).toBeNull();
   });
 });
 

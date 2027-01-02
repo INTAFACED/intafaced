@@ -2979,6 +2979,12 @@ export default {
   'Pending request on your protected money': 'Solicitud pendiente sobre tu dinero protegido',
   'A freeze doesn’t stop it, because it is pending on the network. Review it. Not you? Stop it there.':
     'Congelar la cuenta no la detiene, porque está pendiente en la red. Revísala. ¿No fuiste tú? Detenla allí.',
+  'A trading permission at the exchange': 'Un permiso para operar en el exchange',
+  '{length} trading permissions at the exchange': '{length} permisos para operar en el exchange',
+  'A freeze doesn’t end it there. Whoever holds the key can trade until {day}, but not withdraw. Only your wallet can end it.':
+    'Congelar la cuenta no lo termina allí. Quien tenga la clave puede operar hasta el {day}, pero no retirar. Solo tu billetera puede terminarlo.',
+  'A freeze doesn’t end it there. Whoever holds the key can trade until you end it, but not withdraw. Only your wallet can end it.':
+    'Congelar la cuenta no lo termina allí. Quien tenga la clave puede operar hasta que lo termines, pero no retirar. Solo tu billetera puede terminarlo.',
   'A freeze doesn’t stop it: its holder can withdraw what is left today without our app. Stop it on the network too.':
     'Congelar la cuenta no la detiene: quien la tenga puede retirar lo que queda hoy sin nuestra app. Detenla también en la red.',
   'A freeze doesn’t stop them: its holder can withdraw what is left today without our app. Stop it on the network too.':
