@@ -43,8 +43,13 @@ const service = 'svc-payout-desk';
 const room: Room | null = inApp && {
   who: whoReader(inApp.trust, env.SERVICE_NAME),
   people: new People({ identityUrl: inApp.identity, protocolUrl: inApp.protocol, log: server.log }),
-  promises: new Promises({ sql, door: moneyDoor({ url: inApp.money, secret: inApp.secret, service }), contract, log: server.log }),
-  freeze: patiently(freezeReader({ url: inApp.identity, secret: inApp.secret, service, timeoutMs: 2_000 })),
+  promises: new Promises({
+    sql,
+    door: moneyDoor({ url: inApp.money, secret: inApp.secret, s2s: inApp.s2s, service }),
+    contract,
+    log: server.log,
+  }),
+  freeze: patiently(freezeReader({ url: inApp.identity, secret: inApp.secret, s2s: inApp.s2s, service, timeoutMs: 2_000 })),
   stop: stopReader({ url: inApp.ledger }),
 };
 const app: App = {
