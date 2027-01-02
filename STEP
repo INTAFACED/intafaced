@@ -1,3 +1,4 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money');
-return (await page.evaluate(() => document.body.innerText)).slice(0, 1500) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0, 1800);
+const b = page.getByRole('button', { name: /Pay yourself|Set aside|Payday/i });
+const names = await b.evaluateAll(els => els.map(e => e.innerText.replace(/\n+/g, ' ')));
+const txt = await page.evaluate(() => document.body.innerText);
+return JSON.stringify(names) + '\n' + txt.split('\n').filter(l => /pay yourself|bill|payday|set aside|spending/i.test(l)).join(' | ');
