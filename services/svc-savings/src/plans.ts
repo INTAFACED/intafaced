@@ -167,6 +167,12 @@ export async function off(app: App, who: Who): Promise<{ toSign: ToSign[]; overv
   app.hurry();
   return { toSign: stopWords(app, row), overview: await overviewFor(app, holder) };
 }
+/** The same words later, for whoever switched it off without signing them. It changes nothing, so it can't end what they have switched on since. */
+export async function offWords(app: App, who: Who): Promise<{ toSign: ToSign[]; overview: Overview }> {
+  const holder = await app.people.mine(who);
+  const row = await planNow(app.sql, holder.person.user_id);
+  return { toSign: row === undefined || row.off_at === null ? [] : stopWords(app, row), overview: await overviewFor(app, holder) };
+}
 export async function signOff(app: App, who: Who, given: string): Promise<Overview> {
   const holder = await app.people.mine(who);
   const { person } = holder;

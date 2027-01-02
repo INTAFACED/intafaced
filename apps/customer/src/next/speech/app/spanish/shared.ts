@@ -3101,6 +3101,8 @@ export default {
     'Una que ya se envió aún puede ejecutarse hasta que caduque. Puedes cancelarla.',
   'Savings are off. No new deposits. Your balance returns to your wallet as soon as the pool can pay.':
     'Los ahorros están desactivados. No hay depósitos nuevos. Tu saldo vuelve a tu billetera en cuanto el fondo pueda pagar.',
+  'Savings are off. Your balance returns to your wallet as soon as the pool can pay.':
+    'Los ahorros están desactivados. Tu saldo vuelve a tu billetera en cuanto el fondo pueda pagar.',
   'It stays yours and keeps earning. No automatic deposits or withdrawals. Switch savings off to return it to your wallet.':
     'Sigue siendo tuyo y sigue rindiendo. Sin depósitos ni retiros automáticos. Desactiva los ahorros para devolverlo a tu billetera.',
   'It stays yours and keeps earning. No automatic deposits or withdrawals.':

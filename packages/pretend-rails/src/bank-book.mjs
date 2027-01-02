@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { comesBack } from './comes-back.mjs';
 import { incomingBook } from './incoming.mjs';
 import { wordBook, wordFor } from './partner-words.mjs';
 import { fits } from './connect/code.mjs';
@@ -54,6 +55,7 @@ export function bankBook(db, clock, wallet, slow = () => ({ takes: 0, doubt: 20_
   const refunds = refundBook(db, clock);
   const words = wordBook(db);
   const rates = rateBook(db);
+  const takesBack = comesBack(db, clock);
   /** Its word on a payment whose dollars wait for it: made, or sure never to be. Until then it says none. */
   const withWord = (said) => {
     const payment = said && words.of(said.ref);
@@ -108,6 +110,7 @@ export function bankBook(db, clock, wallet, slow = () => ({ takes: 0, doubt: 20_
       else {
         due(0, 'on_way');
         due(terms.takes ?? 0, 'arrived');
+        takesBack(ref);
       }
     } else if (terms.token === 'stopped') due(10000, 'stopped');
     else {
@@ -135,8 +138,8 @@ export function bankBook(db, clock, wallet, slow = () => ({ takes: 0, doubt: 20_
     }
     if (q?.op === 'rupiah') return atomic(() => rupiah.status());
     if (q?.op === 'rate') return atomic(() => rates.hear(q.market));
-    if (q?.op === 'days') return atomic(() => rupiah.days());
-    if (q?.op === 'daybook') return atomic(() => rupiah.daybook(q));
+    if (q?.op === 'days') return atomic(() => (takesBack(), rupiah.days()));
+    if (q?.op === 'daybook') return atomic(() => (takesBack(), rupiah.daybook(q)));
     // Asked before the customer's dollars move. What is short here is never sent.
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;

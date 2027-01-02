@@ -167,8 +167,19 @@ export function createMarkets(reads: MarketReads): MarketPart {
     });
   });
 
-  const facts = perKey((id): Live<Facts> =>
-    live(
+  const facts = perKey((id): Live<Facts> => {
+    const timed = paced<Facts>(60_000, reads.now);
+    let lastKey: {
+      one: unknown;
+      list: unknown;
+      days: unknown;
+      slices: unknown;
+      candles: unknown;
+      year: unknown;
+      prices: unknown;
+    } | null = null;
+    let token = 0;
+    return live(
       () => id,
       (get) => {
         const [one, list, quotes, days] = [asKnown(get(asset(id))), everything(get), quoted(get), get(reads.days)];
@@ -177,13 +188,32 @@ export function createMarkets(reads: MarketReads): MarketPart {
         if (!kept && !has(days) && days.missing === 'loading') return LOADING;
         const own: Answer<readonly Candle[]> = kept ? { value: [], at: days.at } : asKnown(get(reads.candles(one.value.main)));
         const year = get(reads.year(one.value.main));
-        const far: FarthestDays | null = has(year) ? farthestDays(year.value, reads.now()) : null;
-        return all([own, list, quotes], (candles, every, now) =>
-          factsOf(one.value, every, now, { pasts: past(get), now: reads.now(), candles, prices: get(reads.prices), far }),
-        );
+        const yearRows = has(year) ? year.value : null;
+        const prices = get(reads.prices);
+        const pasts = past(get);
+        return all([own, list, quotes], (candles, every, now) => {
+          if (
+            !lastKey ||
+            lastKey.one !== one.value ||
+            lastKey.list !== every ||
+            lastKey.days !== pasts.days ||
+            lastKey.slices !== pasts.slices ||
+            lastKey.candles !== candles ||
+            lastKey.year !== yearRows ||
+            lastKey.prices !== prices
+          ) {
+            lastKey = { one: one.value, list: every, days: pasts.days, slices: pasts.slices, candles, year: yearRows, prices };
+            token += 1;
+          }
+          return timed(token, () => {
+            const at = reads.now();
+            const far: FarthestDays | null = yearRows ? farthestDays(yearRows, at) : null;
+            return factsOf(one.value, every, now, { pasts, now: at, candles, prices, far });
+          });
+        });
       },
-    ),
-  );
+    );
+  });
 
   // Market data is shared. The result belongs to the current portfolio.
   const did = perKey((id) =>

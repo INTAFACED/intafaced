@@ -1,5 +1,6 @@
 // What the phone's Home says of ten trades, held against the exchange by the rule itself. `node --test tooling/bombadil/rules.test.mjs`
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -15,7 +16,7 @@ const STUBS = {
 registerHooks({
   resolve: (name, from, next) => (STUBS[name] ? { url: STUBS[name], shortCircuit: true } : next(name, from)),
 });
-const { nothingOfAnother, positionsAreReal } = await import('./rules.ts');
+const { nothingCrashes, nothingOfAnother, positionsAreReal } = await import('./rules.ts');
 const cell = globalThis.__look;
 const { Window } = createRequire(path.join(import.meta.dirname, '../../apps/customer/package.json'))('happy-dom');
 
@@ -123,4 +124,31 @@ test('the address of the one who left still is, and so is a typed one in any oth
   assert.ok(strangersAtTheDoor(sentTo('first'), typed('first', 0)), 'typed before they left');
   assert.ok(strangersAtTheDoor('Welcome back, first@local-test.invalid', typed('first')));
   assert.ok(strangersAtTheDoor(sentTo('first'), { ...typed('first'), who: 1 }));
+});
+
+// Catches: #23766, a part of the app that stopped and a rule that waited for other words. They are read from the app, so that new words there are missed here.
+test('a page or a box that stopped is a crash, in the words the app has for it', () => {
+  const says = (words) => {
+    const window = new Window({ url: 'https://app.test/home', width: 1440, height: 900 });
+    window.document.body.innerHTML = `<p>${words}</p>`;
+    window.Element.prototype.checkVisibility = () => true;
+    window.__truth = { at: Date.now(), calmFor: 60_000, who: 'a', positions: [], orders: [], wrong: [], prices: {} };
+    const was = globalThis.document;
+    globalThis.document = window.document;
+    try {
+      cell.current = cell.look({ document: window.document, window });
+    } finally {
+      globalThis.document = was;
+    }
+    return !nothingCrashes();
+  };
+  const app = (file) => readFileSync(path.join(import.meta.dirname, '../../apps/customer/src', file), 'utf8');
+  const words = [
+    /up \? '([^']+)' : 'Our server/.exec(app('app/stopped.ts')),
+    /\? '(Something [^']+)'/.exec(app('app/stopped.ts')),
+    /role="alert"[^]*?<p>([^<]+)<\/p>/.exec(app('next/ui/columns/guard.tsx')),
+    /<p>([^<]+ stopped[^<]*)<\/p>/.exec(app('next/ui/desk/boxes/Boxes.tsx')),
+  ].map((found) => found?.[1]);
+  for (const one of words) assert.ok(one && says(one), `${one}`);
+  assert.ok(!says('Stop loss 2,900. The price stopped rising.'));
 });

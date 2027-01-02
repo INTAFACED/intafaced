@@ -138,8 +138,9 @@ export function did(before: Drawings, after: Drawings): void {
   steps.ahead = [];
   goesOn(steps, before, after);
 }
-/** When the step was done that would come next, and the last new one. 0: none. */
-export const nextOf = (now: Drawings, way: 'back' | 'ahead'): number => stepsOf.get(now)?.[way].at(-1)?.n ?? 0;
+/** When the step was done that would come next, and the last new one. 0: none. One on what another tab removed since is none, as in `stepFrom`. */
+export const nextOf = (now: Drawings, way: 'back' | 'ahead'): number =>
+  stepsOf.get(now)?.[way].findLast(({ step }) => done(way === 'back' ? turned(step) : step, now) !== now)?.n ?? 0;
 export const freshOf = (now: Drawings): number => stepsOf.get(now)?.fresh ?? 0;
 /** The list one step back, or one ahead. Undefined: there is none. A step on what another tab removed since is passed over. */
 export function stepFrom(now: Drawings, way: 'back' | 'ahead'): Drawings | undefined {

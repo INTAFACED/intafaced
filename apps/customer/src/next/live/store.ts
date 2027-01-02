@@ -111,6 +111,30 @@ const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
  * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
  */
 function sourcesOf(from: ReadonlyMap<Store<unknown>, unknown>): Sources | null {
+  if (from.size === 1) {
+    for (const [one, seen] of from) {
+      const below = one === opened?.store ? undefined : restsOn.get(one.read);
+      if (!below) return { ones: [one], said: [seen] };
+      return below(seen);
+    }
+  }
+  // Fast path: when every direct dependency is a leaf store (no upstream restsOn), skip the temporary Map allocation.
+  let hasComposite = false;
+  for (const one of from.keys()) {
+    if (one !== opened?.store && restsOn.has(one.read)) {
+      hasComposite = true;
+      break;
+    }
+  }
+  if (!hasComposite) {
+    const ones: Store<unknown>[] = [];
+    const said: unknown[] = [];
+    for (const [one, seen] of from) {
+      ones.push(one);
+      said.push(seen);
+    }
+    return { ones, said };
+  }
   const all = new Map<Store<unknown>, unknown>();
   /** False: it said something else on another way. */
   const add = (one: Store<unknown>, said: unknown): boolean => {
@@ -127,8 +151,7 @@ function sourcesOf(from: ReadonlyMap<Store<unknown>, unknown>): Sources | null {
       continue;
     }
     const its = below(seen);
-    // what rests on one figure alone rests on the same sources, and nobody changes these lists
-    if (!its || from.size === 1) return its;
+    if (!its) return null;
     for (let at = 0; at < its.ones.length; at += 1) if (!add(its.ones[at]!, its.said[at])) return null;
   }
   return { ones: [...all.keys()], said: [...all.values()] };
@@ -209,8 +232,15 @@ function cellOf<T>(own: Lens | null, work: (get: Get) => T, pace: Pace | undefin
     }
   };
   const link = (from: ReadonlyMap<Store<unknown>, unknown>) => {
-    // the new ones first: two that share a read keep it going
-    for (const one of from.keys()) if (!links.has(one)) links.set(one, one.watch(changed));
+    // Common case: every dependency key is already linked and the count matches — skip the delete pass.
+    let added = false;
+    for (const one of from.keys()) {
+      if (!links.has(one)) {
+        links.set(one, one.watch(changed));
+        added = true;
+      }
+    }
+    if (!added && links.size === from.size) return;
     for (const [one, unlink] of links)
       if (!from.has(one)) {
         links.delete(one);

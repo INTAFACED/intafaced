@@ -33,7 +33,8 @@ const readBack = (text) =>
 
 /** `share` and `least`: what it takes, in hundredths of a percent, and in rupiah at least. `backAfter`: how long it keeps dollars before it sends them back. `keeps`: broken
  * on purpose, it says nothing of dollars that don't fit and sends none of them back. `reads`: the shops' codes that it knows beside those of its own bills.
- * `numberOf`: the national number that a shop has already. `givesBack`: whether it gives guests something back for a shop. It says so with each bill. */
+ * `numberOf`: the national number that a shop has already. `givesBack`: whether it gives guests something back for a shop. It says so with each bill.
+ * `takesBack(name)`: how long after it was paid a sale of a shop with that name on its bill comes back. Undefined: it stays paid. */
 export async function standIn({
   clock,
   share = 70n,
@@ -45,6 +46,7 @@ export async function standIn({
   reads = readShopCode,
   numberOf = () => undefined,
   givesBack = false,
+  takesBack = () => undefined,
   db = null,
 }) {
   const keys = { pass: randomBytes(24).toString('hex'), calls: randomBytes(32).toString('hex') };
@@ -99,6 +101,16 @@ export async function standIn({
       .finally(() => void (its.going = undefined));
     return its.going;
   };
+  /** What the shop hasn't given back of a sale goes to the guest. From its first step on, nothing more of it can be given back: see `refunds`. */
+  const isLeft = (one) => [...one.refunds.values()].reduce((left, its) => left - its.units, one.main.units);
+  const reverses = async (one) => {
+    one.back = await sendsBack(one, one.main, one.from, isLeft(one));
+    one.state = 'RETURNED';
+  };
+  const backAt = (one) => {
+    const after = takesBack([...bills.values()].find(({ code }) => code === one.code)?.shop.name);
+    return after === undefined || one.state !== 'PAID' || isLeft(one) <= 0n ? undefined : one.main.at + takes + after;
+  };
   const move = async (one) => {
     const was = one.state;
     const { all, next: since } = await chain.came(one.to, one.since);
@@ -121,6 +133,7 @@ export async function standIn({
       one.back = await sendsBack(one, one.main);
       one.state = 'RETURNED';
     }
+    if (clock() >= (backAt(one) ?? Infinity)) await reverses(one);
     if (one.state !== was) keep(one);
     // It sends them by itself, whether anybody asks or not, and so that they are there by the time it has named.
     if (one.state === 'RETURNING') {
@@ -220,7 +233,13 @@ export async function standIn({
     const bill = [...bills.values()].find(({ code }) => code === one.code);
     const units = unitsOf(dollars, PLACES);
     const sum = (name, first) => [...one.refunds.values()].reduce((all, each) => all + each[name], first);
-    if (!bill?.refunds || one.state !== 'PAID' || sum('units', units) > one.units || sum('rupiah', BigInt(rupiah)) > BigInt(one.rupiah))
+    if (
+      !bill?.refunds ||
+      one.state !== 'PAID' ||
+      one.main.nth !== undefined ||
+      sum('units', units) > one.units ||
+      sum('rupiah', BigInt(rupiah)) > BigInt(one.rupiah)
+    )
       return no('refund');
     const its = { ref: refund, units, rupiah: BigInt(rupiah), back: null };
     one.refunds.set(refund, its);
@@ -294,11 +313,14 @@ export async function standIn({
     /** The shop's side sends it back after it was paid, and the guest gets what the shop hadn't given back of it by then. */
     async back(ref) {
       const one = await now(orders.get(ref));
-      const units = [...one.refunds.values()].reduce((left, its) => left - its.units, one.main.units);
-      if (units <= 0n) throw new Error('The shop gave all of it back already');
-      one.back = await sendsBack(one, one.main, one.from, units);
-      one.state = 'RETURNED';
+      if (isLeft(one) <= 0n) throw new Error('The shop gave all of it back already');
+      await reverses(one);
       keep(one);
+    },
+    /** Whether a payment that was paid has come back by itself, or does so with the next look. */
+    isBack: (ref) => {
+      const one = orders.get(ref);
+      return Boolean(one) && (one.state === 'RETURNED' || clock() >= (backAt(one) ?? Infinity));
     },
     /** From the next bill on it gives guests back what their shop gives back, or doesn't any more. */
     givesBack: (on) => void (givesBack = on),

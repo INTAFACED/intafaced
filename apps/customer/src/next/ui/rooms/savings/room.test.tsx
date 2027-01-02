@@ -126,3 +126,53 @@ it('opening the wallet we made switches nothing on', async () => {
   await act(async () => named('Turn on savings')!.click());
   expect(on).toHaveBeenCalledOnce();
 });
+
+// Catches: a page that says everything has ended while the signature for it is missing, one that says so and has no way to give it, and MetaMask pressed for
+// a signature that only the wallet we made can give.
+it.each([
+  ['laptop', OnLaptop],
+  ['phone', SavingsPhone],
+] as const)('switched off without the signature that ends it, the page says so and asks for that one, on the %s', async (_name, Room) => {
+  const me = { read: () => 'me', watch: () => () => undefined },
+    [end, off, on, openOurs] = [vi.fn(async () => null), vi.fn(async () => null), vi.fn(async () => null), vi.fn(async () => undefined)];
+  const shown = (now: SavingsNow, name: string | null) => {
+    const brought = { read: () => name, watch: () => () => undefined },
+      engine: Partial<SavingsPart> = {
+        owner: me,
+        wallet: me,
+        brought,
+        openOurs,
+        now: still({ is: 'known', value: now, at: 1 }),
+        end,
+        off,
+        on,
+      },
+      host = document.createElement('div');
+    document.body.append(host);
+    act(() => createRoot(host).render(<Room {...({ engine, door: () => undefined } as ScreenProps<SavingsPart>)} />));
+    const named = (words: string) => [...host.querySelectorAll('button')].filter((one) => one.textContent === words);
+    return { text: host.textContent, named };
+  };
+  const says = 'Your approval for deposits is still valid. One signature ends it. No money moves.',
+    ours = 'Open your INTAFACED wallet',
+    stopping = { ...overviews.stopping, canSignStop: true },
+    over = { ...overviews.off, moves: [], canSignStop: true };
+  for (const now of [stopping, over]) {
+    const open = shown(now, null);
+    expect(open.text).toContain(says);
+    expect(open.text).not.toContain('No more deposits');
+    end.mockClear();
+    await act(async () => open.named('End approval')[0]!.click());
+    expect(end).toHaveBeenCalledOnce();
+    const theirs = shown(now, 'MetaMask');
+    expect(theirs.text).toContain(says);
+    expect(theirs.text?.split('Savings only use your INTAFACED wallet, and MetaMask is open.')).toHaveLength(2);
+    expect([theirs.named('End approval').length, theirs.named(ours).length]).toEqual([0, 1]);
+    const ended = shown({ ...now, canSignStop: false }, null);
+    expect([ended.text?.includes(says), ended.named('End approval').length]).toEqual([false, 0]);
+  }
+  // At the wallet they had before, that one signs, whichever is open.
+  const before = shown({ ...overviews.elsewhere, state: 'off', plan: null, moves: [], canSignStop: true }, 'MetaMask');
+  expect([before.named('End approval').length, before.named(ours).length]).toEqual([1, 0]);
+  expect([off.mock.calls.length, on.mock.calls.length]).toEqual([0, 0]);
+});

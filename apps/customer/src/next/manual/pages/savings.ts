@@ -25,6 +25,7 @@ export default {
       title: 'Get it back',
       has: [
         'A payment from your wallet takes what it needs out of savings. For everything, press **Turn off and withdraw all**. It comes back to your wallet.',
+        'If another wallet was open at that moment, one signature is left. Open your INTAFACED wallet and press **End approval**. It ends your approval for deposits.',
       ],
     },
     {

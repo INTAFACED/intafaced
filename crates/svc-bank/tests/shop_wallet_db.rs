@@ -1015,6 +1015,52 @@ fn a_sale_taken_back_after_it_arrived_brings_the_wallet_what_is_left_once() {
         assert_eq!(kinds(&k), Vec::<String>::new(), "{before}");
     }
 }
+/// A practice shop whose sales come back by themselves (`comes-back.mjs`), for somebody who tries this from their wallet through our contract. The partner's
+/// statement is enough to hear of it: nobody asks about this payment.
+#[test]
+fn a_sale_at_the_shop_that_comes_back_brings_the_wallet_exactly_the_rest() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    joins(&k, OTHER, "Warung Kembali", "Ubud").ok();
+    let (id, one) = (uuid(), bill(&k, "45000"));
+    assert_eq!(text(&pays(&k, &wallet, &id, &one), "stage"), "arrived");
+    assert!(is_paid(&k, &one.sale));
+    let whole = wallet.gone(&id);
+    assert_eq!(
+        text(&gives_back(&k, &one, &uuid(), "15000"), "state"),
+        "done"
+    );
+    let a_minute_passes = || {
+        k.db.client()
+            .batch_execute(
+                "UPDATE bank.shop_days SET checked_ms=0; UPDATE bank.shop_refunds SET retry_ms=0",
+            )
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+    };
+    bank.rehearse(&["clock", "240000"]);
+    a_minute_passes();
+    assert_eq!(text(&order(&k, &id), "stage"), "arrived");
+    assert_eq!(wallet.gone(&id), whole - whole / 3);
+    bank.rehearse(&["clock", "61000"]);
+    for _ in 0..4 {
+        a_minute_passes();
+    }
+    let back: Vec<i64> = {
+        let book = wallet.0.lock().unwrap();
+        let spend = book.all.get(&id).unwrap();
+        spend.back.iter().map(|b| b.1).collect()
+    };
+    assert_eq!(back, [whole / 3, whole - whole / 3], "each once");
+    assert_eq!(wallet.gone(&id), 0);
+    assert_eq!(unpaid(&k, &one.sale).as_deref(), Some("reversed"));
+    all_again(&k);
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    looked(&k);
+    assert_eq!(differences(&k), Vec::<String>::new());
+}
 // Catches: dollars that come back a second time, because a sale that was paid twice is taken back as well.
 #[test]
 fn a_sale_paid_twice_and_then_taken_back_comes_back_once() {

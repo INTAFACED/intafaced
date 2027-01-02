@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   canReach,
   joined,
+  judges,
   lastThatSays,
   mergedIn,
   message,
@@ -32,6 +33,14 @@ const judged = (ended, ...runs) =>
     runs.find((r) => r.run_number === ended),
     runs,
   ).map(({ red, before }) => [red.run_number, before[0].run_number]);
+
+// Catches: words somebody typed when they started another workflow by hand, which name its jobs, as the heading of an alarm
+test('only CI and the launch walks are judged', () => {
+  const of = (path) => judges({ path });
+  assert.ok(of('.github/workflows/ci.yml') && of('.github/workflows/real-app-journeys.yml'));
+  for (const path of ['launch-rehearsal.yml', 'trip.yml', 'ci-review.yml', 'x-real-app-journeys.yml'])
+    assert.ok(!of(`.github/workflows/${path}`), path);
+});
 
 // Catches: a break nobody hears of because main's runs overlap, or one pinned on the wrong change.
 test('a red run is judged against the run before it, once both have ended', () => {

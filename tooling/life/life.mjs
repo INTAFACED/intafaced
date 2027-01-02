@@ -5,7 +5,8 @@ import { appKnows, history, listKnows, promisesKnow } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
 import { SAVINGS } from './savings.mjs';
 
-/** A bad day has two halves, each on its own machine: a machine has nine minutes. What comes before it goes well there, and what comes after it is left out. `bad`: 'first', 'second' or 'all'. */
+/** A bad day has two halves, each on its own machine: a machine has nine minutes. What comes before it goes well there, and what comes after it is left out. `bad`: 'first', 'second' or 'all'.
+ * `faults`: what doesn't hold. `missing`: what this run should have seen and couldn't. Only with both empty did the day pass. */
 export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = 'all', looks = true }) {
   const w = await begin(t, kit);
   w.life = await start(w.me);
@@ -34,9 +35,12 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const patterns = ['bank', 'people-pay', 'trade'].map((x) => ({ urlPattern: `*/api/${x}/*`, requestStage: 'Response' }));
     await line.send('Fetch.enable', { patterns });
   }
-  const faults = [];
+  const faults = [],
+    missing = [];
   let explained = 0,
-    looked = 0;
+    looked = 0,
+    unlisted = 0,
+    otherwise = 0;
   const say = (words) => print(`[${Math.round((Date.now() - t0) / 1000)} s] ${words}`);
   // One gift of a dollar came in before the first look.
   const lived = steps.filter((x, i) => (bad === 'first' ? i < half : bad === 'all' || i >= half || !x.apart));
@@ -66,6 +70,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     } catch (e) {
       if (e instanceof Gap) {
         await dies;
+        missing.push(`${step.name}: ${e.message}`);
         say(`NOT THERE YET  ${step.name}: ${e.message}`);
         continue;
       }
@@ -81,10 +86,15 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
       const list = await listKnows(w.me, () => sum(w.me, w.life));
       if (list.wrong) say(`  ACTIVITY SAYS SOMETHING ELSE  ${list.wrong}`);
       else if (list.there) explained++;
+      else unlisted++;
       looked++;
       const owed = await promisesKnow(w.me, () => sum(w.me, w.life));
-      if (owed.length) say(`  THE RECEIPTS SAY SOMETHING ELSE  ${owed.join('; ')}`);
+      if (owed.length) {
+        faults.push(`${step.name}: the receipts say something else: ${owed.join('; ')}`);
+        say(`  THE RECEIPTS SAY SOMETHING ELSE  ${owed.join('; ')}`);
+      }
       const app = await appKnows(w.me, () => sum(w.me, w.life), { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
+      if (list.wrong || app.wrong.length) otherwise++;
       if (app.wrong.length) {
         say(`  THE APP SAYS SOMETHING ELSE  ${app.wrong.join('; ')}`);
         print(`  its own words then: ${app.words}`);
@@ -95,17 +105,25 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     if (step.tells) w.events.push(step.tells);
   }
   if (looks && bad !== 'first') {
-    const h = await history(w.me, w.events).catch((e) => ({ list: e.message, missing: [], twice: [] }));
-    print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
+    const h = await history(w.me, w.events).catch((e) => void missing.push(`the history: ${e.message}`));
+    if (h)
+      print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
   }
   if (explained) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of the ${looked} steps that could run`);
-  else if (looks) print('ACTIVITY AND SPENDING WERE NOT COMPARED');
-  print(
-    faults.length
-      ? `FAULTS\n${faults.join('\n')}`
-      : `${bad === 'first' ? 'HALF A LIFE' : 'ONE WHOLE LIFE'}, AND EVERY STEP ADDS UP. ${lived.length} steps, the day goes ${goes}${bad === 'all' ? '' : ` in its ${bad} half`}${broke ? `, ${broke} answers to the screen were lost` : ''}${day.cuts ? `, the bank died ${day.cuts} times` : ''}`,
-  );
-  return { w, faults };
+  else if (looked > unlisted) print('ACTIVITY NEVER EXPLAINED SPENDING');
+  else print('ACTIVITY AND SPENDING WERE NOT COMPARED');
+  if (unlisted) missing.push(`Activity has no list to compare with Spending after ${unlisted} of ${looked} steps`);
+  if (faults.length) print(`FAULTS\n${faults.join('\n')}`);
+  if (missing.length) print(`INCOMPLETE, THIS IS NOT A WHOLE RUN. Not seen:\n${missing.join('\n')}`);
+  if (!faults.length && !missing.length) {
+    const what = bad !== 'all' ? 'HALF A LIFE' : looks ? 'ONE WHOLE LIFE' : 'ONLY THE SUMS OF A LIFE';
+    const part = bad === 'all' ? '' : ` in its ${bad} half, ${steps.length - lived.length} steps left out`;
+    const lostOnes = broke ? `, ${broke} answers to the screen were lost` : '';
+    const cuts = day.cuts ? `, the bank died ${day.cuts} times` : '';
+    const but = otherwise ? `. Activity or the app said something else after ${otherwise} steps, see above` : '';
+    print(`${what}, AND EVERY STEP ADDS UP. ${lived.length} steps, the day goes ${goes}${part}${lostOnes}${cuts}${but}`);
+  }
+  return { w, faults, missing };
 }
 /** The day of somebody whose waiting dollars earn. */
 export const savings = (o) => live({ ...o, steps: SAVINGS });

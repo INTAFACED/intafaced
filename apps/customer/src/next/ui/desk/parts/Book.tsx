@@ -4,6 +4,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } 
 import type { Dec, Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, plain, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
+import { useFigures, usePart } from '../../../base/use-live';
 import {
   Age,
   useNow,
@@ -22,7 +23,6 @@ import {
   useDisplay,
   useOpening,
   usePlug,
-  useQuote,
   useShell,
   useStored,
   val,
@@ -101,19 +101,18 @@ const Ladder = memo(function Ladder({
 }) {
   const { at } = useShell(),
     p = usePlug(),
-    orders = useFeed(p.orders),
+    orders = useFigures(p.orders),
     fine = places(m.sizeStep),
-    long = max >= (tight ? 10_000 : narrow ? LONG_SUM_NARROW : LONG_SUM),
-    sized = (l: Level) =>
-      narrow
-        ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(price(l.price, m)) : 7.5, l.size, decimals(l.size, 7, fine))
-        : number(l.size, fine);
+    long = max >= (tight ? 10_000 : narrow ? LONG_SUM_NARROW : LONG_SUM);
   const mine = val(orders),
     own = useMemo(() => ownHere(mine, m.id, ask ? 'sell' : 'buy', step), [mine, m.id, ask, step]);
   return (
     <div className={'depth ' + (ask ? 'asks' : 'bids')} aria-label={ask ? 'Asks' : 'Bids'}>
       {rows.map((l) => {
         const here = own.size ? own.get(plain(l.price)) : undefined,
+          px = price(l.price, m),
+          wholeSz = number(l.size, fine),
+          sz = narrow ? sizeIn(tight ? (tight - LADDER_REST) / FIGURE - figures(px) : 7.5, l.size, decimals(l.size, 7, fine)) : wholeSz,
           row = (
             <button
               disabled={p.mode === 'watching'}
@@ -129,12 +128,12 @@ const Ladder = memo(function Ladder({
                     ' · Limit at ' +
                     l.price +
                     // Where the row has no room for all of it.
-                    (sized(l) !== number(l.size, fine) ? ` · ${number(l.size, fine)} ${m.base}` : ''))
+                    (sz !== wholeSz ? ` · ${wholeSz} ${m.base}` : ''))
               }
             >
               <i style={{ width: Math.min(100, (toPixel(l.total) / Math.max(max, 1e-12)) * 100) + '%' }} />
-              <span className={ask ? 'neg' : 'pos'}>{price(l.price, m)}</span>
-              <span>{sized(l)}</span>
+              <span className={ask ? 'neg' : 'pos'}>{px}</span>
+              <span>{sz}</span>
               <span>{long ? short(l.total) : number(l.total, narrow ? decimals(l.total, 6, Math.min(3, fine)) : Math.min(3, fine))}</span>
             </button>
           );
@@ -170,7 +169,8 @@ const DepthCurve = memo(function DepthCurve({ asks, bids, max }: { asks: Depth; 
   );
 });
 function SessionRange({ m }: { m: Market }) {
-  const q = val(useQuote(m.id)),
+  const p = usePlug(),
+    q = val(useFigures(useMemo(() => p.quote(m.id), [p, m.id]))),
     { move, closed } = dayOf(q),
     [s] = useBars(m.id, '1h'),
     list = val(s)?.slice(-24);
@@ -221,7 +221,7 @@ function useWay(last: string | null | undefined, id: string) {
 }
 export function Book({ m }: { m: Market }) {
   const p = usePlug(),
-    quote = useQuote(m.id),
+    quote = useFigures(useMemo(() => p.quote(m.id), [p, m.id])),
     q = val(quote),
     shownQuote = useDisplay(quote),
     way = useWay(q?.last, m.id);
@@ -565,10 +565,16 @@ export function Trades({ m }: { m: Market }) {
 }
 /** The price step stands beside the name. One as long as "0.000001" leaves a narrow box no room for both words. */
 function LiveBook({ m }: { m: Market }) {
-  const q = val(useQuote(m.id)),
+  const p = usePlug(),
+    longStep = val(
+      usePart(
+        useMemo(() => p.quote(m.id), [p, m.id]),
+        (q) => m.priceStep(q.mark).length >= LONG_STEP,
+      ),
+    ),
     ref = useRef<HTMLElement>(null),
     { w } = useBox(ref, undefined, 'laid out');
-  const long = w > 0 && w < NARROW && !!q && m.priceStep(q.mark).length >= LONG_STEP;
+  const long = w > 0 && w < NARROW && longStep === true;
   return (
     <section className={'panel book' + (long ? ' longStep' : '')} ref={ref}>
       <Head name={long ? 'Book' : 'Order book'} />
