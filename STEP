@@ -1,6 +1,10 @@
 const mm = globalThis.mm, p=mm.t.page;
-const measure=()=>p.evaluate(()=>{ const find=(s)=>[...document.querySelectorAll('body *')].filter(e=>e.checkVisibility()&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.includes(s))).at(-1);
- const a=find('MetaMask is on another network')||find('Rejected in your wallet'), b=find('One account to trade'); if(!a||!b) return {sentence:a?.textContent.slice(0,140)||false, heading:!!b}; const r=document.createRange(); r.selectNodeContents(a); const ar=r.getBoundingClientRect(), br=b.getBoundingClientRect(); return {says:a.textContent.slice(0,140),sentenceTop:Math.round(ar.top),sentenceBottom:Math.round(ar.bottom), headingTop:Math.round(br.top), headingBottom:Math.round(br.bottom)}; });
+await p.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await p.waitForTimeout(2000);
 await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
-for (let i=0;i<5;i++){ const q=await mm.asks(); print('ask',i, q&&clean(q).slice(0,50)); if(!q) break; if (/^Add Base Sepolia|^Switch/.test(q)) { await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break; } await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break; }
-print('HOME', clean(await kit.squash(p.locator('body'))).slice(0,420)); print('BOXES', JSON.stringify(await measure())); await mm.t.snap('w-allow-no');
+let q=await mm.asks(); print('ask0', q&&clean(q).slice(0,50)); 
+if(q && /^Add Base Sepolia|^Switch/.test(q)) { await mm.yes(); await p.bringToFront(); await p.waitForTimeout(5000); q=await mm.asks(); print('ask1', q&&clean(q).slice(0,50)); }
+if(q){ await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); }
+const b=clean(await kit.squash(p.locator('body'))); print('AFTER-NO', b.slice(0,300)); await mm.t.snap('w-sign-no');
+await p.getByRole('button',{name:'Allow trading',exact:true}).click().catch(e=>print(e.message.slice(0,80))); await p.waitForTimeout(4000);
+for (let i=0;i<6;i++){ q=await mm.asks(); print('ask',i, q&&clean(q).slice(0,50)); if(!q) break; await mm.yes(); await p.bringToFront(); await p.waitForTimeout(5000); }
+await p.waitForTimeout(3000); const c=clean(await kit.squash(p.locator('body'))); print('END', c.slice(0,300)); print('could-not', c.includes('could not complete')); await mm.t.snap('w-allowed');
