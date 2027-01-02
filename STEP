@@ -1,9 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('button', {name:'All, you sell'}).click(); await p.page.waitForTimeout(3000);
-await p.snap('sell-phone-2');
-print(await p.page.getByRole('textbox', {name:'You sell'}).inputValue());
-const rv = p.page.getByRole('button', {name:'Review', exact:true}).last();
-print('review off', await rv.isDisabled()); await rv.click(); await p.page.waitForTimeout(4000);
-await p.snap('sell-phone-3');
-const x = await p.page.locator('body').innerText(); print(x.match(/Sell[^\n]*all[\s\S]{0,900}/i)?.[0] ?? x.slice(-1200));
-print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,60)))).join(' | ').slice(-200));
+await p.page.getByRole('button', {name:'Allow trading'}).click(); await p.page.waitForTimeout(12000);
+await p.snap('sell-phone-2b');
+print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,60)+(e.disabled?' (off)':'')))).join(' | ').slice(-400));
+const x = await p.page.locator('body').innerText(); print(x.slice(-900));
