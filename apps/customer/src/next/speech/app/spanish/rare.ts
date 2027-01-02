@@ -1397,6 +1397,18 @@ export default {
   'Any amount from {a} to {b}': 'Cualquier importe de {a} a {b}',
   '{a} to {b}, in steps of {c}': 'De {a} a {b}, en pasos de {c}',
   'This invoice is being paid. Don’t pay it again.': 'Esta factura se está pagando. No la pagues otra vez.',
+  'This bill is being paid. Don’t pay it again.': 'Esta factura se está pagando. No la pagues otra vez.',
+  'New bills can’t be paid until the bank answers.': 'No se pueden pagar facturas nuevas hasta que el banco responda.',
+  'You paid on {moment}': 'Pagaste el {moment}',
+  'Due to leave Spending on {moment}': 'Debía salir de Gastos el {moment}',
+  'Last answer from the bank: {moment}': 'Última respuesta del banco: {moment}',
+  'The bank hasn’t said anything about this payment yet.': 'El banco aún no ha dicho nada sobre este pago.',
+  'This is taking longer than usual. Your money isn’t lost: it arrives in their account, or it comes back to your wallet.':
+    'Está tardando más de lo habitual. Tu dinero no se ha perdido: llega a su cuenta o vuelve a tu billetera.',
+  'This is taking longer than usual. If the bank says it wasn’t paid, the money comes back to Spending.':
+    'Está tardando más de lo habitual. Si el banco dice que no se pagó, el dinero vuelve a Gastos.',
+  'Your bills can’t be read right now. If you already paid one, don’t pay it again.':
+    'Ahora no se pueden leer tus facturas. Si ya pagaste una, no la pagues otra vez.',
   'Your last invoice': 'Tu última factura',
   'The bank is unavailable': 'El banco no está disponible',
   'Invoice payments are unavailable': 'El pago de facturas no está disponible',
