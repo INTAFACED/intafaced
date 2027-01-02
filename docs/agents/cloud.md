@@ -23,7 +23,7 @@ GitHub starts a cloud session on each issue of ours that is opened with the labe
 - **You look at it afterwards.** The job ends with the merge. Whoever opened the issue sees it on the beta.
 - **It stays with us:** what needs the beta to build it, a real key, a private file or another website (#23080), a look nobody has picked, a change to this page (a session can't rewrite its own orders), and everything with `money-path`, `security`, `regression` or `blocked`. The job is public: the owner's own words, prices, partners and security holes stay out.
 
-The rest happens by itself. Add no label and start no second builder: a job that nobody began, that stopped halfway, whose account is full or that the cloud handed back goes on to another account (`cloud-2` is one; only our watcher sets it) or to a builder on our machines. An issue that one of our workflows opened starts nothing (#21541): open one of your own that names it.
+The rest happens by itself. Add no label and start no second builder: a job that nobody began, that stopped halfway, whose account is full or that the cloud handed back goes on to another account (`cloud-2` and `cloud-3` are others; only our watcher sets them) or to a builder on our machines. An issue that one of our workflows opened starts nothing (#21541): open one of your own that names it.
 
 ## Your orders, when you are that session
 
