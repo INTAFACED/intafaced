@@ -1,9 +1,5 @@
-const p=page; await p.setViewportSize({width:1440,height:900});
-await p.evaluate(() => localStorage.setItem('if.speech','es')); await p.reload(); await p.waitForTimeout(4000);
-if(!(await p.locator('.ticket').first().isVisible().catch(()=>false))) await p.getByRole('button',{name:/^Abrir (la mesa|gráficos)/}).first().click({timeout:5000}).catch(()=>{});
-await p.waitForTimeout(6000);
-const s=p.locator('.ticket').getByLabel(/^Tamaño/).first();
-await s.click(); await s.fill('1.000'); await p.waitForTimeout(900); await t.snap('narrow');
-await p.locator('.ticket .which-number button').last().click(); await p.waitForTimeout(900); print(await s.inputValue());
-const go=p.locator('.ticket button').filter({hasText:/Revisar|Permitir/}).first(); print(await go.innerText()); await go.click(); await p.waitForTimeout(3500);
-print((await p.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].map(d=>d.innerText.replace(/\s+/g,' ')).join(' || '))).slice(0,1200)); await t.snap('review');
+const p=page; const seen=[]; const look=async(n)=>{for(let i=0;i<n;i++){const x=await p.evaluate(()=>[...document.querySelectorAll('.deskSaid,[role=status],[role=alert],.sentLine,.sent')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\s+/g,' ').trim()).filter(Boolean)); for(const y of x) if(!seen.includes(y)) seen.push(y); await p.waitForTimeout(150);}};
+const sure=p.locator('button:visible').filter({hasText:/^Confirmar/}).last();
+if(await sure.isVisible().catch(()=>false)) await sure.click(); else { await p.locator('.ticket button').filter({hasText:/Revisar/}).first().click(); await p.waitForTimeout(3000); await p.locator('button:visible').filter({hasText:/^Confirmar/}).last().click(); }
+await look(60); await t.snap('sent'); print(seen.join('\n'));
+print((await p.evaluate(()=>document.body.innerText)).split('\n').filter(l=>/\b(the|your|is|not|placed|bought|waiting|checking|with|from)\b/i.test(l)).slice(0,20).join('\n'));
