@@ -1,10 +1,5 @@
-const v = me.page.viewportSize();
-await me.page.mouse.move(v.width/2, 2406/2532*v.height);
-await me.page.mouse.down(); await me.page.waitForTimeout(2500); await me.page.mouse.up();
 const s = Date.now();
+await me.page.mouse.click(1064/3, 987/3);
 await me.page.waitForTimeout(700);
-await me.snap('08');
-const a = Date.now() - s;
-await me.page.waitForTimeout(3000);
-await me.snap('09');
-return [a, Date.now() - s];
+await me.snap('10');
+return Date.now() - s;
