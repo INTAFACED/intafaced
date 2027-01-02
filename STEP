@@ -1,7 +1,6 @@
-const f = mm.page;
-await f.goto(new URL('/my/pay', f.url()).href); await f.waitForTimeout(6000);
-await f.getByRole('button', {name:/^Request money/}).click(); await f.waitForTimeout(3000);
-await f.locator('input[placeholder="Their @handle"]').first().fill('@'+h); await f.locator('input[placeholder="0"]:visible').first().fill('1100'); await f.waitForTimeout(3000);
-await mm.snap('ask-4');
-const b = f.locator('button:visible').filter({hasText:/^(Ask|Request)/}); print((await b.allInnerTexts()).join(' | '));
-print((await f.locator('button:visible').allInnerTexts()).slice(8,14).join(' | '));
+await mm.page.getByRole('button', {name:/^Ask @trader/}).click(); await mm.page.waitForTimeout(6000);
+await mm.snap('ask-5');
+const f = o.page;
+await f.goto(new URL('/my/pay', f.url()).href); await f.waitForTimeout(8000);
+await o.snap('older-pay');
+print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(150,900));
