@@ -1,12 +1,5 @@
-const o = await kit.another('laptop', 'old', { older: true }); globalThis.old = o; const p = o.page;
-const seen = []; const on = (r) => { const u = r.url(); if (/bank|cards/.test(u)) seen.push({ u, m: r.method(), h: r.headers() }); }; p.on('request', on);
-await o.ask('card'); await p.getByRole('option', { name: /^Your card/ }).click(); await p.getByRole('button', { name: 'Open Card' }).click(); await p.waitForTimeout(8000);
-p.off('request', on);
-const first = seen.find((x) => /cards\.list/.test(x.u)) ?? seen[0];
-if (!first) return 'no bank request';
-const url = new URL(first.u);
-const keep = Object.fromEntries(Object.entries(first.h).filter(([k]) => !/^(:|host|content-length|user-agent|referer|origin|sec-)/i.test(k)));
-const issueUrl = url.origin + url.pathname.replace(/cards\.list.*$/, 'cards.issue').replace(/[^/]*$/, 'cards.issue');
-const id = await p.evaluate(() => crypto.randomUUID());
-const res = await p.evaluate(async ([u, h, body]) => { const r = await fetch(u, { method: 'POST', credentials: 'include', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify(body) }); return r.status + ' ' + (await r.text()).slice(0, 300); }, [issueUrl, keep, { cardId: id, assetId: 'USDC', cardType: 'virtual', perAuthorizationLimit: '100' }]);
-return url.pathname.slice(0,80) + '\n' + res.replace(/"(userId|accountId)":"[^"]+"/g, '"$1":"x"');
+const o = globalThis.old, p = o.page;
+await o.go('/money'); await p.waitForTimeout(5000); await o.ask('card'); await p.getByRole('option', { name: /^Your card/ }).click(); await p.getByRole('button', { name: 'Open Card' }).click(); await p.waitForTimeout(9000);
+const x = p.getByRole('button', { name: /^Close|^×/ }).first(); if (await x.count()) await x.click().catch(()=>{});
+await p.waitForTimeout(2000); await o.snap('bankcard');
+return (await p.locator('body').innerText()).slice(0,1600) + '\nBTN ' + (await p.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).join(' | ').slice(0,600);
