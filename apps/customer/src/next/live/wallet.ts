@@ -285,6 +285,8 @@ async function isCut({ provider }: DiscoveredWallet): Promise<boolean> {
  * isn't waited for any more.
  */
 export async function sign(request: SignRequest, chainId: number, by?: string, left?: AbortSignal): Promise<SignResult> {
+  // They went back while it was still being prepared: nothing is asked at all.
+  if (left?.aborted) return { status: 'rejected' };
   const { connected: held, address, chainId: on } = walletNow.read();
   if (by && by.toLowerCase() !== address?.toLowerCase()) return signByFirst(request, chainId, by);
   if (!held || !address) {

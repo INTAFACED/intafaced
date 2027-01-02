@@ -26,6 +26,7 @@ import type { Refused } from '../../../plug';
 import type { Payouts, PayoutsPart, RoomPayout } from '../../../plug/rooms/payouts';
 import { later } from '../../later';
 import { said } from '../../orders/words';
+import { press } from '../../pay/asked';
 import { live, LOADING, map, type Answer, type Get } from '../../store';
 import type { RoomDeps } from '../index';
 
@@ -37,6 +38,7 @@ const UNHEARD = 'No answer yet. Look at this payout again in a moment. However o
 const UNSAID = 'Something about this line needs a look.';
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing was signed.');
+const LEFT = no('next.left', 'You went back before it was signed. Nothing was approved.');
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const isLost = (one: No): boolean => one.reason === 'uncertain' || one.reason === 'unreachable' || one.reason === 'invalid_response';
 /** The service says why in plain words. */
@@ -72,7 +74,7 @@ const isSameList = (a: RoomPayout, b: RoomPayout): boolean =>
     return one.address === other.address && one.amount === other.amount && one.name === other.name;
   });
 
-type Deps = Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'alone' | 'read' | 'again' | 'moved'> & {
+type Deps = Pick<RoomDeps, 'api' | 'userId' | 'address' | 'brought' | 'sign' | 'alone' | 'read' | 'again' | 'moved'> & {
   readonly wait?: (ms: number) => Promise<void>;
 };
 export function createPayouts(deps: Deps): PayoutsPart {
@@ -135,6 +137,7 @@ export function createPayouts(deps: Deps): PayoutsPart {
     payAgainFor: string | undefined,
     person: string,
     isMine: () => boolean,
+    left: AbortSignal | undefined,
   ): Promise<Payouts<RoomPayout>> {
     const { id } = seen;
     let one = seen;
@@ -162,7 +165,10 @@ export function createPayouts(deps: Deps): PayoutsPart {
     const answer = await sign(
       { kind: 'typedData', typedData: walletTypedData(toSign as Parameters<typeof walletTypedData>[0]) },
       toSign!.domain.chainId,
+      undefined,
+      left,
     );
+    if (left?.aborted) return LEFT;
     if (answer.status === 'rejected') return no('next.wallet_rejected', 'You declined in your wallet. Nothing was approved.');
     if (answer.status !== 'signed')
       return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing was approved.');
@@ -234,7 +240,9 @@ export function createPayouts(deps: Deps): PayoutsPart {
     },
     make: (id, title, list) => payout(() => call(ROOM_PAYOUT_MAKE, {}, { id, title, list })),
     change: ({ id, version }, list) => payout(() => call(ROOM_PAYOUT_LIST, { id }, { version, list })),
-    approve: (seen, payAgainFor) => asWallet((person, isMine) => approve(seen, payAgainFor, person, isMine)),
+    // A late yes to a list that they went back from pays nobody. One to a stop still counts.
+    approve: (seen, payAgainFor) =>
+      press(deps, ({ left }) => asWallet((person, isMine) => approve(seen, payAgainFor, person, isMine, left))),
     async takeBack(id) {
       const user = userId.read();
       const done = await payout(() => call(ROOM_PAYOUT_WITHDRAW, { id }));

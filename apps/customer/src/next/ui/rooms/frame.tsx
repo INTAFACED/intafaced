@@ -30,7 +30,11 @@ export function useStands(all: Screens, { plug, at, to, door }: RoomsProps, word
   if (found) been.current = found;
   else if (been.current?.name !== name) been.current = null;
   const room = been.current,
-    Screen = all[name];
+    Screen = all[name],
+    { pay } = plug;
+  // Whoever goes to another part or another room has left, also where the room only rests behind the next one. Whatever a wallet they brought still asks
+  // for it then counts for nothing.
+  useEffect(() => () => pay?.leaveAsked?.(), [pay, at]);
   if (!Screen) return { room: null, inside: null };
   if (room)
     return {
