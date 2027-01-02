@@ -1,64 +1,10 @@
-// A $20 sale at the till, paid by somebody else. The moment it says Paid, $2.50 goes back with one single hold, and after that $2.50 on the phone.
-const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const other = await kit.another('laptop', 'buyer');
-await other.out(100);
-await t.go('/my/till');
-const notNow = page.getByRole('button', { name: 'Not now', exact: true });
-await notNow.or(page.getByLabel('Amount in dollars')).first().waitFor({ timeout: 30000 });
-if (await kit.vis(notNow)) await notNow.click();
-await page.getByLabel('Amount in dollars').fill('20');
-await page.getByLabel('What for?').fill('Flat white');
-await page.getByRole('button', { name: /^Show code for/ }).click();
-await page.waitForURL(/my\/till\/sale\//);
-const path = new URL(page.url()).pathname;
-const code = path.split('/').pop();
-await other.page.goto(`${kit.PUBLIC}/my/till/pay/${code}`);
-await kit.settlePage(other.page);
-const pays = other.page.getByRole('button', { name: /^Hold to pay/ }).last();
-await pays.waitFor({ timeout: 60000 });
-const six = other.page.getByLabel(/^Last 6 characters/);
-if (await kit.vis(six)) await six.fill(user.slice(-6));
-for (const end = Date.now() + 60000; (await pays.getAttribute('aria-disabled')) === 'true' && Date.now() < end; ) await sleep(500);
-await pays.click({ delay: 1500 });
-await page.getByRole('button', { name: /^Refund a part/ }).waitFor({ timeout: 240000 });
-const part = async (one, name) => {
-  const p = one.page;
-  const asked = [];
-  let back = null;
-  p.on('response', async (r) => {
-    const { pathname } = new URL(r.url());
-    if (pathname.includes('/v1/backs/') && pathname.endsWith('/send')) {
-      const said = await r.text().catch(() => '');
-      asked.push(`${r.status()} ${(said.match(/"code":"([^"]+)"/) ?? [])[1] ?? ''}`.trim());
-    }
-    if (pathname.endsWith(`/v1/sales/${code}`) && r.ok()) back = (await r.json().catch(() => null))?.came?.[0]?.back ?? back;
-  });
-  await p.getByRole('button', { name: /^Refund a part/ }).click();
-  await p.getByLabel('Amount to refund in dollars').fill('2.50');
-  const began = Date.now();
-  await p.getByRole('button', { name: /^Hold to refund/ }).last().click({ delay: 1500 });
-  for (const end = Date.now() + 45000; asked.length === 0 && Date.now() < end; ) await sleep(100);
-  const took = ((Date.now() - began) / 1000).toFixed(1);
-  await sleep(2500);
-  const words = (await kit.squash(p.locator('body'))).match(
-    /We can’t see the network[^.]*|Your refund waits[^.]*|Your refund of[^.]*isn’t sent yet|Refund on the way|going back/g,
-  );
-  print(`${name}: one hold, asked to send: ${JSON.stringify(asked)} after ${took}s, it says ${JSON.stringify(words)}`);
-  await one.snap(`refund-${name}`);
-  await sleep(12000);
-  print(`${name}: gone back by now: $${back}`);
-  await one.snap(`after-${name}`);
-};
-await part(t, 'laptop');
-const ph = await home('phone');
-await ph.page.goto(`${kit.PUBLIC}${path}`);
-await kit.settlePage(ph.page);
-const can = await ph.page
-  .getByRole('button', { name: /^Refund a part/ })
-  .waitFor({ timeout: 90000 })
-  .then(
-    () => true,
-    () => false,
-  );
-if (can) await part(ph, 'phone');
-else print('phone: no second refund yet');
+await page.setViewportSize({ width: 1710, height: 980 });
+for (const coin of ['SMSN', 'SKHX', 'HYUNDAI', 'KIOXIA']) {
+  const r = page.waitForLoadState('networkidle').catch(() => {});
+  await page.goto(new URL(`/trade/futures?symbol=xyz:${coin}-PERP`, page.url()).href);
+  await r;
+  const row = page.getByText('Home exchange', { exact: true }).first();
+  const seen = await row.waitFor({ timeout: 30000 }).then(() => true, () => false);
+  print(coin, seen ? await row.locator('..').innerText() : 'row not seen');
+  await page.screenshot({ path: `${coin}.png` }).catch((e) => print(String(e)));
+}
