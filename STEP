@@ -1,7 +1,7 @@
 const out = {};
-const txt = async (pg) => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
-await page.getByRole('button', { name: /^Stop @trader/ }).click(); await page.waitForTimeout(3000); const a0 = await txt(page); out.a0 = a0.slice(a0.indexOf('Cards you share'), a0.indexOf('Cards you share')+500);
-const c = page.getByRole('button', { name: /^(Hold to stop|Yes|Stop for good|Hold)/ }).first(); if (await c.count()) { const x = await c.boundingBox(); await page.mouse.move(x.x+x.width/2, x.y+x.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(9000); await t.draws(20); await t.snap('l-share-ended'); const a = await txt(page); out.a = a.slice(a.indexOf('More cards'), a.indexOf('More cards')+500);
-const n = globalThis.n; await n.go('/money'); await n.ask('card'); await n.page.keyboard.press('Enter'); await n.page.waitForTimeout(5000); await n.draws(20); await n.snap('share-ended-n'); const b = await txt(n.page); out.n = b.slice(b.indexOf('More cards'), b.indexOf('More cards')+500);
+const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
+const hold = async (re) => { const b = p.getByRole('button', { name: re }); await b.scrollIntoViewIfNeeded(); const x = await b.boundingBox(); await p.mouse.move(x.x+x.width/2, x.y+x.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); };
+await p.getByRole('button', { name: '← Back' }).click().catch(()=>{}); await p.waitForTimeout(1500); await n.go('/money'); await p.getByRole('button', { name: /^Get paid/ }).first().click(); await p.waitForTimeout(4000); await p.getByRole('button', { name: /^Take a payment/ }).first().click(); await p.waitForTimeout(5000); await n.draws(20); await n.snap('shop-again'); out.a = (await txt()).slice(0,600);
+await p.getByRole('button', { name: /^06:2\d Soup/ }).click(); await p.waitForTimeout(4000); await n.snap('soup-sale'); await p.getByRole('button', { name: 'Give money back' }).click().catch(()=>{}); await p.waitForTimeout(2000); await n.snap('soup-refund'); out.b = (await txt()).slice(0,600);
+await hold(/^Hold to refund \$5\.65/); await p.waitForTimeout(14000); await n.draws(20); await n.snap('soup-refunded'); out.c = (await txt()).slice(0,600);
 return JSON.stringify(out);
