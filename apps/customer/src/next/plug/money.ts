@@ -349,6 +349,8 @@ export interface Move {
   paid?: 'bill' | 'card' | 'name';
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
+  /** Out of the own wallet for good, to a partner who pays somebody with it, and that one doesn't have it: `state` says how far that is, and not the wallet's transaction. */
+  partner?: true;
   /** Into the wallet: the coin that INTAFACED put there for its network's fees. */
   forFees?: true;
   from: End;
@@ -368,7 +370,7 @@ export interface Move {
   landed?: true;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
-  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop or of a bill ended without one, and they gave nothing back. */
   returned?: true | 'undone';
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;

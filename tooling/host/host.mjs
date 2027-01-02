@@ -89,8 +89,11 @@ function writeDown(as, also) {
 function remember(more) {
   writeFileSync(WRITTEN, `${JSON.stringify({ ...host(), ...more }, null, 2)}\n`, { mode: 0o600 });
 }
-/** What follows from the compose files of this version: who may check the database's certificate, and whom the probes ask. */
+/** What follows from the code of this version: who may say what on the bus, who may check the database's certificate, and whom the probes ask. */
 function fitToVersion() {
+  // Read anew, because a new version comes with another bus.mjs than the one this program began with.
+  const bus = "import('./tooling/host/settings.mjs').then((it) => it.busSettings(process.argv[1]))";
+  execFileSync(process.execPath, ['-e', bus, ROOT], { cwd: ROOT });
   writeFileSync(join(ROOT, '.env.d', 'line.json'), '{"services":{}}\n');
   const all = JSON.parse(read('config', '--format', 'json')).services;
   const line = {
@@ -397,6 +400,8 @@ function newOrders(...words) {
 /** What lies beneath our services. Compose makes one anew only if its image or its settings are others now. */
 const BENEATH = ['nats', 'postgres', 'backup', 'front'];
 async function beneath(doorReads) {
+  // The bus reads its file again and goes on. Nobody is cut off but a service whose rights are others now, and that one comes back by itself.
+  compose(['kill', '-s', 'HUP', 'nats'], { quiet: true, allow: true });
   for (const name of BENEATH) {
     // Caddy reads its file once, and a changed file under the same name is none to compose.
     const anew = name === 'front' && doorReads ? ['--force-recreate'] : [];

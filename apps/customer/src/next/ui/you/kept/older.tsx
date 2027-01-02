@@ -43,7 +43,8 @@ export function Active({ account, phone }: { account: Account; phone: boolean })
           `Your everyday wallet shows that you are active until ${at(until)}.`
         ) : (
           <>
-            <b>{ONLY_MAIN_SHOWS}</b> Without your main key, your heir can claim the account from {at(account.heir.from)}.
+            <b>{ONLY_MAIN_SHOWS}</b> Without your main key, your heir can claim the account{' '}
+            {account.heir.from <= account.now ? 'now' : `from ${at(account.heir.from)}`}.
           </>
         )}
       </p>

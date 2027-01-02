@@ -380,6 +380,7 @@ function raiseOf(said: Said, { most }: Pick<When, 'most'>): Pick<DayLeft, 'raise
 export const dayLeftOf = (said: Said, counted: readonly Counted[], when: When): DayLeft => ({
   ...leftIn(dayNow(said, when), counted, when.now),
   ...(said.offSince !== null && { off: true }),
+  ...(when.most.day !== null && dayNow(said, when) === when.most.day && { everybodys: true }),
   ...raiseOf(said, when),
 });
 export const wardOf = (said: Said, counted: readonly Counted[], when: When): Ward => {

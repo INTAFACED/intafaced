@@ -43,6 +43,7 @@ export async function step({ kit, print, job, pub }) {
         row.tested += run.tested[row.rule] ?? 0;
         for (const [what, n] of Object.entries(run.longest)) row.longest[what] = Math.max(row.longest[what] ?? 0, n);
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
+        row.says = row.also.map((one) => run.wrong[one]?.[0] ?? null);
       }
     // Planted by us and the same for everybody, so this may be read by anybody.
     for (const one of rows)
@@ -61,7 +62,7 @@ export async function step({ kit, print, job, pub }) {
         .join('\n'),
     );
   } else {
-    const found = await hunt({ kit, into, within: 7.5, ...job, ...(job.phone && PHONE) });
+    const found = await hunt({ kit, into, within: 8.2, ...job, ...(job.phone && PHONE) });
     print(`${found.states} steps, ${found.faults.length} broken`);
   }
   sealed(into, path.join(kit.here.out, `${name}.sealed`), key);

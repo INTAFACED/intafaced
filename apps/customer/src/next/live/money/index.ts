@@ -572,6 +572,9 @@ export function asksAgain(get: Get, from?: Time) {
   get(reached(asksNext(last.at, from)));
 }
 const wholes = perLens((): { one: { readonly whose: string; readonly seen: Answer<Seen> } | null } => ({ one: null }));
+/** So long the whole picture of before stands while two answers don't agree about a transfer. Then every place says what it holds now, and only the sum waits. */
+export const HOLD_MS = 10_000;
+const holds = perLens((): { one: { readonly whose: string; readonly since: Time } | null } => ({ one: null }));
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
 function seenNow(get: Get): Answer<Seen> {
   const whose = account.whose(get) ?? '';
@@ -591,7 +594,12 @@ function seenNow(get: Get): Answer<Seen> {
   const moving = onces()(whose, lyingNow(get, coins, left, { behind, ideas, savings }), between(get));
   if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
+  const held = holds();
+  if (!moving.apart) held.one = null;
+  else if (held.one?.whose !== whose) held.one = { whose, since: Date.now() };
   if (moving.apart && has(seen)) {
+    // No other figure may be older than its own answer because of it. Together they aren't of one moment, so whoever adds them up is told that they are late.
+    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, late: true, value: { ...seen.value, undecided: true } };
     if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;
     // A page that has just been opened has no sum from before, and none that is wrong for a moment.
     return LOADING;
@@ -790,7 +798,8 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const unsaid = now.value.gaps.some(
     (one) => !one.aside && (one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending'),
   );
-  if (unsaid) return { missing: 'unread', why: UNSAID };
+  // the same dollars could be in two of them, or in none
+  if (unsaid || now.value.undecided) return { missing: 'unread', why: UNSAID };
   const counted = written(now.value).places.filter((one) => !one.aside);
   const sum = sumOf(counted.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.

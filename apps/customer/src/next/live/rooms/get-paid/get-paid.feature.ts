@@ -77,6 +77,7 @@ export default {
     'services/svc-get-paid/test/beside.test.ts',
     'services/svc-get-paid/test/right-after.test.ts',
     'services/svc-get-paid/test/refund-at-once.test.ts',
+    'services/svc-get-paid/test/signed-back.test.ts',
     'services/svc-get-paid/test/freeze.test.ts',
     'services/svc-get-paid/test/free.test.ts',
     'services/svc-get-paid/test/address.test.ts',
@@ -87,6 +88,7 @@ export default {
     'services/svc-get-paid/test/book.test.ts',
     'apps/customer/src/next/live/rooms/get-paid/book-file.test.ts',
     'services/svc-get-paid/test/buyer-sends.test.ts',
+    'services/svc-get-paid/test/by-hand.test.ts',
     'services/svc-money/test/one-number.test.ts',
   ],
 } satisfies Feature;

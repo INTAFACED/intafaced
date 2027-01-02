@@ -1908,6 +1908,7 @@ export default {
   '{cash} missing.': 'Faltan {cash}.',
   'Since {clock}: {name} took {cash}, you gave back {cash2}.': 'Desde las {clock}: {name} cobró {cash}, tú devolviste {cash2}.',
   'Since {clock}: {name} took {cash}.': 'Desde las {clock}: {name} cobró {cash}.',
+  'Since {clock}: {hands}': 'Desde las {clock}: {hands}',
   'Since {clock}: you gave back {cash}.': 'Desde las {clock}: devolviste {cash}.',
   'Amount with currency{a}': 'Importe con moneda{a}',
   'Amount, in dollars': 'Importe, en dólares',
@@ -1916,7 +1917,7 @@ export default {
   'Keep this page open.': 'Deja esta página abierta.',
   'Cashiers, cash and closing the day': 'Cajeros, efectivo y cierre del día',
   'Counted in the drawer, in dollars': 'Contado en el cajón, en dólares',
-  'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
+  'Every cent matches what came to the shop’s wallet.': 'Cada centavo coincide con lo que llegó a la billetera de la tienda.',
   'Net since yesterday': 'Neto desde ayer',
   'Pay invoice': 'Pagar factura',
   'Phone and card': 'Teléfono y tarjeta',
@@ -1957,7 +1958,7 @@ export default {
   'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
   'This payment was reversed after it arrived. Check your account before you hand anything over.':
     'Este pago se revirtió después de llegar. Revisa tu cuenta antes de entregar algo.',
-  'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+  'Refunds for this sale: cash only.': 'Reembolsos de esta venta: solo en efectivo.',
   'This payment was reversed. There is nothing to give back.': 'Este pago se revirtió. No hay nada que devolver.',
   'This is less than a cent. Give it back in cash.': 'Esto es menos de un centavo. Devuélvelo en efectivo.',
   'This sale can’t be given back here. Give the money back in cash.':
@@ -1998,4 +1999,26 @@ export default {
   'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.':
     'El socio que paga a la tienda no confirmó esta dirección. No se firmó nada.',
   'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
+  // The shop: who manages it, and what is asked to go back.
+  Manager: 'Encargado',
+  'A manager also reads every sale, closes the day and removes cashiers.':
+    'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+  'Make {name} a manager': 'Hacer encargado a {name}',
+  'Make {name} a cashier': 'Hacer cajero a {name}',
+  'Removed, they are out at once. Only the owner can add them again.':
+    'Si quitas a alguien, queda fuera al instante. Solo el dueño puede volver a añadirlo.',
+  'Press a name to remove somebody.': 'Pulsa un nombre para quitar a alguien.',
+  'No cashiers.': 'No hay cajeros.',
+  'Ask for a refund': 'Pedir un reembolso',
+  'Ask for {amount} back': 'Pedir que se devuelvan {amount}',
+  'Refund of {amount} asked for. Nothing has gone back yet.': 'Reembolso de {amount} pedido. Aún no se devolvió nada.',
+  'Refund of {amount} declined.': 'Reembolso de {amount} rechazado.',
+  'The refund wasn’t asked for. Nothing has moved.': 'El reembolso no se pidió. No se movió nada.',
+  'Not asked yet. Press again: it is asked only once.': 'Aún no se pidió. Pulsa otra vez: se pide una sola vez.',
+  'Only the owner can give it back.': 'Solo el dueño puede devolverlo.',
+  'Don’t give it back': 'No devolverlo',
+  'refund asked for': 'reembolso pedido',
+  'asked by {who}': 'lo pidió {who}',
+  'closed by {who}': 'lo cerró {who}',
+  'Given back, last 7 days': 'Devuelto en los últimos 7 días',
 };

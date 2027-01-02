@@ -337,17 +337,17 @@ export default {
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',
-  '{who} asks to give {amount} back': '{who} pide devolver {amount}',
-  '{who} asks for a refund': '{who} pide una devolución',
+  '{name} asks to give {refund} back': '{name} pide devolver {refund}',
+  '{name} asks for a refund': '{name} pide un reembolso',
   'A refund isn’t sent yet': 'Un reembolso aún no se ha enviado',
-  'Refund of {amount} not sent yet': 'Reembolso de {amount} sin enviar',
+  'Refund of {refund} not sent yet': 'Reembolso de {refund} sin enviar',
   'Sends while the app is open, until {time}': 'Se envía con la app abierta, hasta las {time}',
   'Send it from your wallet until {time}': 'Envíalo desde tu billetera hasta las {time}',
   'Send it once the sale is confirmed, until {time}': 'Envíalo cuando la venta esté confirmada, hasta las {time}',
   'Only you can give it back': 'Solo tú puedes devolverlo',
-  'A cashier asks for a refund': 'Un cajero pide una devolución',
-  '{who} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
-    '{who} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
+  'A cashier asks for a refund': 'Un cajero pide un reembolso',
+  '{name} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
+    '{name} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
   '{who} asks to use your card': '{who} pide usar tu tarjeta',
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',
@@ -534,10 +534,6 @@ export default {
   '{keeps}The refund leaves your wallet right away.': '{keeps}El reembolso sale de tu billetera al momento.',
   '{keeps}The refund leaves your wallet once this payment is confirmed. Keep the money there until then.':
     '{keeps}El reembolso sale de tu billetera cuando se confirme este pago. Deja el dinero ahí hasta entonces.',
-  'The refund is about to leave. Keep {sum} in your wallet until then.':
-    'El reembolso está a punto de salir. Deja {sum} en tu billetera hasta entonces.',
-  'The refund leaves once this payment is confirmed, in a few minutes. Keep {sum} in your wallet until then.':
-    'El reembolso sale cuando se confirme este pago, en unos minutos. Deja {sum} en tu billetera hasta entonces.',
   '{sum} in your wallet, {sum2} in Spending.': '{sum} en tu billetera, {sum2} en Spending.',
   'Not authorized yet': 'Aún sin autorizar',
   'Awaiting funds': 'Esperando fondos',

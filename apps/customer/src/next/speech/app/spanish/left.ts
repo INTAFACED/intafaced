@@ -275,6 +275,9 @@ export default {
   'nobody knows': 'nadie lo sabe',
   'At most {shown} can leave in 24 hours, so {held} has to wait.':
     'Pueden salir como máximo {shown} en 24 horas, así que {held} tienen que esperar.',
+  'INTAFACED starts everybody with a limit of {shown} in 24 hours, so {held} has to wait.':
+    'INTAFACED empieza para todos con un límite de {shown} en 24 horas, así que {held} tienen que esperar.',
+  'You can raise it under “What can leave”.': 'Puedes subirlo en «Lo que puede salir».',
   'Your limit for 24 hours holds back {held} for now.': 'Tu límite de 24 horas retiene {held} por ahora.',
   'Your limit for 24 hours holds back {held}.': 'Tu límite de 24 horas retiene {held}.',
   '{shown} of it can go {fromWhen}.': 'De ahí pueden salir {shown} {fromWhen}.',
@@ -1041,6 +1044,11 @@ export default {
     'Tu reembolso de {amount} sale solo en unos minutos, cuando el pago quede confirmado.',
   'Keep the app open.': 'Deja la app abierta.',
   'Your refund of {amount} is approved.': 'Tu reembolso de {amount} está aprobado.',
+  'Your refund of {amount} is approved and leaves by itself in a moment.':
+    'Tu reembolso de {amount} está aprobado y sale solo en un momento.',
+  'Your wallet has less than your refund of {amount}.': 'Tu billetera tiene menos que tu reembolso de {amount}.',
+  'It leaves by itself once the money is there.': 'Sale solo en cuanto el dinero esté ahí.',
+  'It leaves by itself in a moment.': 'Salen solos en un momento.',
   'You can send it around {time}, once the payment is confirmed.':
     'Puedes enviarlo alrededor de las {time}, cuando el pago quede confirmado.',
   'You can send it in a few minutes, once the payment is confirmed.': 'Puedes enviarlo en unos minutos, cuando el pago quede confirmado.',
@@ -1050,7 +1058,8 @@ export default {
   'It leaves around {time}, once your payment is confirmed.': 'Salen alrededor de las {time}, cuando tu pago quede confirmado.',
   'It leaves in a few minutes, once your payment is confirmed.': 'Salen en unos minutos, cuando tu pago quede confirmado.',
   'Until then the seller can still cancel it.': 'Hasta entonces el vendedor aún puede cancelarlo.',
-  'The seller still has to send it.': 'El vendedor aún tiene que enviarlos.',
+  'It’s sent from the seller’s app, which has to be open.': 'Salen de la app del vendedor, que tiene que estar abierta.',
+  'You have it seconds later.': 'Los recibes segundos después.',
   'refund waits for the payment': 'el reembolso espera al pago',
   'Your refund of {sum} wasn’t sent.': 'Tu reembolso de {sum} no se envió.',
   'You can start it again in a few minutes.': 'Puedes empezarlo otra vez en unos minutos.',
@@ -1363,7 +1372,7 @@ export default {
   'Hold to sell half of your {coin}': 'Mantén pulsado para vender la mitad de tu {coin}',
   'Hold to long {coin} with {n} orders': 'Mantén pulsado para abrir long en {coin} con {n} órdenes',
   'Hold to short {coin} with {n} orders': 'Mantén pulsado para abrir short en {coin} con {n} órdenes',
-  'Hold to turn {coin} around': 'Mantén pulsado para dar la vuelta a {coin}',
+  'Hold to reverse {coin}': 'Mantén pulsado para dar la vuelta a {coin}',
   'Hold to set {n} stops': 'Mantén pulsado para poner {n} stops',
   'Hold to change the leverage': 'Mantén pulsado para cambiar el apalancamiento',
   'Hold to add margin to {coin}': 'Mantén pulsado para añadir margen a {coin}',

@@ -105,8 +105,10 @@ x-edge-verify: &edge-verify
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: ${EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS:?missing — set the maximum forwarded-principal lifetime in whole seconds (1..300).}
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: ${EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS:?missing — set the forwarded-principal clock-skew allowance in whole seconds (1..60).}
 
+# One word that all of them share, for a run on this machine (.env.example). A real server hands out none: every service there has a key of its own
+# (tooling/host/settings.mjs), and refuses to start if it finds one. Blank without such keys, it refuses to start too.
 x-internal-secret: &internal-secret
-  INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?missing — copy .env.example to .env. Every service must share ONE value or service-to-service calls return 401.}
+  INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
   # Host pin for S2S body-bind (internalServiceEnvSchema default accept-both).
   # The compose default stays accept-both so a local run (APP_ENV=dev) needs no setup, and the pin tests hold it
   # there. It is NOT a production value: with APP_ENV=staging/prod a service holding INTERNAL_SERVICE_SECRET refuses
@@ -666,7 +668,6 @@ services:
       # Host can pin JetStream durable names. Defaults match
       # services/svc-ws/src/env.ts (ws-trade-tape / ws-private-orders).
       WS_TRADES_DURABLE: ${WS_TRADES_DURABLE:-ws-trade-tape}
-      WS_PRIVATE_ORDERS_DURABLE: ${WS_PRIVATE_ORDERS_DURABLE:-ws-private-orders}
       # Private /private/stream (#119/#122) needs the SAME JWT material as
       # svc-identity / svc-edge. Without these, privateTokens stays null and
       # every private upgrade returns 403 (mega-audit L5-4 / WS-JWT).

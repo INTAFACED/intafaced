@@ -4,7 +4,7 @@ import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import { clockTime, dayDate } from '../../../shared/time';
 import type { Time } from '../../plug';
 import type { End, Move, MoveStep, Somebody, Where } from '../../plug/money';
-import type { Moved } from './moved';
+import type { AtPartner, Moved } from './moved';
 import { NOBODY, type Names } from './names';
 
 export const PLACE: Record<Where, string> = {
@@ -24,6 +24,13 @@ const HOLDS: Record<Where, string> = {
   protected: 'In protected money.',
   ideas: 'With your ideas and copies.',
   orders: 'In your wallet for orders.',
+};
+/** What the wallet's transaction alone would call arrived, while whoever is paid doesn't have it. */
+const AT_PARTNER: Record<AtPartner['is'], readonly [Move['state'], Move['now']['where']]> = {
+  waits: ['moving', 'on its way'],
+  unseen: ['asking', 'not known'],
+  back: ['came back', 'wallet'],
+  'not paid': ['came back', 'not known'],
 };
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 const time = (one: string | null | undefined): Time | null => (one ? Date.parse(one) : null);
@@ -103,6 +110,7 @@ export function moveOf(one: Moved, now: Time): Move {
   const over = flying && isLate(due, usual, one.at, now);
   const [late, unread] = [over && !one.unread, over && one.unread === true];
   const lost = landing?.status === 'not_credited';
+  const partner = one.state === 'done' ? one.partner : undefined;
   const state: Move['state'] = lost
     ? 'not credited'
     : one.state === 'failed'
@@ -111,7 +119,9 @@ export function moveOf(one: Moved, now: Time): Move {
         ? 'asking'
         : flying
           ? 'moving'
-          : 'arrived';
+          : partner
+            ? AT_PARTNER[partner.is][0]
+            : 'arrived';
   const start = 'where' in from && from.where !== 'outside' && from.where !== 'somebody' ? from.where : null;
   const there = to.where === 'somebody' ? 'somebody' : to.where === 'outside' ? 'outside' : to.where;
   const them = to.where === 'somebody' ? to.name : null;
@@ -148,6 +158,8 @@ export function moveOf(one: Moved, now: Time): Move {
   const reached = one.creditedAt === undefined ? (time(left?.arrivedAt) ?? one.at) : one.creditedAt;
   if (state === 'arrived') steps.push(step(`Reached ${name}`, reached, 'done'));
   else if (state === 'not credited') steps.push(step('Not credited', one.at, 'failed'));
+  else if (partner?.is === 'back') steps.push(step('Came back', null, 'done'));
+  else if (partner?.is === 'not paid') steps.push(step(`${name} wasn’t paid`, null, 'failed'));
   else if (state === 'came back')
     steps.splice(0, steps.length, step(`Didn’t leave ${start ? PLACE[start] : 'where it was'}`, one.at, 'failed'));
   else steps.push(step(`Reaches ${name}`, null, steps.some((row) => row.state === 'now') ? 'next' : 'now'));
@@ -194,9 +206,13 @@ export function moveOf(one: Moved, now: Time): Move {
     arrives: unsaid || (one.gets !== undefined && one.gets?.currency !== 'USD') ? null : lost ? '0' : str(sub(gross, inside)),
     ...(one.gets ? { bankDelivery: one.gets } : {}),
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
-    ...(beside?.asset === one.asset && start === 'wallet' && state !== 'came back' ? { left: str(add(gross, beside.amount)) } : {}),
+    ...(beside?.asset === one.asset && start === 'wallet' && (state !== 'came back' || partner)
+      ? { left: str(add(gross, beside.amount)) }
+      : {}),
     ...(one.handedIn ? { weSend: true as const } : {}),
     ...(one.paid ? { paid: one.paid } : {}),
+    ...(partner ? { partner: true as const } : {}),
+    ...(partner?.is === 'back' ? { returned: 'undone' as const } : {}),
     ...(one.fromUs ? { forFees: true as const } : {}),
     from,
     to,
@@ -206,11 +222,11 @@ export function moveOf(one: Moved, now: Time): Move {
     late,
     ...(unread ? { unread } : {}),
     ...(one.elsewhere ? { elsewhere: true as const } : {}),
-    now: all[state],
+    now: partner ? { where: AT_PARTNER[partner.is][1], words: partner.words } : all[state],
     steps,
     expected: !flying || unread ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
     needs: null,
-    problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through.' : null,
+    problem: lost ? one.more : partner?.is === 'not paid' ? partner.words : one.state === 'failed' ? 'It didn’t go through.' : null,
     canStop: false,
     proof: one.proof ?? null,
   };

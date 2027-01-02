@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
 import { headlessChromiumArgs } from '../uiproof/playwright-browsers.mjs';
+import { keep } from './logs.mjs';
 import { MARKET, Person, deposit, onRecord, opensWithLeverage, post } from './person.mjs';
 import { OUTSIDE, SITE } from './settings.mjs';
 import { ROOT, exchange, pause, run } from './stack.mjs';
@@ -187,6 +188,7 @@ export async function stranger({ note, fail, stay = false }) {
   });
   await step('withdraws to their own wallet', async () => {
     const auth = await enrolOnAccount(page, totpNow);
+    keep('the secret of an authenticator', auth.secret);
     const free = async () => (await onRecord(person.owner, '/balances')).find((one) => one.asset === 'USDC').free;
     const before = await free();
     await page.goto(`${SITE}/money`);
@@ -232,6 +234,8 @@ export async function stranger({ note, fail, stay = false }) {
       throw new Error('the exchange record does not match the reviewed withdrawal');
     note(`the exchange recorded the withdrawal to the connected wallet (${w.status}) with both fees and the exact debit`);
   });
+  for (const context of browser.contexts())
+    for (const { name, value } of await context.cookies()) if (value.length >= 16) keep(`the cookie ${name}`, value);
   await browser.close();
   return { reached, person };
 }

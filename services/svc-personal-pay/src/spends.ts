@@ -536,8 +536,6 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     }
     const all = await refundsOf(tx, row.id);
     const cannot = (why: string) => new Refusal('personal_pay.not_refundable', why);
-    // The shop sends these to the card's owner itself. Whatever somebody hands to the contract gets there too, by way of the one for shared cards.
-    if (row.card_owner !== null) throw cannot('This was paid with a shared card. It goes back to the card’s owner from the shop’s wallet.');
     if (isStraight(row) !== (came !== null))
       throw cannot(
         came === null
@@ -545,6 +543,10 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
           : 'Its dollars went into our contract, and come back out of it.',
       );
     if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid')) throw cannot('It isn’t paid, so nothing of it can come back.');
+    // With a shared card its contract is the payer, and sends on all that comes back, our part too, to the card's owner (`dueBack`). Before 2 January 2027 its
+    // holder was, and the contract would give it to them.
+    if (row.card_owner !== null && spendId(place(app), spendTermsOf(row)) !== row.spend_id)
+      throw cannot('This was paid with a shared card. It goes back to the card’s owner from the shop’s wallet.');
     if (reason !== null && all.some((r) => r.reason === reason && r.outcome !== 'missed')) throw cannot('It came back for this already.');
     // Those that a partner sends don't wait for each other.
     if (came === null && all.some(isUnseen)) throw cannot('Another refund of it is on its way.');

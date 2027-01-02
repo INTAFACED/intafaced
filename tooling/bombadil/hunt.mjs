@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
-import { belongs, RULES, story } from './tested.mjs';
+import { beganAt, core, likely, pressed, shorten } from './shorten.mjs';
+import { belongs, reached, RULES, shortStory, story } from './tested.mjs';
+import { STARTS } from './world.mjs';
 
 const statesOf = (run) =>
   readFileSync(`${run.out}.jsonl`, 'utf8')
@@ -30,6 +32,43 @@ const thrown = (states, at) => {
 const lookOf = (states, at) =>
   states.find((s) => s.index === at)?.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)
     ?.value;
+/** Whether what a rule judges is wrong in this state, even if not yet for long enough to count. */
+const wrongIn = (rule) => (state) => {
+  const look = state.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)?.value;
+  const { as } = RULES[rule] ?? {};
+  return !!(look?.truth?.soon?.includes(rule) || (as && look?.wrongFor[as] > 0) || (rule === 'waitingEnds' && look?.waits > 0));
+};
+/** Plays a fault again with fewer and fewer presses. `run` is the shortest game that still showed it, `list` its presses, `seconds` how long it then took. */
+async function shortest({ kit, rule, met, minutes, how }) {
+  const ends = Date.now() + minutes * 60_000;
+  const left = () => (ends - Date.now()) / 60_000;
+  const wrong = wrongIn(rule);
+  // An order is judged within a moment. What moves dollars is read off the chain, and an error can be the answer to something that was asked some seconds ago.
+  const quiet = RULES[rule]?.private === false ? 8000 : RULES[rule]?.in?.includes('money') ? 9000 : 3000;
+  let [best, failed] = [null, null];
+  const tries = [];
+  const tried = async (list) => {
+    const began = Date.now();
+    const one = { list, rule, as: RULES[rule]?.as ?? null, quiet };
+    const run = await play({ kit, ...how, minutes: Math.min(2, left()), again: one }).catch((e) => void (failed = kit.why(e)));
+    tries.push(`${list.length} presses: ${run?.broken[rule] ? 'there' : 'not there'}, ${Math.round((Date.now() - began) / 1000)} s`);
+    if (!run?.broken[rule]) return null;
+    const now = statesOf(run);
+    const end = run.broken[rule].at;
+    const from = beganAt(now, end, wrong);
+    const made = pressed(now, from);
+    const time = (index) => now.find((s) => s.index === index).metadata.timestamp;
+    if (!best || made.length < best.list.length) best = { run, list: made, seconds: (time(end) - time(from)) / 1e6 };
+    return made;
+  };
+  const lists = met.map(({ run, at }) => {
+    const states = statesOf(run);
+    return pressed(states, beganAt(states, at, wrong));
+  });
+  lists.sort((a, b) => a.length - b.length);
+  await shorten(lists, tried, () => left() > 0.4, likely, core);
+  return { ...best, tries, failed: best ? null : (failed ?? (tries.length ? 'it did not come again' : 'no time')) };
+}
 const sum = (all) => {
   const total = {};
   for (const counts of all) for (const [name, n] of Object.entries(counts)) total[name] = (total[name] ?? 0) + n;
@@ -37,26 +76,50 @@ const sum = (all) => {
 };
 
 /**
- * Many short games, each from the same start, as a long one takes too long to make short again. `minutes` of them, and `within` minutes everything is over,
+ * Where the games of a night begin: first where the last night came least, by the situations each start is there for, then round all the others, and the
+ * three it came least to once more. `last`: how many games met each situation then. Null: nobody knows, so they go round as they stand in the table.
+ */
+export function startsAfter(last) {
+  const all = Object.keys(STARTS);
+  if (!last) return all;
+  const came = (start) =>
+    STARTS[start].reaches.reduce((sum, what) => sum + Math.min(last[what] ?? 0, 20), 0) / STARTS[start].reaches.length;
+  const least = all.toSorted((a, b) => came(a) - came(b));
+  return [...least, ...least.slice(0, 3)];
+}
+
+/**
+ * Many short games, as a long one takes too long to make short again. Each begins at the next of `starts`, the first at number `from`, or all at `start`. `minutes` of them, and `within` minutes everything is over,
  * the making short too. `into` gets report.md, the faults as JSON and a picture of each. Who may read it is left to the caller.
  */
-export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print = () => {}, ...how }) {
+export async function hunt({
+  kit,
+  into,
+  minutes = 4,
+  within = 8,
+  game = 1,
+  print = () => {},
+  start = null,
+  starts = start ? [start] : startsAfter(null),
+  from = 0,
+  ...how
+}) {
   mkdirSync(into, { recursive: true });
   const ends = Date.now() + within * 60_000;
   const left = () => (ends - Date.now()) / 60_000;
   const games = [];
   const met = new Map();
   for (let played = 0; played < minutes && left() > game + 0.3; played += game) {
-    const run = await play({ kit, minutes: game, ...how });
+    const run = await play({ kit, minutes: game, ...how, start: starts[(from + games.length) % starts.length] });
     games.push(run);
     for (const [rule, { at, times }] of Object.entries(run.broken)) {
       const had = met.get(rule);
-      if (had) had.games++;
-      if (!had || at < had.at) met.set(rule, { run, at, times, games: had?.games ?? 1 });
+      const all = [...(had?.all ?? []), { run, at }];
+      met.set(rule, !had || at < had.at ? { run, at, times, all } : { ...had, all });
     }
   }
   const faults = [];
-  for (const [rule, { run, at, times, games: inGames }] of met) {
+  for (const [rule, { run, at, times, all }] of met) {
     const states = statesOf(run);
     const look0 = lookOf(states, at);
     const own = {
@@ -70,12 +133,11 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
     print(RULES[rule]?.private === false ? `shrinking ${rule}` : 'shrinking what is near money');
-    const short =
-      time < 0.7
-        ? { failed: 'no time' }
-        : await play({ kit, minutes: time, ...how, trace: run.out, shrink: rule }).catch((e) => ({ failed: kit.why(e) }));
-    const small = short.failed || !short.broken[rule] ? null : statesOf(short);
-    const end = small ? short.broken[rule].at : at;
+    // The same presses say nothing at another beginning, so only the games that began where this one did are played again, and from there.
+    const same = all.filter((one) => one.run.start === run.start);
+    const short = await shortest({ kit, rule, met: same, minutes: time, how: { ...how, start: run.start } });
+    const small = short.run ? statesOf(short.run) : null;
+    const end = small ? short.run.broken[rule].at : at;
     // The last look before it too: after a crash the page stands empty.
     const pictures = [];
     for (const [state, name] of [
@@ -84,7 +146,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     ]) {
       try {
         const shots = path.join(into, '.shots');
-        execFileSync(run.bin, ['trace', small ? short.out : run.out, '--state', String(state), '--screenshots', shots, '--json'], {
+        execFileSync(run.bin, ['trace', small ? short.run.out : run.out, '--state', String(state), '--screenshots', shots, '--json'], {
           stdio: 'ignore',
           maxBuffer: 1 << 28,
         });
@@ -93,13 +155,13 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
         pictures.push(name);
       } catch {}
     }
-    const steps = story(small ?? states, end);
+    const steps = small ? shortStory(short.list, short.seconds) : story(states, end);
     const look = (small ?? states)
       .find((s) => s.index === end)
       ?.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)?.value;
     // What was pressed and what left, up to that moment: the judge can be wrong too, and here it shows.
     const upTo = (all) => all.filter((one) => one.at <= (look.truth?.at ?? Infinity)).slice(-6);
-    const { log } = small ? short : run;
+    const { log } = small ? short.run : run;
     const seen = look && {
       yes: upTo(log.yes),
       sent: upTo(log.sent),
@@ -120,9 +182,11 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       says,
       error,
       times,
-      games: inGames,
+      games: all.length,
+      start: run.start,
       again: !!small,
       steps: small ? steps : steps.slice(-25),
+      tries: short.tries,
       why: short.failed ?? null,
       pictures,
       seen,
@@ -133,12 +197,20 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   const facts = {
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
+    phone: how.size?.[0] < 700,
+    starts: games.map((one) => one.start),
+    situations: sum(games.map((one) => one.situations)),
     tested,
     untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where, how.mood === 'two people')),
     orders: sum(games.map((one) => one.orders)),
     transfers: sum(games.map((one) => one.transfers)),
     people: sum(games.map((one) => one.people)),
     weather: sum(games.map((one) => one.weather)),
+    held: Object.fromEntries(
+      games
+        .flatMap((one) => Object.entries(one.log.held))
+        .map(([path, { times, seconds }]) => [path.replace('/api/', ''), `${times} in a game, ${seconds} s`]),
+    ),
     longest: games.reduce((most, one) => {
       for (const [what, n] of Object.entries(one.longest)) most[what] = Math.max(most[what] ?? 0, n);
       return most;
@@ -151,12 +223,14 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
+    `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
+    ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>
       [
         `\n## ${RULES[f.rule]?.is ?? f.rule}`,
-        `In ${f.games} of ${facts.games} games. ${f.says}`,
+        `In ${f.games} of ${facts.games} games, this one began at "${f.start}". ${f.says}`,
         f.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps:',
         ...f.steps,
         ...(f.error ? ['', f.error.slice(0, 1200)] : []),

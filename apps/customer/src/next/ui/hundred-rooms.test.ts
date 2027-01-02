@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
 import { expect, it, vi } from 'vitest';
+import { bringManual } from '../base/manual.ts';
 import { closedPart, selectionAt } from '../base/closed-summary.ts';
 import { selectionOf } from '../base/period.ts';
 import { notYet } from '../base/command/not-yet.ts';
@@ -573,4 +574,14 @@ it('keeps calendar boundaries and never ranks old, incomplete or public history'
     expect(ask({ ...mine, money: { ...mine.money, trades: old } })).toMatch(/^Answer: Closed trades out of date/);
     expect(ask({ ...mine, mode: 'watching' })).not.toMatch(/Net PnL|148\.08/);
   }
+});
+
+// Catches: the very words of a first order's form answered with "I don't understand that question", above or instead of the page that explains them.
+it.each([false, true])('leads from the words of a first order to its page (phone: %s)', async (phone) => {
+  await bringManual();
+  const page = first(phone, 'first order');
+  expect(page).toContain(': Your first trade · ');
+  for (const words of ['How much to buy', 'how much to short?', 'Which amount do you mean?', '1.000 or 1,000'])
+    expect(first(phone, words), words).toBe(page);
+  expect(first(phone, 'how much to buy of this')).not.toBe(page);
 });

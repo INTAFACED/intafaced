@@ -1569,6 +1569,75 @@ test('a chart that came back as its last bar stands on the chart before it, or n
   assert.deepEqual(closes([[0, bar('7')]]), [null]);
 });
 
+// Catches: a replayed desk without its markets, or with the prices of an hour ago, because the page was sent only the
+// figures that moved; and moves put onto a list they don't follow on (#19383).
+test('the figures that moved stand on the ones before them, and the page gets all of them whatever it holds', () => {
+  const version = (turn) => `0b4bd9e4-6a5e-4a6c-9f0a-2f6f3b1f7c11.${turn}`;
+  const read = (turn, since, value) => ({
+    status: 200,
+    body: { asOf: 't' + turn, version: version(turn), since: since === null ? null : version(since), rules: 'r', value },
+  });
+  const tape = (answers) =>
+    answers.flatMap(([since, answer], i) => {
+      const ask = '/api/v1/venue/market-figures' + (since === null ? '' : '?since=' + version(since));
+      const url = '/api/v1/together?ask=' + encodeURIComponent(ask);
+      const body = scrubTogetherResponse(url, { answers: [answer] }, { salt: randomBytes(32), sessionId: 's' });
+      return [
+        { kind: 'http.start', rid: 'r' + i, tMs: i * 10, method: 'GET', path: '/api/v1/together' },
+        { kind: 'http.body', rid: 'r' + i, tMs: i * 10 + 5, status: 200, body },
+      ];
+    });
+  const rowsOf = ({ count, fields }) =>
+    Array.from({ length: count }, (_, i) =>
+      Object.entries(fields)
+        .flatMap(([way, { values, of }]) => {
+          const at = of ? of[i] : values.length === 1 ? 0 : i;
+          return at === null ? [] : [way + '=' + values[at]];
+        })
+        .join(' '),
+    );
+  const told = (answers) => {
+    const { bodies, questions } = buildAnswers(tape(answers));
+    assert.deepEqual(Object.keys(questions), ['/api/v1/venue/market-figures'], 'one question, whatever the page holds');
+    return Object.values(questions)[0].map(({ body }) => {
+      if (body === undefined) return null;
+      assert.equal(bodies[body].since, null);
+      return [bodies[body].version, ...rowsOf(bodies[body].value)];
+    });
+  };
+  const all = read(0, null, {
+    count: 3,
+    fields: {
+      symbol: { values: ['A', 'B', 'C'] },
+      'mark.value': { values: ['1', '2'], of: [0, 1, 0] },
+      rate: { values: ['5'], of: [null, 0, 0] },
+    },
+  });
+  const first = read(1, 0, { 'mark.value': { skip: [0, 1], values: ['7', '9'] } });
+  const second = read(2, 1, { rate: { skip: [2], values: ['6'] }, 'mark.value': { skip: [1], values: ['8'] } });
+  assert.deepEqual(told([[null, all], [0, first], [1, second], [2, read(2, 2, {})]]), [
+    [version(0), 'symbol=A mark.value=1', 'symbol=B mark.value=2 rate=5', 'symbol=C mark.value=1 rate=5'],
+    [version(1), 'symbol=A mark.value=7', 'symbol=B mark.value=2 rate=5', 'symbol=C mark.value=9 rate=5'],
+    [version(2), 'symbol=A mark.value=7', 'symbol=B mark.value=8 rate=5', 'symbol=C mark.value=9 rate=6'],
+    [version(2), 'symbol=A mark.value=7', 'symbol=B mark.value=8 rate=5', 'symbol=C mark.value=9 rate=6'],
+  ]); // prettier-ignore
+  assert.deepEqual(
+    told([
+      [null, all],
+      [1, second],
+    ])[1],
+    null,
+  );
+  assert.deepEqual(
+    told([
+      [null, all],
+      [0, read(1, 0, { 'mark.value': { skip: [3], values: ['7'] } })],
+    ])[1],
+    null,
+  );
+  assert.deepEqual(told([[0, first]]), [null]);
+});
+
 // Catches: a projected partial notification failure going to the other caller if their requests swap order.
 test('the customer notification batcher receives the projected per-procedure result and error', async () => {
   const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));

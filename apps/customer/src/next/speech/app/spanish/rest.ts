@@ -139,6 +139,11 @@ export default {
   'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagas a {name} {amount} {often}, el próximo el {day}.',
   'You pay {name} {amount} {often} already.': 'Ya le pagas a {name} {amount} {often}.',
   'This one goes on top of that.': 'Este va aparte.',
+  'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Otra billetera: …{is}. La última vez le pagaste a {name} en …{was}. Primero confírmalo por teléfono o en persona.',
+  'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Otra billetera: …{is}. La última vez que le pagaste a {name} desde este dispositivo fue en …{was}. Primero confírmalo por teléfono o en persona.',
+  'You already sent them {amount} on {day}, {time}.': 'Ya le enviaste {amount} el {day}, {time}.',
   'Usually settled within a minute.': 'Suele liquidarse en un minuto.',
   'Usually settled within {n} minutes.': 'Suele liquidarse en {n} minutos.',
   '{gone} of {all} went out, {paid} in all.': 'Salieron {gone} de {all}, {paid} en total.',
@@ -215,13 +220,13 @@ export default {
   'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
   'Giving back…': 'Devolviendo…',
   'Something went back that isn’t whole cents. Receipt …{end}': 'Se devolvió algo que no son centavos enteros. Recibo …{end}',
-  '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':
-    '{amount} que anotamos como pagados ya no están en tu billetera. Recibo …{end}',
+  '{amount} that we wrote down as paid isn’t in the shop’s wallet any more. Receipt …{end}':
+    '{amount} que anotamos como pagados ya no están en la billetera de la tienda. Recibo …{end}',
   'Day {n}, closed': 'Día {n}, cerrado',
   'Since you last closed': 'Desde tu último cierre',
   Cash: 'Efectivo',
-  'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
-    'Ahora no podemos ver lo que llegó a tu billetera, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
+  'The incoming payments of the shop’s wallet can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
+    'Ahora no podemos ver lo que llegó a la billetera de la tienda, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
   'Not closed yet. Press again: it stays one day.': 'Aún sin cerrar. Pulsa otra vez: sigue siendo un solo día.',
   'Can’t read your book right now. Keep this page open.': 'Ahora no se puede leer tu libro. Deja esta página abierta.',
   'Save day {n} as a file': 'Guardar el día {n} como archivo',
@@ -283,7 +288,7 @@ export default {
     'Ahora no se puede comprobar esta venta. Deja esta página abierta para volver a comprobarla.',
   'Refund on the way': 'Reembolso en camino',
   '{amount} back in Spending at {time}': '{amount} de vuelta en Spending a las {time}',
-  '{amount} going back': '{amount} en devolución',
+  '{amount} going back': '{amount} en camino de vuelta',
   'Amount to refund in dollars': 'Cantidad a reembolsar en dólares',
   'At most {amount} can go back.': 'Se pueden devolver {amount} como máximo.',
   '{amount} stays with you.': '{amount} se quedan contigo.',
