@@ -1,4 +1,8 @@
-globalThis.pp = await kit.another('phone','payerphone');
 const p = pp.page;
-await p.goto(globalThis.href.replace(/^https:\/\/app\.local-test\.invalid/, new URL(page.url()).origin)); await p.waitForTimeout(6000); await pp.snap('page');
-print(await kit.squash(p.locator('body'))); print(await kit.pressable(p));
+await p.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p.waitForTimeout(5000); await pp.snap('account');
+print((await kit.squash(p.locator('body'))).slice(0,500));
+const b = p.getByRole('button',{name:/Hold to pay/}); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
+const seen = []; let last = ''; const t0 = Date.now(); let n=0;
+while (Date.now()-t0 < 40000) { const s = await kit.squash(p.locator('body')); if (s!==last) { seen.push(`${Math.round((Date.now()-t0)/100)/10}s ${s.slice(0,500)}`); last=s; if (n<3) await pp.snap('paying'+(++n)); } await p.waitForTimeout(250); }
+print(seen.join('\n')); await pp.snap('after'); print(await kit.pressable(p));
