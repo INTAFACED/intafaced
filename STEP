@@ -1,10 +1,13 @@
-await page.goto(globalThis.sale2); await page.waitForTimeout(12000);
-await t.snap('98-refund-short');
-const h = page.getByRole('button',{name:'Hold to refund $20.00'});
-const state = { there: await h.count(), on: (await h.count()) ? await h.isEnabled() : null };
-if (state.on) { await h.click({delay:2500}); await page.waitForTimeout(12000); }
-await t.snap('99-refund-short-pressed');
-const text = (await page.locator('body').innerText()).slice(60,600);
-await t.go('/money').catch(()=>{}); await page.waitForTimeout(6000);
-const s = (await page.locator('body').innerText());
-return { state, text, wallet: s.match(/Dollars\n\$[\d,.]+/g) };
+t = await open('phone'); const p = t.page;
+await p.goto(globalThis.sale2); await p.waitForTimeout(12000);
+const h = p.getByRole('button',{name:'Hold to refund $20.00'});
+if (await h.count() && await h.isEnabled()) { await h.click({delay:2500}); await p.waitForTimeout(12000); }
+await t.snap('100-phone-refund-short');
+const b = globalThis.buyer, q = b.page;
+await q.setViewportSize({width:390,height:844});
+await q.goto(new URL('/my/get-paid', q.url()).href); await q.waitForTimeout(10000);
+await q.getByText('Your purchases').scrollIntoViewIfNeeded(); await q.waitForTimeout(800);
+await b.snap('101-buyer-purchases-narrow');
+const pur = (await q.locator('body').innerText()).split('Your purchases')[1]?.slice(0,300);
+await q.setViewportSize({width:1440,height:900});
+return { seller: (await p.locator('body').innerText()).slice(0,500), pur };
