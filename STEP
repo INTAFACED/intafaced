@@ -1,9 +1,7 @@
-await me.page.getByPlaceholder('Full legal name').fill('TEST Walk Person').catch(() => me.page.getByLabel('Full legal name').fill('TEST Walk Person'));
-await me.page.mouse.click(105, 493);
-await me.page.keyboard.type('01051990', { delay: 50 });
-const s = Date.now();
-await me.page.mouse.click(280, 493);
+const tag = await me.page.evaluate(() => [document.activeElement.tagName, document.activeElement.options?.length]);
+let how = 'typed';
+if (tag[0] === 'SELECT') { how = 'select'; await me.page.keyboard.press('Escape'); await me.page.getByLabel('Nationality').selectOption({ label: 'Netherlands' }); await me.page.getByLabel('Country of residence').selectOption({ label: 'Netherlands' }); }
+else { await me.page.keyboard.type('Nether', { delay: 80 }); }
 await me.page.waitForTimeout(700);
-const d = Date.now() - s;
-await me.snap('07');
-return d;
+await me.snap('08');
+return [tag, how];
