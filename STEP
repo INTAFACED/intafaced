@@ -1,3 +1,4 @@
-const p = c.page; await p.goto('https://app.local-test.invalid/my/pay/shop'); await p.waitForTimeout(4500); await p.getByRole('button',{name:/Warung Dua/}).click(); await p.waitForTimeout(3500);
-await p.locator('input:visible').first().fill('2000000'); await p.waitForTimeout(7000); await c.snap('h-loan2'); let all = await p.locator('body').innerText(); print('LOAN:', all.slice(0,2200)); print(JSON.stringify(await kit.pressable(p)).slice(0,700));
-await p.locator('input:visible').first().fill('12000000'); await p.waitForTimeout(7000); await c.snap('h-loan-no'); all = await p.locator('body').innerText(); print('NOLOAN:', all.slice(0,1600));
+const p = c.page; await p.locator('input:visible').first().fill('2000000'); await p.waitForTimeout(6000);
+globalThis.posts=[]; const onr=(r)=>{ if (r.method()==='POST') posts.push(r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]); }; p.on('request', onr);
+await p.getByRole('button',{name:/Mantén pulsado para pedir/}).click(); await p.waitForTimeout(4000); print('one tap:', posts.filter(x=>!/ticket/.test(x)).join(' ')||'nothing posted'); posts.length=0;
+await ohold(p, /Mantén pulsado para pedir/); await p.waitForTimeout(12000); print('hold:', posts.join(' ')); let all = await p.locator('body').innerText(); print('AFTER:', all.slice(0,1500).replace(/\n+/g,' | ')); await c.snap('h-borrowed'); print(JSON.stringify(await kit.pressable(p)).slice(0,500)); p.off('request', onr);
