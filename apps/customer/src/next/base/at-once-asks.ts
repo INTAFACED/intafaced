@@ -15,7 +15,7 @@ export const REVIEWED_INSTEAD: ReadonlySet<string> = new Set([
 ]);
 
 /** Why an order opens its review although the switch is on. `says`: the ticket or the review has something to say about it. */
-export type ReviewedFor = 'market' | 'several' | 'leverage' | 'price' | 'worth' | 'says';
+export type ReviewedFor = 'market' | 'several' | 'leverage' | 'price' | 'worth' | 'says' | 'checklist';
 export interface Pressed {
   readonly draft: Draft;
   readonly preview: Preview;
