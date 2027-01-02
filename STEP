@@ -1,0 +1,24 @@
+const list = page.locator('.fo-drawn .list');
+const cut = () =>
+  page.evaluate(() => {
+    const out = [];
+    for (const both of document.querySelectorAll('.fo-drawn .fo-both')) {
+      const row = both.closest('.item').getBoundingClientRect();
+      for (const half of both.children) {
+        const r = document.createRange();
+        r.selectNodeContents(half);
+        const b = r.getBoundingClientRect();
+        if (b.width && (b.right > row.right + 0.5 || b.left < row.left - 0.5 || b.bottom > row.bottom + 0.5))
+          out.push(`${both.textContent}: ${Math.round(b.right - row.right)} past the right edge`);
+      }
+    }
+    return { rows: document.querySelectorAll('.fo-drawn .fo-both').length, width: innerWidth, out };
+  });
+await t.go('/home');
+await page.getByRole('button', { name: 'Follow a trader' }).filter({ visible: true }).first().click();
+await list.waitFor({ timeout: 60000 });
+await page.waitForTimeout(8000);
+print('said:', JSON.stringify(await page.locator('.fo-drawn .fo-both').allInnerTexts()));
+print('as it is:', JSON.stringify(await cut()));
+await page.locator('.fo-drawn .fo-looks').scrollIntoViewIfNeeded();
+await t.snap('sample-laptop');
