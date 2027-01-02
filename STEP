@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Password'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox',{name:/Email/}).fill(t.who.email);
-await page.locator('input[type=password]:visible').first().fill(t.who.password);
-await page.keyboard.press('Enter'); await page.waitForTimeout(9000);
-return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,3000).replace(/[\w.+-]+@[\w.-]+/g,'[email]')};
+await t.snap('l59-frozen-left');
+await t.go('/money'); await page.waitForTimeout(6000);
+const s=await page.locator('body').innerText();
+await t.snap('l60-money-frozen');
+return {head:s.slice(0,600), rec:(s.match(/Recent transfers[\s\S]{0,500}/)||[''])[0]};
