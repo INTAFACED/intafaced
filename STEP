@@ -1,7 +1,18 @@
-const { g } = globalThis; const p = g.page;
-const box = p.locator('[data-box="chart1"]'); const chart = box.locator('canvas[role="application"]').first();
-const r = await chart.boundingBox(); print('canvas', JSON.stringify(r));
-await g.snap('10-before-drags');
-const x = Math.round(r.x + r.width / 3); const hits = [];
-for (let y = Math.round(r.y + 40); y < r.y + r.height - 20; y += 3) { await p.mouse.move(x, y); await kit.wait(18); const c = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return [getComputedStyle(e).cursor, getComputedStyle(e.parentElement).cursor, e.tagName + '.' + e.className]; }, [x, y]); if (c.includes('ns-resize')) hits.push(y); else if (y % 90 < 3) print(y, JSON.stringify(c)); }
-print('rows', JSON.stringify(hits));
+const { g } = globalThis; const p = g.page; const T = Date.now();
+const form = p.getByRole('form', { name: /^Order for SOL/ }), box = p.locator('[data-box="chart1"]');
+const stop = async () => +(await form.getByRole('textbox', { name: /^Stop loss price$/ }).inputValue());
+globalThis.stopRow = async (x = 818) => { const hits = []; for (let y = 145; y < 665; y += 4) { await p.mouse.move(x, y); await kit.wait(12); const c = await p.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor + getComputedStyle(document.elementFromPoint(x, y).parentElement).cursor, [x, y]); if (c.includes('ns-resize')) hits.push(y); } return hits; };
+const first = await stopRow(); print('rows that can be pulled', JSON.stringify(first), 'stop', await stop());
+if (!first.length) return;
+const X = 818; let y = (first[0] + first.at(-1)) / 2; const moves = [20, -12, 15, -25, 8, 22, -14, -10, 28, -18];
+for (const [i, by] of moves.entries()) {
+  await p.mouse.move(X, y); await kit.wait(120); const before = await stop(); await p.mouse.down(); const seen = [];
+  for (let k = 1; k <= 10; k++) { await p.mouse.move(X, y + (by * k) / 10); await kit.wait(30); seen.push(await stop()); }
+  const held = await stop(); await p.mouse.up(); await kit.wait(900); const after = await stop();
+  const d = seen.map((v, k) => +(v - (k ? seen[k - 1] : before)).toFixed(4));
+  const label = (await box.locator('[aria-label^="Stop"]').first().getAttribute('aria-label').catch(() => '')) ?? '';
+  const near = []; for (let q = Math.round(y + by - 24); q <= y + by + 24; q += 2) { await p.mouse.move(X, q); await kit.wait(8); if (await p.evaluate(([x, y]) => (getComputedStyle(document.elementFromPoint(x, y)).cursor + getComputedStyle(document.elementFromPoint(x, y).parentElement).cursor).includes('ns-resize'), [X, q])) near.push(q); }
+  const ny = near.length ? (near[0] + near.at(-1)) / 2 : null;
+  print(JSON.stringify({ i: i + 1, by, before, held, after, d, line: ny && +(ny - y - by).toFixed(1), label: label.slice(0, 30) })); y = ny ?? y + by;
+}
+await p.mouse.move(700, 300); await g.snap('11-after-drags'); print('ms', Date.now() - T);
