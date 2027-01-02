@@ -1,6 +1,5 @@
 const s = globalThis.seller, p = s.page;
-await s.snap('cash-done');
-const a=(await p.locator('body').innerText()).slice(100,600);
-await p.getByRole('button',{name:'Take another payment'}).click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Book',exact:true}).click(); await p.waitForTimeout(3000); await s.snap('book-cash');
-return a+'\n---BOOK\n'+(await p.locator('body').innerText()).slice(100,900);
+await p.locator('main').last().locator('input:visible').first().pressSequentially('247000'); await p.waitForTimeout(800);
+await p.getByRole('button',{name:'Close the day'}).click(); await p.waitForTimeout(3000); await s.snap('close-1');
+const a=(await p.locator('body').innerText()).slice(100,1100)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(200,900);
+return a;
