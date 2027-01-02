@@ -1,7 +1,13 @@
 const out = {};
-const urls = new Set(); page.on('request', r => { const u = new URL(r.url()); if (r.resourceType()==='fetch' || r.resourceType()==='xhr') urls.add(r.method() + ' ' + u.host.split(':')[0].replace(/^www\./,'') + u.pathname.replace(/0x[0-9a-fA-F]+/g,'0x')); });
+const head = () => page.evaluate(() => { const h=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^(Everything you have|What could be read|What you had .*)$/.test(e.textContent.trim())); return h?.parentElement.innerText.replace(/\s+/g,' ').slice(0,90) ?? null; }).catch(()=>null);
+const watch = async (ms) => { const t0=Date.now(), seen=[]; let last; while (Date.now()-t0<ms) { const v = await head(); const k = v?.replace(/\.\d+/,''); if (k!==last) { seen.push([Math.round((Date.now()-t0)/1000), v]); last=k; } await page.waitForTimeout(250); } return seen.slice(0,14); };
 await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000);
-const head = () => page.evaluate(() => { const h=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^(Everything you have|What could be read|What you had .*)$/.test(e.textContent.trim())); return h?.parentElement.innerText.replace(/\s+/g,' ').slice(0,110) ?? null; });
 out.full = await head();
-out.urls = [...urls].filter(u=>!/tickers|candles|markets/.test(u)).slice(0,50);
+const bad = (u) => /embeddedWallet\.read|protocol\/trpc\/.*balance|\/v1\/together/.test(u.pathname + u.search);
+const walletOnly = (u) => /embeddedWallet\.read/.test(u.pathname + u.search);
+await page.route(walletOnly, r => r.fulfill({ status: 503, body: '{}' }));
+out.walletFailsLive = await watch(40000);
+await page.goto(new URL('/home', page.url()).href);
+out.walletFailsAfterReload = await watch(30000);
+await t.snap('l-wallet-fails');
 return JSON.stringify(out);
