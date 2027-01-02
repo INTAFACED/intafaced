@@ -1,1 +1,1 @@
-print((await S(F,3000)).match(/(Payments|Recent).{0,500}/)?.[0]); print('M again',await V(700));
+await toW(/^MetaMask/); for(let i=0;i<2;i++){const q=await mm.asks(); if(!q) break; print('MM',q.slice(0,90)); await mm.yes();} await send(M,HF,'3.33','tea'); await M.getByRole('button',{name:/^Review/}).last().click(); await UN(M,/costs you/,12); await M.waitForTimeout(700); print((await V(60))); globalThis.T0=Date.now(); await HO(M,/^Hold to pay/); await M.waitForTimeout(1200); print('held',(await V(620)).match(/Waiting for.{0,45}/)?.[0]);
