@@ -1,6 +1,11 @@
 const dk = await home('laptop'); const q = dk.page;
-await q.waitForTimeout(4000);
-const read = async () => { await q.getByRole('combobox').first().click(); await q.waitForTimeout(3000); const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([^\n]*)\n([^\n]*at worst[^\n]*)/); await q.keyboard.press('Escape'); await q.keyboard.press('Escape'); await q.mouse.click(1420, 890); await q.waitForTimeout(1500); return m ? m[1] + ' | ' + m[2] : '(no "at worst" row)'; };
-const trading = async () => (await q.locator('body').innerText()).match(/Dollars in trading\s*\n([^\n]*)/)?.[1];
-for (const p of [0.886, 0.86, 0.92]) { await kit.price('CRV', p); await q.waitForTimeout(12000); print('CRV', p, 'in trading', await trading(), 'search:', await read()); }
-await dk.snap('25-search-row');
+const needs = async (pg) => { const s = await pg.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
+await kit.price('CRV', 0.9); await q.waitForTimeout(8000);
+print(await dk.close('CRV', { hold: true })); print(await dk.close('SOL', { hold: true }));
+print(await dk.safe(8000));
+await dk.go('/'); await q.waitForTimeout(9000);
+print('laptop:', await needs(q)); await dk.snap('26-safe');
+const ph = await home('phone'); await ph.go('/'); await ph.page.waitForTimeout(9000);
+print('phone:', await needs(ph.page)); await ph.snap('26-safe');
+const b = ph.page.getByRole('button', { name: /^Move/ }).first();
+if (await b.count()) { await b.click(); await ph.page.waitForTimeout(5000); await ph.snap('27-safe-review'); print((await ph.page.locator('body').innerText()).slice(-500).replace(/\n/g,' | ')); }
