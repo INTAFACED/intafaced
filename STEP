@@ -1,7 +1,11 @@
 const { who, t } = su; const p = t.page, sleep = (n) => new Promise((r) => setTimeout(r, n));
-await t.snap('5-account');
-const row = p.getByRole('button', { name: /^Protect your money/ }); print(await kit.squash(row));
-await p.getByRole('button', { name: /^Freeze everything/ }).click(); await sleep(1500);
-await t.snap('6-freeze');
-print(JSON.stringify(await p.getByRole('button').evaluateAll((b) => b.filter((x) => x.offsetParent).map((x) => (x.getAttribute('aria-label') ?? x.textContent).slice(0, 60)))).slice(0, 2500));
-const d = p.getByRole('dialog').or(p.locator('form')); print((await kit.squash(d.last())).slice(0, 600));
+const code = await t.mailedCode(who.email, 'login-code');
+print('inputs', JSON.stringify(await p.locator('input').evaluateAll((b) => b.filter((x) => x.offsetParent).map((x) => [x.name, x.placeholder, x.labels?.[0]?.textContent, x.autocomplete]))));
+const input = p.locator('input').filter({ visible: true }).last();
+const hold = async () => { const b = p.getByRole('button', { name: /^Hold to freeze/ }).last(); await b.hover(); await p.mouse.down(); await sleep(2600); await p.mouse.up(); await sleep(2500); };
+await input.fill(code === '111111' ? '222222' : '111111'); await hold();
+await t.snap('7-wrong-code');
+print('after a wrong code:', (await kit.squash(p.locator('.you, [role=dialog], body').last())).match(/.{0,80}(code|Code).{0,120}/g)?.slice(-4));
+print('url', p.url(), 'still in', await kit.vis(p.getByRole('button', { name: /^Hold to freeze/ }).last()));
+if (await kit.vis(p.getByRole('button', { name: /^Hold to freeze/ }).last())) { await input.fill(code); await hold(); await sleep(3000); }
+await t.snap('8-frozen'); print('then', p.url(), (await kit.squash(p.locator('body'))).slice(0, 400));
