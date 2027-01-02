@@ -1,7 +1,4 @@
-const base=new URL(page.url()).origin;print(base);
-for(let i=0;i<4;i++){const a=Date.now();await page.goto(base+'/home',{waitUntil:'commit'});
-await page.waitForFunction(()=>{const x=document.body?.innerText??'';return /Everything you have/.test(x)&&/\$[0-9,]{3,}/.test(x)&&!/Checking your account|Reading your account/.test(x)},null,{timeout:20000}).then(()=>print('home s',((Date.now()-a)/1000).toFixed(1)),e=>print('home FAIL',e.message.slice(0,80)))}
-for(let i=0;i<3;i++){await page.keyboard.press('Control+k');await page.waitForTimeout(500);
-const a=Date.now();await page.keyboard.type('long btc $500 stop 2%');await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));const d=Date.now()-a;await page.waitForTimeout(700);
-print('search ms for 21 keys',d,(await page.evaluate(()=>document.activeElement?.value)));await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.waitForTimeout(300)}
-const a=Date.now();await page.goto(base+'/trade/futures?symbol=BTC-PERP',{waitUntil:'commit'});await page.waitForFunction(()=>/\$[0-9,]{5,}/.test(document.body?.innerText??'')&&!/Checking your account|Reading/.test(document.body.innerText),null,{timeout:20000}).then(()=>print('desk s',((Date.now()-a)/1000).toFixed(1)),e=>print('desk FAIL'));
+print(await t.long('BTC',1000));
+const base=new URL(page.url()).origin;const urls=new Set();page.on("request",r=>{const u=new URL(r.url());if(["fetch","xhr"].includes(r.resourceType())&&u.pathname.startsWith('/api/'))urls.add(r.method()+" "+u.pathname.replace(/0x[0-9a-f]{40}/ig,"0x")+(u.pathname.endsWith('/info')?' '+(JSON.parse(r.postData()||'{}').type):''))});
+const txt=async(p)=>{await page.goto(base+p,{waitUntil:'commit'});await page.waitForTimeout(6000);return (await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ')};
+print('HOME',(await txt('/home')).slice(50,900));print('MONEY',(await txt('/money')).slice(50,900));print('DESK',(await txt('/trade/futures?symbol=BTC-PERP')).slice(50,1800));print([...urls].sort().join('\n'));
