@@ -1,6 +1,2 @@
-const o = globalThis.__b; const hold = globalThis.__hold;
-const u = new URL(o.page.url()).origin;
-const money = async () => { await o.page.goto(u + '/money'); await o.settle(); await kit.wait(5000); };
-await money();
-await o.page.getByRole('button', { name: 'Pay', exact: true }).click(); await kit.wait(2500);
-print(JSON.stringify(await kit.pressable(o.page)).slice(0,500));
+const o = globalThis.__b;
+await o.snap('p-pay-page', { fullPage: true });
