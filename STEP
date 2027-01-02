@@ -1,6 +1,5 @@
-globalThis.me = await kit.openTester({ size: 'laptop', shotName: (x) => `me-${x}.webp` });
-me.who = kit.freshTester();
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return 'ok ' + JSON.stringify(me.page.viewportSize());
+const s = Date.now(); const out=[];
+await me.page.getByRole('button', { name: 'Watch the tour' }).click({ timeout: 8000 });
+out.push(Date.now()-s);
+for (const n of ['02a','02b','02c','02d','02e','02f']) { await me.page.waitForTimeout(n==='02a'?700:2500); await me.snap(n); out.push(Date.now()-s); }
+return out;
