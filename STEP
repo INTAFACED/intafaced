@@ -1,5 +1,4 @@
-const box = page.getByRole('combobox', {name:'Search or say what to do'});
-await box.fill('pay a shop'); await page.waitForTimeout(2000); await box.press('Enter'); await page.waitForTimeout(5000);
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(8000);
 await t.snap('shop-1');
 print(page.url()); const x = await page.locator('body').innerText(); print(x.slice(-1500));
 print((await page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(-900));
