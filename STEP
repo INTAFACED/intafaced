@@ -1,14 +1,2 @@
-await globalThis.mm.t.ctx.close();
-const mm = globalThis.mm = await kit.metamask(); const p=mm.t.page;
-await kit.signUp(mm.t, kit.freshTester()); await mm.t.go('/home'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Your account',exact:true}).click(); await p.waitForTimeout(2500);
-await p.getByRole('button',{name:/^Your wallet .*Open$/}).click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'MetaMask Connect'}).click(); await p.waitForTimeout(3000);
-for (let i=0;i<4;i++){ const q=await mm.asks(); if(!q) break; if(/Add Base Sepolia/.test(q)) await mm.no(); else await mm.yes(); await p.bringToFront(); await p.waitForTimeout(3000); }
-await p.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click().catch(()=>{});
-await mm.t.go('/home'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
-for (let i=0;i<5;i++){ const q=await mm.asks(); print('ask',i,q&&q.slice(0,60)); if(!q) break; if(/Add Base Sepolia|^Switch/.test(q)){await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break;} await mm.yes(); await p.bringToFront(); await p.waitForTimeout(4000); }
-await mm.t.snap('m-mm-net-third');
-print('BOXES', JSON.stringify(await p.evaluate(()=>{ const find=(s)=>[...document.querySelectorAll('body *')].filter(e=>e.checkVisibility()&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.includes(s))).at(-1);
- const a=find('MetaMask is on another network'), b=find('One account to trade'); if(!a||!b) return [!!a,!!b]; const r=document.createRange(); r.selectNodeContents(a); return {sentenceBottom:Math.round(r.getBoundingClientRect().bottom), headingTop:Math.round(b.getBoundingClientRect().top)}; })));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["long shown as short","a page wider than the window"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAu1bIWi5+Bn/3YcJCeG8N\nIj+C4ZT/nnbt0acuE7/tckFjpKIoVMLbM/Uoy8d7vGDykifZehdUivXHQA9DfUMl\n+Id+mh+hembc0CpE2aKDUsQUB2RAhWoHj+GNIkwDCTgBqBUcg6UpxdeYMJcIl0l4\nvBAzezGR0LpW1rnqr2nkt9iabVU5RmhGog/ivS6BaCtBmmkDPksChH29Yx5gw94b\n192rRYm3wiLc9vHgr/s2GsYUffbDpRFHNeFyF8I2S7rF7KoOyPTaEhlLfWUdwpvv\ngzwUesot3qWn1PYYsa+HH7I0omhKq/t3AP1uW51TDivLt5cqIZ1JbyugIPnvjdUo\nYefVtx4LZzpd4WEqINzddhw4k6UiPp28tyfKmWBJ6uOKA5j0eN7/iZ+IhBJeIJAA\nEsjT29x6JnlPBKjwZ5hfeebBJLWUpdCCRk4y2xTaALbsyTO8gLhdc5Eol6sqCIRZ\ntGoPZRyyl4jKBLQ9a/aX7N7kXFPnI1lSToAbXWeThW8yl4NqoIReocsvTttg3/kh\na9qo+FAFHvEXcjpgtW6o9rSpqTKH6LxpOAnXiFTkfUvrEI4eLYpvAmTN2SeEdq/u\ngRLNQpzwhxHLJ3vBW3bo+mxQz9Vfipw1/VLRvKNFX8JL69OGvl02nqR0OpSYWBIT\nDM54hH/YlmiSdOWKou9//rsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
