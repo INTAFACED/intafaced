@@ -6,6 +6,7 @@ const fix = async (page) => {
   await page.route('**/api/people-pay/v1/overview*', async (r) => {
     const a = await r.fetch(); const j = await a.json().catch(() => null);
     if (!j?.standing) return r.fulfill({ response: a });
+    token = j.standing.token.toLowerCase();
     await r.fulfill({ response: a, json: { ...j, free: WALLET } });
   });
   await page.route('**/api/bank/trpc/partnerHolds*', async (r) => {
@@ -26,13 +27,11 @@ const fix = async (page) => {
   });
 };
 const o = globalThis.old;
-o.page.on('response', () => {});
-const ov = o.page.waitForResponse((r) => r.url().includes('/people-pay/v1/overview') && r.ok());
-await o.page.reload();
-token = (await (await ov).json()).standing.token.toLowerCase();
 const ph = await kit.sameAt('phone', o, o.who, { shotName: (x) => `older-phone-${x}.webp` });
 for (const [size, one] of [['laptop', o], ['phone', ph]]) {
   await fix(one.page);
+  await one.page.goto(kit.PUBLIC + '/pay');
+  await new Promise((r) => setTimeout(r, 4000));
   for (const room of ['money', 'pay']) {
     await one.page.goto(kit.PUBLIC + '/' + room);
     await new Promise((r) => setTimeout(r, 7000));
