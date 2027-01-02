@@ -1,1 +1,2 @@
-return me.watch('07', 4500, () => me.page.getByText('Create an account').last().click({ timeout: 8000 }));
+await me.page.mouse.click(195, 513); await me.page.keyboard.type(me.who.email);
+return me.watch('08', 6000, () => me.page.getByRole('button', { name: 'Send code' }).last().click({ timeout: 8000 }));
