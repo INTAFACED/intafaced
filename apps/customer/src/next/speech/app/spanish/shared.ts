@@ -1998,8 +1998,10 @@ export default {
     'Clave perdida: deben firmar {need} de {friends}. Clave robada: {overrule} de {friends2}, así que {away} pueden no estar disponibles.',
   'Key lost: {need} of {friends} must sign. Key stolen: all {friends2}.':
     'Clave perdida: deben firmar {need} de {friends}. Clave robada: los {friends2}.',
-  'Any two of them can take over the account unless you stop them within {wait}. With five friends, it takes three.':
-    'Dos de ellos juntos pueden quedarse con la cuenta si no los detienes en {wait}. Con cinco amigos hacen falta tres.',
+  'Any two of them can take over the account unless you stop them within {wait}.':
+    'Dos de ellos juntos pueden quedarse con la cuenta si no los detienes en {wait}.',
+  'With five friends, it takes three.': 'Con cinco amigos hacen falta tres.',
+  'Key stolen: all {n}.': 'Clave robada: los {n}.',
   '{n} friends on this account.': '{n} amigos en esta cuenta.',
   'Add them under Friends.': 'Añádelos en Amigos.',
   'Nobody can recover it': 'Nadie puede recuperarla',
