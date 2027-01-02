@@ -1,0 +1,6 @@
+await page.setViewportSize({width:1710,height:980});
+await t.go('/trade').catch(e=>print(String(e)));
+await kit.wait(4000);
+print(page.url());
+await t.snap('01-desk');
+print(await page.evaluate(()=>[...document.querySelectorAll('canvas')].map(c=>{const r=c.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join()}).join(' | ')));
