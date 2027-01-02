@@ -1,11 +1,6 @@
-globalThis.sq = async (p, n = 900) => { const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }).last(); return (await (await d.count() ? d : p.locator('body')).innerText()).replace(/\s+/g, ' ').slice(0, n); };
-globalThis.press = async (p, name, exact = true) => { const b = p.getByRole('button', { name, exact }).filter({ visible: true }).last(); await b.click({ timeout: 8000 }); };
-globalThis.at2 = async (p, to, ms = 800) => { await p.goto(to.startsWith('http') ? to : `${kit.PUBLIC}${to}`); await kit.settlePage(p); await kit.wait(ms); };
-globalThis.fs2 = await import('node:fs'); globalThis.mails = (email) => fs2.readFileSync(kit.here.state + '/email-outbox.log', 'utf8').split('\n').filter((l) => l.includes(` email=${email} `));
-globalThis.purposes = (email) => mails(email).map((l) => /purpose=(\S+)/.exec(l)[1]).join(', ');
-globalThis.side = async (p, n = 900) => { for (const s of ['.y-form', '.y-say']) { const f = p.locator(s).filter({ visible: true }).last(); if (await f.count()) return (await f.locator('xpath=ancestor::*[self::section or self::aside or @role="dialog"][1]').innerText().catch(() => f.innerText())).replace(/\s+/g, ' ').slice(0, n); } return 'NO FORM: ' + (await sq(p, 300)); };
-globalThis.act = async (t, name, exact = false) => { const b = t.page.getByRole('button', { name, exact }).filter({ visible: true }).last(); await (t.size === 'phone' ? b.tap({ timeout: 8000 }) : b.click({ timeout: 8000 })); await kit.wait(1500); };
-globalThis.hold = async (t, name, ms = 1500) => { const b = t.page.getByRole('button', { name }).filter({ visible: true }).last(); await b.click({ delay: ms, timeout: 8000 }); await kit.wait(2500); };
-globalThis.pic = (t, n) => t.snap(n);
-globalThis.typeIt = async (t, w) => { const p = t.page; await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Meta+k'); await kit.wait(500); await p.keyboard.press('Meta+a'); await p.keyboard.type(w, { delay: 15 }); await kit.wait(1500); return await sq(p, 420); };
-const p = t.page; print(await typeIt(t, 'buy $500 of eth')); await p.keyboard.press('Enter'); await kit.wait(2500); print('AFTER', await sq(p, 900)); print((await kit.pressable(p)).slice(-500)); await t.snap('buy');
+const p = t.page; await hold(t, 'Hold to buy ETH', 1800); await kit.wait(3000); await at2(p, '/', 2500);
+globalThis.L = ['long sol $1500 stop entry 66 stop 2%', 'buy sol $1500 if it breaks 66 stop 2%', 'short sol $1500 stop 2% breakout 50', 'compra sol $1500 si rompe 66 stop 2%', 'long sol $1500 at 66 stop 2%', 'long sol $1500 breakout stop 2%', 'sell my eth stop entry 1400', 'sell my eth breakout 1400', 'sell 0.1 eth breakout 1400', 'can i walk away?', 'can i leave?', 'going to bed', 'going out'];
+for (const w of L) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 230));
+globalThis.ph = await home('phone'); const q = ph.page; await at2(q, '/', 2500); const shut = q.locator('button[aria-label="Close this page"]'); if (await shut.count()) { await shut.first().tap(); await kit.wait(900); }
+globalThis.phoneSay = async (w) => { const b = q.locator('input[aria-label="Search or say what to do"]').first(); await b.tap(); await b.fill(w); await kit.wait(1500); return (await q.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').split('US Oil').pop().slice(0, 330); };
+for (const w of L) print('PHONE', w, '\n   =>', await phoneSay(w));
