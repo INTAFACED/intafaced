@@ -11471,7 +11471,6 @@ ui/glass/money.tsx
   =tenths → amount
   =total → add#0:n | add#1:amount
   =waits → needs
-  =worth → mayLeave
   Everything you have → amount
   Paid by name .amount → part
   Total() cash#0 → everything
@@ -17215,7 +17214,7 @@ ui/glass/money-form.tsx → 4 | 22
 ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
-ui/glass/money.tsx → 17 | 5
+ui/glass/money.tsx → 17 | 4
 ui/glass/palette.tsx → 0 | 8
 ui/glass/parts.tsx → 5 | 5
 ui/glass/reach.ts → 1 | 4
