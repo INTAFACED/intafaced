@@ -1,0 +1,11 @@
+await page.setViewportSize({ width: 1710, height: 1107 });
+print(await t.long('BTC', 1000, { stop: false }));
+print(await t.long('ETH', 500, { limit: 1400, stop: false }));
+const wa = page.getByRole('button', { name: 'Walk away', exact: true }).filter({ visible: true });
+print('walk away buttons', await wa.count());
+await page.getByRole('tab', { name: /^Positions/ }).filter({ visible: true }).click().catch(() => {}); await page.waitForTimeout(500);
+print(await t.snap('before-walk'));
+await wa.first().click(); await page.waitForTimeout(3500);
+print(await t.snap('walk-review'));
+const d = page.getByRole('dialog').filter({ visible: true });
+print('review', await kit.squash(d)); print('risk', JSON.stringify(await kit.venueMoney(user), (k, v) => typeof v === 'bigint' ? String(v) : v));
