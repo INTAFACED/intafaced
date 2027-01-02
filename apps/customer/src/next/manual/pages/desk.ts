@@ -14,6 +14,8 @@ export default {
     'shortcuts',
     'keyboard shortcuts',
     'hotkeys',
+    'chart keys',
+    'type interval',
     'panels',
     'panel',
     'second screen',
@@ -73,6 +75,13 @@ export default {
           ],
         },
         'There you can also change a key, or switch the trading keys off. A key only fills in the ticket or opens a review. While you type in a field, no key does anything else.',
+      ],
+    },
+    {
+      title: 'Typing on a chart',
+      has: [
+        `Press a chart: its frame shows that it has the keyboard. ${key('15')} ${key('Enter')} gives 15-minute candles, ${key('SOL')} ${key('Enter')} opens SOL. Your order hears none of it until ${key('Esc')}.`,
+        'For a limit order press the price scale, then type the size.',
       ],
     },
     {

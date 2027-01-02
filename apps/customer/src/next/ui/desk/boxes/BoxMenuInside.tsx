@@ -1,52 +1,23 @@
 /** What the menus of a box hold. They open on a press, so this comes once the desk stands (`BoxMenu.tsx`). */
-import { useMemo, useState } from 'react';
-import { dayOf } from '../../../base/day';
-import { NyMark } from '../../../base/day-words';
+import { useState } from 'react';
 import { keys } from '../../../base/keys';
 import type { MarketId } from '../../../plug';
-import { base, Icon, pct, price, tone, useFeed, usePlug, useQuote, useShell, val } from '../core';
+import { base, Icon, useShell } from '../core';
 import { LINKS, Ring } from './BoxMenu';
 import { marketOf, partOf, parts, useBench, useDesk } from './Boxes';
 import type { Link } from './desks';
+import { MarketRow, useFound } from './found';
 import { sends } from './kinds';
 import type { Id } from './layout';
 import { boxOf, withWindows } from './store';
 
-function MarketRow({ id, choose }: { id: MarketId; choose: () => void }) {
-  const s = useQuote(id),
-    q = val(s),
-    { move, closed } = dayOf(q);
-  return (
-    <button type="button" className="pickRow" onClick={choose}>
-      <b>{base(id)}</b>
-      <span>{price(q?.mark)}</span>
-      <span title={closed === null ? '24h' : undefined} className={tone(move, 'percent')}>
-        {pct(move)}
-        <NyMark closed={closed} />
-      </span>
-    </button>
-  );
-}
 function MarketPick({ id, close }: { id: Id; close: () => void }) {
-  const p = usePlug(),
-    shell = useShell(),
+  const shell = useShell(),
     { store } = useBench(),
     now = useDesk(),
     [text, type] = useState('');
-  const all = val(useFeed(p.markets)),
-    watch = val(useFeed(p.watchlist)),
+  const list = useFound(text, 8) ?? [],
     b = boxOf(now, id);
-  const list = useMemo(() => {
-    const q = text.trim().toLowerCase(),
-      quotes = val(p.quotes.read()),
-      size = (m: MarketId) => Number(quotes?.[m]?.volume24h ?? 0);
-    const open = (all ?? []).filter(
-      (m) => m.open && (!q || m.base.toLowerCase().startsWith(q) || m.id.toLowerCase().includes(q) || m.name?.toLowerCase().includes(q)),
-    );
-    const near = (m: { id: string; base: string }) =>
-      q && m.base.toLowerCase() === q ? 0 : q && m.base.toLowerCase().startsWith(q) ? 1 : !q && watch?.includes(m.id) ? 1 : 2;
-    return open.sort((a, c) => near(a) - near(c) || size(c.id) - size(a.id)).slice(0, 8);
-  }, [all, watch, text, p]);
   if (!b) return null;
   const take = (m: MarketId) => {
     if (b.link === 1) shell.go('desk', m);
