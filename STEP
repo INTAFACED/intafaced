@@ -1,5 +1,5 @@
 const base=new URL(page.url()).origin;const c=page.context();const ps=[await c.newPage(),await c.newPage(),await c.newPage()];
-const reads=['^/none','/venue/positions','/venue/balances','/venue/orders','/venue/(spot|session|status)','/onchain/v1/wallets','/onchain/v1/desk'];const paths=['/home','/money','/trade/futures?symbol=BTC-PERP'],len=[260,420,190];
+const reads=['/savings/','/spending.list','/spaces.list','/protectedAccount','/embeddedWallet.read','/venueWallet.status','/ownMoves','/tickers|market-states'];const paths=['/home','/money','/trade/futures?symbol=BTC-PERP'],len=[260,420,190];
 for(const r of reads){const re=new RegExp(r);let hit=0;
  const out=await Promise.all(ps.map(async(p,i)=>{await p.unrouteAll({behavior:'ignoreErrors'});await p.route(u=>re.test(u.pathname),x=>{hit++;return x.fulfill({status:503,contentType:'application/json',body:'{"error":"down"}'})});
   await p.goto(base+paths[i],{waitUntil:'commit'}).catch(()=>{});await p.waitForTimeout(6000);return (await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').replace(/^.*?Desk |^.*?(?=Trading account)/,'').slice(0,len[i])}));
