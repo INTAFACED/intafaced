@@ -229,7 +229,17 @@ export function useSince(): {
     checking,
     blank: checking || isBlank(change) || unsure,
     without: missed ? missedWords(missed) : checking ? null : (unconnected ?? sinceUnknown(known(change), plug.holdings)),
-    last: checking ? 'Checking…' : unsure ? null : since ? `S${since.slice(1)}` : kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
+    last: checking
+      ? 'Checking…'
+      : unsure
+        ? null
+        : since
+          ? `S${since.slice(1)}`
+          : kept && is
+            ? at
+              ? `As of ${at}`
+              : 'Reading the newest…'
+            : null,
     still:
       checking || (events.is !== 'known' && events.is !== 'unknown')
         ? 'Checking what changed…'
