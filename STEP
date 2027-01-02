@@ -1,4 +1,7 @@
-print('LONG', (await t.long('BTC', 20000, { stop: 61000, leverage: 10 }).catch(e=>'ERR '+e.message.slice(0,300))).slice(0,300));
-for (const q of ['take $300 profit off btc at 63000','sell enough btc at 63000 to pay rent 900','what did my wins pay for']) { print('ASK', q, '=>', (await t.ask(q).catch(e=>'ERR')).slice(0,350)); await page.keyboard.press('Escape'); }
-await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(4000);
-print('MONEY', (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(60,700)); await t.snap('w5-money-10x');
+const t = await home('laptop'), p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
+await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(2500);
+const mark = +(await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Mark ([\d,.]+) Index/)[1].replace(/,/g, '');
+const up = Math.round(mark * 1.025), s = `long eth $3000 if it breaks above ${up} stop ${Math.round(up * 0.98)}`;
+print('mark', mark, '>', s); print('search:', (await t.ask(s)).slice(0, 700)); await t.snap('after-search');
+await p.keyboard.press('ArrowDown'); await kit.wait(500); print('second choice:', (await kit.squash(p.locator('.waitDoes'))).slice(0, 500)); await p.keyboard.press('ArrowUp'); await kit.wait(300);
+await p.keyboard.press('Enter'); await kit.wait(2500); print('review:', (await kit.squash(p.locator('dialog.review'))).slice(0, 900)); await t.snap('after-review');
