@@ -7,8 +7,8 @@ const press = async (p, name, ms=2500) => { const b = p.page.getByRole('button',
   await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:box.x+box.width/2, y:box.y+box.height/2}]}); await p.page.waitForTimeout(ms);
   await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); };
 const l = await open('laptop');
-await l.snap('loan-move');
-await l.page.getByRole('button', {name:'Move $147.12 from Trading'}).click(); await l.page.waitForTimeout(4000);
-await l.snap('loan-move2');
-print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)))).filter(Boolean).slice(6,14).join(' | '));
-const x = await l.page.locator('body').innerText(); print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+800).replace(/\n+/g,' · '));
+const h = async (name) => { const b = l.page.getByRole('button', {name}); await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(2200); await l.page.mouse.up(); };
+await h('Hold to withdraw $147.12'); await l.page.waitForTimeout(30000);
+await l.snap('loan-after-move');
+const x = await l.page.locator('body').innerText(); print(x.slice(x.indexOf('Desk'), x.indexOf('Recent payments')).replace(/\n+/g,' · ').slice(0,900));
+print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)))).filter(Boolean).slice(6,11).join(' | '));
