@@ -1,3 +1,10 @@
-await page.getByRole('button', {name:'Turn on savings'}).click(); await page.waitForTimeout(25000);
-await t.snap('savings-2');
-const x = await page.locator('body').innerText(); const i = x.indexOf('Earn'); print(x.slice(0,900));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('tab', {name:'People'}).click(); await page.waitForTimeout(3000);
+await page.getByPlaceholder('0x…').first().fill('0x000000000000000000000000000000000000dEaD');
+await page.getByPlaceholder('0').first().fill('130'); await page.waitForTimeout(3000);
+await t.snap('send-130');
+const x = await page.locator('body').innerText(); const i = x.indexOf('Pay by name'); print(x.slice(i-200, i+600));
+const p = await home('phone'); await p.page.waitForTimeout(3000);
+await p.page.getByRole('button', {name:'Pay', exact:true}).first().click(); await p.page.waitForTimeout(3000);
+await p.snap('send-phone-0');
+print((await p.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(-700));
