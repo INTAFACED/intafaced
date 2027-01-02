@@ -1,1 +1,1 @@
-page.setDefaultTimeout(5000); for (const a of ['/more/pay','/rooms/pay']) { await page.goto('https://app.local-test.invalid'+a); await page.waitForTimeout(2500); print(page.url(), await page.locator('.py').count(), await page.getByText('Nothing is here').count()); if (await page.locator('.py').count()) { await t.snap('pay'); break; } }
+page.setDefaultTimeout(5000); await t.ask('pay an invoice'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print(page.url(), await page.locator('.py').count()); await t.snap('asked');
