@@ -1,3 +1,0 @@
-console.log(Object.keys(kit).join(' '));
-await t.both('/');
-console.log(await kit.pressable(page));
