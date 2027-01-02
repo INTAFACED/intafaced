@@ -108,7 +108,11 @@ export async function serve(book, answer) {
       req.setEncoding('utf8');
       for await (const part of req) raw += part;
       if (book.isSilent()) return void res.destroy();
-      const { status = 200, body, op } = answer({ method: req.method, url: new URL(req.url, 'http://here'), headers: req.headers, raw });
+      const {
+        status = 200,
+        body,
+        op,
+      } = await answer({ method: req.method, url: new URL(req.url, 'http://here'), headers: req.headers, raw });
       if (op && book.loses(op)) return void res.destroy();
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     })().catch(() => res.writeHead(500).end('broken'));

@@ -14,7 +14,7 @@ import { asOffered, heard } from '../../base/command/heard.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
 import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
-import { goesItself } from '../../base/distance.ts';
+import { goesItself, orderType } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
@@ -451,14 +451,12 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       }
       if (t.is === 'order' && m && id) {
         const o = t.order,
-          at = o.trigger ?? o.price;
+          at = o.trigger ?? o.price,
+          type = orderType(o);
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
-          title:
-            o.role === 'stop' || o.role === 'target'
-              ? `${m.base} ${o.role === 'target' ? 'take profit' : 'stop'}`
-              : `${waitingOrder(o)} ${m.base}`,
+          title: type === 'Stop loss' || type === 'Take profit' ? `${m.base} ${type.toLowerCase()}` : `${waitingOrder(o)} ${m.base}`,
           note: at ? `at ${priced(m, at)}` : '',
           page: cmd.lead(r),
           look: <CoinLook id={id} />,
