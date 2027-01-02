@@ -5,6 +5,7 @@ import { GET as ledgerLookupGet } from './ledger-lookup/route.js';
 import { GET as operatorToolsGet, POST as operatorToolsPost } from './operator-tools/route.js';
 import { GET as bankOpsGet } from './bank-ops/route.js';
 import { GET as bankOpsCustomerGet } from './bank-ops/customer/route.js';
+import { POST as bankOpsShopAlarmPost } from './bank-ops/shop-alarm/route.js';
 import { GET as bankOpsTransferGet } from './bank-ops/transfer/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
 import { ADMIN_COOKIE, founderCookie, sealFounderSession, type FounderSession } from '../../lib/founder-session.js';
@@ -36,6 +37,7 @@ const routes = [
   ['GET /api/bank-ops', bankOpsGet, 'GET'],
   ['GET /api/bank-ops/customer', bankOpsCustomerGet, 'GET'],
   ['GET /api/bank-ops/transfer', bankOpsTransferGet, 'GET'],
+  ['POST /api/bank-ops/shop-alarm', bankOpsShopAlarmPost, 'POST'],
   ['GET /api/identity-ops/keys', identityKeysGet, 'GET'],
   ['POST /api/identity-ops/keys', identityKeysPost, 'POST'],
 ] as const;

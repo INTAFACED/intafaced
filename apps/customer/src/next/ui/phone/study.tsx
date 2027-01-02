@@ -165,7 +165,10 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
           }
         }
         tick(4);
-        pull(y);
+        // On a line that is worked out the finger means its exact price.
+        const on = one.lineNear(x, y, 14);
+        if (on) spot.set(on);
+        else pull(y);
       },
       // Lying down there is no card with its price to close: a tap on the line does it.
       off: () => spot.set(null),

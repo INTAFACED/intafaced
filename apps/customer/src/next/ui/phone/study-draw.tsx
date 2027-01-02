@@ -1,5 +1,6 @@
 /** Drawing with one thumb: the tools under the chart, what can be done to the one that is picked, and the list of all that is drawn on this market. */
 import { useState, type JSX } from 'react';
+import { isAnchor, MOST_BANDS } from '../desk/chart/anchors.ts';
 import { forAll, GLYPHS, lined, restyled, stands } from '../desk/chart/drawn-words.ts';
 import { kindOf, SHAPES, toolOf, type Drawing, type Shape } from '../desk/chart/drawings.ts';
 import { shapeInk } from '../desk/chart/shapes.ts';
@@ -21,6 +22,7 @@ const SHORT: Partial<Record<Shape, string>> = {
   fib: 'Fib',
   extension: 'Fib ext.',
   profile: 'Profile',
+  vwap: 'VWAP',
   long: 'Long',
   short: 'Short',
 };
@@ -32,11 +34,11 @@ const Glyph = ({ d, wide }: { d: string; wide?: number }): JSX.Element => (
 const DONE = 'M5 12.500l4.500 4.500L19 7.500',
   GONE = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13';
 
-export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element {
+export function DrawRow({ pen, done, tell }: { pen: Pen; done(): void; tell(since: number): void }): JSX.Element {
   const { stage, tool, take, one, writing, write, all } = pen,
     [lists, list] = useState(false);
   if (writing) return <Note key={writing.id} pen={pen} d={writing} done={() => write(null)} />;
-  if (one) return <Picked pen={pen} d={one} />;
+  if (one) return <Picked pen={pen} d={one} tell={tell} />;
   const hidden = all.filter((d) => d.hidden).length;
   return (
     <>
@@ -95,7 +97,7 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
     </>
   );
 }
-function Picked({ pen: { stage, write }, d }: { pen: Pen; d: Drawing }): JSX.Element {
+function Picked({ pen: { stage, write }, d, tell }: { pen: Pen; d: Drawing; tell(since: number): void }): JSX.Element {
   const now = restyled(d);
   return (
     <div className="st-pen" role="toolbar" aria-label="Drawing">
@@ -106,7 +108,7 @@ function Picked({ pen: { stage, write }, d }: { pen: Pen; d: Drawing }): JSX.Ele
             type="button"
             className="dot"
             aria-label={i}
-            aria-pressed={(d.ink ?? 'pale') === i}
+            aria-pressed={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i}
             onClick={() => {
               tick(4);
               stage.alter(d.id, { ink: i });
@@ -137,10 +139,23 @@ function Picked({ pen: { stage, write }, d }: { pen: Pen; d: Drawing }): JSX.Ele
           <Glyph d={d.locked ? GLYPHS.locked : GLYPHS.open} />
           {d.locked ? 'Unlock' : 'Lock'}
         </button>
-        <button type="button" onClick={() => stage.copy(d.id)}>
-          <Glyph d={GLYPHS.copy} />
-          Copy
-        </button>
+        {isAnchor(d) ? (
+          <>
+            <button type="button" onClick={() => stage.alter(d.id, { bands: ((d.bands ?? 0) + 1) % (MOST_BANDS + 1) })}>
+              <Glyph d="M3 8c6-4 12 4 18 0M3 16c6-4 12 4 18 0" />
+              {d.bands ? `Bands ±${d.bands}σ` : 'Bands'}
+            </button>
+            <button type="button" onClick={() => tell(d.at[0]!.t)}>
+              <Glyph d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21h4" />
+              Alert
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => stage.copy(d.id)}>
+            <Glyph d={GLYPHS.copy} />
+            Copy
+          </button>
+        )}
         <button type="button" onClick={() => stage.alter(d.id, { hidden: true })}>
           <Glyph d={GLYPHS.shown} />
           Hide
@@ -190,8 +205,10 @@ function List({ pen: { stage, all }, shut }: { pen: Pen; shut(): void }): JSX.El
               <span style={{ color: shapeInk(d) }}>
                 <Glyph d={its?.icon ?? ''} />
               </span>
-              <b>{name}</b>
-              <small data-open>{stands(d, stage)}</small>
+              <span className="it">
+                <b>{name}</b>
+                <small data-open>{stands(d, stage)}</small>
+              </span>
             </button>
             <button
               type="button"

@@ -3,6 +3,7 @@ import { cmp, div, sub } from '../../../base/dec.ts';
 import { percent } from '../../../base/format.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import { face, plotInk as ink, thin } from '../look/chart.ts';
+import { drawAnchored, isAnchor } from './anchors.ts';
 import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, kindOf, onPaper } from './drawings.ts';
 import { type Profile, drawProfile, pricesOf } from './profile.ts';
 import { type Interval, lasts } from './steps.ts';
@@ -36,7 +37,7 @@ interface Tell {
 }
 const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
 const DASHES: Record<string, readonly number[]> = { dash: [7, 5], dot: [2, 4] };
-export const shapeInk = (d: Drawing): string => inks[d.ink ?? 'pale'] ?? ink.pale;
+export const shapeInk = (d: Drawing): string => inks[d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')] ?? ink.pale;
 /** "+1.24%" from one exact price to another. */
 const share = (a: Dec, b: Dec): string => percent(div(sub(b, a), a, 'half-up'));
 export function span(ms: number): string {
@@ -141,7 +142,9 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
     iv: t.iv,
     places: t.places,
   });
-  switch (added ? null : d.shape) {
+  const anchor = isAnchor(d);
+  if (anchor) drawAnchored(c, d, s, { color, picked: t.picked });
+  switch (added || anchor ? null : d.shape) {
     case null:
       break;
     case 'line':

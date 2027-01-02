@@ -146,6 +146,8 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
   ] as const) {
     const { host, close } = await draw(id, till([sale]));
     for (const each of [...words, 'Simulated money. Not a real payment.', 'Two coffees']) expect(host.textContent).toContain(each);
+    // A customer with another app reads at once that it isn't theirs.
+    expect(host.textContent!.includes('Pay with the INTAFACED app')).toBe(sale !== paid);
     expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
     expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale !== paid);
     await close();

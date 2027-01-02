@@ -48,6 +48,6 @@ export function stands(d: Drawing, stage: Stage): string {
   const kind = kindOf(d),
     [a, b] = d.at;
   if (!a) return '';
-  if (kind === 'vertical' || kind === 'dates' || kind === 'profile') return fullTime(a.t, false, Date.now());
+  if (kind === 'vertical' || kind === 'dates' || kind === 'profile' || kind === 'vwap') return fullTime(a.t, false, Date.now());
   return toolOf(kind)?.spots === 1 || !b ? stage.words(a.p) : `${stage.words(a.p)} → ${stage.words(b.p)}`;
 }
