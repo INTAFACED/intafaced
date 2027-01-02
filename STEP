@@ -47,10 +47,20 @@ await part('OPEN', async () => {
 const sell = async (amount) => {
   for (const b of ['Take another payment', 'New sale']) if (await S.B(c, b).isVisible().catch(() => false)) { await S.B(c, b).click(); break; }
   await S.see(S.$(c)); await S.$(c).fill(amount); await S.B(c, /^Show code for/).click(); await S.see(S.B(c, 'Copy link')); const url = await S.copy(c, 'Copy link');
-  await g.page.goto(url); const own = g.page.getByText('Pay with your INTAFACED account', { exact: true }).first(); await S.see(own); await own.click(); const h = g.page.getByRole('button', { name: /^Hold to pay/ }).first(); await S.see(h);
-  for (let i = 0; i < 6; i++) { await S.wait(5000); print(i * 5 + 5 + ' s: ' + (await S.text(g)).slice(60, 260) + ' off=' + (await h.isDisabled().catch(() => '?'))); }
-  await h.focus(); await g.page.keyboard.down('Enter'); await S.wait(900); await g.page.keyboard.up('Enter'); await S.wait(8000); print('held: ' + (await S.text(g)).slice(0, 400)); await pic(g, 'link-held');
-  await g.page.reload(); await S.wait(9000); print('reloaded: ' + (await S.text(g)).slice(0, 400)); return 'seen'; };
-g.page.on('console', (m) => { if (m.type() === 'error') print('console ' + m.text().slice(0, 200)); });
-g.page.on('response', (r) => { if (r.status() >= 400) print('answer ' + r.status() + ' ' + new URL(r.url()).pathname.slice(0, 90)); });
-await part('LINK', () => sell('45.00'));
+  await g.page.goto('/my/till/pay/' + new URL(url).pathname.split('/').pop() + new URL(url).hash); const h = g.page.getByRole('button', { name: /^Hold to pay/ }).first(); await S.see(h); await g.page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Hold to pay/.test(x.innerText.trim())); return b && !b.disabled; }, null, { timeout: 40000 }); print('guest before the hold: ' + (await S.text(g)).slice(0, 260)); await h.focus(); await g.page.keyboard.down('Enter'); await S.wait(900); await g.page.keyboard.up('Enter');
+  await has(c, 'received', 60000); await S.see(S.B(c, 'Ask the owner for a refund')); return { ownerHome: null, text: (await S.text(c)).slice(0, 260) };
+};
+const asks = async (amount, says) => { await S.B(c, 'Ask the owner for a refund').click(); await c.page.getByLabel(/^Give back/).first().fill(amount); await has(c, 'If the owner says yes'); await pic(c, 'asks'); await S.B(c, `Ask for ${says} back`).click(); await has(c, 'Nothing has gone back yet'); };
+const onHome = async (says) => { await o.page.goto('/'); await has(o, `asks to give ${says} back`, 30000); };
+await part('EARLY', async () => {
+  const first = await sell('45.00'); const t0 = S.now(); await asks('40.50', '$40.50'); const asked = S.now() - t0; await pic(c, 'asked'); const askedText = (await S.text(c)).slice(0, 420);
+  await onHome('$40.50'); await pic(o, 'home'); await o.page.getByText('asks to give $40.50 back', { exact: false }).first().click(); await S.see(S.B(o, 'Give money back')); await S.B(o, 'Give money back').click(); await S.wait(1200);
+  if (await S.B(o, 'Give money back').isVisible().catch(() => false)) await S.B(o, 'Give money back').click().catch(() => {});
+  const field = o.page.locator('input').first(); await S.see(field); await field.fill('40.50'); const h = o.page.getByRole('button', { name: /^Hold to refund/ }).first(); await S.see(h); await h.focus(); await o.page.keyboard.down('Enter'); await S.wait(900); await o.page.keyboard.up('Enter');
+  await has(o, 'once the payment is confirmed', 20000); const signed = S.now() - t0; await pic(o, 'signed');
+  await has(c, 'The owner said yes.', 20000); const heard = S.now() - t0; await pic(c, 'yes'); const yes = (await S.text(c)).slice(0, 420);
+  await o.page.goto('/'); await S.wait(6000); const still = /asks to give/.test(await S.text(o)); await o.page.goto('/my/till');
+  await c.page.waitForFunction(() => /\$40\.50 (given|returned|back)|Given back|given back/.test(document.body.innerText), null, { timeout: 150000 }); const back = S.now() - t0; await pic(c, 'back');
+  return { first, asked, askedText, signed, heard, yes, stillOnHome: still, back, end: (await S.text(c)).slice(0, 420) };
+});
+await part('NO', async () => { await sell('12.00'); await asks('2.00', '$2.00'); await onHome('$2.00'); await o.page.getByText('asks to give $2.00 back', { exact: false }).first().click(); await S.B(o, 'Don’t give it back').click(); await has(c, 'The owner said no to giving $2.00 back.', 20000); await pic(c, 'no'); return (await S.text(c)).slice(0, 300); });
