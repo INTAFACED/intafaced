@@ -1,5 +1,4 @@
-const q=r.page; await q.waitForTimeout(20000);
-await q.reload(); await q.waitForTimeout(9000); await r.snap('activity2');
-const x=await q.locator('body').innerText(); await o.snap('activity2');
-const y=await o.page.locator('body').innerText();
-return x.slice(x.indexOf('All activity'), x.indexOf('All activity')+600)+'\n====OWNER\n'+y.slice(y.indexOf('All activity'), y.indexOf('All activity')+500);
+const q=r.page; await q.waitForTimeout(90000);
+await q.reload(); await q.waitForTimeout(12000); await r.snap('activity3');
+const x=await q.locator('body').innerText();
+return x.slice(x.indexOf('All activity'), x.indexOf('All activity')+700);
