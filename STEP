@@ -1,21 +1,2 @@
-if (!globalThis.T) { globalThis.T = await home('laptop'); await T.page.evaluate(() => localStorage.setItem('if.speech', 'es')); await T.page.goto('https://app.local-test.invalid/home'); await T.page.getByRole('button', { name: /Bitcoin/ }).first().waitFor({ timeout: 15000 }); }
-t = globalThis.T; const p = t.page; const phone = 'laptop' === 'phone';
-const press = async (l) => { await l.waitFor({ timeout: 4000 }); phone ? await l.tap() : await l.click(); };
-const b = (name, exact = true) => p.getByRole('button', { name, exact }).filter({ visible: true }).last();
-const began = Date.now(); let bad = null;
-try {
-await p.goto('https://app.local-test.invalid/home'); await new Promise((r)=>setTimeout(r,1500));
-const qs = ['long en eth con 300 y stop al 3%','historial de operaciones','¿por qué perdí dinero?']; let n = 0;
-for (const q of qs) { const c = p.getByRole('combobox').filter({visible:true}).first(); await press(c); await c.fill(q); await new Promise((r)=>setTimeout(r,2200));
- const box = await p.evaluate(() => [...document.querySelectorAll('[role=listbox],[role=dialog]')].filter((x)=>x.offsetParent).map((x)=>x.innerText).join(' || ').split('\n').join(' | ').slice(0,900));
- await t.snap('buscar-' + (++n)); print('ASK', q, '=>', box); await c.fill(''); }
-} catch (e) { bad = String(e.message).slice(0, 250); }
-await new Promise((r) => setTimeout(r, 1000));
-await t.snap('21-buscar');
-const top = p.getByRole('dialog').filter({ visible: true }).last();
-if (bad) print('NOT PRESSED', bad);
-print('URL', new URL(p.url()).pathname + new URL(p.url()).search, 'clock', new Date().toISOString().slice(11, 19));
-print('TEXT', ((await top.count()) ? 'DIALOG ' + await top.innerText() : await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | '));
-print('BUTTONS', JSON.stringify(await ((await top.count()) ? top : p.locator('body')).getByRole('button').filter({ visible: true }).evaluateAll((all) => all.map((x) => x.getAttribute('aria-label') ?? x.innerText.replace(/\s+/g, ' ')))));
-const was = globalThis.seenEnglish ??= new Set(); const now = await p.evaluate(() => [...(globalThis.stillEnglish ?? [])]);
-print('MISSED', JSON.stringify(now.filter((x) => !was.has(x) && /[a-z]{2,} [a-z]{2,}/i.test(x)))); now.forEach((x) => was.add(x));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a transfer of another amount than its review"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAq+lH+kok3FU6ywHJBXKD\ngem0HjMkP6pK3EvW1U0lS8s0INYqNuwEjNGa635k1fQgk+Re8zPgvSgpZV6em0FP\nzSl81jGKZNWdpyk+2T9DxUs2W+qUcBSB8H4o46F/FXuEylyHi6IDUIWH3Ab18AXe\nRwz5oERYvQHp6a4MPgV2Bfx07zPC5IxgyodJuOuSihjmIwWHa3alG79MF/wZ3DER\nVzMe6BuwCO8GvGA0yyjUr6E3PdknzPRZQm6eS9V3w7SgfcwmYO6vWhE2XBQvbPi1\nszH71CWe6R3HN+xtcC1kqMQCftQdFkbWpQ1g3Ali0VBimrf2rYyof8+s4Ltkxa8a\n32HNGG8EGXZj1K5atCkiSUO56hXGFto5lSoZ1j5JvAKVxvfX/Fgg61fd9s4l9WZs\nu7V2By/uQYEpmjIOWMHUrRenU2yOfkwBWUqfnyOV5WNPEf9M0cFS3fGuh3DOvL+M\nqGubj3tvPqUeT5h2R4N91DR5DLb2nzV+En79hoe4UddeBWTXi5xCXOpwad5d2L9k\nynS9DZRP5cled94ROUtJsTOiu9HF7qrSBivc7x0IvQjdfIUM08y9vPdKhbLrEni4\n8Zxr45tqGbbrzcGQiKvsD5t1D+R0Ye0bWYUIgrhz1co/uEwxONVXAW1xtBMFJjzv\n6+NILvEC/J9jx8Ir+puyXa8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
