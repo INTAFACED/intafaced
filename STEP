@@ -1,0 +1,14 @@
+// Somebody new trades on the laptop, and then opens Home on the phone: the total says what came until its line does.
+const who = kit.freshTester();
+const a = await kit.openTester({ size: 'laptop', shotName: (x) => `pair-laptop-${x}.webp` });
+await kit.signUp(a, who);
+await a.go('/home');
+print(await a.long('BTC', 1000));
+const t = await kit.sameAt('phone', a, who, { shotName: (x) => `pair-phone-${x}.webp` });
+await t.go('/home');
+let last = '';
+for (const end = Date.now() + 50000; Date.now() < end; await new Promise((r) => setTimeout(r, 400))) {
+  const now = (await t.page.locator('.total').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+  const key = now.replace(/[\d.,]+/g, '#') + /11,0|10,99/.test(now);
+  if (key !== last) { last = key; print(now); await t.snap(`home-${Date.now() % 1e6}`); }
+}
