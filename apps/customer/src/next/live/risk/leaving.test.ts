@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known';
+import type { Preview } from '../../plug';
 import { createRisk } from './index';
 
 const watched = vi.hoisted(() => new Set<string>());
@@ -52,7 +53,7 @@ vi.mock('../market', async () => {
       return () => void list.tell.delete(tell);
     },
   };
-  return { markets, quote: () => NOT_YET };
+  return { markets, quote: () => NOT_YET, depth: () => null };
 });
 
 const risk = () =>
@@ -152,4 +153,30 @@ it('judges again at once when the list of markets comes', () => {
     list.now = { is: 'loading' };
     close();
   }
+});
+
+// Catches: an order in steps that says nothing of the rent it leaves short, while the one order of the same size beside it names it.
+it('counts an order in steps against the bills like the one order of that size', () => {
+  const then = {
+    problems: [],
+    size: '10',
+    price: '58',
+    value: '580',
+    margin: '580',
+    fee: '0.3',
+    liquidation: { before: null, after: null },
+  } as unknown as Preview;
+  const counted = createRisk({
+    holds: still({ is: 'known', value: [], at: 1 }),
+    preview: () => then,
+    setting: () => ({ leverageBps: 10_000, marginMode: 'cross' }),
+    bills: still({ is: 'known', value: [{ id: 'rent', name: 'Rent', amount: '5000', dueDays: 7 }], at: 1 }) as never,
+    places: still({ is: 'known', value: [], at: 1 }),
+    gaps: still({ is: 'known', value: [], at: 1 }),
+  });
+  const both = { market: 'COIN0-PERP', side: 'long', size: { in: 'quote', amount: '580' }, stop: '55', target: 'none' } as const;
+  const one = counted.withImpact({ ...both, do: 'open', kind: 'limit', price: '58' }, then).impact;
+  expect(one?.bills?.map((bill) => bill.name)).toEqual(['Rent']);
+  expect(counted.withImpact({ ...both, do: 'ladder', from: '59', to: '57', count: 3 }, then).impact).toEqual(one);
+  expect(counted.withImpact({ do: 'close', market: 'COIN0-PERP', share: '1', kind: 'market' }, then).impact).toBeUndefined();
 });
