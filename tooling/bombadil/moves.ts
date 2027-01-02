@@ -176,6 +176,8 @@ export const steps = extract((state) => {
     /** An order waits whose stop waits with it: the moment when it matters that it fills bit by bit, or before its cancel comes. */
     guarded: window.__truth?.guarded?.does ?? null,
     seeks: window.__truth?.seeks === true,
+    /** A planted fault needs some quiet seconds (world.mjs). */
+    rests: window.__truth?.rests === true,
     /** The ticket holds an order of ours that will wait with its stop (`guardedDrafts`): now it has to go out. */
     willWait:
       Date.now() < (window.__willWait?.until ?? 0) &&
@@ -734,6 +736,8 @@ const loads = () => steps.current.small && !steps.current.found.length;
 const readsReview = () => steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold');
 const patience = offers(() => (steps.current.rises || loads() || reads() || readsReview() ? [settle()] : []));
 
+const rest = offers(() => (steps.current.rests ? [settle()] : []));
+
 /** Somebody who reloads every few seconds never sees a wait without an end, so a page that has waited for a while is left alone until it is done. */
 const leaves = (way) => way.filter(() => !steps.current.stuck);
 
@@ -755,6 +759,7 @@ export const actions = weighted([
   [60, thumbTransfers],
   [10, brings],
   [80, patience],
+  [4000, rest],
   [3, inReview],
   [30, press('tick')],
   [70, people],

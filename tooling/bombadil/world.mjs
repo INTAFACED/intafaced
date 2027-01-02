@@ -665,6 +665,8 @@ export async function world({
         !money &&
         !people &&
         (plant ? !!(plant.loses || plant.turn) && Date.now() > now.still : now.turns.size < 3 && Date.now() - now.began < 40_000),
+      /** A planted fault has taken the stop of an order that has just filled. The robot leaves it alone, until the judge has had its ten seconds. */
+      rests: plant?.after === 'strip' && run.sent.some((one) => Number(one.filled) > 0 && Date.now() - one.filledAt < 14_000),
       gone: now.gone.filter((symbol) => !positions.some((p) => p.symbol === symbol)),
     };
     const judged = {
