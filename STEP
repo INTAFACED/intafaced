@@ -1,7 +1,5 @@
 const d = page.locator('[role=dialog]:visible, dialog[open]').last();
-await d.getByRole('button',{name:/^Confirm close/}).click().catch(async()=>{ await page.keyboard.press('Enter'); });
-await page.waitForTimeout(4000);
-print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('m-ro-done');
+await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(800);
 const ro = page.getByRole('checkbox',{name:'Reduce only'}); if (await ro.isChecked()) await ro.uncheck();
 await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:'Buy / Long',exact:true}).click();
