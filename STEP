@@ -1,5 +1,13 @@
+await me.page.mouse.click(812, 461);
+await me.page.waitForTimeout(500);
+await me.page.keyboard.type('bali');
+await me.page.waitForTimeout(200);
+await me.snap('11');
+await me.page.keyboard.press('Enter');
+await me.page.waitForTimeout(400);
 const s = Date.now();
 await me.page.getByRole('button', { name: 'Create account', exact: true }).first().click({ timeout: 8000 });
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
 await me.page.waitForTimeout(700);
-await me.snap('10');
+await me.snap('12');
 return Date.now() - s;
