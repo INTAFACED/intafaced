@@ -14,6 +14,8 @@ const ROUND_MS = Number(process.env.ROUND_SECONDS || '45') * 1_000;
 const PEOPLE = (process.env.PEOPLE || '10,50,100,300').split(',').map(Number);
 /** With so many the exchange is also slow, silent and restarted. It is the number the launch has to hold. */
 const HELD = 100;
+/** Somebody new comes this often: a hundred in twenty minutes. Whoever comes has everything read for the first time. */
+const COMES_EVERY_MS = Number(process.env.COMES_EVERY_SECONDS || '12') * 1_000;
 const SETTLE_MS = 60_000;
 const LOOK_MS = 180_000;
 const REFUSES_MS = 300_000;
@@ -81,6 +83,7 @@ export async function limits({ note, fail, ca, report }) {
         people,
         traders,
         roundMs: ROUND_MS,
+        comesEveryMs: COMES_EVERY_MS,
         tag: randomBytes(3).toString('hex'),
         venueId: venue.id,
         door: DOOR,
@@ -107,6 +110,7 @@ export async function limits({ note, fail, ca, report }) {
     const meanwhile = during(from);
     await pause(ms);
     await meanwhile;
+    const lasted = Date.now() - from;
     reports.length = 0;
     everybody('report');
     while (reports.length < crowds.length) await pause(100);
@@ -145,7 +149,7 @@ export async function limits({ note, fail, ca, report }) {
         Object.entries(spent)
           .map(([what, { asked, weight }]) => [
             what,
-            { asked: Math.round((asked * 60_000) / ms), weight: Math.round((weight * 60_000) / ms) },
+            { asked: Math.round((asked * 60_000) / lasted), weight: Math.round((weight * 60_000) / lasted) },
           ])
           .sort((a, b) => b[1].weight - a[1].weight),
       ),
@@ -163,8 +167,10 @@ export async function limits({ note, fail, ca, report }) {
     const noes = new Map();
     for (const words of mine.flatMap((one) => [...one.noes, ...(one.why ? [one.why] : [])].map((why) => `${one.pressed}: ${why}`)))
       noes.set(words, (noes.get(words) ?? 0) + 1);
-    for (const { refusals } of reports) for (const [words, n] of Object.entries(refusals)) noes.set(words, (noes.get(words) ?? 0) + n);
-    for (const [words, n] of [...noes].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${n}× ${words}`);
+    const silent = new Map();
+    for (const { refusals } of reports) for (const [words, n] of Object.entries(refusals)) silent.set(words, (silent.get(words) ?? 0) + n);
+    for (const some of [noes, silent])
+      for (const [words, n] of [...some].sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`  ${n}× ${words}`);
     return row;
   }
   /** What the page of the one real browser says at this moment. */
@@ -183,12 +189,14 @@ export async function limits({ note, fail, ca, report }) {
 
   let before = 0;
   for (const people of PEOPLE) {
-    for (let more = people - before; more > 0; more -= A_GROUP) {
-      const traders = Math.min(Math.max(0, TRADERS - before), more, A_GROUP);
-      const group = Math.min(more, A_GROUP);
-      await come(group, traders);
-      before += group;
-    }
+    await look(`while ${people - before} more come, one every ${COMES_EVERY_MS / 1_000} seconds`, 0, async () => {
+      for (let more = people - before; more > 0; more -= A_GROUP) {
+        const traders = Math.min(Math.max(0, TRADERS - before), more, A_GROUP);
+        const group = Math.min(more, A_GROUP);
+        await come(group, traders);
+        before += group;
+      }
+    });
     const wait = waits.splice(0).sort((a, b) => a - b);
     note(
       `${people} people are in; the newest connected a wallet and opened their desk in ${seconds(at(wait, 0.5))}, the slowest in ${seconds(wait.at(-1) ?? 0)}`,
