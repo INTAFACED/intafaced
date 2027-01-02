@@ -314,6 +314,25 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
     expect(await s.list(USER)).toEqual([]);
   });
 
+  // Catches: a doubt that reaches another person's address, or one confirmed since.
+  it('doubts an address confirmed before the account was taken back, and no other', async () => {
+    const s = store();
+    const yes = async (userId: string, at: string) => {
+      const verifyTokenHash = 'd'.repeat(64);
+      const verifyExpiresAt = new Date('2099-01-01T00:00:00.000Z');
+      await s.upsert({ userId, channel: 'email', address: 'a@example.com', locale: 'en', verifyTokenHash, verifyExpiresAt });
+      await s.markVerified(userId, 'email', verifyTokenHash, new Date(at));
+    };
+    await yes(USER, '2026-10-01T00:00:00.000Z');
+    await yes(OTHER_USER, '2026-10-01T00:00:00.000Z');
+    await s.doubt(USER, new Date('2026-10-01T00:00:00.000Z'));
+    expect(await s.verified(USER)).toHaveLength(1);
+    await s.doubt(USER, new Date('2026-10-02T00:00:00.000Z'));
+    expect(await s.verified(USER)).toEqual([]);
+    expect(await s.unverifiedChannels(USER)).toEqual(['email']);
+    expect(await s.verified(OTHER_USER)).toHaveLength(1);
+  });
+
   it('removeIfAddress deletes only when the stored address still matches', async () => {
     const s = store();
     const oldSub = JSON.stringify({

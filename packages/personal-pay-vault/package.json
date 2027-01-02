@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./nobodys": {
+      "types": "./dist/nobodys.d.ts",
+      "default": "./dist/nobodys.js"
     }
   },
   "scripts": {
@@ -20,6 +24,7 @@
     "clean": "rimraf dist out .turbo"
   },
   "dependencies": {
+    "@intafaced/savings-pool": "workspace:*",
     "viem": "^2.58.14"
   },
   "devDependencies": {

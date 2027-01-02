@@ -12,6 +12,7 @@ interface Vm {
     function sign(uint256 privateKey, bytes32 digest) external returns (uint8 v, bytes32 r, bytes32 s);
     function chainId(uint256 newChainId) external;
     function deal(address who, uint256 amount) external;
+    function prank(address sender) external;
 }
 
 Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -116,6 +117,46 @@ contract SmartAccountBoundsTest {
         SmartAccount account = _account(vm.addr(OWNER), 1);
         (PackedUserOperation memory op, bytes32 opHash) = _op(account, _spec(0), 0, 1000 gwei, "", OWNER, 0);
         require(account.validateUserOp(op, opHash, 0) == 0, "the owner pays what they like");
+    }
+
+    /// Keeps: a session that the owner granted for one of these calls can only name the account itself as the receiver.
+    function test_what_a_session_gets_comes_to_its_own_account() public {
+        SmartAccount account = _account(address(this), 1);
+        string[3] memory calls =
+            ["deposit(uint256,address)", "mint(uint256,address)", "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)"];
+        for (uint256 i = 0; i < calls.length; i++) {
+            SessionKeyLib.SessionSpec memory spec = _spec(0);
+            spec.selectors[0] = bytes4(keccak256(bytes(calls[i])));
+            account.grantSession(spec);
+            require(!_goes(account, spec, address(0xD00D), i == 2), calls[i]);
+            require(_goes(account, spec, address(account), i == 2), calls[i]);
+        }
+    }
+
+    function _goes(SmartAccount account, SessionKeyLib.SessionSpec memory spec, address to, bool isSwap) internal returns (bool ok) {
+        bytes memory data = isSwap
+            ? abi.encodeWithSelector(spec.selectors[0], 1, 1, new address[](2), to, 1)
+            : abi.encodeWithSelector(spec.selectors[0], 1, to);
+        vm.prank(spec.key);
+        (ok,) = address(account).call(abi.encodeCall(account.executeWithSession, (spec, VENUE, 0, data)));
+    }
+
+    /// Keeps: no session can be granted for a call that gives tokens away, or lets somebody else take them.
+    function test_no_session_for_a_call_that_gives_tokens_away() public {
+        SmartAccount account = _account(address(this), 1);
+        string[5] memory calls = [
+            "increaseApproval(address,uint256)",
+            "permit(address,address,uint256,uint256,bool,uint8,bytes32,bytes32)",
+            "burn(uint256)",
+            "transferAndCall(address,uint256)",
+            "approveAndCall(address,uint256)"
+        ];
+        for (uint256 i = 0; i < calls.length; i++) {
+            SessionKeyLib.SessionSpec memory spec = _spec(0);
+            spec.selectors[0] = bytes4(keccak256(bytes(calls[i])));
+            (bool ok,) = address(account).call(abi.encodeCall(account.grantSession, (spec)));
+            require(!ok, calls[i]);
+        }
     }
 
     function _signed(bytes32 digest) internal returns (bytes memory) {

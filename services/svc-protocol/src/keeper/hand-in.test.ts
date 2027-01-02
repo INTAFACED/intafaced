@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { keccak256, RpcRequestError } from 'viem';
+import { encodeFunctionData, keccak256, RpcRequestError } from 'viem';
+import { loadArtifact } from '../chain/artifacts.js';
 import { checkCall, feeAhead, handIn, handInLimit, landed } from './hand-in.js';
 import { askOf, keeperClient, standsNeeded, stillAsked, type KeeperEvent } from './look.js';
 
@@ -43,6 +44,9 @@ describe('what a call would do now', () => {
       has: '9',
       costs: '390',
     });
+    // Catches: a payment that fails because it goes out in the next three hours, where the same one costs more than it did when it was read.
+    const pay = encodeFunctionData({ abi: loadArtifact('AccountKeeper').abi, functionName: 'pay', args: [who, who, who, 1n] });
+    expect(await checkCall({ client, keeper: who }, { from: who, data: pay })).toMatchObject({ gas: '50130', costs: '150390' });
   });
 });
 

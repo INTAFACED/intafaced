@@ -64,6 +64,7 @@ async function setup(muteByUser: Record<string, ChannelMutePrefs> = {}, liveSign
     maxAttempts: 3,
     outOfAppEnabled: true,
     liveSignIns,
+    takenBackAt: async () => null,
     mutePrefsOf: (userId) => muteByUser[userId] ?? EMPTY_MUTE_PREFS,
   });
   const notify = new NotifyService(store, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher });
@@ -235,6 +236,7 @@ describe('every device that said yes', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => new Set([HERE]),
+      takenBackAt: async () => null,
     });
     const note = makeNote('n-1');
     const deliver = push.deliver.bind(push);
@@ -693,7 +695,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
           new ChannelRegistry([new InAppChannel(), email, push, new SpyChannel('sms')]),
           targets,
           deliveries,
-          { maxAttempts: 3, outOfAppEnabled: true, liveSignIns: async () => new Set([HERE]) },
+          { maxAttempts: 3, outOfAppEnabled: true, liveSignIns: async () => new Set([HERE]), takenBackAt: async () => null },
         ),
       },
     );
@@ -922,6 +924,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => new Set([HERE]),
+      takenBackAt: async () => null,
     });
     const notify = new NotifyService(
       store,
