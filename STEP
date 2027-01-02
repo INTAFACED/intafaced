@@ -1,14 +1,7 @@
-const r = globalThis.rf2;
-const p = r.page;
-await p.setViewportSize({ width: 390, height: 844 });
-await p.goto(new URL(page.url()).origin + '/money'); await p.waitForTimeout(8000);
-const yes = p.getByRole('button', { name: 'Yes, use it' });
-const before = await yes.count();
-if (before) { await yes.first().scrollIntoViewIfNeeded(); }
-await r.snap('referral-phone-ask');
-const l = (await p.locator('body').innerText()).split('\n').filter(x=>/referrer|exchange fees|What changes|Yes, use/i.test(x));
-if (before) { await yes.first().click(); await p.waitForTimeout(6000); }
-await r.snap('referral-phone-done');
-const after = (await p.locator('body').innerText()).split('\n').filter(x=>/wallet is on|No response|referrer|didn’t|couldn’t|wrong/i.test(x));
-await p.reload(); await p.waitForTimeout(7000);
-return { before, l, after, again: await p.getByRole('button', { name: 'Yes, use it' }).count() };
+await globalThis.rf2?.ctx?.close().catch(()=>{});
+const ph = globalThis.cl;
+const p = ph.page;
+await p.goto(new URL(page.url()).origin + '/'); await p.waitForTimeout(6000);
+const ctl = async () => p.locator('button:visible, [role=switch]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+await ph.snap('first-home');
+return (await ctl()).slice(0,24);
