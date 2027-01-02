@@ -1,5 +1,6 @@
 const r=[];
-await page.locator('[role=tab]:visible, button:visible',{hasText:/^Inicio$/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
-await t.snap('31-es-home');
-r.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2600));
+await page.locator('button:visible',{hasText:/^Irme$/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
+await t.snap('32-es-walk-away');
+const d = page.locator('[role=dialog]:visible');
+r.push(((await d.count()) ? (await d.allInnerTexts()).join(' // ') : await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
 return r.join('\n');
