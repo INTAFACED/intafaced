@@ -229,6 +229,10 @@
   gap: 11px;
   min-height: 0;
 }
+/* The card is a button and stays whole. What stands under it scrolls. */
+.glass .py-side > .py-shop-pane:not(:last-child) {
+  flex: none;
+}
 .glass .py-side > :last-child {
   flex: 0 1 auto;
   min-height: 0;
