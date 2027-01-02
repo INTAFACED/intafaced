@@ -10,6 +10,7 @@
  *   node rehearsal.mjs <book file> forget           an older copy of its book was put back: it knows no payment any more
  *   node rehearsal.mjs <book file> daily            it knows a number only for a day: on the next one the same number is another payment
  *   node rehearsal.mjs <book file> quiet            it says nothing about a margin of ours, so there is none
+ *   node rehearsal.mjs <book file> hides 100       its rupiah rate is so many hundredths of a percent worse than the market's, and it doesn't say so
  *   node rehearsal.mjs <book file> over              all of it ends, except the clock and the rupiah */
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -48,11 +49,12 @@ export function rehearsal(db, clock) {
       if ((what === 'lose' || what === 'deaf') && /^[a-z_]{1,20}$/.test(rest[0] ?? '')) return void set(what, rest[0], n(rest[1]));
       if (what === 'wrong' && /^[a-z0-9_-]{1,96}$/.test(rest[0] ?? '')) return void set(what, rest[0], n(rest[1]));
       if (what === 'silent') return void set(what, '', Date.now() + n(rest[0]) * 1000);
+      if (what === 'hides' && n(rest[0]) < 5_000) return void db.prepare('UPDATE rate SET hides=? WHERE id=1').run(n(rest[0]));
       if (what === 'daily' || what === 'quiet') return void set(what, '', 1);
       if (what === 'clock') return void db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(n(rest[0]));
       if (what === 'forget') return void db.exec('DELETE FROM codes; DELETE FROM journal; DELETE FROM orders');
-      if (what === 'over') return void db.exec('DELETE FROM rehearsals');
-      throw new Error('leave, lose, deaf, silent, clock, wrong, forget, daily, quiet or over');
+      if (what === 'over') return void db.exec('DELETE FROM rehearsals; UPDATE rate SET hides=0');
+      throw new Error('leave, lose, deaf, silent, clock, wrong, forget, daily, quiet, hides or over');
     },
   };
 }

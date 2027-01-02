@@ -55,6 +55,8 @@ it('names the dollars in a wallet they brought, and the next step', () => {
   expect(words({ ...MM, move: '149' })).toBe('$149 in MetaMask. Move it to Spending to pay.');
   expect(words({ ...MM, home: { to: '0xmade', amount: '149' } })).toBe('$149 in MetaMask. Move it to your INTAFACED wallet to pay.');
   expect(words({ ...MM, ours: '50' })).toBe('$149 in MetaMask, $50 in your INTAFACED wallet. Open it to pay.');
+  // It pays by itself, so its dollars are in the figure and go by its name.
+  expect(words({ ...MM, pays: true, ours: '50' }, '149')).toBe('$149 in MetaMask. $50 in your INTAFACED wallet. Open it to pay with that.');
   expect(words({ ...MM, amount: null }, null)).toBe('MetaMask can’t be read right now');
   // With nothing anywhere, and with Trading alone, it is true.
   expect(words({ ...MM, amount: '0' })).toBe('No spendable balance outside Trading.');
