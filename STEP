@@ -1,8 +1,4 @@
-const f = page.locator('input'); const labels = await f.evaluateAll(e=>e.map(i=>i.getAttribute('aria-label')));
-await page.getByLabel(/Per purchase/).fill('50'); await page.getByLabel(/Per day/).fill('200');
-await page.getByRole('button', { name: 'Create wallet card' }).click(); await page.waitForTimeout(15000);
-await t.snap('c02-created'); print((await page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));
-const s = await kit.another('laptop', 'shop'); print(Object.keys(s).join());
-await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(6000);
-await s.page.getByRole('button', { name: /^Take a payment/ }).click(); await s.page.waitForTimeout(5000);
-await s.snap('c03-till'); print((await s.page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));
+const s = await kit.another('laptop', 'shop');
+const nn = s.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click(); await s.page.waitForTimeout(1500);
+await s.snap('c04-till');
+print(JSON.stringify((await s.page.getByRole('button').allInnerTexts()).filter(Boolean)), JSON.stringify(await s.page.locator('input').evaluateAll(e=>e.map(i=>i.getAttribute('aria-label')))));
