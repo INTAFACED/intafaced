@@ -1,17 +1,2 @@
-const pg = p.page
-await pg.getByRole('button',{name:'Stop copying'}).click()
-await pg.waitForTimeout(2500)
-await pg.getByRole('button',{name:'Close positions and stop'}).click()
-await pg.waitForTimeout(10000)
-await p.snap('ph-copy-stopped')
-const b = pg.getByRole('button',{name:'Withdraw $1,000'})
-if (!(await b.isVisible().catch(()=>false))) await pg.getByRole('button',{name:/Your last copy/}).click()
-await pg.waitForTimeout(1500)
-await b.click()
-await pg.waitForTimeout(8000)
-await p.snap('ph-copy-withdrawn')
-const x = await pg.locator('main.fo').innerText()
-await pg.goto(new URL('/money', pg.url()).href); await pg.waitForTimeout(9000)
-await p.snap('ph-money-end')
-const y = await pg.locator('body').innerText()
-return (x.match(/Your last copy[\s\S]{0,300}/)?.[0]||x.slice(0,600))+'\n--- MONEY\n'+y.slice(0,900)+'\n'+(y.match(/Month by month[\s\S]{0,300}/)?.[0])
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAjJ4CSJLDAQxDNVRYbIaU\n9MhVWHXU8Vuy3GtlUYc1FfLIQ83tFcq9gRHexyOIB+GWgQq7eJWzHp3Twl6mZE/9\nRBXF/LvCT/SHnPoJVRNj6UJKZMvaFmRFBk6BTxzwxMtqcRx3CvmTLOamYLiMe6B6\nPEv0bSDecL/8oxJM8BcIJroU1BUGDrh7VRdGN7Ypf1oFPu/eOJTmzTz//QIKnJEx\n1GzON545GFHtEDtu34Mndcychqt8HCtbgjgjHvhfpZ1ue7dhGBh0Bzg2SoC0bK4i\njiwuAM/7B0RinpMzylQUBfNtl/gNPWQZgIg1sCcw4Ue6pWxjrq0H/vHK6ZnSWYSU\nqtKw9Zx538NQwImYcUXave98CJV0tKljJvaA/kKcF5ujWiNGQJENtavVlld8Ejqn\nwFRTiRxYcyOOOSrcL0nSikgxQ4yddU9uuxa51vax1UBP9d8TheLEIhNlcgIxPA8i\npLyCNUo62vGgZnScFa9heMjU78FOqyZNYOjbEt+3AmnQ7E9ODLf4STYxx208///G\nBBinlR7hphPOlQ+EKqoUkOSr53ShYhQqXbUt+GZ9sNK8JGrQbaL7Ibl+lEGg1hPG\n2Ouudj2wvOGguQXPexfir4ceiawXNVYD0uOor1TCPFpHoHN9FT4dXTJa2xB8OfqS\nYsINZ9nNkQjKG5ELMrQ3+McCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
