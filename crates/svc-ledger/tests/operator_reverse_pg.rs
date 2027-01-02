@@ -293,7 +293,11 @@ fn two_people_taking_the_same_mistake_back_at_once_book_it_once() {
             .collect();
         handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
-    assert_eq!(answers.iter().filter(|st| **st == 200).count(), 1, "{answers:?}");
+    assert_eq!(
+        answers.iter().filter(|st| **st == 200).count(),
+        1,
+        "{answers:?}"
+    );
     assert_eq!(reversals(&k), 2);
     assert_eq!(k.bal(&fees("USDT")), "10.5");
 }

@@ -222,10 +222,7 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
         Err(f) => return errors::http_error(&f),
     };
     let read = store.begin(IsolationLevel::RepeatableRead, true, |c| {
-        Ok((
-            original_legs(c, &original)?,
-            reversed_by(c, &original)?,
-        ))
+        Ok((original_legs(c, &original)?, reversed_by(c, &original)?))
     });
     let (legs, first) = match read {
         Ok(r) => r,
