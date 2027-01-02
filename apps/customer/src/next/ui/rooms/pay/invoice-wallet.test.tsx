@@ -327,3 +327,24 @@ it('keeps asking the wallet while the list already has the payment, and says its
   page.end();
   expect(leaveAsked).toHaveBeenCalled();
 });
+
+// Catches: a press that does nothing and says nothing, because it asks again for a payment whose dollars have come back.
+it('pays a bill anew after its payment came back, on the page that was open all along', async () => {
+  const bill: BankOrder = {
+      ...{ ...order('bill', 'waiting'), fromWallet: undefined },
+      toSign: { now: true, untilMs: String(Date.now() + 86_400_000) },
+    },
+    orders = [bill],
+    fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id, waited }) => void (orders[0] = { ...order(id, 'submitting'), waited })),
+    page = await open('200', { fromWallet }, { orders }, {}, '', 'bill'),
+    reads = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await act(async () => page.hold().click());
+  await reads();
+  expect(page.host.querySelector('.holds')).toBeNull();
+  orders[0] = bill;
+  await reads();
+  await act(async () => page.hold().click());
+  const [one, two] = fromWallet.mock.calls.map(([plan]) => plan.id);
+  expect(two).not.toBe(one);
+  page.end();
+});
