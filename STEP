@@ -1,4 +1,6 @@
 globalThis.say = print;
-await p.getByRole('button',{name:/Put \$10,000/}).click(); await kit.wait(9000);
-globalThis.ord = async () => { await p.getByRole('button',{name:'A quarter'}).last().click(); await kit.wait(3500); await p.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(6000); };
-await ord(); await mm.t.snap('fw2'); await btns();
+await p.addInitScript(() => { window.addEventListener('eip6963:announceProvider', (e) => { const q = e.detail?.provider; if (!q || e.detail.info.rdns !== 'io.metamask' || q.__gas) return; const was = q.request.bind(q); q.request = async (x) => x.method === 'eth_getBalance' ? '0x4563918244f40000' : x.method === 'eth_estimateGas' ? '0xc350' : was(x); q.__gas = true; }, true); });
+await p.goto(kit.PUBLIC+'/home'); await kit.wait(6000);
+globalThis.toOrd = async () => { await p.goto(kit.PUBLIC+'/home'); await kit.wait(6000); await p.getByRole('button',{name:/Order from your own wallet|Wallet orders/}).first().click(); await kit.wait(4000); await ord(); };
+await toOrd(); await mm.t.snap('fw2'); say((await kit.squash(p.getByRole('dialog').last())).slice(-420)); out.length=0;
+await hold(p, /Hold to buy/); await kit.wait(6000); say('ASK', ((await mm.asks())||'none').slice(0,420)); await mm.t.snap('fw3');
