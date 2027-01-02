@@ -1,7 +1,4 @@
 const pg = t.page || page;
-const asks = new Set();
-const rec = r => { const u = decodeURIComponent(r.url()); if (u.includes('/api/v1/')) for (const m of u.matchAll(/ask=\/api\/v1\/([a-z\/\-]+)/g)) asks.add(m[1]); };
-pg.on('request', rec);
-await pg.reload(); await t.draws(90);
-pg.off('request', rec);
-return JSON.stringify([...asks]);
+const h = await t.holdBack('zzzz', { fail: 503 });
+await pg.reload(); await t.draws(120);
+try { await h.letGo(); } catch (e) { return e.message.split('Asked were: ')[1].split(', ').filter(x=>/venue|fee|together/.test(x)).join(', '); }
