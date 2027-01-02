@@ -32,7 +32,7 @@ const wires = (p, n) => { const posts = []; p.on('request', (r) => { if (r.metho
 
 
 // Which answers about the account come after the door opens, and does the position's row ever leave?
-await frontLike(page.context());
+await t.go('/trade/futures'); await page.waitForTimeout(5000);
 page.on('response', async (r) => { const u = new URL(r.url()); if (/venue\/(positions|account|open-orders|balances|tickers|summary|orders|together)|together/.test(u.pathname) || r.status() >= 400) { const b = await r.text().catch(() => ''); const bad = [...b.matchAll(/"(?:code|intafacedCode)":"([^"]+)"/g)].map((m) => m[1]); if (r.status() >= 400 || bad.length) say(r.status(), u.pathname, [...new Set(bad)].join(','), b.slice(0, 160)); } });
 let was = ''; let on = true; const row = (async () => { while (on) { const now = await page.evaluate(() => { const x = document.body.innerText; return `row ${/Long 1×[\s\S]{0,40}0\.01065/.test(x) ? 'there' : 'GONE'}; ${[...x.matchAll(/Exits not checked|Waiting for (?:account|open trades|fresh prices|depth)|\d+ s old|Trades late|Checking your account…|can’t be confirmed/g)].map((m) => m[0].replace(/\d+/, '#')).join(', ')}`; }).catch(() => 'no page'); if (now !== was) say(now); was = now; await new Promise((r) => setTimeout(r, 50)); } })();
 for (let i = 0; i < 2; i++) { await move(i ? ['trade', 'identity'] : undefined); await page.waitForTimeout(8000); }
