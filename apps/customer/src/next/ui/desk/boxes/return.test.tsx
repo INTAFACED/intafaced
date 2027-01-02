@@ -174,6 +174,53 @@ it('measures a row of tabs that comes back only once everything is laid out', as
   expect(asked).not.toHaveBeenCalled();
 });
 
+// Catches: "Positio…" on the Pro desk, where whole pixels said one more tab fits and it was a quarter of a pixel too wide (#23825).
+it('keeps no tab that leaves the open one less than its whole name', async () => {
+  const ROOM = 243.95,
+    // As Chrome measured them: a hidden one takes no room.
+    wide = (el: Element): number =>
+      el.matches('.boxTabs')
+        ? ROOM
+        : (el as HTMLElement).hidden
+          ? 0
+          : el.matches('[data-rest]')
+            ? 20.3
+            : el.matches('.active')
+              ? 68.4
+              : 66.4;
+  let told = (_: { target: Element }[]): void => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      seen = new Set<Element>();
+      constructor(tell: (all: { target: Element }[]) => void) {
+        const before = told;
+        told = (all) => (before(all), tell([...this.seen].map((target) => ({ target }))));
+      }
+      observe = (el: Element) => void this.seen.add(el);
+      unobserve = (el: Element) => void this.seen.delete(el);
+      disconnect = () => this.seen.clear();
+    },
+  );
+  const row = (): HTMLElement =>
+    [...document.querySelectorAll<HTMLElement>('.boxTabs')].find((r) => r.querySelectorAll('[data-tab]').length > 3)!;
+  await show('visible');
+  const style = getComputedStyle;
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el) =>
+    el.closest('.boxTabs') ? partial<CSSStyleDeclaration>({ width: `${wide(el)}px`, columnGap: '11px' }) : style(el),
+  );
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return Math.round(wide(this));
+  });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => Math.round(ROOM));
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(() => 400);
+  await act(async () => told([]));
+  const shown = [...row().querySelectorAll<HTMLElement>('[data-tab], [data-rest]')].filter((el) => !el.hidden);
+  expect(shown.length).toBeGreaterThan(1);
+  expect(shown.reduce((sum, el) => sum + wide(el), 11 * (shown.length - 1))).toBeLessThanOrEqual(ROOM);
+  vi.unstubAllGlobals();
+});
+
 // Catches: a desk built behind Home chose its size and its markets only in the press that opened it, and drew every box a second time.
 it('draws no box again when a desk that was built behind Home is opened', async () => {
   await show('hidden');

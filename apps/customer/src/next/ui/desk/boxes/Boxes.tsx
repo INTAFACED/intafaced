@@ -312,6 +312,8 @@ interface TabMeasure {
   tabs: HTMLElement[];
   show(out: Id[]): void;
 }
+/** How wide it really is, in its own pixels. `offsetWidth` rounds, and a name half a pixel short of room already ends in "…". */
+const wideOf = (el: HTMLElement): number => parseFloat(getComputedStyle(el).width) || 0;
 function fitRows(rows: Set<TabMeasure>) {
   for (const { tabs, more } of rows) {
     for (const t of tabs) if (t.hidden) t.hidden = false;
@@ -322,7 +324,7 @@ function fitRows(rows: Set<TabMeasure>) {
   const widths = new Map(
     crowded.map(({ row, tabs }) => {
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      return [row, new Map(tabs.map((t) => [t, t.offsetWidth + gap]))];
+      return [row, new Map(tabs.map((t) => [t, wideOf(t) + gap]))];
     }),
   );
   for (const { more } of crowded) more.hidden = false;
@@ -331,7 +333,7 @@ function fitRows(rows: Set<TabMeasure>) {
     const { row, tabs, more } = item;
     const wide = widths.get(row)!,
       front = tabs.find((t) => t.classList.contains('active'));
-    let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
+    let room = wideOf(row) - wideOf(more) - (front ? wide.get(front)! : 0),
       full = false;
     const out: Id[] = [];
     for (const t of tabs) {
