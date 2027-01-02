@@ -1,14 +1,24 @@
-const p = await open('phone'); const ph = p.page; const out = [];
-const txt = async () => (await ph.evaluate(() => document.body.innerText)).replace(/\n+/g, ' / ');
-const sheet = async () => { const s = await txt(); const i = s.lastIndexOf('You earn when'); return s.slice(i - 30, i + 420); };
-await ph.getByRole('button', { name: 'Long', exact: true }).locator('visible=true').first().click(); await ph.waitForTimeout(2000);
-await p.snap('p-second'); out.push('SECOND: ' + await sheet());
-const d = ph.getByRole('button', { name: /^Details/ }).locator('visible=true').first();
-if (await d.count()) { await d.click(); await ph.waitForTimeout(1000); }
-await ph.getByText('Loss', { exact: true }).locator('visible=true').first().click(); await ph.waitForTimeout(1200);
-const f = ph.locator('input:visible[inputmode=decimal]').first(); await f.fill(''); await f.pressSequentially('20'); await ph.waitForTimeout(1500);
-await p.snap('p-loss'); out.push('LOSS: ' + await sheet());
-await ph.reload(); await ph.waitForTimeout(6000);
-await ph.getByRole('button', { name: 'Long', exact: true }).locator('visible=true').first().click(); await ph.waitForTimeout(2000);
-await p.snap('p-loss-kept'); out.push('KEPT: ' + await sheet());
+const ids = 'ask borrow buy-a-coin card chart close desk drawing fees find first-trade follow help home leaders leverage money move-money order-types own-limits pay-a-shop pay pay-yourself phone protected read-a-market results savings sell settings share-a-card share-and-replay shop-pass sign-in stop-loss test-an-idea try-it volume waiting-order walk-away wallets what-can-leave'.split(' ');
+const changed = 'chart drawing first-trade help own-limits pay-yourself sell share-a-card sign-in what-can-leave'.split(' ');
+const base = new URL(page.url()).origin; const out = [];
+for (const [size, w, h] of [['l', 1440, 900], ['p', 390, 844]]) {
+  const pg = size === 'l' ? page : (await open('phone')).page;
+  for (const id of ids) {
+    await pg.setViewportSize({ width: w, height: h });
+    await pg.goto(base + '/manual/' + id); await pg.waitForTimeout(1400);
+    const m = await pg.evaluate(() => {
+      const wide = [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !e.closest('table'); }).length;
+      const cut = [...document.querySelectorAll('h1,h2,h3,p,li,td,th,button,a')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible').length;
+      let sc = document.scrollingElement; for (const e of document.querySelectorAll('body *')) if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > sc.scrollHeight - 1) sc = e;
+      const h1 = document.querySelector('h1,h2'); return { t: h1 && h1.innerText, n: document.body.innerText.length, wide, cut, sh: sc.scrollHeight };
+    });
+    if (!m.t || m.n < 300 || m.wide || m.cut) out.push(size + ' ' + id + ' ' + JSON.stringify(m));
+    if (changed.includes(id)) {
+      await pg.setViewportSize({ width: w, height: Math.min(Math.max(m.sh + 40, h), 3200) }); await pg.waitForTimeout(500);
+      await (size === 'l' ? t : await open('phone')).snap(size + '-page-' + id);
+      out.push(size + ' shot ' + id + ' h=' + m.sh);
+      await pg.setViewportSize({ width: w, height: h });
+    }
+  }
+}
 return out.join('\n');
