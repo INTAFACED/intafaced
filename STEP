@@ -1,0 +1,1 @@
+const w=ms=>new Promise(r=>setTimeout(r,ms)); await t.go('/follow').catch(async e=>{print('go '+e.message.slice(0,200)); await t.page.goto(new URL('/follow',t.page.url()).href)}); await w(6000); print(t.page.url()); print((await t.page.evaluate(()=>document.body.innerText)).slice(0,2500)); await t.snap('follow');
