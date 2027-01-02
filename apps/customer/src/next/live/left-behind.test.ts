@@ -75,6 +75,7 @@ const BUILT: Readonly<Record<string, readonly string[]>> = {
   'base/use-loss-unit.ts': ['desk:order-unit', 'phone:order-unit'],
   'base/command/mine.ts': ['command'],
   'ui/desk/parts/scans.ts': ['desk:scans'],
+  'ui/rooms/group/page.tsx': ['desk:scans', 'desk:boxes', 'desk:my-layouts'],
 };
 /** Files that write into the browser by themselves, and what becomes of that. */
 const WRITERS: Readonly<Record<string, string>> = {

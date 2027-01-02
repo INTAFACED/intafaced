@@ -127,9 +127,11 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
     { say, lang, money, no } = useSpeech(),
     read = readDollars(typed, lang),
     amount = read.is === 'one' ? read.amount : null,
-    title = what.trim(),
+    // Somebody in a hurry types only the amount, and the buyer still reads what it is.
+    title = what.trim() || say('Sale'),
     { busy, bad, run, hush } = useOne();
-  useEffect(() => typing?.({ title, amount }), [typing, title, amount]);
+  const reads = amount ? title : what.trim();
+  useEffect(() => typing?.({ title: reads, amount }), [typing, reads, amount]);
   return (
     <>
       <header>
@@ -141,7 +143,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
         onClickCapture={begin}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!amount || !title) return;
+          if (!amount) return;
           void run('open', async () => {
             const made = await sales.make({ kind: 'sale', amount, title, opened });
             if ('refused' in made) throw new Error(no(made.refused, made.words));
@@ -152,7 +154,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
         <SellAgain
           sales={sales}
           off={!!busy}
-          on={{ what: title, amount }}
+          on={{ what: what.trim(), amount }}
           pick={(one) => {
             hush();
             type(typedAs(one.amount, lang));
@@ -195,7 +197,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
         </label>
         <p>{say('Your buyer reads this before paying. The code lasts 15 minutes.')}</p>
         {bad ? <p role="alert">{bad}</p> : null}
-        <button className="press" disabled={!amount || !title || !!busy}>
+        <button className="press" disabled={!amount || !!busy}>
           {busy ? say('Making code…') : amount ? say('Show code for {amount}', { amount: money(cash(amount)) }) : say('Show code')}
         </button>
       </form>

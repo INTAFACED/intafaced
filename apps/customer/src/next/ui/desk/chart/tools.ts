@@ -10,14 +10,14 @@ import { type Drawing, type Grip, type P, type Paper, type Shape, type Spot, bey
 import { fullTime } from './scale.ts';
 import { DAY, type Interval, lasts } from './steps.ts';
 
-export type Added = 'extended' | 'hray' | 'vertical' | 'extension' | 'prices' | 'dates';
+export type Added = 'extended' | 'hray' | 'vertical' | 'extension' | 'prices' | 'dates' | 'vwap';
 
 const HOUR = 3_600_000;
 /** All the spots that are kept of it. One that is set with one press gets a second, or an older app would have half a line. */
 export function placed(kind: Shape, at: readonly Spot[]): readonly Spot[] {
   const a = at[0];
   if (!a) return at;
-  return kind === 'hray' ? [a, { t: a.t + HOUR, p: a.p }] : kind === 'vertical' ? [a, { t: a.t, p: a.p * 1.01 }] : at;
+  return kind === 'hray' || kind === 'vwap' ? [a, { t: a.t + HOUR, p: a.p }] : kind === 'vertical' ? [a, { t: a.t, p: a.p * 1.01 }] : at;
 }
 
 /** Where the move from the second to the third spot would end if it went as far as the first one did. */
@@ -78,6 +78,7 @@ export function movedTool(d: Drawing, kind: Shape, grip: Grip, dt: number, to: S
   const a = d.at[0];
   if (!a) return undefined;
   if (kind === 'vertical') return { ...d, at: placed(kind, [{ t: grip === 'body' ? a.t + dt : to.t, p: a.p }]) };
+  if (kind === 'vwap') return { ...d, at: placed(kind, [grip === 'body' ? { t: a.t + dt, p: a.p } : to]) };
   // Its one end is where it begins. The rest of it goes along.
   if (kind === 'hray' && grip !== 'body') return { ...d, at: placed(kind, [{ t: to.t, p: snap(to.p) }]) };
   return undefined;

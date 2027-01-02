@@ -97,6 +97,9 @@ const accounts = (): Promise<ViemAccounts> =>
     throw why;
   }));
 
+/** What signs with the key of this browser, for whoever wants it here before the press. */
+export const signerHere = (): Promise<unknown> => accounts();
+
 const MAX_SIGNER_ACCOUNTS = 4;
 const signerAccounts = new Map<`0x${string}`, PrivateKeyAccount>();
 let signerGeneration = 0;

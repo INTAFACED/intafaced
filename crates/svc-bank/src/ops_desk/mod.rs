@@ -291,6 +291,15 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "ops.shopDays" => with(d.store, shops::days),
         "ops.shopMoney" => with(d.store, shops::money),
         "ops.shopAlarms" => with(d.store, shops::alarms),
+        "ops.settleShopAlarm" => {
+            let said = shops::Said {
+                who: user,
+                why: text(input, "reason"),
+                settled: bool_of(input, "settled"),
+                now: d.now.0,
+            };
+            with(d.store, |c| shops::settle(c, text(input, "id"), &said))
+        }
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),
         _ => return None,

@@ -60,7 +60,6 @@ const CALLED: Readonly<Record<string, string>> = {
   'stochastic rsi': 'srsi',
   'stoch rsi': 'srsi',
   'super trend': 'st',
-  'anchored vwap': 'vwap',
 };
 const NAMES: ReadonlyMap<string, Study> = new Map([
   ...STUDIES.flatMap((s) => [s.id, s.name, s.short].map((n) => [n.toLowerCase(), s] as const)),
@@ -260,6 +259,7 @@ const TOOLS: readonly (readonly [RegExp, Shape, alone?: true])[] = [
   [/^price range$/, 'prices'],
   [/^(?:date|time) range$/, 'dates'],
   [/^(?:fixed range )?volume profiles?$/, 'profile'],
+  [/^(?:anchored vwaps?|avwap|vwap from (?:an? |this |one )?candle)$/, 'vwap', true],
   [/^long positions?$/, 'long'],
   [/^short positions?$/, 'short'],
 ];

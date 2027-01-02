@@ -2,6 +2,7 @@
  * A leader's link inside the app. Nobody joins on terms they didn't read: what the wallet signs is held against the page once more, and
  * our service refuses another version. A press that got no answer is asked about, never repeated blindly.
  */
+import type { LedGroup } from '@intafaced/contracts/trade-group-page';
 import type { GroupInvite } from '@intafaced/contracts/trade-venue-groups';
 import { add, cmp, mul } from '../../../base/dec';
 import { forgetInvited, invitedTo, keepInvited } from '../../../base/invited';
@@ -13,6 +14,7 @@ import { refusedAs } from '../../orders/words';
 import { derive, type Store } from '../../store';
 import type { RoomDeps } from '../index';
 import { groupDoor, type GroupDoor } from './door';
+import type { PagesDeps } from './page';
 
 export interface GroupDeps {
   readonly door: GroupDoor;
@@ -28,6 +30,8 @@ export interface GroupDeps {
   look(): Promise<void>;
   /** The one signature: the most a trade may pay beside the exchange. */
   agree(): Promise<Refused | null>;
+  /** What a group's page asks. Its file comes with the first page somebody opens, because this one comes with every Home. */
+  readonly pages: Pick<PagesDeps, 'door'>;
 }
 
 const SHARE = '0.0001';
@@ -81,14 +85,23 @@ export function createGroup(deps: GroupDeps): GroupPart {
   };
 
   const theirs = new Map<string, Cell<Group | null>>();
+  const leads = new Map<string, Cell<readonly LedGroup[]>>();
+  const ledOf = (user: string, owner: string): Cell<readonly LedGroup[]> => {
+    const key = `${user} ${owner}`;
+    let one = leads.get(key);
+    if (!one) leads.set(key, (one = cell<readonly LedGroup[]>()));
+    return one;
+  };
   const mineOf = (user: string, owner: string): Cell<Group | null> => {
     const key = `${user} ${owner}`;
     let one = theirs.get(key);
     if (!one) {
       theirs.set(key, (one = cell<Group | null>()));
       const now = one;
+      const led = ledOf(user, owner);
       void door.mine(owner).then((answer) => {
         if (now.read().is !== 'known') tells(now, answer);
+        if (led.read().is !== 'known') tellsLed(led, answer);
       });
     }
     return one;
@@ -99,6 +112,8 @@ export function createGroup(deps: GroupDeps): GroupPart {
         ? { is: 'known', value: answer.data.group && readAs(answer.data.group), at: Date.now() }
         : { is: 'unknown', why: refusedAs(answer).words },
     );
+  const tellsLed = (led: Cell<readonly LedGroup[]>, answer: Awaited<ReturnType<GroupDoor['mine']>>): void =>
+    led.set(answer.ok ? { is: 'known', value: answer.data.led ?? [], at: Date.now() } : { is: 'unknown', why: refusedAs(answer).words });
   /** The group they are in, asked now by somebody who pressed: so their wallet may ask them to prove that it is theirs. */
   const asksMine = async (user: string, owner: string): Promise<Refused | null> => {
     const now = mineOf(user, owner);
@@ -106,6 +121,8 @@ export function createGroup(deps: GroupDeps): GroupPart {
     if ('kind' in answer)
       return { refused: 'next.wallet_failed', words: answer.detail ?? 'Your wallet didn’t answer. Try again.', again: true };
     if (answer.ok || now.read().is !== 'known') tells(now, answer);
+    const led = ledOf(user, owner);
+    if (answer.ok || led.read().is !== 'known') tellsLed(led, answer);
     return answer.ok ? null : refusedAs(answer);
   };
   const NONE: Known<Group | null> = { is: 'known', value: null, at: 0 };
@@ -115,6 +132,18 @@ export function createGroup(deps: GroupDeps): GroupPart {
     if (user === null) return NONE;
     return owner === null ? { is: 'loading' } : get(mineOf(user, owner));
   });
+
+  const NO_LED: Known<readonly LedGroup[]> = { is: 'known', value: [], at: 0 };
+  const led: Live<readonly LedGroup[]> = derive((get) => {
+    const user = get(deps.userId),
+      owner = get(deps.wallet);
+    if (user === null) return NO_LED;
+    if (owner === null) return { is: 'loading' };
+    // One question brings both.
+    get(mineOf(user, owner));
+    return get(ledOf(user, owner));
+  });
+  let pages: ReturnType<GroupPart['pages']> | null = null;
 
   async function joins(group: Group): Promise<Refused | null> {
     const user = deps.userId.read();
@@ -184,10 +213,15 @@ export function createGroup(deps: GroupDeps): GroupPart {
 
   // What was opened in this tab counts at once; what an earlier visit left is read from the browser.
   const opened = cell<number>({ is: 'known', value: 0, at: 0 });
+  /** Whether they lead this group. Null: that is being asked. Where nobody can say, such as before a wallet is open, it isn't held against an invitation. */
+  const leadsIt = (code: string, now: Known<readonly LedGroup[]>, owner: string | null): boolean | null =>
+    now.is === 'loading' && owner !== null ? null : known(now)?.some((one) => one.code === code) === true;
   const waits: Live<string | null> = derive((get) => {
     get(opened);
     const code = invitedTo(get(deps.userId));
     if (code === null) return { is: 'known', value: null, at: 0 };
+    const own = leadsIt(code, get(led), get(deps.wallet));
+    if (own !== false) return own ? { is: 'known', value: null, at: 0 } : { is: 'loading' };
     const now = get(at(code).now),
       is = known(get(mine));
     if (now.is === 'loading') void read(code);
@@ -199,6 +233,8 @@ export function createGroup(deps: GroupDeps): GroupPart {
     };
   });
   const again = (): void => opened.set({ is: 'known', value: (known(opened.read()) ?? 0) + 1, at: 0 });
+  /** Ends the wait of the last link that was opened. */
+  let unasked: (() => void) | null = null;
   const done = (code: string): void => {
     const user = deps.userId.read();
     if (user !== null && invitedTo(user) === code) forgetInvited(user);
@@ -234,21 +270,50 @@ export function createGroup(deps: GroupDeps): GroupPart {
     opens(code) {
       const user = deps.userId.read();
       if (invitedTo(user) === code) return;
-      keepInvited(user, code);
-      again();
+      // Nobody is invited to their own group. Until that is known nothing is kept, so that no other leader's invitation is lost to it.
+      const settles = (): boolean => {
+        if (deps.userId.read() !== user) return true;
+        const own = leadsIt(code, led.read(), deps.wallet.read());
+        if (own === false) {
+          keepInvited(user, code);
+          again();
+        }
+        return own !== null;
+      };
+      unasked?.();
+      unasked = null;
+      if (settles()) return;
+      const stop = led.watch(() => {
+        if (!settles()) return;
+        stop();
+        if (unasked === stop) unasked = null;
+      });
+      unasked = stop;
     },
     invited: derive((get) => {
       get(opened);
-      return { is: 'known', value: invitedTo(get(deps.userId)), at: 0 };
+      const code = invitedTo(get(deps.userId));
+      return { is: 'known', value: code !== null && leadsIt(code, get(led), get(deps.wallet)) ? null : code, at: 0 };
     }),
     mine,
-    none: derive((get) => {
-      get(opened);
-      if (invitedTo(get(deps.userId)) !== null) return { is: 'known', value: false, at: 0 };
-      const now = get(mine);
-      // Nobody offers a room that can't be read, and nobody is asked to open a wallet for it.
-      return now.is === 'loading' ? now : { is: 'known', value: known(now) === null, at: 0 };
-    }),
+    led,
+    pages: () =>
+      (pages ??= import('./page').then(
+        (m) =>
+          m.createPages({
+            ...deps.pages,
+            userId: deps.userId,
+            wallet: deps.wallet,
+            open: deps.open,
+            connect: deps.connect,
+            started: (user, owner, now) => ledOf(user, owner).set({ is: 'known', value: now, at: Date.now() }),
+          }),
+        (error: unknown) => {
+          // A file that didn't come is asked for again with the next press.
+          pages = null;
+          throw error;
+        },
+      )),
     waits,
     join: (group) =>
       (joining ??= Promise.resolve(leaving)
@@ -285,6 +350,7 @@ export function groupOf(deps: RoomDeps): GroupPart {
         fee: deps.fee.now,
         look: deps.fee.look,
         agree: deps.fee.agree,
+        pages: { door: () => import('./page-door').then((m) => m.pageDoor(deps.api)) },
       })),
     );
   return one;
