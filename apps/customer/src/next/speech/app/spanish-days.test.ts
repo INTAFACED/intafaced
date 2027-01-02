@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** Every line with a day in Pay, Get paid and the till, read from the code and asked for with a day in it, as the running app asks. */
+/** What is read from the code to find English on a Spanish page: every line with a day in Pay, Get paid and the till, and a name that is drawn. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { isSaid, textsOf } from '../../../../scripts/spanish-left.mjs';
@@ -44,3 +44,9 @@ it.each([
   ['sent 3 times', 'enviado 3 veces'],
   ['expires soon', 'expires soon'],
 ])('says "%s" as "%s"', (en, es) => expect(said(en)).toBe(es));
+
+// Catches: the list of what has no Spanish passing over every line that is drawn from a `name`, as "The price has to go" was (#23746).
+it('the list of what has no Spanish reads a name that is drawn, and none that is only for the code', () => {
+  const code = `const a = <Fact name="The price has to go">{far}</Fact>, b = <input name="Your first name" />, c = <Icon name="Some sign of ours" />;`;
+  expect(textsOf(code, 'ui/columns/lists.tsx').map(({ text }) => text)).toEqual(['The price has to go']);
+});
