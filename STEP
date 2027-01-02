@@ -1,10 +1,1 @@
-say('YES TO CONNECT', !!(await mm.yes())); await kit.wait(8000); say('asks', await mm.asks()); say('usdc', await usdc(addr));
-const left = async (tag, open, match) => { await open(); const g = await gap(match, 'POST'); await hold(p, /Hold to pay/); await kit.wait(1500); say(tag, 'held back', g.met(), 'asks yet', !!(await mm.asks()));
-  await p.getByRole('button', { name: /^(Cancel|Back to Pay)/ }).last().click(); await kit.wait(800); await g.go(); await kit.wait(8000); say(tag, 'ASKS AFTER LEAVING', await mm.asks(), 'usdc', await usdc(addr)); await mm.t.snap('c3-' + tag); };
-globalThis.shop = (name) => async () => { await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await p.getByRole('button', { name: /Scan a shop/ }).click(); await kit.wait(2500); await p.getByText(name).first().click(); await kit.wait(5000); };
-globalThis.pass = async () => { await p.goto(kit.PUBLIC + '/my/passes'); await kit.wait(4000); await p.getByRole('button', { name: /Station Books/ }).first().click(); await kit.wait(1500); await p.getByLabel(/Price at the till/).fill('6'); await kit.wait(1500); };
-await left('shop-abroad', shop(/Kopitiam One/), /v1\/abroad\/payments$/);
-await left('shop-bank', shop(/Kopi Satu/), /bankPay[./]schedule/);
-await left('pass', pass, /v1\/passes$/);
-// and the same shop afterwards, paid once
-await shop(/Kopitiam One/)(); await hold(p, /Hold to pay/); await kit.wait(5000); await yesAll('pays', 160); await kit.wait(14000); say('usdc', await usdc(addr)); await text(p, 500); await mm.t.snap('c3-paid');
+print('asks', (await mm.asks())?.slice(0,200)); print('usdc', await usdc(addr)); print(p.url()); print((await kit.squash(p.locator('body'))).slice(0,600));
