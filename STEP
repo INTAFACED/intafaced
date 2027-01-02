@@ -1,8 +1,15 @@
 const p = page;
-await p.getByRole('textbox', { name: /last four/ }).fill('1111');
-const dec = p.getByRole('textbox', { name: /not located/ });
-if (await dec.count()) { await t.snap('pay-declare'); await dec.first().click(); await p.waitForTimeout(500); }
+await p.getByText(/I am not located in/).first().click();
 await p.waitForTimeout(1000);
-const off = await p.getByRole('button', { name: /Hold to send/ }).first().getAttribute('aria-disabled');
-await t.snap('pay-ready');
-return { off, l: (await p.locator('body').innerText()).split('\n').filter(l=>/located|acting|sanction|character|address/i.test(l)).slice(-8), kind: await dec.first().evaluate(e=>e.tagName+' '+e.type+' '+e.getAttribute('role')).catch(()=>null) };
+const seen = [];
+await p.getByRole('button', { name: /Hold to send/ }).first().click({ delay: 2500 });
+const t0 = Date.now();
+for (let i = 0; i < 45; i++) {
+  await p.waitForTimeout(1200);
+  const body = await p.locator('body').innerText();
+  const lines = body.split('\n').filter(l=>/arriv|block|final|turned it down|on its way|isn’t known|Sent|Sending|Signing|expired/i.test(l) && !/It arrives on Base|Your wallet signs|once the network confirms|Came in is an estimate|Sending from trading costs/i.test(l));
+  const s = lines.join(' / ');
+  if (!seen.length || seen[seen.length-1].s !== s) { seen.push({ at: Math.round((Date.now()-t0)/1000), s }); await t.snap('pay-state-' + seen.length); }
+  if (/(^|\/ )(It )?[Aa]rrived/.test(s)) break;
+}
+return seen;
