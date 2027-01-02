@@ -17,6 +17,7 @@ import {
   IDENTITY_AUTH_SELF_FREEZE,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_AFFILIATES_MAKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
@@ -851,6 +852,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'close account': close,
     'keep account': keep,
     'make key': ({ name }) => newKey(cleanName(name)),
+    'make my link': async () => {
+      const answer = await api().call(IDENTITY_AFFILIATES_MAKE_SHARE, undefined);
+      again('inviting');
+      return told(answer, 'Your link is ready.');
+    },
     'end key': async ({ id: keyId, why }) => {
       const answer = await revokeDeveloperKey(api(), keyId, why ?? '');
       again('keys', 'broken');

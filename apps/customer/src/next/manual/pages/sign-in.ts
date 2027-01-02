@@ -43,6 +43,12 @@ export default {
       ],
     },
     {
+      title: 'Bring a friend',
+      has: [
+        'Open **Your account**, press **Bring a friend** and then **Make my link**. Whoever opens it makes an account of their own. You see how many joined with it, never who. It pays no reward.',
+      ],
+    },
+    {
       title: 'Make it harder to break in',
       has: [
         'At first a code from your mail opens the account alone. So whoever reads your mail gets in. Your account, at the top right, shows what a stranger could do with each thing.',
