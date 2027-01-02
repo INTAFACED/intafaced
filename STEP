@@ -1,10 +1,10 @@
 t = await open('phone'); const p = t.page;
 const scrub = s => s.replace(/0x[0-9a-fA-F]{4,}[…0-9a-fA-F]*/g,'0x…');
-await p.locator('input:visible').evaluateAll(els=>0);
-const amount = p.getByRole('textbox',{name:'Amount'});
-await amount.fill('300'); await p.waitForTimeout(5000);
-await t.snap('06-amount300');
-const b = await p.locator('body').innerText();
+await p.getByRole('textbox',{name:'For'}).fill(''); 
+await p.getByRole('button',{name:'Take it out of savings first'}).dblclick(); await p.waitForTimeout(30000);
+await t.snap('07-takenout');
+let b = await p.locator('body').innerText();
+const sheet = () => scrub(b.slice(b.lastIndexOf('Send money'))).slice(-500);
+const first = sheet();
 const btns = (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-6);
-const sheet = b.slice(b.lastIndexOf('Send money'));
-return { sheet: scrub(sheet).slice(0,700), btns };
+return { first, btns };
