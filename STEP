@@ -1,4 +1,5 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const o = globalThis.s.page, code = o.url().split('/').pop();
-const ph = await home('phone'), q = ph.page; globalThis.ph = ph; await q.goto(`${kit.PUBLIC}/my/till/pay/${code}`); await sleep(4000); print('customer', (await kit.squash(q.locator('.till'))).slice(0, 400)); await ph.snap('m2-reads');
-print('buttons', JSON.stringify(await q.locator('.till button').evaluateAll((b) => b.map((x) => x.textContent + (x.disabled ? ' (off)' : '')))));
-const hold = q.getByRole('button', { name: /^(Hold|Pay)/ }).last(); print('press', await hold.innerText().catch(() => 'none'));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, ph = globalThis.ph ?? (await home('phone')), q = ph.page; globalThis.ph = ph;
+await s.snap('m3-code'); await o.evaluate(() => { window.__c = ''; navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await o.getByRole('button', { name: 'Copy link' }).click(); await sleep(400);
+const link = await o.evaluate(() => window.__c); print('link', link.replace(/0x[0-9a-f]+/i, '0x…'));
+await q.goto(`${kit.PUBLIC}/my/pay`); await sleep(2500); await q.getByRole('textbox', { name: 'Pay to' }).fill(link); await sleep(900); await q.getByText('Open checkout').click(); await sleep(3500);
+print('reads', (await kit.squash(q.locator('.till'))).slice(0, 400)); await ph.snap('m3-reads');
