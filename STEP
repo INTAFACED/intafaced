@@ -1,4 +1,5 @@
-const p = op; await openRow(p, 'Daily limit'); print('LIMIT', await txt(box(p), 900)); print(await box(p).locator('input,select,button').evaluateAll((l) => l.map((e) => e.tagName + ' ' + (e.getAttribute('aria-label') ?? e.textContent)).join(' | ')));
-await box(p).locator('input').first().fill('100'); await p.waitForTimeout(400); print('LOWER', await txt(box(p), 900)); await hold(p, /Hold to/); print(await till(p, /Daily limit\s+.{0,3}100/, 30000), await say(p, 900));
-await openRow(p, 'Heir'); await hold(p, /Hold to show you are active/); await p.waitForTimeout(6000); print('ACTIVE', await txt(box(p), 900));
-await openRow(p, 'Withdraw'); print('WITHDRAW', await txt(box(p), 1200)); print(await box(p).locator('input,select,button').evaluateAll((l) => l.map((e) => e.tagName + ' ' + (e.getAttribute('aria-label') ?? e.textContent)).join(' | ')));
+const p = op; await openRow(p, 'Daily limit'); await box(p).locator('input').first().fill('100'); await tap(box(p).getByRole('button',{name:'Review'})); await p.waitForTimeout(900); print('LOWER', await txt(box(p), 900)); await hold(p, /Hold to/); await till(p, /\$100 left today/, 30000); print(await say(p, 500));
+await openRow(p, 'Heir'); await p.waitForTimeout(500); await tap(box(p).getByRole('button',{name:'I’m active'})); await p.waitForTimeout(700); print('ACTIVE?', await txt(box(p), 900)); await hold(p, /Hold to show you are active/); await p.waitForTimeout(8000); print('ACTIVE', await txt(box(p), 900));
+globalThis.S = async (n) => { const f = await O.snap(n); print(f ?? n); }; 
+await openRow(p, 'Withdraw'); print('WITHDRAW', await txt(box(p), 1200)); await box(p).locator('input').first().fill('20'); await p.waitForTimeout(500); await tap(box(p).getByRole('button',{name:'Review'})); await p.waitForTimeout(900); print('OUT', await txt(box(p), 900)); await hold(p, /Hold to/); print(await till(p, /360 USDC/, 30000), (await say(p, 500)));
+print(Object.keys(O).join(' '));
