@@ -313,6 +313,8 @@ export default {
   'its money is back, and the permission stays at the exchange, where nothing uses it':
     'su dinero volvió, y el permiso se queda en el exchange, donde nada lo usa',
   'its trade stays open': 'su operación sigue abierta',
+  'Everything it held is closed. Its money stays where it is while your account is frozen. Bring it back once your account is open.':
+    'Todo lo que tenía está cerrado. Su dinero se queda donde está mientras tu cuenta esté congelada. Tráelo de vuelta cuando tu cuenta esté abierta.',
   'its trade is closed, and its money stays where it is': 'su operación está cerrada, y su dinero se queda donde está',
   'its money stays where it is': 'su dinero se queda donde está',
   'it may trade no longer than before': 'no puede operar más tiempo que antes',
