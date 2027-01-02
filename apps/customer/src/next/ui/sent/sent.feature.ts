@@ -7,7 +7,7 @@ export default {
   never: [
     'A refusal, a part fill, a missing stop and a lost answer stay until somebody has seen them.',
     'Covers no price, ticket or trade, dims nothing, takes no key.',
-    'Nobody sees another account’s orders in it, and an open receipt never tells the trade of another account as its own.',
+    'It and the receipt show no other account’s orders.',
     'One-click trading is offered once, and never on by itself.',
   ],
   note: 'The first receipt opens whole, like Close all, Protect all and an order that never left.',
