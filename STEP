@@ -1,9 +1,6 @@
-const code = await K.one.sells(90000);
-K.old = await kit.another('laptop', 'older', { older: true });
-K.g3 = K.exam.guest({ t: K.old, user: null, partner: {} });
-await K.g3.scan({ code }); print('spending, before:', await K.g3.read());
-await K.g3.page.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 1800 });
-await kit.wait(15000);
-print('guest3:', await K.g3.read()); print('shop1:', await K.one.read());
-await K.one.back(30000); await kit.wait(8000);
-print('shop1 after part:', await K.one.read()); print('guest3:', await K.g3.read(), new Date().toISOString());
+print(new Date().toISOString());
+for (const [n, g] of [['straight', K.g], ['contract', K.g2], ['spending', K.g3]]) print(n, '|', (await g.read()).slice(0, 330));
+for (const [n, k] of [['langsung', K.two], ['kembali', K.one]]) {
+  await k.s.page.goto(`${kit.PUBLIC}/my/shop`); await k.s.page.locator('.till-today').waitFor(); await kit.wait(2500);
+  print('shop', n, '|', (await kit.squash(k.s.page.locator('.till-today'))).slice(0, 420));
+}
