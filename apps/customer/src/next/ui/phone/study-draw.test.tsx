@@ -7,6 +7,7 @@ import { DrawRow } from './study-draw.tsx';
 import type { PhoneStage } from './study-stage.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
 
 // Catches: an Undo that can be pressed after a reload and does nothing (#23780), and one that goes away with the only line, so that nothing brings it back.
 it('offers Undo and Redo only while there is a step that way', async () => {
@@ -17,7 +18,7 @@ it('offers Undo and Redo only while there is a step that way', async () => {
       [...box.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent)?.trim() === name);
   let all: Drawings = [line('before')];
   const go = (way: 'back' | 'ahead') => () => void (all = stepFrom(all, way) ?? all),
-    stage = { undo: go('back'), redo: go('ahead'), words: String } as unknown as PhoneStage,
+    stage = partial<PhoneStage>({ undo: go('back'), redo: go('ahead'), words: String }),
     draw = () =>
       act(async () =>
         root.render(

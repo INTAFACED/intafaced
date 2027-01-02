@@ -8679,7 +8679,7 @@ ui/desk/core.tsx
   number() money#0 → v
   number() → money·
 ui/desk/doing.ts
-  =since → max·0
+  =n → max·0
 ui/desk/drafts.ts
   .any → size
   .frees → add#0:press
