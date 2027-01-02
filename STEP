@@ -1,9 +1,2 @@
-const p = await open('phone');
-await p.page.getByRole('button', { name: 'Close this page', exact: true }).last().tap().catch(()=>{});
-await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(500);
-await t.page.getByRole('button', { name: 'Edit exits', exact: true }).click();
-await t.page.waitForTimeout(1500);
-const dlg = t.page.getByRole('form').last();
-await t.snap('l-edit-exits');
-print((await t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Edit exits.{0,600}|Stop loss price.{0,400}/)?.[0]);
-print(JSON.stringify(await t.page.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent.trim())).filter(s=>/exit|stop|remove|review/i.test(s)))));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","mood":"two devices"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA3TtIi3nX3bCQyGYd1AWt\nyrtU1kNHzQhxPQCaWS+uK47/gz8imc1QJ/E6s0nLLobPFLiA2S9Rr6WFt6QjbP0a\noA8Vj0asaL6v+kkuE8uatWSjgsSl8rzNKmC0PJdlIBjWvKK5M+Y7s9zNSaz+AMJw\nEvgX7+ESwDujyrQT68kfQctCcQcxIkUUc5eCDcKNSMjF04dBq7Iun9riirlCwwHw\nDK0CjVZJxq+DswBluURErU67m8bQFJDhN6cixcwgvSFfhx590JOji92SCnqj7Drp\nMiujMea+qbAYtL2/d9WbhPcXuOuHN+jVagUmroj9tKlFGmxz4vahjvHEIhuHLLkg\nV5FP4guOZ92Ihd0Y1psdB+cf1exqNDLRHVlTmLZAjAi/7WkzdvSbkDH+rQi4whiL\ntm2vrjJxfgjeyUd/B3LsZDnHHypJeNs6kjiVjOxLyCdASQMXyjZbjvGd8rS+CXy5\nkb/eVfmzVEV7uMb3BaMX5JmJyXuvFWPQbeD65SVrI/DhfU5wOI4Xhz6i0KwZGxdQ\n6OgA+CcAYgS2c71dnks/XCKMjO22keNCgDBBbMF2/bfxm5tTWVAyrb9nFu1g41lw\nG9QsEqVk/TPhUYhaPep7ZyYZp7An+xISo5YhgoyRYhph7Xuvacs0N+IG2kDGquxo\nOBrLzGwHd8tmKOKuHRdrJJ0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
