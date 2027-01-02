@@ -117,7 +117,7 @@ export interface Ears {
   still: boolean;
 }
 
-/** One crosshair for all charts that show the same market. */
+/** One crosshair for all charts: its time on every one of them, its price on those of the same market. */
 export const shared = new Slot<{ from: object; market: MarketId; t: Time; price: Dec } | null>(null);
 
 /** The drawing that was copied by key: its name alone. */
@@ -449,9 +449,14 @@ export class Stage implements Drawn {
       this.remark();
     });
     follow(ears.hands.held, () => this.takeHeld());
+    let told: Time | null = null;
     this.ends.push(
       shared.watch(() => {
-        if (!this.pointer) this.lay('over');
+        const o = shared.read(),
+          // Up and down on another market is nothing to this one.
+          same = !!o && o.market !== market.id && o.t === told;
+        told = o?.t ?? null;
+        if (!this.pointer && !same) this.lay('over');
       }),
     );
     // It also speaks once at the start. The chart may stand by then: only if its size is another one is it drawn again (`measure`).
@@ -1042,8 +1047,8 @@ export class Stage implements Drawn {
       this.paintLive(now);
       // A pointer that rests: what stands beside it and above the chart goes with the price all the same.
       if (this.pointer || this.writes) this.over = true;
-      // Nobody points at the chart: the figures above it go with the last price too, not only the candle.
-      else if (!this.reading.read().chosen && this.shown.length) this.read(this.shown.length - 1, false);
+      // Nobody points at a chart: the figures above it go with the last price too, not only the candle.
+      else if (!this.reading.read().chosen && this.shown.length) this.read(this.told()?.place ?? this.shown.length - 1, false);
     }
     if (this.over) {
       this.over = false;
@@ -2382,9 +2387,10 @@ export class Stage implements Drawn {
       return;
     }
     if (!p) {
-      if (others && others.from !== this && others.market === this.market.id)
-        this.cross(c, this.xAt(others.t), this.yAt(toPixel(others.price)), null, others.price, false);
-      if (!this.reading.read().chosen) this.read(this.shown.length - 1, false);
+      const told = this.told();
+      if (told && others?.market === this.market.id) this.cross(c, told.x, this.yAt(toPixel(others.price)), null, others.price, false);
+      else if (told) this.dash(c, this.crisp(told.x), this.top - 12, this.crisp(told.x), this.foot);
+      if (!this.reading.read().chosen) this.read(told?.place ?? this.shown.length - 1, false);
       if (!this.drag) this.card.set(null);
       return;
     }
@@ -2469,7 +2475,12 @@ export class Stage implements Drawn {
       x = this.xOf(place),
       t = this.feed.list[place]?.t ?? 0;
     this.cross(c, p.x > this.xOf(this.shown.length - 1) + this.bar ? p.x : x, this.yAt(toPixel(price)), place, price);
-    shared.set({ from: this, market: this.market.id, t, price });
+    shared.set({
+      from: this,
+      market: this.market.id,
+      t: p.x > this.xOf(this.shown.length - 1) + this.bar ? this.timeOf(p.x) : t,
+      price,
+    });
     if (arrow) {
       const a = this.feed.list[arrow.i]?.t ?? 0,
         end = closes(a, this.setup.iv);
@@ -2501,6 +2512,19 @@ export class Stage implements Drawn {
   }
   private onDrawing(p: { x: number; y: number }): boolean {
     return !this.keys && this.visible.length > 0 && this.drawingAt(p.x, p.y) !== null;
+  }
+  /**
+   * Where the pointer of another chart stands on this one: at the candle that holds its moment, whatever that chart's interval. Ahead of the last candle
+   * there is only the time. Off the screen it is nothing: figures without their line would pass for the newest.
+   */
+  private told(): { x: number; place: number | null } | null {
+    const others = shared.read(),
+      last = this.shown.length - 1;
+    if (!others || others.from === this || last < 0) return null;
+    const exact = placeOf(this.feed.list, others.t, this.setup.iv),
+      at = exact > last ? exact : Math.floor(exact + 1e-6),
+      x = this.xOf(at);
+    return x > 0 && x < this.X ? { x, place: at <= last ? at : null } : null;
   }
   protected read(place: number, chosen: boolean): void {
     const was = this.reading.read(),
