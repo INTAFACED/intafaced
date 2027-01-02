@@ -1,5 +1,12 @@
-const mg=globalThis.mg, p=mg.page;
-await p.goto(new URL('/home',p.url()).href); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:/Answer|Give it back or decline/}).first().click(); await p.waitForTimeout(4000);
-await mg.snap('manager-answer');
-return [p.url().replace(/^https?:\/\/[^/]+/,'').replace(/work-[^#]*/,'work-…'), (await p.locator('main.rm').innerText()).slice(0,700), await p.locator('main.rm button:visible, main.rm input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.value||e.type).slice(0,60)))];
+const mg=globalThis.mg, p=mg.page, m=p.locator('main.rm');
+const b=m.getByRole('button',{name:/Tahan untuk refund/});
+await b.hover(); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(6000);
+await mg.snap('manager-gave');
+const out=[(await m.innerText()).slice(0,800)];
+const c=globalThis.c; await c.page.waitForTimeout(3000);
+await c.snap('cashier-after-refund');
+out.push((await c.page.locator('main.rm').innerText()).slice(0,700));
+const g=globalThis.g; await g.page.waitForTimeout(2000);
+await g.snap('guest-after-refund');
+out.push((await g.page.locator('main:visible').last().innerText()).slice(0,500));
+return out;
