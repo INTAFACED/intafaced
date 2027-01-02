@@ -1,0 +1,12 @@
+const p = await home('phone');
+const out = [];
+out.push(String(JSON.stringify(await p.long('BTC', 1000, { stop: 45000 }))).slice(0, 280));
+await p.snap('01-phone-long');
+const no = p.page.getByRole('button', { name: 'Not now' });
+if (await no.count()) await no.first().click().catch(() => {});
+out.push(String(JSON.stringify(await p.close('BTC', { half: true }))).slice(0, 280));
+await p.snap('02-phone-half');
+out.push(String(JSON.stringify(await p.close('BTC'))).slice(0, 280));
+await p.snap('03-phone-closed');
+out.push('book ' + JSON.stringify(await p.book()).slice(0, 200));
+return out.join('\n');
