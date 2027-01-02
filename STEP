@@ -1,2 +1,1 @@
-globalThis.longP = mm.t.long('BTC', 1200).then((r) => 'LONG ' + r, (e) => 'ERR ' + String(e.message).slice(0, 500)); print(await Promise.race([longP, q.waitForTimeout(50000).then(() => 'waiting')]));
-await figs('3-meta');
+const b = await txt(q); const i = b.search(/Agree to our fee|agree/i); print('AGREE ' + b.slice(Math.max(0, i - 300), i + 500)); print('BTN ' + (await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /agree|confirm|fee|yes/i.test(x)).join(' / ')); await mm.t.snap('agree');
