@@ -1,0 +1,5 @@
+const clean = s=>s.replace(/0x[0-9a-fA-F]{6,}/g,'0x…');
+await page.getByRole('button',{name:'Import from Hyperliquid'}).click(); await page.waitForTimeout(6000);
+print(clean(await kit.squash(page.locator('body'))).slice(0,900));
+print(clean(await kit.pressable(page)).slice(0,800));
+print(await t.snap('c1-import'));
