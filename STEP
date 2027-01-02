@@ -1,7 +1,3 @@
-const partner = await kit.straight();
-await partner.knows((await t.ctx.pages()) && kit.whoami || '').catch((e) => print(kit.why(e)));
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.settle();
-print(page.url());
-const shop = page.getByRole('button', { name: /shop/i });
-print(await shop.allInnerTexts());
-await t.snap('pay-room');
+await t.ask('pay a shop').catch((e) => print(kit.why(e)));
+print(page.url()); print((await kit.pressable(page)).slice(0, 1200));
+await t.snap('ask-pay-shop');
