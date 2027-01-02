@@ -26,7 +26,7 @@ const A = D + '/assets/', H = D + '/held/';
 const free = () => { if (fs.existsSync(H)) for (const f of fs.readdirSync(H)) fs.renameSync(H + f, A + f); };
 free(); fs.mkdirSync(H, { recursive: true });
 
-const who = await home('phone');
+const who = t;
 const pg = who.page, c = await pg.context().newCDPSession(pg); await c.send('Network.clearBrowserCache');
 await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(3000);
 for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
@@ -38,11 +38,11 @@ try {
   await pg.evaluate(() => { const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; }; });
   print('press: ' + String(await who.close('BTC', { half: true }).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 300));
   print('says: ' + around(await screen())); print('asked for: ' + [...new Set(late)].join(' ')); print('book: ' + await t.book());
-  await who.snap('phone-missing-says'); free();
+  await who.snap('rooms-missing-says'); free();
   await pg.getByRole('button', { name: /Load it and go on/ }).last().click(); await pg.waitForTimeout(9000);
-  print('back at ' + pg.url() + ': ' + around(await screen())); print('book: ' + await t.book()); await who.snap('phone-missing-back');
+  print('back at ' + pg.url() + ': ' + around(await screen())); print('book: ' + await t.book()); await who.snap('rooms-missing-back');
   await pg.getByRole('button', { name: /Review it again/ }).last().click(); await pg.waitForTimeout(3000);
-  print('review: ' + (await screen()).slice(-350)); print('book: ' + await t.book()); await who.snap('phone-missing-review');
+  print('review: ' + (await screen()).slice(-350)); print('book: ' + await t.book()); await who.snap('rooms-missing-review');
   await pg.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1500 }); await pg.waitForTimeout(4000);
-  print('sent, book: ' + await t.book()); await who.snap('phone-missing-sent');
+  print('sent, book: ' + await t.book()); await who.snap('rooms-missing-sent');
 } finally { free(); }
