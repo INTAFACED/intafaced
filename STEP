@@ -1,0 +1,12 @@
+const pg=t.page;
+await pg.keyboard.press('Escape');
+if(!(await pg.locator('.workArea .chart canvas').first().isVisible())) await pg.getByText('Desk',{exact:true}).first().click();
+await pg.waitForSelector('.workArea .chart canvas',{timeout:40000}); await pg.waitForTimeout(3000);
+const r={long:await t.long('BTC',1000,{stop:undefined})}; 
+await pg.waitForTimeout(3000);
+const c=pg.locator('.workArea .chart canvas[role=application]').first(); const b=await c.boundingBox();
+const sent=[]; pg.on('request',q=>{if(q.method()==='POST'&&/order|submit|protect/i.test(q.url()))sent.push(new URL(q.url()).pathname)});
+const marks=()=>pg.evaluate(()=>[...document.querySelectorAll('.workArea .chart button')].map(e=>e.getAttribute('aria-label')||e.textContent).filter(x=>/stop|entry|profit|order/i.test(x)).slice(0,8));
+r.marks=await marks();
+await t.snap('money-position');
+print(JSON.stringify({r,b},null,1));
