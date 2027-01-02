@@ -282,8 +282,6 @@ export function createPastDesk(
   prices();
 
   const sealed = new WeakMap<Reviewed, { readonly by: Plug; readonly from: number }>();
-  const begun = [...seen];
-  let whole = false;
   const plug: Plug = {
     mode: 'practice',
     get replayAt() {
@@ -291,11 +289,7 @@ export function createPastDesk(
     },
     who: fixed({ as: 'person', name: null, blocked: null }),
     markets: now(() => markets),
-    // The desk gives its small charts the most traded markets as soon as there are prices. With only the first one here, each showed that one.
-    quotes: now(() => {
-      whole ||= begun.every((id) => tape.settled(id));
-      return whole ? Object.fromEntries([...seen].flatMap((id) => (quoteOf(id) ? [[id, quoteOf(id)!] as const] : []))) : null;
-    }),
+    quotes: now(() => Object.fromEntries([...seen].flatMap((id) => (quoteOf(id) ? [[id, quoteOf(id)!] as const] : [])))),
     quote(id) {
       let one = quotes.get(id);
       if (!one) quotes.set(id, (one = now(() => quoteOf(id))));

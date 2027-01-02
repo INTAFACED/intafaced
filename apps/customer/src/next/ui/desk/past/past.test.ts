@@ -274,34 +274,6 @@ describe('the desk of a past moment', () => {
     expect(desk.free).toBe(false);
     expect(Number(desk.account.cash)).toBeLessThan(Number(START));
   });
-  it('hands the desk its prices together, so that no small chart shows the large one again', async () => {
-    // Catches: three charts of bitcoin, because the other markets came a moment later.
-    let eth: (rows: readonly PastCandle[]) => void = () => {};
-    const now = real([]),
-      both: Plug = {
-        ...now,
-        markets: known([btc, { ...btc, id: 'ETH-PERP', base: 'ETH', name: 'Ethereum' }]),
-        quotes: known({}),
-        quote: now.quote,
-        preview: now.preview,
-        watchlist: { ...known(['BTC-PERP', 'ETH-PERP']), set: () => {} },
-      },
-      pages = source(),
-      desk = createPastDesk(
-        both,
-        source({ page: (m, step, before) => (m === 'ETH-PERP' ? new Promise((r) => (eth = r)) : pages.page(m, step, before)) }),
-        'BTC-PERP',
-        '1h',
-        T0 + 30 * H,
-        () => NOW,
-      );
-    await soon();
-    expect(desk.plug.quote('BTC-PERP').read()).toMatchObject({ is: 'known' });
-    expect(desk.plug.quotes.read()).toMatchObject({ is: 'loading' });
-    eth((await pages.page('ETH-PERP', '1h', T0 + 100 * H)) ?? []);
-    await soon();
-    expect(Object.keys((desk.plug.quotes.read() as { value: object }).value)).toEqual(['BTC-PERP', 'ETH-PERP']);
-  });
   it('sends no review of a moment that is over', async () => {
     // Catches: a practice order at a price that has moved on.
     const desk = createPastDesk(real([]), source(), 'BTC-PERP', '1h', T0 + 30 * H, () => NOW);

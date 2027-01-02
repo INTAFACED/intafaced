@@ -15,7 +15,7 @@ import { HOW, matchOf, matching, scanPool, type Scan } from './scans';
 export function scanSample(p: Plug, { set }: Scan, limit = Infinity) {
   if (set.unsupported) return set.unsupported;
   if (p.borrowed || p.mode === 'watching') return 'Open your own desk to run a saved scan.';
-  if (p.replayAt !== undefined) return 'A recorded hour holds only its own market.';
+  if (p.replayAt !== undefined) return 'The scanner only knows the market of now.';
   const markets = current(p.markets),
     quotes = current(p.quotes);
   if (!markets || !quotes) return 'Waiting for current markets and prices.';

@@ -18,8 +18,11 @@ export default {
     'what if i had closed',
     'recorded trade',
     'demo trade',
+    'replay from a candle',
+    'bar replay',
+    'practise on the past',
   ],
-  about: ['Share a trade', 'Replay a trade', 'Ten recorded minutes'],
+  about: ['Share a trade', 'Replay a trade', 'Replay from a candle', 'Ten recorded minutes'],
   opens:
     'Send somebody a picture or a link of one trade. Or go back to your worst ten minutes, decide differently, and see what would have happened.',
   parts: [
@@ -57,6 +60,21 @@ export default {
       ],
     },
     {
+      title: 'Go back to any candle',
+      has: [
+        {
+          steps: [
+            'On the Desk, right-click a candle and choose **Replay from this candle**. Or press the clock above the chart, then **From a candle…**, and press the last candle you want to see.',
+            'The whole desk stands at that moment. What came next shows nowhere, also not in your indicators and drawings.',
+            'Press the single step for the next candle, or play them at the speed you choose.',
+            'Trade as always, with a stop and a target. Everything there says **Practice** and starts with $10,000 that aren’t yours.',
+            'Press **Back to now** when you have seen enough. A real trade that is open stays one press away the whole time.',
+          ],
+        },
+        'The exchange keeps fine candles only for a while: a few days of single minutes, months of hours. Where it has none, the chart says so.',
+      ],
+    },
+    {
       title: 'Without trades of your own',
       has: [
         'Ten minutes need a trade of yours that stayed open that long. Until then, press **Try a recorded session** there.',
@@ -72,6 +90,10 @@ export default {
             [
               'Its prices are an estimate.',
               'It assumes that the whole size fills at the best price. In a real market a large order gets a worse one. **What is estimated** lists the rest.',
+            ],
+            [
+              'Between two candles nobody knows the order.',
+              'If one candle touched both your stop and your target, a practice trade counts the stop.',
             ],
             ['One good ending proves nothing.', 'The same decision can lose the next time.'],
             ['A link can’t be taken back.', 'Whoever has it can open it.'],

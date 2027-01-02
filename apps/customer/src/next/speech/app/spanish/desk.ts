@@ -1298,7 +1298,7 @@ export default {
   'Met:': 'Cumple:',
   'Not met:': 'No cumple:',
   'Checked at {time} with the prices of then': 'Comprobado a las {time} con los precios de entonces',
-  'A recorded hour holds only its own market.': 'Una hora grabada solo contiene su propio mercado.',
+  'The scanner only knows the market of now.': 'El escáner solo conoce el mercado de ahora.',
   'Clear panel': 'Vaciar panel',
   'By name': 'Por nombre',
   'vs BTC {span}h': 'vs BTC {span}h',

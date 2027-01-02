@@ -306,11 +306,6 @@ export class Tape {
   ready(market: MarketId): boolean {
     return this.price(market) !== null;
   }
-  /** Its first answer is here, or the exchange lets us wait for it. */
-  settled(market: MarketId): boolean {
-    const one = this.strip(market, this.finest);
-    return one.rows.length > 0 || one.begins || one.late > 2;
-  }
   /** No candle has closed since: the moment has come up to now. */
   get over(): boolean {
     return closes(this.moment, this.finest) > this.clock();

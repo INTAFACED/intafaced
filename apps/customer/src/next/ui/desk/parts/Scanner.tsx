@@ -322,7 +322,7 @@ export function Scanner(props: BoxProps<ScannerChosen>) {
       <section className="panel scanner">
         <Head name="Scanner" />
         <div className="pending">
-          <span className="muted">A recorded hour holds only its own market.</span>
+          <span className="muted">The scanner only knows the market of now.</span>
         </div>
       </section>
     );
