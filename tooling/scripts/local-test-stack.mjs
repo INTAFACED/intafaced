@@ -5,6 +5,7 @@
  *   pnpm local:stack                      start (idempotent) and print a health table
  *   pnpm local:stack:stop                 stop only the processes this script started
  *   node tooling/scripts/local-test-stack.mjs status
+ *   node tooling/scripts/local-test-stack.mjs chain-missing   name every final payment that the chain no longer holds; only reads
  *   node tooling/scripts/local-test-stack.mjs age-addresses <email> <hours>
  *                                         move a TEST account's saved addresses back in time (the cooling-off wait)
  *
@@ -2639,7 +2640,10 @@ async function goOnWithKeptChain() {
 /** Before the rooms start: savings counts itself anew once it sees another chain, and then nobody could say any more what was lost. */
 async function sayMissing(secrets, { block }) {
   const dbMods = await loadDbModules();
-  if (!dbMods) return say('  chain: what the rooms count as final could not be compared with it (no database client)');
+  if (!dbMods) {
+    say('  chain: what the rooms count as final could not be compared with it (no database client)');
+    return 1;
+  }
   const open = new Map();
   const at = (database) => {
     if (!open.has(database))
@@ -2660,7 +2664,9 @@ async function sayMissing(secrets, { block }) {
     return there ? db.unsafe(sql, values) : null;
   };
   try {
-    for (const line of await missingOnChain({ block, read, ask: rpcCall })) say(line);
+    const lines = await missingOnChain({ block, read, ask: rpcCall });
+    for (const line of lines) say(line);
+    return lines.length;
   } finally {
     await Promise.all([...open.values()].map((sql) => sql.end({ timeout: 2 }).catch(() => {})));
   }
@@ -4951,7 +4957,9 @@ async function runCli() {
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
-  else if (cmd === 'customer-dist') cmdCustomerDist(rest);
+  else if (cmd === 'chain-missing') {
+    if ((await sayMissing(readJson(P.secrets), { block: -1 })) === 0) say('  chain: it holds all that the rooms count as final');
+  } else if (cmd === 'customer-dist') cmdCustomerDist(rest);
   else if (cmd === 'overrides') process.stdout.write(`${JSON.stringify(offOverridden())}\n`);
   else if (cmd === 'status') {
     const ok = await healthTable();
@@ -4960,7 +4968,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | age-addresses | expire-email-confirmations | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | chain-missing | age-addresses | expire-email-confirmations | plan | restart | customer-dist`,
       2,
     );
 }
