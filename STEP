@@ -1,12 +1,12 @@
-await m2.close().catch(()=>{});
-const pp = ph.page;
-await pp.goto(new URL('/uc/account', pp.url()).href); await pp.waitForTimeout(6000);
+const pp = ph.page; const APPU = 'https://app.local-test.invalid';
+await pp.goto(APPU+'/uc/account'); await pp.waitForTimeout(8000);
 for (let i=0;i<3;i++) { const s = await pp.locator('body').innerText(); if (/Cerrar sesión|Idioma/.test(s)) break; await pp.getByRole('button', { name: /^(Bahasa|Language)/ }).first().click({timeout:8000}).catch(()=>{}); await pp.waitForTimeout(3000); }
-const out=[];
+const es = /Cerrar sesión|Idioma/.test(await pp.locator('body').innerText());
+const out=[es];
 const read = async (tag) => { await ph.snap(tag); const txt = await pp.locator('body').innerText(); return [...new Set(txt.split(/\n|\t/).map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300&&!/^Pay a whole list|^0G, /.test(x)))].slice(0,8); };
 for (const [i,p] of ['/follow','/replay','/lab','/my/pay','/my/card','/my/savings','/my/borrow','/my/get-paid','/my/till','/my/limits','/my/shop','/my/group','/my/ai','/money/activity'].entries()) {
-  await pp.goto(new URL(p, pp.url()).href); await pp.waitForTimeout(5500); out.push([p, pp.url().replace(/^https:\/\/[^/]+/,''), await read('esm-r-'+i)]);
+  await pp.goto(APPU+p); await pp.waitForTimeout(5500); out.push([p, await read('esm-r-'+i)]);
 }
-await pp.goto(new URL('/money', pp.url()).href); await pp.waitForTimeout(6000);
-await pp.getByText(/^Págate a ti/).first().click({timeout:8000}).then(async()=>{ await pp.waitForTimeout(4000); out.push(['pay yourself', await read('esm-payday')]); }).catch(e=>out.push(['pay yourself','ERR']));
+await pp.goto(APPU+'/money'); await pp.waitForTimeout(6000);
+await pp.getByText(/Págate a ti|Lo que tus ganancias/).first().click({timeout:8000}).then(async()=>{ await pp.waitForTimeout(4000); out.push(['pay yourself', await read('esm-payday')]); }).catch(e=>out.push(['pay yourself','ERR '+e.message.slice(0,80)]));
 return out;
