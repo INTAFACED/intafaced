@@ -1,13 +1,14 @@
-const W = globalThis.W;
-await Promise.all([[W.mac, 'MAC'], [W.ph, 'PHONE']].map(async ([p, n]) => { try {
-  if (n === 'MAC') { const b = await p.getByText('24h volume').first().boundingBox(); await p.mouse.move(b.x, b.y + 5); await p.mouse.down(); await p.mouse.move(b.x + 300, b.y + 120, { steps: 6 }); await p.mouse.up(); print('MAC drag over words selects:', JSON.stringify(await p.evaluate(() => String(getSelection()).slice(0, 120)))); await p.snap('05-drag'); await p.evaluate(() => getSelection().empty()); }
-  await W.next(p, n, /^Review/); await kit.wait(2500); await p.snap('05-review');
-  print(n, await kit.pressable(p)); print(n, (await p.getByRole('dialog').last().innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1200));
-  for (let i = 0; i < 3; i++) { const ask = p.getByRole('button', { name: /^(Allow|Agree)/ }).last(); if (!(await ask.isVisible())) break; await W.next(p, n, /^(Allow|Agree)/); await kit.wait(5000); }
-  const hold = p.getByRole('button', { name: /^Hold to/ }).last(); await hold.waitFor({ timeout: 20000 }); await p.snap('06-hold');
-  const b = await hold.boundingBox(); print(n, 'hold', await hold.innerText(), b, await hold.evaluate((e) => getComputedStyle(e).webkitUserSelect));
-  const x = b.x + b.width / 2, y = b.y + b.height / 2;
-  if (n === 'MAC') { await p.mouse.move(x, y); await p.mouse.down(); await kit.wait(1500); await p.mouse.up(); }
-  else { await hold.dispatchEvent('pointerdown', { pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y }); await kit.wait(1500); await hold.dispatchEvent('pointerup', { pointerId: 5, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y }).catch(() => {}); }
-  await kit.wait(6000); await p.snap('07-sent'); print(n, (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 900)); print(p.log.splice(0).join('\n'));
-} catch (e) { await p.snap('05-error').catch(() => {}); print(n, 'ERROR', kit.why(e), await kit.pressable(p).catch(() => '')); } }));
+const W = globalThis.W, p = W.mac;
+p.on('pageerror', (e) => p.log.push('STACK ' + String(e.stack).slice(0, 900)));
+await Promise.all([ (async () => {
+  await p.keyboard.press('Escape'); await kit.wait(600); await p.goto('/home'); await kit.wait(5000); await p.snap('08-home');
+  await p.getByRole('button', { name: /^Bitcoin|^B?itcoinBTC/ }).first().click(); 
+  for (const ms of [300, 1200, 4000]) { await kit.wait(ms); await p.screenshot({ path: kit.here.out + '/wk-mac-09-stage-' + ms + '.jpg', type: 'jpeg', quality: 75 }); }
+  const st = await p.evaluate(() => { const at = document.elementsFromPoint(1000, 500); return at.map((e) => { const s = getComputedStyle(e); return [e.tagName, String(e.className?.baseVal ?? e.className).slice(0, 50), 'op ' + s.opacity, 'bg ' + s.backgroundColor, 'bd ' + (s.backdropFilter || s.webkitBackdropFilter), 'f ' + s.filter, s.visibility, 'mask ' + (s.maskImage ?? '').slice(0, 40)].join(' ; '); }).join('\n'); });
+  print(st);
+  print('home', await p.evaluate(() => { const e = [...document.querySelectorAll('*')].find((x) => x.childElementCount === 0 && /^I.m new$/.test(x.textContent.trim())); const out = []; for (let n = e; n && n !== document.documentElement; n = n.parentElement) { const s = getComputedStyle(n); out.push([n.tagName, String(n.className).slice(0, 50), 'op ' + s.opacity, 'f ' + s.filter, s.visibility, n.getAttributeNames().filter((a) => !/^(class|style)$/.test(a)).join(',')].join(' ; ')); } return out.join('\n'); }));
+  print(p.log.splice(0).join('\n'));
+})(), (async () => {
+  await t.page.setViewportSize({ width: 1710, height: 980 }); await t.go('/home'); await t.page.getByRole('button', { name: /^Bitcoin/ }).first().click(); await kit.wait(3500); await t.snap('chromium-stage');
+  print('CHROMIUM', await t.page.evaluate(() => document.elementsFromPoint(1000, 500).map((e) => { const s = getComputedStyle(e); return [e.tagName, String(e.className?.baseVal ?? e.className).slice(0, 50), 'op ' + s.opacity, 'bg ' + s.backgroundColor, 'bd ' + s.backdropFilter, 'f ' + s.filter].join(' ; '); }).join('\n')));
+})() ]);
