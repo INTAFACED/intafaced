@@ -1,6 +1,3 @@
-await page.getByRole('button', { name: /^(Bahasa|Idioma|Language)/ }).first().click(); await page.waitForTimeout(2000);
-const press = (await kit.pressable(page)).slice(-500);
-await page.getByRole('button', { name: 'Español', exact: true }).click().catch(async()=>page.getByText('Español', {exact:true}).first().click());
-await page.waitForTimeout(8000);
-await t.snap('es-00-account');
-return { press, text: (await page.locator('body').innerText()).slice(0,2500) };
+await page.getByRole('button', { name: /^Language/ }).click(); await page.waitForTimeout(2500);
+await t.snap('es-00-pick');
+return { press: (await kit.pressable(page)).slice(-600), dlg: (await page.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,300) };
