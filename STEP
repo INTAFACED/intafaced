@@ -1,5 +1,4 @@
-const box=page.locator('.field').filter({hasText:'Cerrar'}).first().locator('input').first();
-await box.fill('4.12',{timeout:6000}); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Revisar · cerrar/}).click({timeout:8000}); await page.waitForTimeout(2000); await t.snap('s-halfreview');
-await page.getByRole('button',{name:/^(Confirmar|Cerrar 4)/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
-print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('s-half');
+await page.getByRole('button',{name:/^Listo/}).click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Cerrar todo'}).click({timeout:6000}).catch(e=>print('all', e.message.slice(0,60))); await page.waitForTimeout(2000); await t.snap('s-closereview');
+await page.getByRole('button',{name:/^(Confirmar|Cerrar 1|Cerrar todas)/}).first().click({timeout:8000}).catch(async e=>print((await kit.pressable(page)).slice(0,300))); await page.waitForTimeout(7000);
+print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('s-closed');
