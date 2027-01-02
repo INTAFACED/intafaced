@@ -37,7 +37,7 @@ async function says(t, amount) {
   const paid = t === friend ? friendPaid : paidToday;
   const text = await t.page.evaluate(() => document.body.innerText);
   const now = /You can spend(?: now)?\s+(\$[\d,.]+\d)/.exec(text)?.[1];
-  const there = /(\$[\d,.]+\d) is there in all/.exec(text)?.[1] ?? now;
+  const there = /Total (\$[\d,.]+\d)\. /.exec(text)?.[1] ?? now;
   return (
     (there === dollars(amount) && now === dollars(goes(amount, paid))) ||
     `it says ${now} now, of ${there}, and it should be ${dollars(amount)}`
