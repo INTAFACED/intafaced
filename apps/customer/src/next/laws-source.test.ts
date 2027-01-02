@@ -3074,7 +3074,6 @@ live/moves/sending/hands-in.ts
 live/moves/sending/index.ts
   .amount → amount
   .byUs → value
-  .decimals → decimals ×3
   .fee → fee ×2
   .flying → to
   .frozen → value
