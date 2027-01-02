@@ -1,1 +1,10 @@
-return me.watch('03', 5000, () => me.page.mouse.click(90, 352));
+me.watch = async (name, ms, act) => {
+  const s = Date.now(); const log = []; let seen = new Set();
+  const txt = () => Promise.race([me.page.evaluate(() => (document.body?.innerText || '').split('\n').map((x) => x.trim()).filter(Boolean)).catch(() => []), new Promise((r) => setTimeout(() => r(['<busy>']), 1500))]);
+  for (const l of await txt()) seen.add(l);
+  const s2 = Date.now(); await act(); log.push('pressed ' + (Date.now() - s2));
+  while (Date.now() - s2 < ms) { const fresh = (await txt()).filter((l) => !seen.has(l)); fresh.forEach((l) => seen.add(l)); if (fresh.length) log.push((Date.now() - s2) + ': ' + fresh.filter((l) => /[A-Za-z]/.test(l)).join(' | ').slice(0, 700)); await new Promise((r) => setTimeout(r, 150)); }
+  await me.snap(name);
+  return log.join('\n');
+};
+return me.watch('04', 4000, () => me.page.getByRole('button', { name: 'Buy', exact: true }).last().click({ timeout: 8000 }));
