@@ -8,7 +8,7 @@ import type { IDENTITY_SECURITY_LOG } from '@intafaced/contracts/identity-securi
 import type { Device, Devices, Happened, Reach, Security, SignInLock, WayIn } from '../../plug/person';
 import { has, type Answer } from '../store';
 import type { Reads } from './reads';
-import { time } from './standing';
+import { canUnfreeze, time } from './standing';
 
 type Of<K extends keyof Reads> = Reads[K]['now'] extends { read(): Answer<infer V> } ? V : never;
 export type Facts = { [K in keyof Reads]: Of<K> };
@@ -86,6 +86,7 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>, lock: SignInLock)
     });
   return {
     ways,
+    canUnfreeze: canUnfreeze(f.factors),
     recoveryCodesLeft: f.totp.enabled ? f.totp.recoveryCodesLeft : null,
     mailWord: null,
     asksForPasskey: f.passkeys.secondStep && keys > 0,

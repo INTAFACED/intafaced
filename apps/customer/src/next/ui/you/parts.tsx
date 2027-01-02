@@ -628,7 +628,13 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
             <Mark of="cold" />
             <span>
               Freeze everything
-              <small>Signs out every device and blocks new activity until you unfreeze</small>
+              <small>
+                {!s
+                  ? 'Signs out every device and blocks new activity'
+                  : s.canUnfreeze
+                    ? 'Signs out every device and blocks new activity until you unfreeze'
+                    : 'Signs out every device and blocks new activity. Only Support can unfreeze it'}
+              </small>
             </span>
           </button>
         )}
