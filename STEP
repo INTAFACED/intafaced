@@ -1,8 +1,4 @@
-for (const size of ['phone','laptop']) {
- const n = await kit.openTester({ size, shotName:(x)=>`m-es-${size}-${x}.webp` });
- await n.ctx.addInitScript(()=>{ Object.defineProperty(navigator,'languages',{get:()=>['es-ES','es']}); Object.defineProperty(navigator,'language',{get:()=>'es-ES'}); });
- await n.page.goto(kit.PUBLIC+'/register'); await n.page.waitForTimeout(6000);
- await n.snap('door'); print(size, await kit.squash(n.page.locator('body')));
- await n.page.goto(kit.PUBLIC+'/login'); await n.page.waitForTimeout(4000); await n.snap('login'); print(size, await kit.squash(n.page.locator('body')));
- await n.ctx.close();
-}
+t = await open('phone'); page = t.page;
+await page.goto(kit.PUBLIC+'/home'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
+print((await kit.pressable(page)).slice(0,900));
