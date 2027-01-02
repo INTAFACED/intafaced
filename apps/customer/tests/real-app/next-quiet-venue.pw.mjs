@@ -52,7 +52,8 @@ const stopGone = (owner, privateKey) => [
     await venueAt('/test/switches', { cancelsPerAction: 20 });
     await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'cancel_orders', orders });
     await venueAt('/test/switches', { cancelsPerAction: null });
-    expect(await stops()).toEqual([]);
+    // Like a real one, it can still list a cancelled order at the next look.
+    await expect.poll(stops, wait).toEqual([]);
   },
 ];
 const HIGHER = '59000';
