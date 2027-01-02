@@ -354,6 +354,9 @@ const TWAP_PIECES = {
 /** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
 const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
 
+/** How one order is asked for: by our own name for it, or by the exchange's number. */
+export const orderAsked = (user: string, name: string) => ({ type: 'orderStatus', user, oid: numberOfOrder(name) ?? name.toLowerCase() });
+
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
   private readonly madeHistories = new Map<string, MadeOrderHistory>();
@@ -1760,13 +1763,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
-    const answer = obj(
-      await this.info(
-        { type: 'orderStatus', user: this.user(account), oid: numberOfOrder(cloid) ?? cloid.toLowerCase() },
-        { fresh: opts.fresh === true },
-      ),
-      'orderStatus',
-    );
+    const answer = obj(await this.info(orderAsked(this.user(account), cloid), { fresh: opts.fresh === true }), 'orderStatus');
     if (answer.status === 'unknownOid') return this.asOf(null);
     const wrapped = obj(answer.order, 'orderStatus.order');
     const venueStatus = str(wrapped.status, 'order status');

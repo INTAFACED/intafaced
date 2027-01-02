@@ -35,6 +35,8 @@ const LIGHT_AGAIN_MS = [15_000, 150_000] as const;
 const ORDERS_AGAIN_MS = [60_000, 1_200_000] as const;
 /** What somebody did. Every change of it is also one of their money, their orders or a trade, which are looked at sooner. */
 const PAST_AGAIN_MS = [600_000, 10_800_000] as const;
+/** What was worked out from our own orders is compared with the exchange at least this often. */
+const CARRIED_MS = 300_000;
 /** From this share of the minute on it gets later, and at the other it is as late as it gets. */
 const ROOM = [0.3, 0.8] as const;
 
@@ -53,6 +55,8 @@ const FUNDING = 'userFunding';
 /** Orders over time and their pieces. Somebody who never had one gets none by trading or by any other order. */
 export const OVER_TIME_READS: ReadonlySet<string> = new Set(['userTwapSliceFillsByTime', 'twapHistory']);
 const STATE = 'clearinghouseState';
+/** What an order that trades nothing leaves as it was, and the list of what waits, which then is known too. */
+export const CARRIED_READS: ReadonlySet<string> = new Set([ORDERS, 'userFillsByTime', 'userNonFundingLedgerUpdates', ...OVER_TIME_READS]);
 /** Answers that only a trade, an order or money that moves can change. */
 const STANDS = new Set([
   ...MONEY_READS,
@@ -71,6 +75,8 @@ interface Answer {
   /** Something that happened up to this moment is in it. An answer that was asked for can come from a server that is behind. */
   readonly knowsMs: number;
   readonly isNone: boolean;
+  /** Not read since an order of ours, but worked out from what the exchange said about that order. */
+  readonly isCarried?: boolean;
 }
 /** One list of markets of an account: the main one or a perp DEX. */
 interface Known {
@@ -93,6 +99,8 @@ interface Person {
   overTimeMs: number;
   /** When we last sent something for them. */
   sentMs: number;
+  /** When we last heard of a trade of theirs. */
+  heardMs: number;
   usedMs: number;
 }
 interface Followed {
@@ -148,6 +156,26 @@ export class StandingAnswers {
     if (counts && !isSame && !isPaid) person.movedMs = askedMs;
   }
 
+  /**
+   * This answer, which stood at `fromMs`, outlived an order of ours since then, because that one traded nothing. `text` is what it says now. False
+   * if a trade was heard of meanwhile: then it has to be read.
+   */
+  carry(answer: { readonly key: string; readonly user: string; readonly text: string; readonly fromMs: number }): boolean {
+    const { key, user, text, fromMs } = answer;
+    const person = this.people.get(user);
+    const last = person?.answers.get(key);
+    if (person === undefined || last === undefined || person.heardMs >= fromMs) return false;
+    const knowsMs = Math.max(person.movedMs, this.now());
+    if (last.type === ORDERS) {
+      const said = saidBy(ORDERS, text);
+      if (said === null) return false;
+      person.known.set(`${ORDERS}:${listOf(key)}`, { ...said, askedMs: this.now(), knowsMs, sameSinceMs: this.now() });
+      for (const coin of said.coins) this.follow(coin);
+    }
+    person.answers.set(key, { ...last, knowsMs, isNone: text === '[]', isCarried: true });
+    return true;
+  }
+
   /** We sent something for this account: what was asked for before it, or right after it, no longer stands. */
   sent(user: string, { isOverTime }: { readonly isOverTime: boolean }): void {
     const person = this.people.get(user);
@@ -163,7 +191,14 @@ export class StandingAnswers {
 
   private traded(user: string, atMs: number): void {
     const person = this.people.get(user);
-    if (person !== undefined) this.moved(person, atMs, atMs - person.sentMs >= OURS_MS);
+    if (person === undefined) return;
+    person.heardMs = this.now();
+    this.moved(person, atMs, atMs - person.sentMs >= OURS_MS);
+    // It may be from just before an order of ours, so what was worked out from that order doesn't know of it.
+    person.movedMs = Math.max(
+      person.movedMs,
+      1 + Math.max(0, ...[...person.answers.values()].map((one) => (one.isCarried ? one.knowsMs : 0))),
+    );
   }
 
   /**
@@ -180,7 +215,8 @@ export class StandingAnswers {
       const sincePaidMs = answer.askedMs - hourOf(now);
       return sincePaidMs >= SURELY_PAID_MS || (sincePaidMs >= PAID_MS && now - answer.askedMs < SURELY_PAID_MS) ? now : null;
     }
-    if (now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (now - answer.askedMs >= Math.min(this.againMs(answer.type), answer.isCarried && answer.type === ORDERS ? CARRIED_MS : Infinity))
+      return null;
     if (answer.isNone && OVER_TIME_READS.has(answer.type)) return answer.knowsMs < person.overTimeMs ? null : now;
     if (answer.knowsMs < person.movedMs) return null;
     let untilMs = now;
@@ -225,7 +261,15 @@ export class StandingAnswers {
     const known = this.people.get(user);
     if (known !== undefined) return known;
     this.tidy();
-    const person: Person = { answers: new Map(), known: new Map(), movedMs: 0, overTimeMs: 0, sentMs: 0, usedMs: this.now() };
+    const person: Person = {
+      answers: new Map(),
+      known: new Map(),
+      movedMs: 0,
+      overTimeMs: 0,
+      sentMs: 0,
+      heardMs: Number.NEGATIVE_INFINITY,
+      usedMs: this.now(),
+    };
     this.people.set(user, person);
     return person;
   }
@@ -258,7 +302,8 @@ export class StandingAnswers {
   }
 }
 
-const listOf = (key: string): string => {
+/** The perp DEX whose list this read asks for: '' is the main one. */
+export const listOf = (key: string): string => {
   const body: unknown = JSON.parse(key);
   return isObj(body) && typeof body.dex === 'string' ? body.dex : '';
 };
@@ -270,7 +315,7 @@ function saidBy(type: string, text: string): Pick<Known, 'figures' | 'coins' | '
     if (!Array.isArray(said)) return null;
     const rows = said.filter(isObj);
     const coins = [...new Set(rows.flatMap(({ coin }) => (typeof coin === 'string' ? [coin] : [])))];
-    return { figures: JSON.stringify(rows.map(({ oid, sz }) => [oid, sz])), coins, held: null };
+    return { figures: JSON.stringify(rows.map(({ oid, sz }) => `${String(oid)} ${String(sz)}`).sort()), coins, held: null };
   }
   if (!isObj(said)) return null;
   if (type !== STATE) return { figures: JSON.stringify(said.balances ?? null), coins: [], held: null };

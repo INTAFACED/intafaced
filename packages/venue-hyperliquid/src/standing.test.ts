@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import type { FetchLike, Json } from './core.js';
 import type { MarketStreamSocket } from './market-stream.js';
+import { waitingRow, type QuietPress } from './own-press.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 class Probe extends HyperliquidTestnetUserVenue {
@@ -10,6 +11,13 @@ class Probe extends HyperliquidTestnetUserVenue {
   }
   sends(action: string) {
     this.forgetReads([ME], action);
+  }
+  /** An order of ours is sent and answered: it traded nothing. `meanwhile` happens before the answer. */
+  quiet(press: QuietPress, meanwhile = () => {}) {
+    const before = this.standsNow(ME);
+    meanwhile();
+    this.sends('order');
+    this.afterQuietPress(before, press);
   }
 }
 
@@ -271,5 +279,76 @@ describe('an account that nothing happens to', () => {
       expect(await s.look(STATE)).toEqual(['clearinghouseState']);
       await s.pass(2_000);
     }
+  });
+});
+
+describe('an order of ours that traded nothing', () => {
+  const STOP = { coin: 'ETH', side: 'A', limitPx: '1800', sz: '1', origSz: '1', oid: 8, cloid: '0xb', isTrigger: true, children: [] };
+  /** The answer, and what was asked of the exchange for it. */
+  const list = async (s: ReturnType<typeof setup>) => {
+    const asked = await s.look(ORDERS, FILLS);
+    return { oids: (await s.venue.read(ORDERS)) as Json, asked };
+  };
+
+  // Catches: everybody who sets a stop or takes an order back paying 40 points for two lists, so that twenty people fill the minute.
+  it('stands in the list of what waits, or is gone from it, and nothing is asked for again', async () => {
+    const s = setup();
+    await s.settle();
+    s.venue.quiet({ added: STOP });
+    expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: [] });
+    await s.look(STATE);
+    await s.pass(16_000);
+    await s.look(STATE);
+    expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: [] });
+    s.venue.quiet({ gone: ['7'] });
+    expect(await list(s)).toEqual({ oids: [STOP], asked: [] });
+    await s.pass(3_000);
+    await s.look(STATE);
+    s.venue.quiet({ gone: ['0xb'] });
+    expect(await list(s)).toEqual({ oids: [], asked: [] });
+  });
+
+  // Catches: a stop that went off at the same moment and is shown as waiting, and two orders at once of which the list knows one.
+  it.each([
+    ['a trade was heard of before the answer', (s: ReturnType<typeof setup>) => s.venue.quiet({ added: STOP }, () => s.trade(OTHER, ME))],
+    ['a trade is heard of after it', (s: ReturnType<typeof setup>) => (s.venue.quiet({ added: STOP }), s.trade(OTHER, ME))],
+    ['another was sent meanwhile', (s: ReturnType<typeof setup>) => s.venue.quiet({ added: STOP }, () => s.venue.sends('order'))],
+    [
+      'the one taken back belongs to others',
+      (s: ReturnType<typeof setup>) => {
+        s.venue.quiet({ gone: ['7', '9'] });
+      },
+    ],
+  ])('proves nothing where %s: the list is read', async (_, happens) => {
+    const s = setup();
+    await s.settle();
+    happens(s);
+    await s.pass(16_000);
+    expect((await s.look(ORDERS, FILLS))[0]).toBe('frontendOpenOrders');
+  });
+
+  // Catches: a list that was only ever worked out, and is never compared with the exchange in a busy minute.
+  it('is compared with what the exchange says within five minutes', async () => {
+    const s = setup();
+    await s.settle();
+    s.venue.quiet({ added: STOP });
+    const asked: string[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      await s.pass(16_000);
+      asked.push(...(await s.look(STATE, ORDERS)));
+    }
+    expect(asked).toContain('frontendOpenOrders');
+  });
+
+  // Catches: an order that traded in part, or a stop that waits for its entry, taken for one that waits alone.
+  it.each([
+    ['one that waits whole', {}, 'open', true],
+    ['one that traded in part', { sz: '0.4' }, 'open', false],
+    ['one with stops of its own', { children: [STOP] }, 'open', false],
+    ['one for a whole position', { isPositionTpsl: true }, 'open', false],
+    ['one that is done', {}, 'filled', false],
+  ])('is %s', (_, more, status, waits) => {
+    const order = { ...STOP, ...more };
+    expect(waitingRow({ status: 'order', order: { order, status } })).toEqual(waits ? order : null);
   });
 });

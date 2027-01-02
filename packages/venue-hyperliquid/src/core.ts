@@ -13,7 +13,7 @@ import {
   type UserVenueFeeTerms,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
-import { AccountFeed, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
+import { AccountFeed, isObj, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
 import { AccountSeats } from './account-seats.js';
 import { carriesAnOrder, WeightBudget, type Place, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
@@ -24,7 +24,8 @@ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket }
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
-import { MONEY_READS, OVER_TIME_READS, StandingAnswers } from './standing.js';
+import { afterQuietPress, holdsAny, type QuietPress } from './own-press.js';
+import { CARRIED_READS, listOf, MONEY_READS, OVER_TIME_READS, StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -176,6 +177,20 @@ function askedWeight(body: Record<string, Json>): number {
   if (stepMs === undefined || typeof startTime !== 'number' || typeof endTime !== 'number' || endTime < startTime) return baseWeight(type);
   const bars = Math.min(CANDLES_PER_SNAPSHOT, Math.ceil((endTime - startTime + 1) / stepMs));
   return baseWeight(type) + Math.floor(bars / 60);
+}
+interface Kept {
+  readonly text: string;
+  readonly atMs: number;
+  readonly askedMs: number;
+  readonly user: string | null;
+  readonly type: string;
+}
+/** What was known to be true of an account at a moment. */
+export interface StandsNow {
+  readonly user: string;
+  readonly atMs: number;
+  readonly epoch: number;
+  readonly answers: ReadonlyMap<string, Kept>;
 }
 export interface VenueWeightMinute {
   readonly minute: string;
@@ -367,7 +382,7 @@ export abstract class HyperliquidCore {
   private marks: Map<string, string> | null = null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
-  private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
+  private readonly kept = new Map<string, Kept>();
   /** By account and list, without its beginning: the earliest one that was asked for lately and is short enough to share. */
   private readonly longest = new Map<string, { readonly startTime: number; wantedMs: number }>();
   private readonly reading = new Map<
@@ -744,6 +759,43 @@ export abstract class HyperliquidCore {
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
+  }
+
+  /** The last answer to this read, if one is kept. */
+  protected lastSaid(body: Record<string, Json>): Json | undefined {
+    const last = this.kept.get(JSON.stringify(body));
+    return last === undefined ? undefined : parseJson(last.text);
+  }
+
+  /** What stands about an account just before something is sent for it. */
+  protected standsNow(user: string): StandsNow {
+    const { standing } = this;
+    const answers = [...this.kept].filter(
+      ([key, one]) => one.user === user && CARRIED_READS.has(one.type) && (standing?.trueUntil(key, user) ?? null) !== null,
+    );
+    return { user, atMs: this.clock().getTime(), epoch: this.epochOf(user, 'userFillsByTime'), answers: new Map(answers) };
+  }
+
+  /** The order that was sent since traded nothing. So what stood before it stands on, and the list of what waits is the same but for that order. */
+  protected afterQuietPress({ user, atMs, epoch, answers }: StandsNow, press: QuietPress): void {
+    if (this.standing === null || this.epochOf(user, 'userFillsByTime') !== epoch + 1) return;
+    const coin = 'added' in press && isObj(press.added) ? String(press.added.coin) : null;
+    // A perp DEX's markets carry its name, as in `xyz:TSLA`.
+    const dex = coin === null ? null : coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '';
+    for (const [key, one] of answers) {
+      const now = this.kept.get(key);
+      if (now !== undefined && now.askedMs !== one.askedMs) continue;
+      let { text } = one;
+      if (one.type === 'frontendOpenOrders') {
+        const rows = parseJson(one.text);
+        const isHere = dex === null ? 'gone' in press && holdsAny(rows, press.gone) : dex === listOf(key);
+        const patched = isHere ? afterQuietPress(rows, press) : rows;
+        if (patched === null) continue;
+        text = JSON.stringify(patched);
+      }
+      if (this.standing.carry({ key, user, text, fromMs: atMs }))
+        this.kept.set(key, { ...one, text, atMs: this.clock().getTime(), askedMs: atMs });
+    }
   }
 
   private forgetOutdated({ user, outdated }: AccountMove): void {
