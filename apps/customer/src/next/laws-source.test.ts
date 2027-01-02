@@ -2528,6 +2528,7 @@ live/money/then.ts
   .note → value ×3
   .one → value.whole | value
   .open → value
+  .paid → moved
   .passages → value
   .past → value
   .size → size
@@ -2561,7 +2562,7 @@ live/money/then.ts
   =gap → value
   =gross → value
   =grown → value.grown | value
-  =held → value
+  =held → moved | value
   =here → onItsWay
   =hidden → value
   =hiddenIn → amount
@@ -2588,9 +2589,9 @@ live/money/then.ts
   =older → moved
   =open → each | add#1:traded | value
   =openIn → size | markPrice
-  =paid → moved ×2
+  =paid → moved
   =passed → moved
-  =pastFor → value | moved
+  =pastFor → value
   =pnlOf → value
   =priceOf → price
   =priceThen → asset ×2 | at ×2
@@ -15904,7 +15905,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 135 | 41
+live/money/then.ts → 135 | 43
 live/money/together-sums.ts → 43 | 12
 live/money/together.ts → 17 | 7
 live/money/unlisted.ts → 13 | 1
