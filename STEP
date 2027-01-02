@@ -1,4 +1,4 @@
 const p = await home('phone');
-await p.page.waitForTimeout(6000);
-print(await kit.pressable(p.page));
-print(await p.snap('n16-phone'));
+await p.page.getByRole('button', {name:/^SOL1× Long/}).first().tap(); await p.page.waitForTimeout(6000);
+print((await kit.squash(p.page.locator('body'))).match(/.{100}Jobs.{60}/g));
+print(await p.snap('n17-coin'));
