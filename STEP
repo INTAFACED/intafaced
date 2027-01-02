@@ -1,5 +1,4 @@
 const p = await open('phone');
-await p.page.getByRole('button', {name:'Allow trading'}).click(); await p.page.waitForTimeout(12000);
-await p.snap('sell-phone-2b');
-print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,60)+(e.disabled?' (off)':'')))).join(' | ').slice(-400));
+await p.page.getByRole('button', {name:'Review', exact:true}).last().click(); await p.page.waitForTimeout(5000);
+await p.snap('sell-phone-3');
 const x = await p.page.locator('body').innerText(); print(x.slice(-900));
