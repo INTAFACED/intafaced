@@ -340,7 +340,7 @@ it('says where the rest of a payment comes from, and nothing of it where the wal
   const to = '0x' + '1'.repeat(40),
     way = { asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], fee: '0' };
   Object.assign(own, {
-    more: {},
+    more: { rooms: cell(known([])), holds: cell(known([])) },
     spend: { now: cell(known({ now: '500', parts: [{ pocket: 'savings', amount: '400' }] })), savesOn: () => 8453 },
     money: {
       trades: cell(known([])),
