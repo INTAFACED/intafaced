@@ -1,7 +1,6 @@
 const p = globalThis.p, pg = p.page;
-await pg.goto(new URL('/', pg.url()).href); await pg.waitForTimeout(3000);
-try { await p.ask('long btc $500 stop 46000 tp 52000'); } catch(e) { return 'ask: '+e.message.slice(0,300)+' || '+(await kit.pressable(pg)).toString().slice(0,600); }
-await pg.waitForTimeout(2500);
-await p.snap('ph-search');
+const box = pg.getByRole('combobox').first();
+await box.fill('btc'); await pg.waitForTimeout(1500);
+await p.snap('ph-search-btc');
 const txt = await pg.locator('body').innerText();
-return txt.slice(-1800);
+return (txt.match(/BTC[^\n]*order[^\n]*/g)||[]).join(' | ') || txt.slice(-900);
