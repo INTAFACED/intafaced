@@ -1,7 +1,4 @@
 const l = await open('laptop');
-await l.page.getByRole('button', {name:/Partly our idea/}).click(); await l.page.waitForTimeout(6000);
-const r = l.page.getByRole('button', {name:'Run backtest'});
-print('run', await r.count());
-if (await r.count()) { await r.click(); await l.page.waitForTimeout(45000); }
-await l.snap('lab-7');
-const y = await l.page.locator('body').innerText(); print((y.match(/[^\n]*(over \d+ trades?|incomplete|After costs|Too few)[^\n]*/g)||['none']).join(' || '));
+await l.page.evaluate(()=>{ window.__c=''; navigator.clipboard.writeText = async (t)=>{ window.__c = t; }; });
+await l.page.getByRole('button', {name:'Copy the answer'}).click(); await l.page.waitForTimeout(1500);
+print('COPIED', await l.page.evaluate(()=>window.__c));
