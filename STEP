@@ -1,21 +1,16 @@
-await t.long('BTC', 1000, { stop: false, send: false });
-await page.keyboard.press('Escape'); await kit.wait(800);
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-const btn = form.getByRole('button', { name: /^Review/ }).last();
-await btn.waitFor();
-await page.evaluate(() => {
-  window.__ev = []; window.__mut = [];
-  for (const k of ['pointerdown','mousedown','pointerup','mouseup','click']) addEventListener(k, (e) => { const b = e.target.closest?.('button'); (b && !b.__id) && (b.__id = Math.random().toString(36).slice(2,6)); __ev.push([k, Math.round(performance.now()), (b ?? e.target).tagName + ':' + (b?.__id ?? '') + ':' + (b?.innerText ?? '').slice(0,20).replace(/\s+/g,' '), b?.disabled ?? null]); }, true);
-  new MutationObserver((l) => { for (const m of l) for (const n of [...m.addedNodes, ...m.removedNodes]) { const b = n.nodeType === 1 && (n.matches('button') ? n : n.querySelector('button')); if (b && m.target.closest?.('form')) __mut.push([Math.round(performance.now()), m.target.className?.toString().slice(0,30), b.innerText.slice(0,20).replace(/\s+/g,' ')]); } }).observe(document.body, { childList: true, subtree: true });
-});
-const one = async (pause) => {
-  const b = await btn.boundingBox(); await page.evaluate(() => { __ev.length = 0; __mut.length = 0; });
-  if (pause) { await kit.rest(); await kit.wait(pause); const a = performance.now(); await kit.wake(); print('wake took', Math.round(performance.now() - a)); }
-  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-  await kit.wait(1500);
-  const open = await page.getByRole('dialog').count();
-  print(pause, open ? 'OPENED' : 'LOST', await page.evaluate(() => [__ev, __mut.slice(0, 12), Math.round(performance.now())]));
-  if (open) { await page.keyboard.press('Escape'); await kit.wait(700); }
-};
-await one(0);
-for (let i = 0; i < 5; i++) await one(15000);
+// A review that is open, a pause, and then its button held or pressed by position as the very first thing.
+const ph = await home('phone');
+for (const [who, size, pause] of [[ph, 'phone', 20000], [t, 'laptop', 20000], [ph, 'phone', 40000], [t, 'laptop', 40000]]) {
+  const coin = pause === 20000 ? 'ETH' : 'SOL';
+  const before = JSON.stringify(await kit.venueBook(user));
+  await who.long(coin, 200, { stop: false, send: false });
+  const b = who.page.getByRole('button', { name: size === 'phone' ? /^Hold to (long|buy)/i : /^Confirm/ }).last();
+  const at = await b.boundingBox();
+  await kit.rest(); await kit.wait(pause); const from = performance.now(); await kit.wake(); const woke = Math.round(performance.now() - from);
+  await who.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await who.page.mouse.down(); await kit.wait(size === 'phone' ? 1300 : 100); await who.page.mouse.up();
+  let went = false;
+  for (let i = 0; i < 24 && !went; i++) { await kit.wait(500); went = JSON.stringify(await kit.venueBook(user)) !== before; }
+  print(size, pause, 'wake took', woke, went ? 'SENT' : 'LOST');
+  if (!went) await who.snap(`lost-${size}-${pause}`);
+}
