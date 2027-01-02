@@ -1,3 +1,5 @@
-await page.getByRole('textbox',{name:'Price at the till, in dollars'}).fill('23.47'); await page.waitForTimeout(2500);
-await t.snap('08-grocer-typed');
-return (await kit.pressable(page)).slice(0,2000);
+const t0=Date.now();
+await page.getByRole('button',{name:/Hold to pay/}).click({delay:2500});
+await page.waitForTimeout(16000);
+await t.snap('09-grocer-code');
+return { url: page.url(), press: (await kit.pressable(page)).slice(0,1500), s:(Date.now()-t0)/1000 };
