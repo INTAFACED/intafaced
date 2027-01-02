@@ -90,6 +90,8 @@ export const protectedAccountStateSchema = z.object({
   heir: address.nullable(),
   silence: time,
   lastSeen: time,
+  /** When the main key was last used. Absent: an older service, or nobody has written it down yet, and the next use of either key does. */
+  keySeen: time.optional(),
   /** When the heir may take it. Null: no notice was given. */
   heirFrom: time.nullable(),
   /** A new key is named and may still take the account. `overrules`: the main key can't stop it alone, only with `stand` guardians. */

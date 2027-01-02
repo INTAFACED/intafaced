@@ -48,7 +48,7 @@ const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1
 >;
 
 /** Short waits. The rules between them are the contract's own. */
-const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n, key: 100_000n };
 /** What a guardian's wallet shows and signs. */
 const RECOVER = {
   Recover: [
@@ -201,7 +201,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
   it('is found at its address, with the waits it was given', async () => {
-    const waits = { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
+    const waits = { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100, key: 100_000 };
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
     expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [], lets: ['heir'] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
