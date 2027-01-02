@@ -1,8 +1,11 @@
 const p = page;
-await p.getByPlaceholder('0x…').fill('0x1111111111111111111111111111111111111111');
-await p.getByPlaceholder('0', { exact: true }).fill('20');
-await p.waitForTimeout(1200);
-await p.getByRole('button', { name: /^(Pay|Review|Send)\b/ }).last().click();
-await p.waitForTimeout(3000);
-await t.snap('pay-review');
-return (await p.locator('body').innerText()).split('\n').filter(l=>/network|block|arriv|fee|hold|confirm|final|sent/i.test(l)).slice(-16);
+const seen = [];
+await p.getByRole('button', { name: /Hold to send/ }).first().click({ delay: 2500 });
+for (let i = 0; i < 40; i++) {
+  await p.waitForTimeout(1500);
+  const lines = (await p.locator('body').innerText()).split('\n').filter(l=>/arriv|block|final|confirm|turned it down|on its way|isn’t known/i.test(l) && !/It arrives on Base|Your wallet signs|once the network confirms|Came in is an estimate/i.test(l));
+  const s = lines.join(' / ');
+  if (!seen.length || seen[seen.length-1].s !== s) { seen.push({ at: i*1.5+1.5, s }); await t.snap('pay-state-' + seen.length); }
+  if (/^Arrived|It arrived|· Arrived/i.test(s)) break;
+}
+return seen;
