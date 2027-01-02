@@ -27,7 +27,7 @@ function request(method = 'GET', body?: unknown, headers: Record<string, string>
 }
 
 beforeEach(() => {
-  for (const key of ['EDGE_URL', 'ADMIN_OPERATOR_TOKEN', 'ADMIN_TREASURY_TOKEN']) {
+  for (const key of ['EDGE_URL', 'ADMIN_TREASURY_TOKEN']) {
     delete process.env[key];
   }
   vi.restoreAllMocks();
