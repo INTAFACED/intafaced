@@ -1,6 +1,2 @@
-const pp = ph.page; const out={};
-await pp.getByRole('button', { name: 'Ninguno', exact: true }).click({timeout:6000}); await pp.waitForTimeout(1500);
-const b = pp.getByRole('button', { name: /^(Revisar|Review)/ });
-out.n = await b.count(); out.last=(await kit.pressable(pp)).slice(-150);
-if (out.n) { await b.last().click(); await pp.waitForTimeout(3000); await ph.snap('esm-postonly-review2'); out.review=(await pp.locator('[role=dialog]').last().innerText()).slice(0,900); }
-return out;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["money that is not there, on the phone"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAz8WdRPseNvbFXSG6YJa0\nR09wB9OFqKKviiHlvlEiCvLhZex3lyjQCfJZRf0M3UAGJqF5z0PqHdncnJnCgAY0\nh+ndyKX8J2puaXy2XV02ZgCj/cgAFDN7RSh98TbpLejaLydRzDpsxTGDn8tj/Oj6\ndaMgJYGwv6HJjf/k1Mqei8aYjo7ZN3CZy3ddLzvRlHWRofvWGPb+ZHBIDKtsGifg\nu0/8RlYS/hQpy7HKSBlNO9N6zrF2NwH5O4k9k9pykCxHPTGRqjCnmuIlpZUHJRuU\nAX4viE+8EjEynPIsAEZc6z+DOkbTZGu1koNZIW/R4Av8dGRqnJczxe3JEfjlAzNU\n0wlx8yBJM8hHNbIze5fm9I76xx9g+OmkNA8jE6vFojaCzuMtfRWidKF66mo4UDrQ\nrswAepSinp7fANsTU6UcrcXn1Kh5GJcnq0hkSQN4RL8aHOYZzSZE0q0mIh/tLX1z\nkElB5vd/3ztm1FQJQPHwQOHGlKKaq2gSM+1X3H7vgY0asmWzU5EmGZyTrTB3PnRJ\nlcqaCDSh7K99bSZRyP96TavTWGysCk88YGpfDTmsSxbh8+L8bjT4Hb7Ofx8bUxVg\nlEv2lnBfpb7Pxsq7XiBDnI3fr0L4SEUEvxovVIMI5giATaS0eH88oE4aM9UVW4Ks\nlj+koi8x0NtEikmhkXthcpMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
