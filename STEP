@@ -1,3 +1,5 @@
 const s = Date.now(); let out="";
-await me.page.mouse.click(195,802);
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('23'); return c+' '+out;
+await me.page.mouse.move(195,802); await me.page.mouse.down(); 
+await me.page.waitForFunction(()=>!/Hold to buy/.test(document.body.innerText),null,{timeout:4000}).catch(()=>{out='still '}); out+='held '+(Date.now()-s);
+await me.page.mouse.up();
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('24'); return c+' '+out;
