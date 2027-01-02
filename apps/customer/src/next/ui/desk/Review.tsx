@@ -1688,7 +1688,8 @@ export function Review({
   close: () => void;
   /** Said before anything of that press leaves. `press`: the name its hold goes by (`Hold.review`). */
   sends?: ((press: string) => void) | undefined;
-  accepted: (draft: Draft, press: string) => void;
+  /** It went out, and its ticket is free for the next one. `sure`: the exchange has taken it. Otherwise its answer isn't there yet. */
+  accepted: (draft: Draft, press: string, sure: boolean) => void;
   /** Nothing of it went out. */
   refused?: ((draft: Draft, press: string) => void) | undefined;
   /** Its answer came long after this window had gone, and somebody may be writing the next order by then. */
@@ -1883,8 +1884,8 @@ export function Review({
     // The window has left already, and another order may be written by now: this answer only settles its own.
     if (moved) {
       if (answer.result !== 'unanswered') settles?.(d, read.id, answer.result === 'accepted');
-    } else if (answer.result === 'accepted') accepted(d, read.id);
-    else if (answer.result === 'refused') declined?.(d, read.id);
+    } else if (answer.result === 'refused') declined?.(d, read.id);
+    else accepted(d, read.id, answer.result === 'accepted');
     if (whose === scopeOf(p) && isTrade(d, answer)) keep({ at: sentAt.current, out: answer, sealed: read });
     stand(read, answer, whose);
     if (!moved) leave();
@@ -1913,6 +1914,7 @@ export function Review({
     const whose = sentFor.current ?? scopeOf(p);
     if (whose === '' || whose !== scopeOf(p) || !waitsSmall(p, read.draft)) return;
     waiting.current = true;
+    accepted(read.draft, read.id, false);
     stand(read, ON_ITS_WAY, whose, { waits: true });
     leave();
   }
@@ -1988,7 +1990,7 @@ export function Review({
       if (file(read, answer)) return;
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
-      if (answer.result === 'accepted') accepted(d, read.id);
+      if (answer.result === 'accepted') accepted(d, read.id, true);
       else if (answer.result === 'refused') declined?.(d, read.id);
     } catch {
       const lost: Outcome = { result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' };
@@ -2016,7 +2018,7 @@ export function Review({
     held = holds.is === 'known' ? holds.value.some((h) => h.since >= sentAt.current - 2000) : null,
     waited = useRef(false);
   // `accepted` is new at every draw and must never ask again by itself.
-  const took = useEffectEvent((draft: Draft, press: string) => accepted(draft, press)),
+  const took = useEffectEvent((draft: Draft, press: string) => accepted(draft, press, true)),
     tookNo = useEffectEvent((draft: Draft, press: string) => declined?.(draft, press));
   useEffect(() => {
     // Only whoever sent it knows this press: anybody else would say that nothing was sent.

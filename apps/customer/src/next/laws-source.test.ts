@@ -7160,6 +7160,7 @@ ui/desk/Review.tsx
   disabled=<button → leverage | size
   doesn’t clear liquidation at → liquidation
   ends() price#0 → trigger
+  file() accepted#2 → result
   file() settles#2 → result
   instead() → size
   key=<Receipt → result
@@ -7985,6 +7986,7 @@ ui/desk/core.tsx
   number() money#0 → v
   number() → money·
 ui/desk/drafts.ts
+  .frees → add#0:press
   .has → size
   .watch → add#0:run
   =copied → made ×2
@@ -15747,7 +15749,7 @@ ui/desk/chart/profile.ts → 2 | 0
 ui/desk/chart/stage.ts → 23 | 5
 ui/desk/chart/studies.ts → 0 | 1
 ui/desk/core.tsx → 21 | 16
-ui/desk/drafts.ts → 11 | 0
+ui/desk/drafts.ts → 13 | 0
 ui/desk/index.tsx → 14 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1

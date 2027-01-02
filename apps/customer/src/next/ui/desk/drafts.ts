@@ -106,6 +106,8 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
     hiddenTickets = new Map<MarketId, Map<Seat, number>>(),
     /** Which ticket the order of a press was typed in. A press that isn't here came from somewhere else on the desk, or nobody can tell. */
     from = new Map<string, Seat>(),
+    /** Presses whose ticket was free before their answer came: what is typed there since is another order. */
+    freed = new Set<string>(),
     /** The last order that went through and emptied a ticket: one ticket's own, or all of them where nobody can tell whose it was. */
     emptied = new Map<MarketId, { all: Draft | null; own: Map<Seat, Draft> }>(),
     watchers = new Set<() => void>();
@@ -191,13 +193,14 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
       const one = asked.get(of);
       if (one) from.set(press, one.seat);
     },
-    /** The order of that press was typed in another ticket than this one. False where nobody can tell. */
-    elsewhere: (press: string, seat: Seat) => from.has(press) && from.get(press) !== seat,
+    /** What stands in this ticket isn't the order of that press: it was typed in another one, or this one is free again. False where nobody can tell. */
+    elsewhere: (press: string, seat: Seat) => freed.has(press) || (from.has(press) && from.get(press) !== seat),
     /**
      * The order of that press is on its way, and what stands in its ticket may be it: it is out of reach until the exchange has said no to it.
      * So is every ticket where nobody can tell which one it was typed in.
      */
     leaves: (market: MarketId, press: string) => {
+      if (freed.has(press)) return;
       const here = [...(all.get(market) ?? [])].filter(([seat]) => !from.has(press) || from.get(press) === seat);
       if (!here.length) return;
       const presses = away.get(market) ?? new Map<string, Map<Seat, KeptDraft>>();
@@ -218,6 +221,24 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
       }
       for (const run of watchers) run();
     },
+    /**
+     * The order of that press has left and nobody waits at it any more: its ticket is free for the next one from now on. What was typed for it comes back with
+     * a no to it alone, and only where nothing new was typed.
+     */
+    frees: (market: MarketId, press: string, of: Draft) => {
+      const seat = from.get(press),
+        was = emptied.get(market);
+      freed.add(press);
+      if (seat === undefined) all.delete(market);
+      else remove(market, seat);
+      emptied.set(
+        market,
+        seat === undefined ? { all: of, own: new Map() } : { all: was?.all ?? null, own: new Map(was?.own).set(seat, of) },
+      );
+      for (const run of watchers) run();
+    },
+    /** It went through after all, long after its ticket was free: what is written there by now is another order. */
+    settled: (market: MarketId, press: string) => void away.get(market)?.delete(press),
     /** The last order that emptied this ticket. A ticket that was hidden meanwhile still finds it when it is back. */
     emptied: (market: MarketId, seat: Seat): Draft | null => emptied.get(market)?.own.get(seat) ?? emptied.get(market)?.all ?? null,
     /**
@@ -258,6 +279,7 @@ export function makeDrafts(kept?: Pick<UnsentPart, 'keep'>) {
       all.clear();
       away.clear();
       from.clear();
+      freed.clear();
       emptied.clear();
       asked = new WeakMap();
       epoch++;

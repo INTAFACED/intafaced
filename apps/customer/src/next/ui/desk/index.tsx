@@ -1460,8 +1460,9 @@ function WorkspaceApp({
                   key={modal.draft.do}
                   hold={modal.hold}
                   sends={(press) => drafts.sends(press, modal.draft)}
-                  accepted={(draft, press) => {
-                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.went(draft.market, press, draft);
+                  accepted={(draft, press, sure) => {
+                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close')
+                      drafts[sure ? 'went' : 'frees'](draft.market, press, draft);
                     setAccepted(draft);
                     setChosen(null);
                     stood.current = null;
@@ -1473,8 +1474,8 @@ function WorkspaceApp({
                   }}
                   settles={(draft, press, went) => {
                     if (!('market' in draft) || !draft.market) return;
-                    if (!went) return drafts.refused(draft.market, press, modal.draft);
-                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.went(draft.market, press, draft);
+                    if (went) drafts.settled(draft.market, press);
+                    else drafts.refused(draft.market, press, modal.draft);
                   }}
                   draft={modal.draft}
                   close={shutModal}

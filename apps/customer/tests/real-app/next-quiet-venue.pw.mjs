@@ -172,6 +172,7 @@ test('on the phone the next order can begin at once, and what went wrong is stil
   const { chainId } = await venueInfo();
   const browserWallet = await installTestWallet(page, { privateKey, chainId });
   await signIn(page, run.read().other, '/verification');
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
   await coin(page);
   const asked = new Set();
   const order = async (worth, { first = false, stop = '57000', name = 'Bitcoin', b = 'BTC' } = {}) => {
@@ -184,8 +185,10 @@ test('on the phone the next order can begin at once, and what went wrong is stil
     await sheet.getByRole('textbox', { name: /^Worth/ }).fill(worth);
     await sheet.getByRole('textbox', { name: 'Stop loss, a price' }).fill(stop);
     await openReview(sheet, button(page, 'Review'), asked, browserWallet);
-    const hold = button(page, new RegExp(`^Hold to long ${b}$`, 'i'));
-    await allow(page.getByRole('dialog', { name: `Long ${b}`, exact: true }), hold, asked, browserWallet);
+    // The very first one is said in plainer words.
+    const verb = first ? '(buy|long)' : 'long';
+    const hold = button(page, new RegExp(`^Hold to ${verb} ${b}$`, 'i'));
+    await allow(page.getByRole('dialog', { name: new RegExp(`^${verb} ${b}$`, 'i') }), hold, asked, browserWallet);
     await hold.click({ delay: 1200 });
     await expect(hold, 'the review has left').toHaveCount(0, wait);
     if (first) await button(page, 'Close this page').last().tap();

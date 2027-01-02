@@ -124,7 +124,7 @@ vi.mock('./Review', async (own) => {
         <Own {...props} />
       ) : (
         <div data-review={JSON.stringify(props.draft)}>
-          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft, PRESS), props.close())} />
+          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft, PRESS, true), props.close())} />
           <button type="button" data-exchange="no" onClick={() => (props.refused?.(props.draft, PRESS), props.close())} />
         </div>
       ),
@@ -1396,6 +1396,9 @@ describe('an order that went out without an answer, and then another one', () =>
     await halfWritten();
     await goes(submit(main), 'nothing');
     await arrived();
+    // It may be there: its ticket is free, and the same one has to be written again.
+    expect(field('Size')!.value).toBe('');
+    await halfWritten();
     await goes(submit(main), 'no');
     await away();
     expectHalfWritten();
@@ -1427,6 +1430,33 @@ describe('an order that went out without an answer, and then another one', () =>
     await click(at('dialog [aria-label="Close"], dialog [aria-label="Dismiss"]'));
     await away();
     expectHalfWritten();
+  });
+
+  // Catches: the yes to a slow order emptying the next one under somebody's hand, so that "0.05" ends up as "5", or the sent one still standing there to be sent again.
+  it.each(['accepted', 'refused'] as const)('leaves the next order alone when a slow one is %s', async (result) => {
+    await act(async () => byHand.set(known({ sent: 3 })));
+    await halfWritten();
+    says.push('slow');
+    await submit(main)();
+    for (let i = 0; i < 100 && !confirm(); i++)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50), await new Promise(setImmediate)));
+    await click(confirm());
+    await act(async () => vi.advanceTimersByTimeAsync(1100));
+    expect(at('dialog')).toBeNull();
+    expect(field('Size')!.value, 'the ticket is free as soon as the window has left').toBe('');
+    await type('Size', '0.05');
+    holds.set(known([]));
+    await act(async () =>
+      answers(
+        result === 'accepted'
+          ? { result, filled: '37', price: '100', orders: ['TEST'], protected: true }
+          : { result, code: 'TEST.no', words: 'TEST no' },
+      ),
+    );
+    await turn();
+    expect(field('Size')!.value).toBe('0.05');
+    await away();
+    expect(field('Size')!.value).toBe('0.05');
   });
 
   it('gives back a first order that is refused, whether or not it left', async () => {
