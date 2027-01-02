@@ -16,7 +16,7 @@ import { HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } fr
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryOwnFundsSweepStore } from './own-funds-sweep-store.js';
 import { bookForgottenSweeps, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
-import { apartAtVenue, apartInWallet, putInOf, walletReader } from './own-money.js';
+import { apartAtVenue, apartInWallet, putInOf, saysApart, walletReader } from './own-money.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
@@ -50,7 +50,8 @@ const deps = (over: Partial<OwnFundsSweepDeps> = {}): OwnFundsSweepDeps => ({
   ...over,
 });
 
-const atVenue = async (putIn = '0') => formatAmount(await apartAtVenue({ ...deps(), putIn: a(putIn) }));
+const apart = (amount: bigint | null) => (amount === null ? null : formatAmount(amount));
+const atVenue = async (putIn = '0') => apart(await apartAtVenue({ ...deps(), putIn: a(putIn) }));
 
 const pay = (txHash: string) => {
   const [pending] = sim.pendingWithdrawals();
@@ -345,7 +346,7 @@ describe('our fee on its way to our wallet', () => {
   it('a database that came back to before it was sent: found at the exchange, booked once, nothing sent again', async () => {
     await sweepOwnFunds(deps());
     pay('0xforgotten');
-    expect(await atVenue()).toBe('0');
+    expect(await atVenue()).toBeNull();
     store = new MemoryOwnFundsSweepStore();
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'nothing_above_float' });
     expect(moves()).toHaveLength(0);
@@ -396,14 +397,15 @@ describe('our fee on its way to our wallet', () => {
   it('our books are held against what really lies at the exchange and in our wallet, and what we put in ourselves is no fee', async () => {
     const [venueId, wallet] = [sim.venue.id, WALLET];
     const inWallet = async (there: string, putIn = '0') =>
-      formatAmount(await apartInWallet({ venueId, wallet, store, ledger, there: a(there), putIn: putInOf(putIn, 'TEST') }));
+      apart(await apartInWallet({ venueId, wallet, store, ledger, there: a(there), putIn: putInOf(putIn, 'TEST') }));
     expect([await atVenue(), await inWallet('0')]).toEqual(['0', '0']);
     sim.deposit(builderAccount(), 'USDC', a('100.000001'), 'TEST-by-hand');
     expect([await atVenue(), await atVenue('100.000001'), await atVenue('100.000002')]).toEqual(['100.000001', '0', '-0.000001']);
 
     await sweepOwnFunds(deps());
-    // On its way the two sides speak of different moments.
-    expect([await atVenue('100.000001'), await inWallet('0')]).toEqual(['0', '0']);
+    // On its way the two sides speak of different moments, and that is no "they agree".
+    expect([await atVenue('100.000001'), await inWallet('0')]).toEqual([null, null]);
+    expect([null, 0n, a('-5')].map(saysApart)).toEqual([undefined, null, '-5']);
     pay('0xwallet');
     await sweepOwnFunds(deps());
     expect([await atVenue('100.000001'), await inWallet('7.75'), await inWallet('7.749999'), await inWallet('57.75')]).toEqual([

@@ -70,6 +70,9 @@ it('what is wrong with our own money is one row with the time it began, and gone
     expect(await troubles.note('v', 'wallet_apart', '6')).toBe(false);
     expect(await troubles.note('v', 'venue_apart', null)).toBe(false);
     expect(await rows()).toMatchObject([{ kind: 'wallet_apart', says: '6', looks: 2, since: first!.since }]);
+    // Catches: the founders told "over" while the money is still missing, because one look had nothing to compare.
+    expect(await troubles.note('v', 'wallet_apart', undefined)).toBe(false);
+    expect(await rows()).toMatchObject([{ kind: 'wallet_apart', says: '6', looks: 2, since: first!.since }]);
     await troubles.note('v', 'wallet_apart', null);
     expect(await rows()).toHaveLength(0);
   } finally {

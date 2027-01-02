@@ -13,7 +13,7 @@ import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-co
 import { bringClaimsOver, claimOwnFees, type OwnFundsClaimRun, type OwnFundsMoveRun } from './own-funds-claim.js';
 import { SqlOwnFundsSweepStore } from './own-funds-sweep-store.js';
 import { bookForgottenSweeps, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
-import { apartAtVenue, apartInWallet, ownMoneyTroubles, putInOf, walletReader, type OwnMoneyTrouble } from './own-money.js';
+import { apartAtVenue, apartInWallet, ownMoneyTroubles, putInOf, saysApart, walletReader, type OwnMoneyTrouble } from './own-money.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -106,7 +106,13 @@ export function wireBuilderFees(deps: {
 
   const troubles = ownMoneyTroubles(sql);
   /** Written down for the founders' bell at every look, and into the log at the first one. `says` null: it is well. */
-  const tell = async (venueId: string, kind: OwnMoneyTrouble, alert: string, says: string | null, line: object = {}): Promise<void> => {
+  const tell = async (
+    venueId: string,
+    kind: OwnMoneyTrouble,
+    alert: string,
+    says: string | null | undefined,
+    line: object = {},
+  ): Promise<void> => {
     if (await troubles.note(venueId, kind, says)) log.error({ alert, kind, says, ...line, venueId }, 'our own money does not add up');
   };
 
@@ -283,12 +289,11 @@ export function wireBuilderFees(deps: {
         const lost = run.status === 'unexplained' ? run.withdrawals.map(({ nonce, reason }) => `${nonce} ${reason}`).join(', ') : null;
         await tell(venue.venue.id, 'withdrawal_unexplained', 'trade.own_funds_withdrawal_unexplained', lost, line);
       };
-      /** Both places against our books. A place that can't be read stops this look and ends no trouble: nobody knows whether it is over. */
+      /** Both places against our books. A place that can't be read or compared now ends no trouble: nobody knows whether it is over. */
       const compareOurs = async (venue: UserVenue): Promise<void> => {
         const venueId = venue.venue.id;
-        const apart = (amount: Amount) => (amount === 0n ? null : formatAmount(amount));
         const atVenue = await apartAtVenue({ venue, builder, store, ledger, putIn: sweep.putInVenue });
-        await tell(venueId, 'venue_apart', 'trade.own_funds_apart_at_venue', apart(atVenue));
+        await tell(venueId, 'venue_apart', 'trade.own_funds_apart_at_venue', saysApart(atVenue));
         const { wallet, holds } = sweep;
         if (wallet === null) return;
         const unread = (why: string | null) => tell(venueId, 'wallet_unread', 'trade.own_funds_wallet_unread', why);
@@ -299,21 +304,22 @@ export function wireBuilderFees(deps: {
         });
         await unread(null);
         const inWallet = await apartInWallet({ venueId, store, ledger, wallet, there: held, putIn: sweep.putInWallet });
-        await tell(venueId, 'wallet_apart', 'trade.own_funds_apart_in_wallet', apart(inWallet));
+        await tell(venueId, 'wallet_apart', 'trade.own_funds_apart_in_wallet', saysApart(inWallet));
       };
       /** Answers whether anything stood at the venue for us. What goes wrong here never holds back what can leave already. */
       const bringIn = async (venue: UserVenue): Promise<boolean> => {
         let any = false;
-        const waits: string[] = [];
+        const waits: (OwnFundsClaimRun | OwnFundsMoveRun)[] = [];
         for (const step of [claimOwnFees, bringClaimsOver]) {
           const run = await step({ venue, builder, signer: sweep.signer, ledger });
           if (run.status === 'nothing_to_claim' || run.status === 'nothing_to_move') continue;
           any = true;
           const line = { job: 'venue.own_funds_sweep', venueId: venue.venue.id, ...inWords(run) };
           if (run.status === 'claimed' || run.status === 'moved') log.info?.(line, `own funds: ${run.status} at the venue`);
-          else waits.push(JSON.stringify(inWords(run)));
+          else waits.push(run);
         }
-        await tell(venue.venue.id, 'claim_waits', 'trade.own_funds_claim_waiting', waits.join(', ') || null);
+        const why = waits.map((run) => ('reason' in run ? run.reason : 'code' in run ? run.code : run.status)).join(', ') || null;
+        await tell(venue.venue.id, 'claim_waits', 'trade.own_funds_claim_waiting', why, { runs: waits.map(inWords) });
         return any;
       };
       host.every('venue.own_funds_sweep', sweep.intervalMs, async () => {
