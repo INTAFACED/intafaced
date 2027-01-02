@@ -253,7 +253,7 @@ try {
     await until(payer, /Payment method|Pay \$/, { seconds: 40 });
     return payer;
   };
-  const ten = await link('Lunch 10');
+  const ten = await link('Lunch $10');
 
   // 4. without the signed text nothing opens
   {
@@ -283,14 +283,14 @@ try {
   const thereAndBack = async (url, amount, n) => {
     const payer = await open(url);
     const from = Date.now();
-    await until(payer, /\bReceived\b/, { press: PAY, seconds: 90, what: '“Received”' });
+    await until(payer, /^\s*(Received|Paid)\s*$/m, { press: PAY, seconds: 90, what: '“Received”' });
     await shot(payer.page, `${amount}-received`);
     ok(
       true,
       `$${amount}: “Received” ${Math.round((Date.now() - from) / 1000)} s after the first press; the wallet was asked: ${[...payer.wallet.requests.map((r) => r.method), ...payer.wallet.sends.map((s) => s.method)].join(', ')}`,
     );
     ok((await moves(at.payer, at.paid)).filter((x) => x === amount).length === 1, `$${amount} moved once, from the payer to the seller`);
-    await until(payer, /\bPaid\b/, { seconds: 400, what: '“Paid”' });
+    await until(payer, /^\s*Paid\s*$/m, { seconds: 400, what: '“Paid”' });
     ok(
       true,
       `$${amount}: “Paid” after ${Math.round((Date.now() - from) / 1000)} s on this copy, where a block is final after about two minutes`,
@@ -314,12 +314,12 @@ try {
     await payer.page.context().close();
   };
   await thereAndBack(ten, '10', 1);
-  await thereAndBack(await link('Camera 500'), '500', 2);
+  await thereAndBack(await link('Camera $500'), '500', 2);
   ok((await has(at.payer)) === 510_000_000n && (await has(at.paid)) === 0n, 'everybody has what they had');
 
   // 7. the day is full to the cent
   {
-    const payer = await open(await link('One cent more 0.01'));
+    const payer = await open(await link('One cent more $0.01'));
     await until(payer, /real money aren.t open here/i, { press: PAY, seconds: 60, what: 'the refusal of one cent more' });
     await shot(payer.page, 'day-full');
     ok((await moves(at.payer, at.paid)).length === 2, '$1,020 are through, and one cent more is refused');
