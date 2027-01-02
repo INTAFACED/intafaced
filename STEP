@@ -1,5 +1,3 @@
-const s = Date.now();
-await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
+await me.page.getByLabel('Nationality').selectOption({ label: 'Kenya' }, { timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('10');
-return Date.now() - s;
+await me.snap('11');
