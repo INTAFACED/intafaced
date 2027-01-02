@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isHeld } from '../../base/renews.ts';
 import { cell } from '../../live/cell.ts';
-import type { Draft, Exit, Known, Market, Order, Outcome, Plug, Position, Preview, Reviewed, Told, Who } from '../../plug.ts';
+import type { Draft, Exit, Known, Market, Order, OrderRecord, Outcome, Plug, Position, Preview, Reviewed, Told, Who } from '../../plug.ts';
 import { Engine, Shell } from '../desk/core.tsx';
 import { SentReceipt } from '../desk/Review.tsx';
 import { SentLine } from '../desk/SentLine.tsx';
@@ -67,7 +67,8 @@ const review = vi.fn(),
   popup = vi.fn();
 let orders: ReturnType<typeof cell<readonly Order[]>>,
   became: ReturnType<typeof cell<readonly Told[]>>,
-  positions: ReturnType<typeof cell<readonly Position[]>>;
+  positions: ReturnType<typeof cell<readonly Position[]>>,
+  records: ReturnType<typeof cell<readonly OrderRecord[]>>;
 const render = (phone = false) =>
   act(async () =>
     root.render(
@@ -95,6 +96,7 @@ beforeEach(() => {
   scope = cell<string | null>(known('TEST one'));
   became = cell<readonly Told[]>(known([]));
   orders = cell<readonly Order[]>(known([]));
+  records = cell<readonly OrderRecord[]>();
   positions = cell<readonly Position[]>(known([partial<Position>(SOL)]));
   const shelves = new Map<string, unknown>();
   plug = partial<Plug>({
@@ -108,6 +110,7 @@ beforeEach(() => {
     ),
     positions,
     orders,
+    records,
     holds: cell(known([])),
     became,
     quote: () => cell(),
@@ -375,6 +378,57 @@ it('calls an order gone only when the list of open orders was read without it', 
   expect(wrong().join()).not.toContain('any more');
   await act(async () => orders.set(known([])));
   expect(wrong().join()).toContain('It isn’t in Open orders any more.');
+});
+
+/** TEST: an order that waited, and their own cancel of it. */
+const WAITED = { ...LONG, kind: 'limit', price: '140', stop: 'none' } as Draft;
+const cancels = () =>
+  goes(partial<Extract<Outcome, { result: 'accepted' }>>({ result: 'accepted', filled: '0', orders: [] }), {
+    do: 'cancel',
+    orders: ['TEST 0'],
+  });
+const listed = (some: Partial<OrderRecord>) =>
+  records.set(known([partial<OrderRecord>({ id: 'TEST 0', market: 'SOL-PERP', side: 'buy', did: null, size: '0', price: null, ...some })]));
+
+// Catches: a red "fill unconfirmed" for an order that its owner has just cancelled (#23510).
+it.each([false, true])('an order that they cancelled themselves is no alarm (phone: %s)', async (phone) => {
+  await render(phone);
+  const waits = partial<Order>({ id: 'TEST 0', market: 'SOL-PERP', role: 'entry', side: 'buy', size: '5', filled: '0', price: '140' });
+  await act(async () => orders.set(known([waits])));
+  await goes(filled('0', false), WAITED);
+  await act(async () => orders.set(known([waits])));
+  await pass(1_000);
+  await cancels();
+  await act(async () => orders.set(known([])));
+  expect(wrong()).toEqual([]);
+  // The line of the cancel has gone by then, and the exchange still hasn't said what became of the order.
+  await pass(20_000);
+  expect(wrong()).toEqual([]);
+  expect(all().join()).toContain('Cancelled: Buy 5 SOL at 140.00');
+  await act(async () => listed({ state: 'cancelled' }));
+  await pass(7_000);
+  expect(all()).toEqual([]);
+});
+// Catches: a part that filled just before the cancel, gone from the screen together with the order.
+it('what filled before their cancel is still said', async () => {
+  await render();
+  await goes(filled('0', false), WAITED);
+  await cancels();
+  await act(async () => orders.set(known([])));
+  await act(async () => listed({ did: 'opened', size: '2', price: '140', state: 'cancelled' }));
+  await pass(20_000);
+  expect(wrong().join()).toContain('Bought 2 of 5 SOL at 140.00');
+});
+// Catches: an order that the exchange took away by itself, called theirs and gone after seconds.
+it('an order that the exchange cancelled stays until they have seen it, with the reason', async () => {
+  await render();
+  await goes(filled('0', false), WAITED);
+  await act(async () => orders.set(known([])));
+  await act(async () => listed({ state: 'cancelled', why: 'there wasn’t enough free money for it' }));
+  await pass(60_000);
+  expect(wrong().join()).toContain('Cancelled: Buy 5 SOL at 140.00');
+  expect(wrong().join()).toContain('there wasn’t enough free money for it.');
+  expect(wrong().join()).not.toContain('unconfirmed');
 });
 
 // Catches: "3 still waits" read after a reload, when that rest has filled or is cancelled, so that somebody buys it again.

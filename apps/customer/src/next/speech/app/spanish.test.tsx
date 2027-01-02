@@ -4,6 +4,7 @@ import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
+import { leaveTitle } from '../../base/leave-words.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
@@ -230,6 +231,28 @@ it('only a figure is counted in minutes or hours', () => {
 it('bold words before minutes leave the sentence whole', () => {
   const bold = { b: 'Shorter waiting periods:' };
   expect(childrenSaid([bold, ' minutes here, days with real money.'], said)).toEqual([bold, ' aquí minutos, con dinero real días.']);
+});
+// Catches: "Compra repartida de HYPE quedan · 8.29", where the word stood before the dot instead of before the amount (#23566).
+it('what is left of an order spread over time keeps its word beside its amount, whatever stands before it', () => {
+  for (const [en, es] of [
+    ['Buy HYPE spread', 'Compra repartida de HYPE'],
+    ['Sell HYPE spread · Paused', 'Venta repartida de HYPE · En pausa'],
+    ['Buy HYPE spread · Market paused', 'Compra repartida de HYPE · Mercado en pausa'],
+    ['Last read · Buy HYPE spread', 'Última lectura · Compra repartida de HYPE'],
+  ] as const)
+    expect(said(`${en} · 8.29 left · 4.79 of 13.08 filled`)).toMatch(
+      new RegExp(`^${es} · quedan 8\\.29 · 4\\.79 de 13\\.08 ejecutad[oa]s$`),
+    );
+});
+// Catches: a button that cancels orders in English on a Spanish page (#23565).
+it('every way to walk away is said on its button', () => {
+  for (const stops of [0, 1, 2])
+    for (const orders of [0, 1, 3]) {
+      const title = leaveTitle({ stops: Array(stops).fill({ market: 'TEST', stop: '1' }), orders: Array(orders).fill('TEST') }),
+        button = said(`Hold to ${title[0]!.toLowerCase()}${title.slice(1)}`);
+      expect(button).toMatch(/^Mantén pulsado para (?:poner|cancelar|comprobar) /);
+      expect(figures(button)).toBe(figures(title));
+    }
 });
 // Catches: money that "reaches your wallet on Base" said as if Base were a day.
 it('a network is never said as a day', () => {

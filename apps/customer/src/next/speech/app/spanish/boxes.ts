@@ -295,6 +295,14 @@ export default {
   '{n} order open': '{n} orden abierta',
   '{n} orders open': '{n} órdenes abiertas',
   '{left} left · {done} of {all} filled': 'quedan {left} · {done} de {all} ejecutados',
+  '{left} left': 'quedan {left}',
+  'Buy {coin} spread · {left} left · {done} of {all} filled': 'Compra repartida de {coin} · quedan {left} · {done} de {all} ejecutados',
+  'Sell {coin} spread · {left} left · {done} of {all} filled': 'Venta repartida de {coin} · quedan {left} · {done} de {all} ejecutados',
+  'Buy {coin} spread · Paused · {left} left · {done} of {all} filled':
+    'Compra repartida de {coin} · En pausa · quedan {left} · {done} de {all} ejecutados',
+  'Sell {coin} spread · Paused · {left} left · {done} of {all} filled':
+    'Venta repartida de {coin} · En pausa · quedan {left} · {done} de {all} ejecutados',
+  'a piece may still fill': 'una parte todavía puede ejecutarse',
   'Buy {coin} spread {left} left · {done} of {all} filled': 'Compra repartida de {coin} quedan {left} · {done} de {all} ejecutados',
   'Sell {coin} spread {left} left · {done} of {all} filled': 'Venta repartida de {coin} quedan {left} · {done} de {all} ejecutados',
   'Buy {coin} spread · Paused {left} left · {done} of {all} filled':

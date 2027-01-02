@@ -93,7 +93,7 @@ function bareLine({ pos, fresh, status, asked, missing, reads, covers, over, end
 }
 function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined): Line {
   const { d, out, pos, ownStop, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
-    { early, orders, title } = j,
+    { early, orders, title, cancelled } = j,
     { sealed } = sent;
   if (d.do !== 'open' && d.do !== 'close' && d.do !== 'flip') return { is: 'good', rank: FINE, head: title, facts: [] };
   const b = base(d.market),
@@ -103,6 +103,11 @@ function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined):
     at = out.price ? ` at ${price(out.price)}` : '';
   if (d.do !== 'flip' && !filled) {
     const resting = `${orderName(sealed, undefined)}${d.price ? ` at ${price(d.price)}` : ''}`;
+    if (cancelled === 'own') return { is: 'good', rank: FINE, head: `Cancelled: ${resting}`, facts: [] };
+    if (cancelled === 'reads') return { is: 'reads', rank: FINE, head: `Cancelled: ${resting}`, facts: [said('Checking fill…')] };
+    // Not by them on this page: it stays until they have seen it, with the reason where the exchange gives one.
+    if (cancelled === 'ended')
+      return { is: 'bad', rank: PART, head: `Cancelled: ${resting}`, facts: made.record?.why ? [said(sentence(made.record.why))] : [] };
     if (rest || (d.kind === 'limit' && early))
       return {
         is: rest ? 'good' : 'reads',
