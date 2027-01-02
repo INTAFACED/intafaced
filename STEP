@@ -1,4 +1,4 @@
 t = await open('phone'); const p = t.page;
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('button', {name:'Your account'}).click(); await p.waitForTimeout(3000);
-await p.getByRole('button', {name:/Freeze everything/}).click(); await p.waitForTimeout(3000); print((await p.getByRole('dialog').last().innerText()).slice(0,900)); print((await kit.pressable(p)).slice(0,600));
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
+await p.getByRole('button', {name:/Protect your money|Protected money/}).first().click(); await p.waitForTimeout(6000);
+const d = p.getByRole('dialog').last(); print((await d.innerText()).slice(0,700)); print((await kit.pressable(p)).slice(0,900));
