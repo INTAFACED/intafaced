@@ -66,7 +66,7 @@ export async function open({ kit, mailed }) {
     return (await till.shell('cat /proc/net/unix')).includes(`@${window}`) && window;
   });
   const counter = await Page.open(await till.line(ours), (url) => url.includes(HOST));
-  await counter.go(`${ORIGIN}/login`);
+  // Signed out, the app opens at the door by itself.
   await counter.says('Can’t get in?');
   if (/Passkey/.test(await counter.text())) throw new Error('the app offers a passkey, which it can’t use');
   await till.snap(path.join(kit.here.out, 'sign-in-till.png'));
