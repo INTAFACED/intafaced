@@ -1,3 +1,4 @@
+import { messageOf } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toUnits } from '@intafaced/money-contract';
 import type { Hex } from 'viem';
 import type { App } from './app.js';
@@ -172,7 +173,7 @@ export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow, 
     return { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000), settled: new Set(settled) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
-    app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');
+    app.log.warn({ err: messageOf(err) }, 'what is promised out of a wallet could not be asked');
     return null;
   }
 }

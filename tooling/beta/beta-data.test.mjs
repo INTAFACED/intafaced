@@ -82,9 +82,10 @@ setInterval(() => undefined, 1000);
   /** Everything up and at work, then the stop. What it must do holds every time; only how long it took is given back. */
   const stop = async () => {
     fs.rmSync(note, { force: true });
+    // Without fsync: a stop writes out 50 MB, and how long the disk of a shared machine takes for that says nothing about our stop.
     const started = spawnSync(
       path.join(bin, 'pg_ctl'),
-      ['-D', data, '-l', log, '-o', `-p ${port} -h 127.0.0.1 -k ${home}`, '-w', 'start'],
+      ['-D', data, '-l', log, '-o', `-p ${port} -h 127.0.0.1 -k ${home} -c fsync=off`, '-w', 'start'],
       {
         env,
         stdio: 'ignore',

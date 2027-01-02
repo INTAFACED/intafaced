@@ -16,6 +16,7 @@ export const vwap = tool({
   alerts: true,
   timed: true,
   on: 'candle',
+  counts: ([a]) => (a ? [a.t, Number.POSITIVE_INFINITY] : null),
   placed,
   // Its price is worked out, and nobody can take it where its first candle isn't on the chart.
   points: (d, s) => {

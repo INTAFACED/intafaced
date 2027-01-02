@@ -61,7 +61,6 @@ import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { add } from '../../../base/dec';
 import { someRead } from '../../../base/known';
 import { staysFor } from '../../../base/renews';
 import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
@@ -97,36 +96,33 @@ const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
 
-/** The refunds that their wallet said it sent, each with the moment until which that counts. The till and Get paid are two rooms, and both ask here. */
+/**
+ * The refunds that their wallet said it sent, each with the moment until which that counts. Our network may never have seen one, so until it has, it is being
+ * sent and never on its way. The till and Get paid are two rooms, and both ask here.
+ */
 const wentOut = cell<Readonly<Record<string, number>>>({ is: 'known', value: {}, at: 0 });
 const went = (back: string): void => {
   const was = wentOut.read();
   wentOut.set({ is: 'known', value: { ...('value' in was ? was.value : {}), [back]: Date.now() + SEEN_MS }, at: 0 });
 };
-/** The refunds that leave from this page by themselves, and the sales that it looks at for them. The till and Get paid share these too. */
+/** The refunds that leave from this page by themselves, and the sales that it looks at for them. */
 const leaving = cell<readonly string[]>({ is: 'known', value: [], at: 0 });
 const leaves = (back: string, is: boolean): void => {
   const others = [...someRead(leaving.read())].filter((one) => one !== back);
   leaving.set({ is: 'known', value: is ? [...others, back] : others, at: 0 });
 };
+/** Those, and the ones that their wallet said it sent a moment ago. */
+const sending: Live<readonly string[]> = live(
+  () => '',
+  (get) => {
+    const now = get(wentOut),
+      just = Object.entries('value' in now ? now.value : {}).flatMap(([back, until]) => (get(reached(until)) ? [] : [back]));
+    return { value: [...new Set([...someRead(get(leaving)), ...just])], at: 0 };
+  },
+);
 const followed = new Set<string>();
 // They were told that it leaves by itself while the app is open, in whatever room they are by then.
 staysFor(() => followed.size > 0);
-/** One that went out is on its way, also while our service still waits for the wallet to send it. */
-function onTheWay<T extends { readonly came: readonly Came[] }>(get: Get, of: T): T {
-  const now = get(wentOut),
-    until = 'value' in now ? now.value : {};
-  const isOut = ({ toSend }: Came): boolean => {
-    const at = toSend ? until[toSend.back] : undefined;
-    return at !== undefined && !get(reached(at));
-  };
-  if (!of.came?.some(isOut)) return of;
-  return {
-    ...of,
-    came: of.came.map((c) => (c.toSend && isOut(c) ? { ...c, toSend: null, backComing: add(c.backComing, c.toSend.amount) } : c)),
-  };
-}
-
 type Call<T> = ProcedureRecord & HttpTransport & { readonly output: ZodType<T> };
 const unknown = (r: ApiResult<unknown>): boolean => !r.ok && (r.reason === 'uncertain' || r.reason === 'unreachable');
 
@@ -140,7 +136,21 @@ async function idOf(...of: readonly unknown[]): Promise<string> {
 export function createGetPaid(
   deps: Pick<
     RoomDeps,
-    'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'quiet' | 'alone' | 'read' | 'again' | 'moved' | 'choose' | 'brought'
+    | 'api'
+    | 'userId'
+    | 'address'
+    | 'sign'
+    | 'reach'
+    | 'finds'
+    | 'next'
+    | 'pay'
+    | 'quiet'
+    | 'alone'
+    | 'read'
+    | 'again'
+    | 'moved'
+    | 'choose'
+    | 'brought'
   >,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
@@ -183,16 +193,7 @@ export function createGetPaid(
         ? { missing: 'unread', why: 'Sign in to get paid.', over: true }
         : answer(get(reading(user, what, call, params)));
     });
-  const withSent = <T extends { readonly came: readonly Came[] }>(one: Live<T>): Live<T> =>
-    live(whose, (get): Answer<T> => {
-      const now = get(one);
-      return 'value' in now
-        ? { value: onTheWay(get, now.value), at: now.at, late: now.is === 'old' }
-        : now.is === 'loading'
-          ? LOADING
-          : { missing: 'unread', why: now.why };
-    });
-  const morning: Live<Morning> = withSent(theirs('morning', MORNING_READ));
+  const morning: Live<Morning> = theirs('morning', MORNING_READ);
   const membersOf = perKey((offer) => {
     const all = theirs(`members:${offer}`, MEMBERS_READ, { id: offer });
     return live(whose, (get): Answer<readonly Member[]> => {
@@ -204,7 +205,7 @@ export function createGetPaid(
           : { missing: 'unread', why: now.why };
     });
   });
-  const saleOf = perKey((code) => withSent(theirs(`sale:${code}`, SALE_READ, { code })));
+  const saleOf = perKey((code) => theirs(`sale:${code}`, SALE_READ, { code }));
   const pageOf = perKey((code) =>
     live(
       () => code,
@@ -601,6 +602,9 @@ export function createGetPaid(
     if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
     say('Sending the refund');
     await deps.reach(wallet, send.chainId);
+    // Another network can have the same name and number. What it confirms there never gets here, and no second press would help.
+    if ((await deps.finds?.(wallet, send.chainId, send.to)) === false)
+      return no('next.elsewhere', 'Your wallet has another network under the same name, so it can’t send the refund. Nothing was sent.');
     const count = await deps.next(wallet, send.chainId);
     if (count === null)
       return no('next.refund_unread', 'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.');
@@ -630,7 +634,8 @@ export function createGetPaid(
       }),
     );
   /** The wallet that the app made signs and sends without a window, so what they said yes to can leave without them. */
-  const leavesByItself = ({ toSend }: Came): boolean => {
+  const leavesByItself = ({ toSend, ownBack }: Came): boolean => {
+    if (!ownBack) return true;
     const wallet = deps.address.read();
     return (
       wallet !== null && deps.quiet?.(wallet) === true && (toSend?.from === undefined || toSend.from.toLowerCase() === wallet.toLowerCase())
@@ -676,7 +681,7 @@ export function createGetPaid(
         const came = now.data.came,
           next = came.find(({ toSend }) => toSend && !toSend.over && !tried.has(toSend.back));
         const ours = came
-          .filter(leavesByItself)
+          .filter((c) => c.ownBack && leavesByItself(c))
           .flatMap((c) => [...(c.waiting ?? []).map((one) => one.back), ...(c === next && c.toSend ? [c.toSend.back] : [])]);
         for (const back of ours) {
           mine.add(back);
@@ -688,7 +693,7 @@ export function createGetPaid(
             tried.add(back);
             leaves(back, false);
           }
-        } else if (!came.some((c) => c.waiting?.length)) return;
+        } else if (!came.some((c) => c.ownBack && c.waiting?.length)) return;
       }
     };
     void going()
@@ -716,7 +721,8 @@ export function createGetPaid(
           return made;
         }
         const { back, toSign } = made.done;
-        // Before the sale is final they only sign. It leaves afterwards, from here where their wallet asks nothing, or with one more press.
+        // They only sign, and our service takes it to the network. Where it can't, their own wallet sends it: once the sale is final, from here where that
+        // wallet asks nothing, or with one more press.
         const waits = payment.ownBack === true && payment.final === false;
         if (toSign.length === 0 && waits) follow(payment.code);
         if (toSign.length === 0 && (waits || !payment.ownBack)) return { done: back };
@@ -732,7 +738,7 @@ export function createGetPaid(
         if (kept !== null) return kept;
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
-        does(waits ? 'Saving' : 'Sending the refund');
+        does(payment.ownBack && !waits ? 'Sending the refund' : 'Saving');
         const signed = await sure(BACK_SIGN, { id: back.id }, { signatures }),
           done = 'done' in signed && payment.ownBack && !waits ? await handOver({ user, wallet }, own) : signed;
         lookSoon(`sale:${payment.code}`);
@@ -790,7 +796,7 @@ export function createGetPaid(
     sendBack,
     cancelBack,
     follow,
-    leaving,
+    leaving: sending,
     leavesByItself,
     receipt: (of) => ('sold' in of ? sure(CAME_RECEIPT, { id: of.sold }) : sure(BUY_RECEIPT, { id: of.bought })),
     place,

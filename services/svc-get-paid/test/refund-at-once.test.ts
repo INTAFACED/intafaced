@@ -5,11 +5,12 @@ import { baseSepolia } from 'viem/chains';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
-/** The cashier typed too much and the guest still stands there: given back at once, while the network could still undo the sale. */
+/** The cashier typed too much and the guest still stands there: given back at once, while the network could still undo the sale. Here the seller's own wallet sends it. */
 let w: World;
 const create = async (): Promise<World> => {
   const world = await World.create({ town: false });
   world.env.GET_PAID_SENDS = 'buyer';
+  world.sender(null);
   return world;
 };
 beforeAll(async () => {

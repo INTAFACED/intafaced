@@ -572,6 +572,7 @@ say('wallet', 'next-made-wallet:ann', {
   provider: { id: 'turnkey', test: false, displayName: 'TEST', capabilities: { export: true, recovery: true } },
   backedUpAt: null,
 });
+say('wallet', 'next-money-wallets:ann', { connections: [], made: null });
 say('exchange', ['next-venue-status:ann', 'ask:status'], UP);
 say('exchange', 'next-money-venue:ann', UP);
 say('me', 'next-me:ann', { kind: 'ok', userId: 'ann', handle: 'TESTANN', email: 'test@example.test', emailVerified: true });
@@ -7014,8 +7015,8 @@ Valid for → 17 | 16 | 12
 Loading chart → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
-What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
-What could be read: # → $13,793.91
+What could be read → $13,793.91 | $13,793 | $14,168.73 | $14,168 | 73 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
+What could be read: # → $13,793.91 | $14,168.73
 What it changed in all you have → −$1.89 | −$49.87 | −$2.82 | −$0.22 | −$0.23
 Spot PnL after fees → +$5.71
 With this order @ desk whole → −$293.58

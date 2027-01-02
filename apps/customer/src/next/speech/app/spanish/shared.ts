@@ -1978,11 +1978,16 @@ export default {
   'signed out, so we accept no orders from it. Still authorized at the exchange':
     'sesión cerrada, no aceptamos órdenes suyas. Sigue autorizado en el exchange',
   'no orders accepted': 'no se aceptan órdenes',
-  'These can trade without asking you each time. None can withdraw. End any you don’t recognize.':
-    'Estos pueden operar sin preguntarte cada vez. Ninguno puede retirar. Termina los que no reconozcas.',
+  'These can act without asking you each time. None can withdraw. End any you don’t recognize.':
+    'Estos pueden actuar sin preguntarte cada vez. Ninguno puede retirar. Termina los que no reconozcas.',
   'Your wallet must approve this device before its first order.': 'Tu billetera debe aprobar este dispositivo antes de su primera orden.',
   'Signs out every device and blocks new activity until you unfreeze':
     'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva hasta que descongeles',
+  'Signs out every device and blocks new activity': 'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva',
+  'Signs out every device and blocks new activity. Only Support can unfreeze it':
+    'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva. Solo Soporte puede descongelarla',
+  'Add a passkey first': 'Añade antes una llave de acceso',
+  'Back to the freeze': 'Volver a congelar',
   'Signs them out and checks your account with you step by step': 'Cierra su sesión y revisa tu cuenta contigo paso a paso',
   'View only. Your own account doesn’t change': 'Solo ver. Tu propia cuenta no cambia',
   'read by our team': 'lo lee nuestro equipo',
@@ -2827,6 +2832,16 @@ export default {
   'Report received.': 'Informe recibido.',
   'Your keys can’t be read right now. None was ended. Try again in a minute.':
     'Ahora no se pueden leer tus claves. No se terminó ninguna. Inténtalo en un minuto.',
+  '“{name}” can read your trades, orders and balances for 90 days.':
+    '«{name}» puede leer tus operaciones, órdenes y saldos durante 90 días.',
+  'No response. If a key with this name is on your list, end it and make another: it can’t be shown any more.':
+    'Sin respuesta. Si en tu lista hay una clave con este nombre, termínala y crea otra: ya no se puede mostrar.',
+  'Your passkeys can’t be read right now. Nothing changed. Try again in a minute.':
+    'Tus llaves de acceso no se pueden leer ahora. No cambió nada. Inténtalo de nuevo en un minuto.',
+  'This needs a passkey, and your account has none.': 'Esto necesita una llave de acceso, y tu cuenta no tiene ninguna.',
+  'You already have a key with this name. Choose another name.': 'Ya tienes una clave con este nombre. Elige otro.',
+  'Your account holds as many keys as it can. End one first.': 'Tu cuenta ya tiene todas las claves que puede. Termina una primero.',
+  'A key can’t be made here yet.': 'Aquí todavía no se puede crear una clave.',
   'All keys ended.': 'Terminaron todas las claves.',
   'There was no active key.': 'No había ninguna clave activa.',
   'Every device is signed out, including this one.': 'Se cerró la sesión en todos los dispositivos, también en este.',
@@ -3986,6 +4001,7 @@ export default {
   'Names can’t be looked up here. Paste the address.': 'Aquí no se pueden buscar nombres. Pega la dirección.',
   'Not a valid address.': 'No es una dirección válida.',
   'This address has a typo. Copy it again.': 'Esta dirección tiene un error. Cópiala otra vez.',
+  'This isn’t the address of a wallet. Nothing was sent.': 'Esa no es la dirección de una billetera. No se envió nada.',
   'Nobody owns this address. Anything sent there is lost.': 'Esta dirección no es de nadie. Lo que se envíe ahí se pierde.',
   'New address. Type its last four characters.': 'Dirección nueva. Escribe sus últimos cuatro caracteres.',
   'We couldn’t check whether you have sent to this address before. Check every character, then type the last four.':

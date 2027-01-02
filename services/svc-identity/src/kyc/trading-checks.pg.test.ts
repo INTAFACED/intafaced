@@ -400,6 +400,31 @@ if (!available) {
       expect(await since()).toBeNull();
     });
 
+    // Catches: the founders' alarm ringing on for somebody who closed their account, or for a list that is today's again.
+    it('whoever closes their account is not kept for the alarm, and is again once it is reopened', async () => {
+      await db.sql`DELETE FROM trading_checks`;
+      const userId = await person();
+      await desk().run(userId, { legalName: 'TEST Unread', country: 'DE', confirmed: true });
+      const [kept] = await db.sql<Array<{ nonce: Buffer }>>`SELECT name_nonce AS nonce FROM trading_checks`;
+      await db.sql`UPDATE trading_checks SET name_nonce = ${Buffer.alloc(kept!.nonce.length)}`;
+      const marked = async () => (await db.sql`SELECT 1 FROM trading_checks WHERE unreadable_since IS NOT NULL`).length;
+      const status = (to: string) => db.sql`UPDATE users SET status = ${to} WHERE id = ${userId}`;
+      const newer = desk({ ...LIST, entries: [{ legalName: 'test unknown', dateOfBirth: '1990-01-01', country: 'DE' }] });
+
+      await newer.screenAgain();
+      expect(await marked()).toBe(1);
+      await status('closed');
+      expect(await newer.screenAgain()).toEqual({ screened: 0, held: 0, unreadable: 0 });
+      expect(await marked()).toBe(0);
+      for (const open of ['active', 'frozen']) {
+        await status(open);
+        expect(await newer.screenAgain()).toEqual({ screened: 0, held: 0, unreadable: 1 });
+        expect(await marked()).toBe(1);
+      }
+      await desk().screenAgain();
+      expect(await marked()).toBe(0);
+    });
+
     it('refuses without the country confirmed, without a date of birth, without the key, or for a level already held', async () => {
       const userId = await person();
       expect((await refusal(desk().run(userId, { legalName: 'TEST Trader', country: 'DE', confirmed: false }))).code).toBe(

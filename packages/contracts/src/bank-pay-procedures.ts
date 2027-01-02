@@ -367,6 +367,8 @@ export const BANK_PAY_TILL_COUNT = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+/** How much a shop's managers may give back without the owner, all of them together: of one sale, and within 24 hours. `used`: within the last 24. */
+const tillLimits = z.object({ one: counted, day: counted, used: z.string().regex(/^\d{1,15}$/) }).nullable();
 export const BANK_PAY_TILL_SALES = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillSales',
@@ -397,6 +399,10 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
     cash: z.array(tillCashSale).nullish(),
     // What is asked to be given back, the newest first. A cashier reads their own, and everybody a no to their own.
     asks: z.array(tillAsk).nullish(),
+    // For a manager: of which sales they can give something back now, and up to how much. What isn't here is the owner's to give.
+    gives: z.array(z.object({ sale: id, upTo: unit })).nullish(),
+    // Null: the owner has set none, so managers give nothing back. Nor does a cashier read them.
+    limits: tillLimits.optional(),
   }),
   samples: [
     { verdict: 'accept', input: { till: 'usd' } },
@@ -622,6 +628,18 @@ export const BANK_PAY_TILL_ROLE = defineProcedure({
   samples: [
     { verdict: 'accept', input: { id: testId, role: 'manager' } },
     { verdict: 'refuse', input: { id: testId, role: 'owner' } },
+  ],
+});
+/** Two zeros: nothing any more. */
+export const BANK_PAY_TILL_LIMITS = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillLimits',
+  path: 'bankPay.tillLimits',
+  input: z.object({ one: counted, day: counted, ...which }),
+  output: tillLimits,
+  samples: [
+    { verdict: 'accept', input: { one: '100000', day: '500000' } },
+    { verdict: 'refuse', input: { one: '100000' } },
   ],
 });
 /** They are out at once. A manager lets cashiers go, and only the owner a manager. */

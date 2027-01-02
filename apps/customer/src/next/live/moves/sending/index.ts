@@ -3,9 +3,10 @@ import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
 import { PROTOCOL_PROTECTED_ACCOUNT_STAYS } from '@intafaced/contracts/protocol-protected-account-procedures';
+import { isContractCode } from '@intafaced/contracts/wallet-code';
 import { openSchema } from '@intafaced/money-contract/schemas';
 import { someRead } from '../../../base/known';
-import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
+import { has, type Answer, derive, type Get, lazyLive, live, LOADING, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
 import { readWallet } from '../../../../features/money/screen/where-it-sits';
@@ -19,7 +20,6 @@ import {
   nativeCurrency,
   networkLabel,
 } from '../../../../features/protocol/plain';
-import { isContractCode } from '../../../../features/protocol/wallet/transfer';
 import { walletHides } from '../../../../features/protocol/wallet/wallet-networks';
 import { venueApi, type Acting, type VenueUp } from '../../../../features/trade/plain';
 import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-reads';
@@ -45,7 +45,7 @@ import { books, its, mine } from './own';
 import { ownFee } from './own-fee';
 import { soonOf, type Soon } from './pace';
 import { became, landed, looksFor, next, pay, paysItself, stays } from './pay';
-import type { Known, Purse } from './person';
+import { readTo, type Known, type Nobodys, type Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { goesThroughUs, handsIn, isHandedIn, isHandedInHome } from './hands-in';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
@@ -175,6 +175,35 @@ const knownAt = (get: Get): { up: VenueUp | null } => {
   return { up: up && withPlace(get, up) };
 };
 const coins = derive((get): readonly string[] => [...new Set(tokensOf(knownAt(get)).map((one) => one.coin))]);
+/**
+ * The addresses nobody has a key for, by the one list our services refuse by. It is big and only somebody who sends needs it, so it loads when it is asked for.
+ * Ours stand where the dollars of a network put them, so it is asked about each dollar that is known here.
+ */
+const listOfNobodys = () => import('@intafaced/personal-pay-vault/nobodys');
+const nobodysFor = ({ isNobodys }: Awaited<ReturnType<typeof listOfNobodys>>, get: Get): Nobodys => {
+  const tokens = tokensOf(knownAt(get)).flatMap(({ token }) => (token === null ? [] : [token as `0x${string}`]));
+  return (address) => tokens.some((token) => isNobodys(address, { token }));
+};
+const nobodys = lazyLive<Nobodys>(async () => {
+  const list = await listOfNobodys();
+  return live(
+    () => 'nobodys',
+    (get) => ({ value: nobodysFor(list, get), at: Date.now() }),
+  );
+});
+const nobodysNow = (get: Get): Nobodys | null => {
+  const now = get(nobodys);
+  return 'value' in now ? now.value : null;
+};
+/** Why nothing can go to an address, before anybody says how much. Null: nothing speaks against it. */
+const refusesTo = live(account.whose, (get): Answer<(to: string) => string | null> => {
+  const [list, { address }] = [nobodysNow(get), get(owner)];
+  const why = (text: string): string | null => {
+    const to = readTo(text, address, list);
+    return 'words' in to ? to.words : null;
+  };
+  return { value: why, at: Date.now() };
+});
 /** What the networks say of those coins this second. A network that nobody here can read leaves its coins unread. */
 async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
   const tokens = tokensOf(knownAt((one) => one.read()));
@@ -444,6 +473,11 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     known: async () => (await soon(people)) ?? { to: [], whole: false },
     contract: contractAt,
     verified: () => soon(level),
+    nobodys: () =>
+      listOfNobodys().then(
+        (list) => nobodysFor(list, (one) => one.read()),
+        () => null,
+      ),
     frozen: async () => {
       const now = await api.read().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined);
       return now.ok ? now.data.frozen : null;
@@ -485,6 +519,7 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
           return now && has(now) ? now.value : null;
         }),
       ),
+      nobodys: whileAsked(derive(nobodysNow)),
       byUs: (address, coin) => isHandedIn(handedIn(), address, coin),
       ownFee: (address, chainId, to) => {
         const now = feeNow(address, chainId, to)();
@@ -510,5 +545,5 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     const one = get(mine)?.find((entry) => entry.id === id && entry.kind === 'deposit');
     return one && one.sentAt !== null ? { tx: one.tx } : null;
   }
-  return { money: { preview, review, send, reply }, rows, otherDeposit, verified: level, coins, start };
+  return { money: { preview, review, send, reply, refusesTo }, rows, otherDeposit, verified: level, coins, start };
 }

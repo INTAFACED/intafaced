@@ -66,6 +66,12 @@ export default {
   // What it is paid with.
   'Pay from': 'Bayar dari',
   'Your wallet': 'Dompet Anda',
+  // Paying a friend: what is said before the yes.
+  'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Dompetnya berbeda: …{is}. Terakhir kali Anda membayar {name} ke …{was}. Pastikan dulu lewat telepon atau langsung.',
+  'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Dompetnya berbeda: …{is}. Terakhir kali dari perangkat ini Anda membayar {name} ke …{was}. Pastikan dulu lewat telepon atau langsung.',
+  'You already sent them {amount} on {day}, {time}.': 'Anda sudah mengirim {amount} kepadanya pada {day}, {time}.',
   Spending: 'Spending',
   'From your wallet': 'Dari dompet Anda',
   'From {name}': 'Dari {name}',
@@ -133,6 +139,9 @@ export default {
   // The wallet they brought.
   'Waiting for {name}. Confirm there.': 'Menunggu {name}. Setujui di sana.',
   'Not sent yet': 'Belum dikirim',
+  'Nothing was sent.': 'Belum ada yang dikirim.',
+  '{name} still shows a question you went back from. A yes to it now does nothing.':
+    '{name} masih menampilkan permintaan yang sudah Anda tinggalkan. Menyetujuinya sekarang tidak berpengaruh.',
   '{name} still shows an older question. Reject that one, then confirm this.':
     '{name} masih menampilkan permintaan lama. Tolak yang itu, lalu setujui yang ini.',
   '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':

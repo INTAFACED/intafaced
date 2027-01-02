@@ -468,6 +468,7 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
             Bank::till_hire(d, &at.shop, ctx)
         }
         "bankPay.tillRole" => Bank::till_role(d, &at.shop, ctx),
+        "bankPay.tillLimits" => Bank::till_limits(d, &at, ctx),
         "bankPay.tillFire" => Bank::till_fire(d, &at, ctx),
         "bankPay.tillShop" => {
             may_pay(d, user)?;

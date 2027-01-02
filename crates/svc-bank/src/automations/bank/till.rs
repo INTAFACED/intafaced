@@ -290,6 +290,15 @@ pub(super) fn listed<'n>(
         .map(|row| sale(row, &refunds, now(row.get(0))))
         .collect();
     let (drawer, cash) = super::cash::at_till(d, at)?;
+    let in_cash = match &cash {
+        Json::Array(all) => all.as_slice(),
+        _ => &[],
+    };
+    let ids: Vec<String> = in_cash
+        .iter()
+        .filter_map(|one| super::field(one, "id").ok().map(str::to_owned))
+        .chain(shown)
+        .collect();
     Ok(Json::obj([
         ("checked", Json::Bool(checked)),
         ("nowMs", Json::str(d.now().0.to_string())),
@@ -303,6 +312,8 @@ pub(super) fn listed<'n>(
         ("drawer", drawer),
         ("cash", cash),
         ("asks", super::asks::at_till(d, at)?),
+        ("gives", super::gives::listed(d, at, &ids)?),
+        ("limits", super::gives::limits(d, at)?),
     ]))
 }
 

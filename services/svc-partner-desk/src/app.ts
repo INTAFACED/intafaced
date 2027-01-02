@@ -20,7 +20,7 @@ import {
 import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config';
 import { HL_TESTNET_API_URL } from '@intafaced/venue-hyperliquid';
 import type { z } from 'zod';
-import { personKey, sure, fieldOf, messageOf } from '@intafaced/feature-kit';
+import { logged, personKey, sure, fieldOf, messageOf } from '@intafaced/feature-kit';
 import { openCalls } from './callers.js';
 import type { Context } from './context.js';
 import { shareTooSmall } from './env.js';
@@ -183,7 +183,7 @@ const PAGE_FILES: Readonly<Record<string, readonly [string, string]>> = {
 export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   const app = Fastify({
     // Which desk, wallet or order somebody asks about is their business: the log has the route only.
-    logger: { level: ctx.env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+    logger: { level: ctx.env.LOG_LEVEL, serializers: logged },
     bodyLimit: 32_768,
   });
   /** Someone who never had a desk or a membership here, so nobody has checked that wallet yet. They have a small room of their own at the venue's limit. */

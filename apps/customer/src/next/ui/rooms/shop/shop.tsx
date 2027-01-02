@@ -1,15 +1,5 @@
 /** A shop's till, in rupiah or in dollars: one price, one code that is paid once, cash beside it, and what came in. It reads of no other money anywhere. */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-  type JSX,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
@@ -23,9 +13,10 @@ import type { ScreenProps } from '../screen.ts';
 import { Chips, onceEach } from '../till/again.tsx';
 import { HeldOut } from '../till/tap.tsx';
 import { Code } from '../till/ticket.tsx';
-import { GiveBack, WentBack } from './back.tsx';
+import { GiveBack, leftOf, WentBack } from './back.tsx';
 import { Asked, AskOwner } from './ask.tsx';
 import { useShopTill } from './arrivals.ts';
+import { useBefore } from './before.ts';
 import { BookPage, Held } from './book.tsx';
 import { GuestsPage } from './guests.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
@@ -49,8 +40,6 @@ type Props = ScreenProps<ShopPart> & {
   /** What the owner alone has to see first, over every page of the shop. */ readonly first?: ReactNode;
   /** What they sold and the shop's book doesn't have, beside the till and the book. Theirs alone too. */ readonly besides?: ReactNode;
 };
-/** What this browser knows of them before the shop has answered: a shop of their own, a shift in somebody's, or nothing. */
-type Before = '' | 'own' | 'works';
 export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, besides, link, hands }: Props): JSX.Element {
   const { owner } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read),
@@ -121,8 +110,8 @@ function Mine({
     [waits, wait] = useState(true),
     // Somebody has said yes: whoever stands at the counter hears of it as soon as it is there.
     [pays, pay] = useState(false),
-    // Only the till for dollars remembers whose it is. Whoever works at one may have a shop in rupiah of their own.
-    before = useMemo(() => (usd ? plug.kept?.<Before>('till-shop', '') : undefined), [plug, usd]),
+    // Whoever works at a till for dollars may have a shop in rupiah of their own.
+    before = useBefore(plug, usd),
     known = useKnown(before) ?? '',
     // Not part of the question: a till without a connection keeps what it has read on each of its pages, so that the change is there to give.
     here = useRef({ id, splits, at }),
@@ -235,7 +224,15 @@ function Mine({
           ) : at === GUESTS && settles && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && settles ? (
-            <Cashiers engine={engine} hands={hands} staff={day.staff} manages={!!day.me} again={asked.again} back={() => to('')} />
+            <Cashiers
+              engine={engine}
+              hands={hands}
+              staff={day.staff}
+              limits={day.limits}
+              manages={!!day.me}
+              again={asked.again}
+              back={() => to('')}
+            />
           ) : (
             <Form
               sell={sound.sell}
@@ -506,6 +503,8 @@ function Form({ sell, shop, sales, me, manages, to, leave, cash, waiting }: Till
   );
 }
 
+/** As much as that, or more. */
+const isMore = (most: string, minor: string): boolean => BigInt(most) >= BigInt(minor);
 function Sale({
   sale,
   sales,
@@ -526,9 +525,9 @@ function Sale({
   shop: Shop | null;
   sure: boolean;
   to(where: string): void;
-  /** Null: a cashier or a manager, who gives nothing back. */
+  /** Null: a cashier or a manager. What a manager can give back stands in the sale. */
   engine: ShopPart | null;
-  /** What others ask for is theirs to decline. */ manages: boolean;
+  /** What others ask for is theirs to answer. */ manages: boolean;
   /** The newest that is asked for this sale. */
   ask: RefundAsk | undefined;
   again(): Promise<unknown>;
@@ -591,9 +590,22 @@ function Sale({
       engine && ask && !ask.no ? (
         <Asked key={ask.id} engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
       ) : manages && ask && !ask.no && !ask.mine && !ask.agreed ? (
-        <Asked key={ask.id} engine={kept} sale={sale} ask={ask} again={again} signs="no" />
+        <Asked
+          key={ask.id}
+          engine={kept}
+          sale={sale}
+          ask={ask}
+          again={again}
+          signs={sale.upTo && isMore(sale.upTo, ask.minor) ? null : 'no'}
+        />
       ) : null,
-    asks = engine || asked ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />;
+    asks =
+      engine || asked ? null : (
+        <>
+          {sale.upTo ? <GiveBack engine={kept} sale={sale} again={again} /> : null}
+          {sale.upTo && isMore(sale.upTo, leftOf(sale)) ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />}
+        </>
+      );
   if (sale.cash)
     return (
       <>

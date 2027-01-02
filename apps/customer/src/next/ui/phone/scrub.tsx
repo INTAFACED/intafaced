@@ -34,7 +34,7 @@ import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import { BehindSheet } from './pool.tsx';
-import { useOutside } from '../columns/outside.ts';
+import { useAdded, useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
   ROOM = 36,
@@ -483,7 +483,7 @@ export function Scrub(): JSX.Element {
   const ends = cur ? endsOf(plug, cur, m.is === 'if' ? m.move : 0) : '';
   return (
     <div className="total">
-      {scenario ? <PriceTotal phone /> : <Words m={m} span={span} leave={() => line.now()} />}
+      {scenario ? <PriceTotal phone /> : <Words m={m} span={span} line leave={() => line.now()} />}
       <div
         className="scrub nodrag"
         style={{ height: H }}
@@ -540,7 +540,17 @@ export const TotalAlone = (): JSX.Element => (
   </div>
 );
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
-function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
+function Words({
+  m,
+  span,
+  line = false,
+  leave,
+}: {
+  m: Moment;
+  span: Span;
+  /** The line stands under it. */ line?: boolean;
+  leave(): void;
+}): JSX.Element {
   const plug = usePlug(),
     copied = useCopiedAt() !== null,
     read = usePart(seenOf(plug).account, totalOf),
@@ -560,7 +570,8 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
     soon = would !== null && all !== null && m.is === 'now',
-    bent = useWould((t) => t.bend);
+    bent = useWould((t) => t.bend),
+    lately = useAdded(line ? { range: rangeOf(span), least: 2 } : undefined);
   // Worked out from the prices of this very moment, as the answer under a typed "what if" is: one sum, and the two never differ.
   useKnown(m.is === 'if' ? plug.account : undefined);
   const counted = useCounted();
@@ -594,7 +605,8 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
               ? gained(change)
               : dollars(total + change, 0),
     up = (v: number): string => (v >= 0 ? 'up' : 'down'),
-    /** A sentence stands under the figure and not what it made. */ says = !soon && m.is === 'now' && !!(shut || had || (why ?? out));
+    /** A sentence stands under the figure and not what it made. */ says = !soon && m.is === 'now' && !!(shut || had || (why ?? out)),
+    came = !soon && m.is === 'now' && !says ? lately : null;
   const more = soon ? (
     <span>now {cash(all)}</span>
   ) : m.is === 'now' ? (
@@ -607,7 +619,10 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
         <span>{why ?? out}</span>
       )
     ) : (
-      <Gains span={span} />
+      <>
+        <Gains span={span} />
+        {came ? <span className="t-came">{came}</span> : null}
+      </>
     )
   ) : m.is === 'then' ? (
     was === null || total === null ? (
@@ -643,7 +658,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
         ) : null}
       </div>
       <strong className="t-fig">{/\d/.test(figure) ? <Roll text={figure} /> : figure}</strong>
-      <p className={`t-more${says ? ' says' : ''}`}>{more}</p>
+      <p className={`t-more${says ? ' says' : came ? ' came' : ''}`}>{more}</p>
     </>
   );
 }

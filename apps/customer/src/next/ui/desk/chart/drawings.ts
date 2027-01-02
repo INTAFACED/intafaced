@@ -61,7 +61,7 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
   const c = onPaper(d, s);
   for (let i = c.length - 1; i >= 0 && end !== false; i--) {
     const [x, y] = c[i] as P;
-    if (end ? end(i, px, py, c, near) : Math.hypot(px - x, py - y) < near + 2) return i;
+    if (end ? end(i, px, py, c, near, d) : Math.hypot(px - x, py - y) < near + 2) return i;
   }
   return body(px, py, c, near, d, s) ? 'body' : null;
 }

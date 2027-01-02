@@ -53,7 +53,7 @@ import {
   inWords,
   noWord,
 } from './acts.ts';
-import { Before } from './before.tsx';
+import { Before, Tells } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
 import { useRaise } from './limit-words.ts';
 import { pastedInto } from './elsewhere.ts';
@@ -570,12 +570,18 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
           <small>
             {s.no
               ? say(s.unsure ? 'Not certain yet' : 'Not sent')
-              : say(s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send'))}
+              : say(
+                  s.before.length
+                    ? 'Look at this one first'
+                    : s.state === 'sending' && asks
+                      ? ASKED
+                      : (GOES[s.state] ?? 'Look once, then hold to send'),
+                )}
           </small>
         </span>
       </div>
       {simulated ? <TestMoney /> : null}
-      {s.no && !s.cut ? (
+      {s.no && (!s.cut || s.unsure) ? (
         <p className="lead warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />
@@ -584,6 +590,7 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
       ) : (
         <p className="lead">{s.waits}</p>
       )}
+      {r ? <Tells of={r} /> : null}
       {r ? (
         <div className="facts">
           {factsOf(r, s.most, speech).map(([k, v]) => (

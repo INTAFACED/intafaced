@@ -10,9 +10,17 @@ export const units = (text) => {
   );
   return m ? BigInt(`${m[1]}${m[2]}${(m[3] ?? '').padEnd(18, '0')}`) : null;
 };
+/** The most of `amount` that an exchange takes in whole steps, as it is written. */
+export const inSteps = (amount, step) => {
+  const [all, one] = [units(amount), units(step)];
+  const most = String(all - (all % one)).padStart(19, '0');
+  return `${most.slice(0, -18)}.${most.slice(-18)}`.replace(/\.?0+$/, '');
+};
 const ordersOf = (intent) => (intent?.kind === 'place_order' ? [intent] : intent?.kind === 'place_orders' ? intent.orders : []);
 /** The order a person meant: the first that is no exit of another one. */
-const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
+export const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
+/** A stop loss, and no order that enters on a breakout: the exchange calls the trigger of both the same. */
+export const protects = (o) => !!o.reduceOnly && (o.trigger ?? o).role === 'stop_loss';
 const SETTLES = 10_000;
 /** How many orders one yes sends, into a trade and out of one. */
 function allows({ words, label }) {
@@ -21,10 +29,13 @@ function allows({ words, label }) {
   if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
-  if (/reverse/i.test(about)) return { in: 1, out: 1 };
-  if (/close|half|reduce|sell/i.test(about)) return { in: /sell/i.test(about) ? 1 : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
-  // A ladder is one yes for each of its rungs.
-  return { in: Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1), out: 0 };
+  // The phone says "Hold to turn BTC around".
+  if (/reverse|\bturn \w+ around/i.test(about)) return { in: 1, out: 1 };
+  // A ladder is one yes for each of its rungs, whichever way it goes.
+  const rungs = Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1);
+  if (/close|half|reduce|sell/i.test(about))
+    return { in: /sell/i.test(about) ? rungs : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
+  return { in: rungs, out: 0 };
 }
 /** The way a yes to a new order goes, where its words say so. */
 function wayOf({ words, review }) {
@@ -35,7 +46,19 @@ function wayOf({ words, review }) {
   return way ? (/buy|long/.test(way) ? 'buy' : 'sell') : null;
 }
 
-export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks = [] }) {
+/** `settles`: for how long something may be wrong before it counts. With 0 it says what is wrong at this moment already. */
+export function judge({
+  at,
+  positions,
+  orders,
+  yes,
+  sent,
+  elsewhere = {},
+  marks = [],
+  settles = SETTLES,
+  cutUntil = 0,
+  looked = () => {},
+}) {
   const wrong = [];
   const say = (rule, what) => wrong.push({ rule, what });
   const meant = new Map();
@@ -76,10 +99,10 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
     const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
     const side = o.reduceOnly
-      ? /\b(close|half|reduce|sell|buy|reverse)/i
+      ? /\b(close|half|reduce|sell|buy|reverse|turn \w+ around)/i
       : o.side === 'buy'
-        ? /\b(buy|long|reverse|add)\b/i
-        : /\b(sell|short|reverse|add)\b/i;
+        ? /\b(buy|long|reverse|turn \w+ around|add)\b/i
+        : /\b(sell|short|reverse|turn \w+ around|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
     // So are the price of a limit order and the price its stop goes off at. ears.js cuts a long review off, and then what is missing proves nothing.
@@ -103,43 +126,79 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
 
   // An order that says it protects does: what a person sent with a stop has one a moment after it filled.
   for (const trade of positions) {
+    // The newest that was sent with a stop, and of which something filled. A later one without only adds to the trade, and takes nothing from this one.
     const last = [...meant.values()]
       .filter(
         (one) =>
           main(one).symbol === trade.market &&
           !main(one).reduceOnly &&
           (main(one).side === 'buy') === (trade.side === 'long') &&
-          one.went.startsWith('accepted'),
+          one.went.startsWith('accepted') &&
+          units(one.filled) !== 0n &&
+          ordersOf(one.intent).some(protects),
       )
       .at(-1);
-    const stop = last && ordersOf(last.intent).find((o) => o.trigger?.role === 'stop_loss');
+    const stop = last && ordersOf(last.intent).find(protects);
     const withStop = !!stop;
     // A price that jumped past the stop let it go off, and in a gap it may find nobody to trade with.
     const long = trade.side === 'long';
     const went = marks.some(
       (m) => stop && m.at > last.at && m.market === trade.market && (long ? m.price <= stop.trigger.price : m.price >= stop.trigger.price),
     );
-    // A stop that still waits for its entry counts only while that one is filling. Together they cover what was sent with one, as far as it is still open.
-    const covers = orders
-      .filter((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly)
-      .filter((o) => !o.waits || (o.parent && orders.some((p) => p.id === o.parent)))
-      .reduce((sum, o) => sum + (units(o.left) ?? 0n), 0n);
+    // A stop that still waits for its entry protects nothing of what filled already: the real exchange stands it once the whole entry has filled.
+    // Together the others cover what was sent with one, as far as it is still open.
+    const stops = orders.filter((o) => o.market === trade.market && protects(o) && !o.waits);
+    const sum = (all) => all.reduce((n, o) => n + (units(o.left) ?? 0n), 0n);
+    // One that stood before this order was sent belongs to what was open then, and never covers what this order added.
+    const older = sum(stops.filter((o) => o.nr < last?.nr));
+    const covers = sum(stops) - older;
     // Of an order that is still filling only what filled: the rest lies in the book.
     const rests = orders.find(
       (o) => last && o.market === trade.market && !o.reduceOnly && !o.role && units(o.price) === units(main(last).price),
     );
-    const [open, sentWith] = [units(trade.size) ?? 0n, (units(stop?.amount) ?? 0n) - (units(rests?.left) ?? 0n)];
-    const has = covers > 0n && covers >= (open < sentWith ? open : sentWith);
+    const filled = units(last?.filled) ?? (units(stop?.amount) ?? 0n) - (units(rests?.left) ?? 0n);
+    const open = (units(trade.size) ?? 0n) - older;
+    const bare = (open < filled ? open : filled) - covers;
+    // The exchange takes no stop worth less than $10, so a part that small waits for the next one. Near the limit it is worth a little less at the stop.
+    const tooSmall = !!rests && (bare * (units(trade.mark) ?? 0n)) / 10n ** 18n < 12n * 10n ** 18n && !!trade.mark;
+    const has = bare <= 0n || tooSmall;
     // What they did in this market afterwards may have taken the stop away. In another market it can't.
     const here = (intent) => !/"symbol"/.test(JSON.stringify(intent ?? '')) || JSON.stringify(intent).includes(`"${trade.market}"`);
-    // Nor can one that never went, or another order the same way: that one only adds.
+    // Nor can one that never went, or another order the same way: that one only adds, and the stop it carries is its own.
     const takes = ({ intent, name }) =>
       intent?.kind?.startsWith('place_order')
-        ? ordersOf(intent).some((o) => o.reduceOnly || (o.side === 'buy') !== long)
+        ? ordersOf(intent).some((o) => !o.parentClientOrderKey && (o.reduceOnly || (o.side === 'buy') !== long))
         : /cancel|order|exit|protect|change/i.test(intent?.kind ?? name);
-    const since = sent.some((one) => one.at > last?.at && !/^(refused|never arrived)/.test(one.went) && takes(one) && here(one.intent));
-    if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
-      say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
+    // A cancel that named the entry alone takes no stop away from what had filled by then (`stops`, world.mjs).
+    const since = sent.some(
+      (one) => one.at > last?.at && one.stops !== false && !/^(refused|never arrived)/.test(one.went) && takes(one) && here(one.intent),
+    );
+    // Each part that fills gets the same ten seconds, and without a price nobody can set a stop.
+    const settled = at - Math.max(last?.at ?? 0, last?.filledAt ?? 0, cutUntil) > settles;
+    // Another device that closed or cancelled something in this market. In another market it takes nothing from this trade.
+    const away = elsewhere[trade.market] >= last?.at;
+    // Why a trade without a stop was let pass: a planted fault that nobody caught is explained by this (play.mjs).
+    if (withStop)
+      looked({
+        at,
+        market: trade.market,
+        size: trade.size,
+        sent: stop.amount,
+        filled: last.filled,
+        covers,
+        older,
+        bare,
+        tooSmall,
+        since,
+        went,
+        away,
+        settled,
+      });
+    if (withStop && !has && !since && !went && !away && settled)
+      say(
+        'sentWithStopHasStop',
+        `${trade.side} ${trade.size} ${trade.market} was sent with a stop${last.filled ? `, ${last.filled} of it filled` : ''}, and ${covers ? 'less stands' : 'none stands'}`,
+      );
   }
   return wrong;
 }

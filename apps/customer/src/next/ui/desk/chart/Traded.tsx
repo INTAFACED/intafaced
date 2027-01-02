@@ -25,11 +25,11 @@ export function Traded({
 }) {
   const plug = usePlug(),
     { place } = useSlot(stage.reading),
-    newest = useSlot(stage.profiled),
-    why = useSlot(stage.noSession),
+    newest = useSlot(stage.traded.newest),
+    why = useSlot(stage.traded.noSession),
     now = plug.replayAt ?? Date.now(),
-    session = newest && how === 'sessions' ? stage.sessionAt(place) : null,
-    its = newest && (how === 'days' ? stage.profileAt(place) : how === 'sessions' ? (session?.its ?? null) : newest),
+    session = newest && how === 'sessions' ? stage.traded.sessionAt(place) : null,
+    its = newest && (how === 'days' ? stage.traded.at(place) : how === 'sessions' ? (session?.its ?? null) : newest),
     at = its && pricesOf(its),
     said = (of: Session): string => `${of.of.name} ${fullTime(of.day, true, now)}`;
   return (
@@ -53,7 +53,7 @@ export function Traded({
                 <span style={{ marginInlineEnd: 7 }}>
                   VA {stage.words(at.low)} – {stage.words(at.high)}
                 </span>{' '}
-                <span>{stage.sourceOf(its)}</span>
+                <span>{stage.traded.sourceOf(its)}</span>
               </>
             ) : how === 'days' ? (
               <span>Zoom in to see the days</span>
@@ -108,7 +108,7 @@ export function Traded({
             {at && (
               <Levels
                 at={at}
-                of={session ? said(session.of) : how === 'days' ? stage.dayAt(place) : null}
+                of={session ? said(session.of) : how === 'days' ? stage.traded.dayAt(place) : null}
                 stage={stage}
                 m={m}
                 close={close}

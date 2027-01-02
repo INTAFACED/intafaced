@@ -796,7 +796,7 @@ async function file(of: Parameters<Money['file']>[0], taxAs: TaxAs = DOLLARS): P
 
 // ---------------------------------------------------------------- all of it
 
-export type Sending = Pick<Money, 'preview' | 'review' | 'send' | 'reply'>;
+export type Sending = Pick<Money, 'preview' | 'review' | 'send' | 'reply' | 'refusesTo'>;
 /** While nothing here can send money, it says so and does nothing. */
 const CLOSED = 'Money can’t be moved from this page.';
 const no: Refused = { refused: 'money.closed', words: CLOSED };

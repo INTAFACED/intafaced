@@ -1,5 +1,6 @@
 /** The rooms that came later, on the phone. Each is one line in `SCREENS`; without a name in the address stands everything they can do. */
 import { lazy, Suspense, useLayoutEffect, useRef, type JSX } from 'react';
+import { Feedback } from '../../base/feedback.tsx';
 import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
@@ -34,6 +35,7 @@ const Head = ({ title, back }: { title: string; back: (() => void) | undefined }
       ← Back
     </button>
     <h1>{title}</h1>
+    <Feedback />
   </header>
 );
 

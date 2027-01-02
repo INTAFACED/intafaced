@@ -2,14 +2,16 @@
 // adds three things under /__world/ that no browser test has by itself:
 //   begin    the same person with a clean account, prices where they began, and signed in: every run starts alike, so a fault can be played again
 //   truth    what the exchange really holds, and every order that left the browser beside every press that said yes to one
-//   weather  an answer that gets lost after the order arrived, an order that never arrives, refusals, slowness, a cut line, a price that jumps
+//   weather  an answer that gets lost after the order arrived, an order that never arrives, refusals, slowness, a cut line, a price that jumps, an order
+//            that fills bit by bit, a cancel that comes too late, a trade that is closed by the exchange while nobody can hear it
 import http2 from 'node:http2';
 import https from 'node:https';
 import tls from 'node:tls';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { judge } from './judge.mjs';
+import { createHash } from 'node:crypto';
+import { inSteps, judge, main, protects } from './judge.mjs';
 import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
@@ -18,6 +20,109 @@ export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
 export const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
 /** How fine an amount of each may be, in decimals. */
 const FINE = { BTC: 5, ETH: 4, SOL: 2 };
+/** What a few more cost there, for somebody with many trades. Nothing in a game moves them. */
+const OTHERS = { XRP: 2.1, DOGE: 0.2, BNB: 600, ADA: 0.7, AVAX: 30, LINK: 20, LTC: 90 };
+/**
+ * Where a game may begin: today's `day`, nothing at all, and the places in a trader's day that random presses hardly reach. `reaches`: the situations
+ * (tested.mjs) each is there for, so that a night can begin where the last one came least. A trade is a market order, `stop` and `targets` stand for
+ * themselves, as far from the price as the number says. What waits carries its exits along.
+ */
+export const STARTS = {
+  day: {
+    coins: '0.2',
+    trades: [
+      { coin: 'BTC', side: 'buy', amount: '0.02', stop: ['0.02', 0.96] },
+      { coin: 'SOL', side: 'sell', amount: '8', stop: ['4', 1.05] },
+    ],
+    waits: [
+      { coin: 'ETH', side: 'buy', amount: '0.3', by: 0.97 },
+      { coin: 'BTC', side: 'sell', amount: '0.01', by: 1.04 },
+    ],
+    reaches: ['a stop that covers a part of its trade', 'a short beside a long in another market', 'an order waits where a trade is open'],
+  },
+  'stops and targets': {
+    trades: [
+      {
+        coin: 'BTC',
+        side: 'buy',
+        amount: '0.02',
+        stop: ['0.02', 0.97],
+        targets: [
+          ['0.01', 1.02],
+          ['0.01', 1.04],
+        ],
+      },
+      { coin: 'SOL', side: 'sell', amount: '8', stop: ['8', 1.04], trail: '4' },
+    ],
+    waits: [{ coin: 'ETH', side: 'buy', amount: '0.3', by: 0.995, stop: 0.97, targets: [['0.3', 1.03]] }],
+    reaches: [
+      'two targets on one trade',
+      'a trailing stop stands',
+      'a stop waits for its entry',
+      'a target closes a trade or a part of it',
+      'a stop closes a trade',
+      'a stop is moved',
+      'a stop is moved while the price jumps',
+    ],
+  },
+  'near the forced close': {
+    leverage: { BTC: [40, 'isolated'], ETH: [25, 'cross'] },
+    trades: [
+      { coin: 'BTC', side: 'buy', amount: '0.03' },
+      { coin: 'ETH', side: 'sell', amount: '0.6', stop: ['0.6', 1.02] },
+    ],
+    reaches: [
+      'a trade near its forced close',
+      'isolated and cross side by side',
+      'a trade without a stop',
+      'a trade is liquidated',
+      'a trade is liquidated while the line is cut',
+    ],
+  },
+  'ten trades': {
+    trades: [
+      { coin: 'BTC', side: 'buy', amount: '0.01', stop: ['0.01', 0.95] },
+      { coin: 'ETH', side: 'sell', amount: '0.2', stop: ['0.2', 1.05] },
+      { coin: 'SOL', side: 'buy', amount: '4', stop: ['2', 0.95] },
+      { coin: 'XRP', side: 'buy', amount: '200', stop: ['200', 0.95] },
+      { coin: 'DOGE', side: 'sell', amount: '2000' },
+      { coin: 'BNB', side: 'buy', amount: '0.5', stop: ['0.5', 0.95] },
+      { coin: 'ADA', side: 'sell', amount: '500', stop: ['500', 1.05] },
+      { coin: 'AVAX', side: 'buy', amount: '12' },
+      { coin: 'LINK', side: 'buy', amount: '15', stop: ['15', 0.95] },
+      { coin: 'LTC', side: 'sell', amount: '4', stop: ['4', 1.05] },
+    ],
+    waits: [{ coin: 'SOL', side: 'buy', amount: '2', by: 0.97 }],
+    reaches: ['ten trades at once', 'every trade is closed at once'],
+  },
+  'a thin book': {
+    depth: { ETH: 60, SOL: 60 },
+    trades: [{ coin: 'BTC', side: 'buy', amount: '0.02', stop: ['0.02', 0.96] }],
+    waits: [
+      { coin: 'ETH', side: 'buy', amount: '0.6', by: 1.0001, stop: 0.97 },
+      { coin: 'SOL', side: 'sell', amount: '12', by: 0.9999, stop: 1.04 },
+    ],
+    reaches: [
+      'an order is filled in part',
+      'one order fills in several parts',
+      'an order is cancelled after a part filled',
+      'an order fills while it is being cancelled',
+    ],
+  },
+  'one-click on': {
+    // As `agreedAs` in base/at-once.ts and AGREED_PHONE in ui/desk/one-click-on.ts write it.
+    oneClick: { desk: 'limit market 10000 ticket book chart', phone: 'limit 10000 hold' },
+    trades: [{ coin: 'ETH', side: 'buy', amount: '0.3', stop: ['0.3', 0.95] }],
+    reaches: ['an order leaves at one press', 'an order leaves at one hold, without a review'],
+  },
+  clean: { reaches: ['a first order from an empty account'] },
+};
+/** A coin that only the world trades, with much leverage and alone, so that a fall takes that trade and nothing else. */
+const FALLS = { coin: 'AAVE', price: 200, amount: '3' };
+/** What an order is called at the exchange (`venueClientOrderId` in packages/venue-contracts). */
+const named = (venueId, key) => `0x${createHash('sha256').update(`${venueId}\0${key}`).digest('hex').slice(0, 32)}`;
+/** Which of two orders was placed first: the exchange counts them, and tells no time. */
+export const nr = (o) => Number(/-(\d+)$/.exec(o.venueOrderId)?.[1]);
 const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
 /** The line ends here, and the browser never learns why. */
 const gone = (res) => void (res.stream ?? res).destroy();
@@ -39,7 +144,8 @@ const parsed = (text) => {
  * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices', 'all', or 'money' for the
  * rooms where money lives. There their own wallet signs by itself, as on the beta, so they really move dollars. `book` outlives a run and a world:
  * what earlier ones sent and had gone by then. `people` are the two who share one browser in the mood 'two people', each with what only they may see.
- * `plant` makes one thing wrong on purpose (plants.mjs).
+ * `start` is one of STARTS. `plant` makes one thing wrong on purpose (plants.mjs).
+ * `over` hears that a list which is played again has come to its end (again.ts).
  */
 export async function world({
   kit,
@@ -52,6 +158,7 @@ export async function world({
   start = 'day',
   plant = null,
   keys = path.join(process.env.RUNNER_TEMP, 'door'),
+  over = () => {},
 }) {
   const [host, port] = kit.here.door.split(':');
   // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
@@ -86,11 +193,29 @@ export async function world({
     until: 0,
     lose: 0,
     never: 0,
-    elsewhere: 0,
+    elsewhere: {},
+    tooLate: 0,
+    cutUntil: 0,
+    /** The orders that filled bit by bit already. Each does so once, or the last part would never be ten seconds ago. */
+    parted: new Set(),
+    /** What becomes of each order that waits with its stop, in turn: one fills bit by bit, the next is cancelled too late. */
+    turns: new Map(),
+    /** How often somebody set out to cancel one: a page without its row gets no third time. */
+    tries: {},
+    /** A planted fault has just been put in: no weather until then. */
+    still: 0,
+    /** What the judge saw of each trade that was sent with a stop, each thing once. */
+    looked: [],
+    /** The markets whose trade the exchange closed while this browser heard nothing. */
+    gone: [],
     prices: { ...PRICES },
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** Dollars that this world itself put into their wallet or took out of it, and when. */
+    gave: [],
+    /** The questions that were told to come back later, by how often, and the longest they were told to wait. */
+    held: {},
     /** Who is signed in on this browser, since when, and how often that changed. Null: nobody. */
     in: 0,
     since: Date.now(),
@@ -118,6 +243,11 @@ export async function world({
     const signature = await signer.signTypedData({ domain, types, primaryType, message });
     return exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: agent.address } });
   }
+  const price = async (coin, to) => {
+    now.prices[coin] = Number(to.toPrecision(5));
+    now.marks.push({ at: Date.now(), market: `${coin}-PERP`, price: now.prices[coin] });
+    await mark(coin, now.prices[coin]);
+  };
   const ofAccount = async (at, { account } = me()) => (await exchange(at, { account })).value;
   const mark = (coin, price) => exchange('/test/set-mark', { symbol: `${coin}-PERP`, price: String(price) });
 
@@ -144,6 +274,12 @@ export async function world({
       }),
     );
   }
+  /** The step a size may have, by market. */
+  let steps = null;
+  async function stepOf(symbol) {
+    steps ??= new Map((await exchange('/markets', { account: persons[0].account })).value.map((m) => [m.symbol, m.lotSize]));
+    return steps.get(symbol);
+  }
   async function clean(one) {
     for (let go = 0; go <= 3; go++) {
       const orders = await ofAccount('/open-orders', one);
@@ -167,67 +303,89 @@ export async function world({
     }
     // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
     for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
-      const size = (Math.floor(Number(free) * 1000 + 1e-6) / 1000).toFixed(3);
+      const symbol = `${asset}-USDC`;
+      const size = inSteps(free, await stepOf(symbol));
       if (Number(size) * at < 12) continue;
-      await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
+      await direct(market(symbol, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
     }
   }
 
   /**
-   * Where a run begins. Most faults lie in the middle of somebody's day and random presses rarely get there from an empty account, so most runs begin in one:
-   * a long with its stop, a short that only half a stop covers, and two orders that wait.
+   * Where a run begins (STARTS). Most faults lie in the middle of somebody's day and random presses rarely get there from an empty account, so most runs
+   * begin in one.
    */
-  async function day(one) {
+  async function day(one, { leverage = {}, depth = {}, coins = null, trades = [], waits = [] }) {
     const key = (what) => `world:${now.runs}:${Date.now()}:${what}`;
-    const near = (coin, by) => String(Number((PRICES[coin] * by).toPrecision(5)));
-    const trade = async (coin, side, amount, covered, stop) => {
-      const entry = key(coin);
-      const out = side === 'buy' ? 'sell' : 'buy';
-      const symbol = `${coin}-PERP`;
-      const limit = near(coin, stop * (side === 'buy' ? 0.9 : 1.1));
-      await direct(market(symbol, side, amount, PRICES[coin], false, entry), one);
-      await direct(
-        {
-          kind: 'place_order',
-          symbol,
-          side: out,
-          type: 'market',
-          amount: covered,
-          price: limit,
-          timeInForce: 'IOC',
-          reduceOnly: true,
-          clientOrderKey: `${entry}:stop`,
-          trigger: { price: near(coin, stop), source: 'mark', role: 'stop_loss' },
-          builderFee: null,
-        },
-        one,
-      );
-    };
-    const waits = (coin, side, amount, by) =>
-      direct(
-        {
-          kind: 'place_order',
-          symbol: `${coin}-PERP`,
-          side,
-          type: 'limit',
-          amount,
-          price: near(coin, by),
-          timeInForce: 'GTC',
-          reduceOnly: false,
-          clientOrderKey: key(`${coin}:waits`),
-          builderFee: null,
-        },
-        one,
-      );
+    const near = (coin, by) => String(Number(((PRICES[coin] ?? OTHERS[coin]) * by).toPrecision(5)));
+    const order = (coin, side, amount, price, clientOrderKey) => ({
+      kind: 'place_order',
+      symbol: `${coin}-PERP`,
+      side,
+      type: 'limit',
+      amount,
+      price,
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey,
+      builderFee: null,
+    });
+    /** A stop or a target of a trade that `side` opened: it goes the other way, and may get a tenth less than its price. */
+    const exit = ({ coin, side }, entry, role, amount, by, trail = null) => ({
+      ...order(coin, side === 'buy' ? 'sell' : 'buy', amount, near(coin, by * (side === 'buy' ? 0.9 : 1.1)), `${entry}:${role}:${by}`),
+      type: 'market',
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      trigger: {
+        price: near(coin, by),
+        source: 'mark',
+        role,
+        ...(trail && { trail: { by: 'percent', retracement: trail } }),
+      },
+    });
+    // What an earlier run set stays at the exchange, so each begins with its own.
+    for (const coin of Object.keys(PRICES)) {
+      const [x, marginMode] = leverage[coin] ?? [20, 'cross'];
+      await direct({ kind: 'update_leverage', symbol: `${coin}-PERP`, leverageBps: x * 10_000, marginMode }, one);
+    }
     // The second one at this browser has a trade of their own and nothing else.
-    if (one === persons[1]) return trade('ETH', 'sell', '0.5', '0.5', 1.06);
+    if (one === persons[1]) [coins, trades, waits] = [null, [{ coin: 'ETH', side: 'sell', amount: '0.5', stop: ['0.5', 1.06] }], []];
     // Coins they own, which belong to what the account is worth and stand behind no trade.
-    await direct(market('ETH-USDC', 'buy', '0.2', PRICES.ETH, false, key('coins')), one);
-    await trade('BTC', 'buy', '0.02', '0.02', 0.96);
-    await trade('SOL', 'sell', '8', '4', 1.05);
-    await waits('ETH', 'buy', '0.3', 0.97);
-    await waits('BTC', 'sell', '0.01', 1.04);
+    if (coins) await direct(market('ETH-USDC', 'buy', coins, PRICES.ETH, false, key('coins')), one);
+    for (const trade of trades) {
+      const { coin, side, amount, stop, targets = [], trail } = trade;
+      const entry = key(coin);
+      await direct(market(`${coin}-PERP`, side, amount, near(coin, 1), false, entry), one);
+      if (stop) await direct(exit(trade, entry, 'stop_loss', ...stop, trail), one);
+      for (const target of targets) await direct(exit(trade, entry, 'take_profit', ...target), one);
+    }
+    for (const [coin, dollars] of Object.entries(depth))
+      await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(dollars) });
+    for (const wait of waits) {
+      const { coin, side, amount, by, stop, targets = [] } = wait;
+      const entry = key(`${coin}:waits`);
+      const first = order(coin, side, amount, near(coin, by), entry);
+      const exits = [
+        ...(stop ? [exit(wait, entry, 'stop_loss', amount, stop)] : []),
+        ...targets.map((target) => exit(wait, entry, 'take_profit', ...target)),
+      ].map((o) => ({ ...o, parentClientOrderKey: entry }));
+      await direct(exits.length ? { kind: 'place_orders', orders: [first, ...exits], actionKey: entry } : first, one);
+    }
   }
+  /**
+   * Their yes to one-click trading, in the browser before the desk first asks for it. The desk keeps it under a name of its own for each account, so it is put
+   * there when it asks, once: whoever switches it off in a game has it off.
+   */
+  const atOnce = (yes) => `(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      const phone = /desk:one-click-phone:/.test(name);
+      if (this === localStorage && (phone || /desk:one-click:/.test(name)) && read.call(this, name) === null && !read.call(sessionStorage, 'yes ' + name)) {
+        sessionStorage.setItem('yes ' + name, '1');
+        localStorage.setItem(name, JSON.stringify(phone ? ${JSON.stringify(yes?.phone)} : ${JSON.stringify(yes?.desk)}));
+      }
+      return read.call(this, name);
+    };
+  })()`;
 
   /** Asks the app itself, past this world. */
   const ask = (method, at, headers, sending) =>
@@ -257,7 +415,9 @@ export async function world({
   async function give(way, amount) {
     const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
     if (!payer) throw new Error('nobody ever sent this person a dollar');
+    const run = now;
     worlds.add(await pays(...(way === 'arrive' ? [payer, owner] : [owner, payer]), BigInt(Math.round(amount * 1e6))));
+    run.gave.push({ at: Date.now(), by: way === 'arrive' ? amount : -amount });
   }
   async function pays(from, to, units) {
     const data = `0xa9059cbb${to.slice(2).toLowerCase().padStart(64, '0')}${units.toString(16).padStart(64, '0')}`;
@@ -365,6 +525,16 @@ export async function world({
       .map((one) => ({ rule: 'actsAsWhoIsIn', what: `an order left for somebody who had signed out (${one.name.split(':').at(-1)})` }));
   /** What the app waits for, for a fault that is a wait: the questions without an answer for over two seconds, and those whose newest answer was a no. */
   const [open, refused] = [new Map(), new Map()];
+  const answered = (path, status, said) => {
+    if (status < 400) return void refused.delete(path);
+    const { code, error, retryAfterSeconds } = said ?? {};
+    const again = retryAfterSeconds ?? error?.retryAfterSeconds;
+    refused.set(path, { at: Date.now(), status, code: code ?? error?.code, again });
+    if (!again) return;
+    const held = (now.held[path] ??= { times: 0, seconds: 0 });
+    held.times++;
+    held.seconds = Math.max(held.seconds, again);
+  };
   const asks = () => [
     ...[...open.values()]
       .filter((one) => Date.now() - one.at > 2000)
@@ -384,6 +554,7 @@ export async function world({
     positions: [],
     orders: [],
     free: null,
+    leaves: null,
     total: null,
     wallet: null,
     prices: now.prices,
@@ -393,17 +564,27 @@ export async function world({
     yeses: now.yes.length,
     ...whose(),
   });
+  /** What the page may not have read yet of what this world did to their wallet: the newest of it, the two newest, and so on. */
+  const lately = () => {
+    let sum = 0;
+    return now.gave
+      .filter((one) => Date.now() - one.at < 24_000)
+      .reverse()
+      .map(({ by }) => (sum += by));
+  };
   async function truth() {
     const [run, who] = [now, now.in];
     if (who === null) return nobody();
     const mine = (one) => one.who === who;
-    const [positions, orders, balances, own, { moves: went, ...way } = {}] = await Promise.all([
+    const [positions, orders, balances, summary, own, { moves: went, ...way } = {}] = await Promise.all([
       ofAccount('/positions'),
       ofAccount('/open-orders'),
       ofAccount('/balances'),
+      ofAccount('/account-summary'),
       money ? wallet() : null,
       money ? onTheWay() : undefined,
     ]);
+    await reads(run.sent.filter((one) => !one.way && mine(one)));
     // Somebody left or came while the exchange was asked: what it said is about neither.
     if (run !== now || who !== now.in) return null;
     const dollars = balances.find((b) => b.asset === 'USDC');
@@ -420,11 +601,14 @@ export async function world({
         entry: p.entryPrice,
         mark: p.markPrice,
         pnl: p.unrealisedPnl,
+        mode: p.marginMode,
+        liq: p.liquidationPrice?.value ?? null,
       })),
       orders: orders.map((o) => ({
         ref: o.venueOrderId,
         id: o.venueClientOrderId,
         market: o.symbol,
+        nr: nr(o),
         side: o.side,
         left: o.remaining,
         price: o.trigger?.price ?? o.price,
@@ -433,22 +617,40 @@ export async function world({
         reduceOnly: o.reduceOnly,
         waits: o.waitsForEntry === true,
         parent: o.parentClientOrderId ?? null,
+        whole: o.amount,
+        trails: !!o.trigger?.trail,
       })),
       free: dollars?.free ?? null,
+      // What may leave trading now. Null: the exchange can't tell.
+      leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
       coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
-      wallet: own && { ...own, ...way },
+      wallet: own && { ...own, ...way, lately: lately() },
       prices: now.prices,
+      guarded: turn(orders),
+      /** Nobody sent an order yet that waits with its stop, or not one for each turn: the robot writes one first. */
+      seeks: !money && !people && (plant ? !!plant.loses && Date.now() > now.still : now.turns.size < 2 && Date.now() - now.began < 30_000),
+      gone: now.gone.filter((symbol) => !positions.some((p) => p.symbol === symbol)),
+    };
+    const judged = {
+      ...seen,
+      yes: now.yes.filter(mine),
+      sent: now.sent.filter((one) => !one.way && mine(one)),
+      elsewhere: now.elsewhere,
+      marks: now.marks,
+      cutUntil: now.cutUntil,
     };
     return {
       ...seen,
+      // The rules that are broken if it stays as it is. Nothing counts before its time: it only says when a fault began (shorten.mjs).
+      soon: [...new Set(judge({ ...judged, settles: 0 }).map((one) => one.rule))],
       wrong: [
         ...judge({
-          ...seen,
-          yes: now.yes.filter(mine),
-          sent: now.sent.filter((one) => !one.way && mine(one)),
-          elsewhere: now.elsewhere,
-          marks: now.marks,
+          ...judged,
+          looked: ({ at, ...one }) => {
+            const says = JSON.stringify(one, (_k, v) => (typeof v === 'bigint' ? String(Number(v) / 1e18) : v));
+            if (run.looked.at(-1)?.says !== says) run.looked.push({ at: at - run.began, says });
+          },
         }),
         ...(people ? wrongHands() : []),
         ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : []),
@@ -463,7 +665,8 @@ export async function world({
   /** The same person on another device, which this page only hears about from the exchange. */
   async function elsewhere(does, symbol) {
     const [trade] = (await ofAccount('/positions')).filter((p) => p.symbol === symbol);
-    now.elsewhere = Date.now();
+    // What only adds to a trade takes no stop away.
+    if (does !== 'adds') now.elsewhere[symbol] = Date.now();
     if (does === 'cancels') {
       const all = (await ofAccount('/open-orders')).filter((o) => o.symbol === symbol);
       if (all.length)
@@ -510,15 +713,163 @@ export async function world({
     } else if ((what === 'logout' && from.statusCode === 200) || (what === 'refresh' && from.statusCode === 401)) comes(null);
   }
 
+  /** Somebody on the real market trades through the price of an order that waits: so much of it fills, and the market stays where it is. */
+  const fills = (o, amount) => {
+    const [price, buys] = [Number(o.price), o.side === 'buy'];
+    return exchange('/test/trade', {
+      symbol: o.symbol,
+      side: buys ? 'sell' : 'buy',
+      price: String(Number((price * (buys ? 0.9995 : 1.0005)).toPrecision(5))),
+      amount: String(amount),
+    });
+  };
+  const entries = (orders) => orders.filter((o) => !o.reduceOnly && !o.trigger && /-PERP$/.test(o.symbol));
+  /** An order that waits with its stop, and what comes next for it. Null: none waits, or it had its turn. */
+  function turn(orders) {
+    const { turns, parted, tries } = now;
+    for (const entry of entries(orders)) {
+      const id = entry.venueClientOrderId;
+      if (!orders.some((o) => o.parentClientOrderId === id && o.trigger?.role === 'stop_loss')) continue;
+      if (!turns.has(id)) turns.set(id, plant?.loses ? (plant.loses === 'too late' ? 'late' : 'parts') : turns.size % 2 ? 'late' : 'parts');
+      const ref = entry.venueOrderId;
+      if (turns.get(id) === 'late' ? !(tries[ref] >= 2) : !parted.has(id)) return { does: turns.get(id), ref };
+    }
+    return null;
+  }
+  /** What covers this order goes, as if nobody had set it. Waits until it does stand. `newest`: that one alone. */
+  async function loseStops(entry, newest = false) {
+    const { symbol } = entry;
+    const run = now;
+    for (let i = 0; i < 20; i++) {
+      await kit.wait(400);
+      const stops = (await ofAccount('/open-orders')).filter(
+        (o) => o.symbol === symbol && protects(o) && o.trigger.state === 'waiting' && !o.waitsForEntry && nr(o) > nr(entry),
+      );
+      if (stops.length < (newest ? 2 : 1)) continue;
+      const which = newest ? stops.sort((a, b) => nr(a) - nr(b)).slice(-1) : stops;
+      await direct({ kind: 'cancel_orders', orders: which.map((o) => ({ symbol, venueClientOrderId: o.venueClientOrderId })) });
+      // The judge waits ten seconds. Until then the weather leaves the trade alone, or the next jump of a price would end it first.
+      run.still = Date.now() + 14_000;
+      return void run.looked.push({ at: Date.now() - run.began, says: `took ${which.length} of ${stops.length} stops away in ${symbol}` });
+    }
+    run.looked.push({ at: Date.now() - run.began, says: `no stop to take away in ${symbol}` });
+  }
+  /** From here on the browser hears nothing: no answer, and every open stream ends. */
+  const streams = new Set();
+  function silence(run, ms) {
+    run.sky = 'down';
+    run.until = Date.now() + ms;
+    for (const one of streams) one.destroy();
+  }
+  /** The browser is away while a price takes a trade with it, and comes back to an account without it. */
+  async function whileAway(run, symbol, falls) {
+    silence(run, 6000);
+    try {
+      await kit.wait(800);
+      await falls();
+      for (let i = 0; i < 12 && run === now; i++) {
+        if (!(await ofAccount('/positions')).some((p) => p.symbol === symbol)) {
+          run.gone.push(symbol);
+          break;
+        }
+        await kit.wait(300);
+      }
+      await kit.wait(Math.max(0, run.until - Date.now()));
+    } finally {
+      run.sky = null;
+    }
+    return run.gone.includes(symbol);
+  }
+  /** What the exchange does by itself. Each says whether there was anything to do it to. */
+  const EVENTS = {
+    /** An order that waits fills by half, the price moves on, and half of the rest fills. One that has a stop comes first, as its parts need one each. */
+    'fills half': async (run) => {
+      const all = await ofAccount('/open-orders');
+      const guarded = (o) => all.some((x) => x.parentClientOrderId === o.venueClientOrderId && x.trigger?.role === 'stop_loss');
+      const ours = entries(all).filter((o) => !run.parted.has(o.venueClientOrderId));
+      const [first] = ours.sort((a, b) => Number(guarded(b)) - Number(guarded(a)));
+      if (!first) return false;
+      run.parted.add(first.venueClientOrderId);
+      const coin = first.symbol.split('-')[0];
+      const away = first.side === 'buy' ? 1 : -1;
+      let did = false;
+      for (const part of [1, 2]) {
+        const it = (await ofAccount('/open-orders')).find((o) => o.venueClientOrderId === first.venueClientOrderId);
+        const half = it && inSteps((Number(it.remaining) / 2).toFixed(8), await stepOf(it.symbol));
+        if (run !== now || !(Number(half) * Number(first.price) > 15)) break;
+        // Only a coin whose price each game begins anew.
+        if (PRICES[coin]) await price(coin, Number(first.price) * (1 + 0.002 * part * away));
+        await fills(it, half);
+        did = guarded(first) ? 'with a stop' : true;
+        if (plant?.loses === `part ${part}` && guarded(first)) {
+          await loseStops(first, part === 2);
+          break;
+        }
+        await kit.wait(2500);
+      }
+      return did;
+    },
+    'stopped while away': async (run) => {
+      const [orders, positions] = await Promise.all([ofAccount('/open-orders'), ofAccount('/positions')]);
+      const covers = (p) => orders.find((o) => o.symbol === p.symbol && protects(o) && !o.waitsForEntry && o.remaining === p.size);
+      const trade = positions.find((p) => covers(p) && PRICES[p.symbol.split('-')[0]]);
+      if (!trade) return false;
+      const past = Number(covers(trade).trigger.price) * (trade.side === 'long' ? 0.99 : 1.01);
+      return whileAway(run, trade.symbol, () => price(trade.symbol.split('-')[0], past));
+    },
+    /** A trade of theirs from another device that stands on the page for some seconds before it is taken. */
+    'liquidated while away': async (run) => {
+      const symbol = `${FALLS.coin}-PERP`;
+      if (run.gone.includes(symbol) || run.falling) return false;
+      run.falling = true;
+      await direct({ kind: 'update_leverage', symbol, leverageBps: 100_000, marginMode: 'isolated' });
+      await direct(market(symbol, 'buy', FALLS.amount, FALLS.price, false, `world:${Date.now()}:falls`));
+      await kit.wait(5000);
+      if (run !== now) return false;
+      return whileAway(run, symbol, () => mark(FALLS.coin, FALLS.price * 0.8));
+    },
+  };
+  /** How much of each order that was sent with a stop has filled, by the exchange's own word, and since when. Until it has ended. */
+  async function reads(sent) {
+    const open = sent.filter(
+      (one) =>
+        !one.ended &&
+        one.went.startsWith('accepted') &&
+        one.intent?.kind === 'place_orders' &&
+        main(one) &&
+        !main(one).reduceOnly &&
+        one.intent.orders.some(protects),
+    );
+    const account = me().account;
+    await Promise.all(
+      open.map(async (one) => {
+        const { value } = await exchange('/order-by-client-id', { account, venueClientOrderId: named(venueId, main(one).clientOrderKey) });
+        if (!value) return;
+        one.nr = nr(value);
+        if (value.filled !== one.filled) Object.assign(one, { filled: value.filled, filledAt: Date.now() });
+        one.ended = !/^(open|partially_filled)$/.test(value.status);
+      }),
+    );
+  }
+
   const SKIES = { slow: 6000, down: 5000, half: 6000, cut: 4000, late: 6000 };
-  async function weather({ kind, coin, by }) {
+  async function weather({ kind, coin, by, ref }) {
+    if (Date.now() < now.still) return;
     now.weather.push({ at: Date.now() - now.began, kind, coin, by });
     if (kind === 'lost answer') now.lose = 1;
     else if (kind === 'never arrives') now.never = 1;
     else if (kind === 'price') {
-      now.prices[coin] = Number((now.prices[coin] * by).toPrecision(5));
-      now.marks.push({ at: Date.now(), market: `${coin}-PERP`, price: now.prices[coin] });
-      await mark(coin, now.prices[coin]);
+      await price(coin, now.prices[coin] * by);
+    } else if (EVENTS[kind]) {
+      // These take seconds, and the robot goes on meanwhile. Whether there was anything to do it to is told in the report.
+      const mine = now;
+      const entry = mine.weather.at(-1);
+      EVENTS[kind](mine)
+        .then((did) => (entry.did = did))
+        .catch((e) => mine === now && (entry.did = kit.why(e).slice(0, 120)));
+    } else if (kind === 'cancel too late') {
+      now.tooLate = 1;
+      if (ref) now.tries[ref] = (now.tries[ref] ?? 0) + 1;
     } else if (kind === 'slow chain') {
       // No block for a while: what was sent is on its way for so long.
       await node('evm_setIntervalMining', [3600]);
@@ -531,7 +882,10 @@ export async function world({
     else if (SKIES[kind]) {
       now.sky = kind;
       now.until = Date.now() + SKIES[kind];
-      if (kind === 'cut') await exchange('/test/cut-line', { seconds: 4 });
+      if (kind === 'cut') {
+        now.cutUntil = now.until + 1000;
+        await exchange('/test/cut-line', { seconds: 4 });
+      }
       const mine = now;
       setTimeout(() => (mine.sky = null), SKIES[kind]).unref();
     }
@@ -572,8 +926,8 @@ export async function world({
     for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
     // Whoever left takes their sign-in with them, so the first one signs in anew.
     await Promise.all([...persons.map(clean), money && lands(were), people && signs('login', people[0].sign)]);
-    for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
-    if (start === 'day') for (const one of persons) await day(one);
+    for (const [coin, price] of [...Object.entries(PRICES), [FALLS.coin, FALLS.price]]) await mark(coin, price);
+    for (const one of persons) await day(one, STARTS[start]);
     now = { ...fresh(), runs: now.runs, ready: true };
     return {
       cookies: [...jar.values()],
@@ -600,9 +954,12 @@ export async function world({
         .end(readFileSync(new URL('./ears.js', import.meta.url)));
     if (at.pathname === '/__world/who') return json(persons[Number(at.searchParams.get('i'))]?.sign ?? null);
     if (at.pathname === '/__world/plant.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(plant?.page ?? '');
+    if (at.pathname === '/__world/start.js')
+      return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(atOnce(STARTS[start].oneClick));
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now(), who: now.in });
     else if (at.pathname === '/__world/weather') await weather(said);
+    else if (at.pathname === '/__world/over') over();
     return json({ ok: true });
   };
 
@@ -645,6 +1002,23 @@ export async function world({
           who,
           by: people && signedBy(req.headers),
         };
+        if (/^cancel_order/.test(entry.intent?.kind)) {
+          const all = await ofAccount('/open-orders');
+          const ids = new Set(
+            (entry.intent.orders ?? [entry.intent]).map((o) => o.venueClientOrderId ?? named(venueId, o.clientOrderKey ?? '')),
+          );
+          const these = all.filter((o) => ids.has(o.venueClientOrderId) || ids.has(o.venueOrderId));
+          // One that isn't there any more may have been a stop.
+          entry.stops = these.length < ids.size || these.some((o) => o.reduceOnly);
+          const waited = entries(these);
+          if (mine.tooLate && waited.length) {
+            mine.tooLate--;
+            for (const o of waited) await fills(o, o.remaining);
+            await kit.wait(300);
+            entry.late = waited[0];
+            mine.weather.push({ at: Date.now() - mine.began, kind: 'an order filled before its cancel came' });
+          }
+        }
         mine.sent.push(entry);
         if (mine.never) {
           mine.never--;
@@ -653,7 +1027,8 @@ export async function world({
           return gone(res);
         }
       }
-      if (api) open.set(req, { path: at.pathname, at: Date.now() });
+      // A page that is gone waits for nothing: taken back while the weather held it, its question would count as open for good.
+      if (api && !(res.stream ?? res).destroyed) open.set(req, { path: at.pathname, at: Date.now() });
       res.on('close', () => open.delete(req));
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);
@@ -670,6 +1045,7 @@ export async function world({
           : answer?.outcome?.definite
             ? 'refused'
             : `HTTP ${from.statusCode}`;
+        if (plant?.loses === 'too late' && entry.late) await loseStops(entry.late);
         if (plant?.after && entry.went === 'accepted') await AFTER[plant.after](entry).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (mine.lose) {
           mine.lose--;
@@ -686,17 +1062,23 @@ export async function world({
           intents.set(name, { intent: { kind: 'protect', ...said }, reviewedAt: null });
         return void res.writeHead(from.statusCode, back).end(whole);
       }
-      if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
-      if (api && from.statusCode < 400) refused.delete(at.pathname);
+      if (/event-stream/.test(from.headers['content-type'] ?? '')) {
+        open.delete(req);
+        const line = { destroy: () => gone(res) };
+        streams.add(line);
+        res.on('close', () => streams.delete(line));
+      }
+      // Many questions go in one, and its 200 says nothing about any of them.
+      const together = at.pathname === '/api/v1/together' && from.statusCode === 200 && !plant?.answer;
+      if (api && from.statusCode < 400 && !together) answered(at.pathname, from.statusCode);
       else if (api) {
         const whole = await body(from);
-        const { code, error, retryAfterSeconds } = parsed(whole.toString()) ?? {};
-        refused.set(at.pathname, {
-          at: Date.now(),
-          status: from.statusCode,
-          code: code ?? error?.code,
-          again: retryAfterSeconds ?? error?.retryAfterSeconds,
-        });
+        const said = parsed(whole.toString());
+        if (together)
+          at.searchParams
+            .getAll('ask')
+            .forEach((one, i) => answered(one.split('?')[0], said?.answers?.[i]?.status ?? 200, said?.answers?.[i]?.body));
+        else answered(at.pathname, from.statusCode, said);
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
@@ -705,9 +1087,10 @@ export async function world({
         if (html)
           text = text.replace(
             /<head[^>]*>/i,
-            (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`,
+            (head) =>
+              `${head}<script src="/__world/ears.js"></script>${STARTS[start].oneClick ? '<script src="/__world/start.js"></script>' : ''}${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`,
           );
-        else if (/^[[{]/.test(text)) text = JSON.stringify(plant.answer(JSON.parse(text)));
+        else if (/^[[{]/.test(text)) text = JSON.stringify(plant.answer(JSON.parse(text), now.gone));
         delete back['content-length'];
         return void res.writeHead(from.statusCode, back).end(text);
       }
@@ -728,6 +1111,8 @@ export async function world({
       for (let i = 0; i < req.rawHeaders.length; i += 2) lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
       up.write(`${req.method} ${req.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`);
       if (head.length) up.write(head);
+      streams.add(socket);
+      socket.on('close', () => streams.delete(socket));
       up.pipe(socket).pipe(up);
     });
     for (const [a, b] of [
@@ -744,7 +1129,9 @@ export async function world({
       yes: now.yes,
       sent: now.sent.map((one) => (one.way ? { ...one, amount: String(one.amount) } : one)),
       weather: now.weather,
+      looked: now.looked,
       runs: now.runs,
+      held: now.held,
       failed,
     }),
     close: () => server.close(),
