@@ -1,16 +1,13 @@
 globalThis.say = print;
-globalThis.move = async (from, to, n, leave) => {
+globalThis.take = async (leave) => {
   await p.goto(kit.PUBLIC+'/money'); await kit.wait(5000);
-  const f = p.getByRole('button',{name:n,exact:true}).first();
-  if (from === 'Trading') { await p.getByRole('button',{name:/Turn|Swap|other way|round/i}).first().click().catch((e)=>say(kit.why(e))); await kit.wait(1000); }
-  await f.click(); await kit.wait(2500); await mm.t.snap('mv-'+from);
-  await p.getByRole('button',{name:/^(Review|Move)/}).last().click(); await kit.wait(3500);
-  const b = p.getByRole('checkbox'); for (const c of await b.all()) if (await c.isVisible()) await c.check({force:true}).catch(()=>{});
-  await hold(p, /Hold to/); await kit.wait(4000);
-  say('ASK', ((await mm.asks())||'none').slice(200,520)); out.length = 0;
+  await p.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await kit.wait(1500);
+  await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
+  await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await btns();
+  await hold(p, /Hold to/); await kit.wait(4500); await mm.t.snap('w-asked');
+  say('ASK', ((await mm.asks())||'none').slice(130,600)); out.length = 0;
   if (leave) { await p.getByRole('button',{name:'Back'}).last().click(); await kit.wait(1500); }
-  await yesAll(leave?'LATE':'yes', 60); await kit.wait(8000); await bal();
+  await yesAll(leave?'LATE':'yes', 60); await kit.wait(12000); await bal(); say('calls', sent());
   say((await kit.squash(p.locator('body'))).match(/Free in trading.{0,60}|Your wallet Your wallet \S+/g)?.join(' / '));
 };
-await move('Your wallet','Trading','$100', false);
-say((await p.getByRole('button').evaluateAll((l)=>l.map((b)=>b.getAttribute('aria-label')).filter(Boolean))).join(' | '));
+await take(true); await take(false);
