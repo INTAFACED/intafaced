@@ -1,4 +1,5 @@
-const fs = await import('node:fs'), cp = await import('node:child_process');
-const dirs = cp.execSync(`find / -type d -name assets -path '*customer*' -not -path '/proc/*' -not -path '*/node_modules/*' 2>/dev/null | head; echo; echo $LOCAL_STACK_STATE; ls $LOCAL_STACK_STATE | head -40; cat $LOCAL_STACK_STATE/customer-dist.json 2>/dev/null`).toString();
-print(dirs);
-print(fs.readdirSync('apps/customer/dist').join(' '));
+const fs = await import('node:fs');
+const state = process.env.LOCAL_STACK_STATE ?? '';
+print('state ' + state + ' | ' + fs.readdirSync('apps/customer').join(' '));
+print(state && fs.existsSync(state) ? fs.readdirSync(state).join(' ') : 'no state folder in env');
+print(fs.readdirSync('apps/customer').filter((n) => n.startsWith('dist')).map((n) => n + ':' + fs.readdirSync('apps/customer/' + n).join(',')).join(' | '));
