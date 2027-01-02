@@ -1,5 +1,9 @@
 const ph = await home('phone'); const q = ph.page;
-await q.waitForTimeout(6000);
-print(await q.locator('body').innerText());
-await ph.snap('14-first');
-print(JSON.stringify(await q.getByRole('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ')).filter(Boolean).slice(0,40))));
+const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
+await q.getByRole('button', { name: 'Later' }).first().click(); await q.waitForTimeout(8000);
+print('after Later:', await needs());
+await kit.price('CRV', 0.87); await q.waitForTimeout(12000); print('0.87:', await needs()); await ph.snap('15-quiet');
+await kit.price('CRV', 0.8535); await q.waitForTimeout(14000); print('0.8535:', await needs()); await ph.snap('16-under-10');
+await q.getByRole('button', { name: 'Set stop loss' }).first().click(); await q.waitForTimeout(4000); await ph.snap('17-stop-sheet');
+print((await q.locator('body').innerText()).slice(-700));
+print('inputs', JSON.stringify(await q.locator('input:visible').evaluateAll(els => els.map(e => e.value))));
