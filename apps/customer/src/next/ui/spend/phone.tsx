@@ -6,15 +6,15 @@ import { ManualMark } from '../../base/manual-mark.tsx';
 import { OPEN_OURS, type Said } from './said.ts';
 import './spend.css';
 
-export function PhoneSpend({ said: { label, figure, limit, parts, trading, move, openOurs } }: { said: Said }): JSX.Element {
+export function PhoneSpend({ said: { label, figure, whole: all, limit, parts, trading, move, openOurs } }: { said: Said }): JSX.Element {
   const open = useOpens(),
-    [whole, cents] = figure.split('.');
+    [whole, cents] = (all ?? figure).split('.');
   return (
     <div className="ph-spend">
       <Lead
         label={
           <>
-            {label}
+            {all ? 'Everything you have' : label}
             <ManualMark page="money" what="in this figure" />
           </>
         }
@@ -25,6 +25,7 @@ export function PhoneSpend({ said: { label, figure, limit, parts, trading, move,
           </>
         }
       >
+        {all ? <span>You can spend: nothing now</span> : null}
         {limit ? <span className="kept">{limit}</span> : null}
         {parts.length ? parts.map((one) => <span key={one}>{one}</span>) : limit ? null : ' '}
       </Lead>

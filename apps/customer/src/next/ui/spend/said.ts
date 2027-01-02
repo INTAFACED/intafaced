@@ -22,6 +22,8 @@ export interface Said {
   readonly label: string;
   /** "$1,020.55", or what stands there until it is read. */
   readonly figure: string;
+  /** All they have, where nothing of it can be spent now: then that is the first figure, and never "$0.00" beside money they do have. */
+  readonly whole: string | null;
   /** What keeps all or some of it here now: the limit for 24 hours, a stop, or their own freeze. Null: nothing, or nobody can tell. */
   readonly limit: string | null;
   /** Where it lies, or why it can't be said. */
@@ -32,6 +34,8 @@ export interface Said {
   /** Something lies in the wallet we made, and only opening it is missing. */
   readonly openOurs: (() => void) | null;
 }
+/** What stands in place of the figure beside `whole`. */
+export const NOTHING_NOW = 'Nothing now';
 /** What the press is called that opens it. */
 export const OPEN_OURS = 'Open your INTAFACED wallet';
 export interface FromSaid {
@@ -70,7 +74,7 @@ export function moveOf(brought: SpendNow['brought']): Said['move'] {
     page: { k: 'send', to, name: 'INTAFACED wallet', asset: 'USDC', amount, from: 'wallet' },
   };
 }
-function nowSaid(now: CanSpendNow): Omit<Said, 'trading' | 'openOurs'> {
+function nowSaid(now: CanSpendNow): Omit<Said, 'trading' | 'openOurs' | 'whole'> {
   if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [], move: null };
   if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why], move: null };
   const limit = now.says(cash);
@@ -88,10 +92,14 @@ export function useSpend(): Said | null {
     can = useSpendNow(plug),
     opens = plug.spend?.openOurs,
     openOurs = opens && can && 'of' in can && can.is === 'now' && can.of.brought?.ours ? () => void opens() : null,
-    now = can && { ...nowSaid(can), openOurs },
+    everything = useKnown(plug.account)?.everything ?? '0',
     told = useLive<FromTrading | null>(plug.spend?.trading ?? NOT_YET),
     from = 'value' in told ? told.value : null,
-    lies = useKnown(plug.money?.places)?.find((one) => one.where === 'trading'),
+    places = useKnown(plug.money?.places),
+    lies = places?.find((one) => one.where === 'trading'),
+    /** A place that isn't read could have more, and then nobody knows what everything comes to. */
+    none = can?.is === 'now' && cmp(can.sum, '0') === 0 && cmp(everything, '0') > 0 && !!places?.every((one) => one.read !== 'unknown'),
+    now = can && { ...nowSaid(can), openOurs, whole: none ? cash(everything) : null },
     next = from?.next ?? null,
     market = useMarket(next?.market),
     trades = useKnown(plug.positions) ?? [],
