@@ -1,7 +1,1 @@
-const p = mm.t.page;
-await q.goto(kit.PUBLIC + '/home'); await kit.wait(3500);
-await q.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-await q.getByRole('button', { name: /^Freeze everything/ }).first().click(); await kit.wait(1500);
-print('FREEZE', (await kit.squash(q.getByRole('dialog').last())).slice(-700)); print(await q.getByRole('dialog').last().getByRole('button').allInnerTexts());
-await p.bringToFront(); await hold(p, /Hold to pay/); await kit.wait(1500);
-print('asks', (await mm.asks())?.slice(150, 300));
+const b = await kit.squash(q.locator('body')); const i = b.search(/[Ff]reeze/); print(q.url(), b.slice(Math.max(0, i - 200), i + 900)); print((await q.getByRole('button').allInnerTexts()).filter((x) => /reeze|old|es/.test(x)));
