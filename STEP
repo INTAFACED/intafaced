@@ -1,12 +1,12 @@
-const L = H.page, P = globalThis.Hp.page;
-await L.goto(new URL('/', L.url()).href); await P.goto(new URL('/', L.url()).href); await L.waitForTimeout(9000);
+const L = globalThis.Hp.page, T = H;
+await L.goto(new URL('/', L.url()).href); await L.waitForTimeout(8000);
 const txt = async () => await L.locator('body').innerText();
-print('before: position shown=' + /BTC[\s\S]{0,20}Long/.test(await txt()));
-let held = 0; const hang = (r) => { held++; }; await L.route('**/api/**', hang);
-await L.waitForTimeout(3000);
-print((await globalThis.Hp.long('BTC', 200, {stop:false}).catch(e=>String(e))).slice(0,200));
-await L.waitForTimeout(25000); await L.screenshot({path:'/tmp/beta-look/g/out-during.webp', timeout:20000}).catch(()=>{});
-const mid = await txt(); print('during: held '+held+', position shown=' + /BTC[\s\S]{0,20}Long/.test(mid)); print(mid.split('\n').filter(l=>/couldn’t|as of|had at|Checking|not checked|reach/i.test(l)).slice(0,5).join(' / '));
+print('before btc shown=' + /BTC[\s\S]{0,20}Long|Long[\s\S]{0,20}BTC/.test(await txt()));
+let held = 0; const hang = () => { held++; }; await L.route('**/api/**', hang); await L.waitForTimeout(3000);
+await T.page.goto(new URL('/', L.url()).href); await T.page.waitForTimeout(6000);
+print((await T.close('BTC').catch(e=>String(e))).slice(0,160));
+await L.waitForTimeout(25000); await L.screenshot({path:'/tmp/beta-look/g/outph-during.webp', timeout:20000}).catch(()=>{});
+const mid = await txt(); print('during held '+held+' btc still shown=' + /BTC[\s\S]{0,40}Long|10×|1×/.test(mid)); print(mid.split('\n').filter(l=>/couldn’t|as of|had at|Checking|not checked|reach/i.test(l)).slice(0,5).join(' / '));
 await L.unroute('**/api/**', hang); const at = Date.now(); let got = null;
-for (let i=0;i<40;i++) { await L.waitForTimeout(1000); const x = await txt(); if (/BTC[\s\S]{0,20}Long/.test(x) && !/couldn’t be read|What you had at/.test(x)) { got = Math.round((Date.now()-at)/1000); break; } }
-print('current again after ' + got + ' s'); await L.screenshot({path:'/tmp/beta-look/g/out-after.webp', timeout:20000}).catch(()=>{});
+for (let i=0;i<40;i++) { await L.waitForTimeout(1000); const x = await txt(); if (/BTC sold/.test(x) && !/couldn’t be read|What you had at/.test(x)) { got = Math.round((Date.now()-at)/1000); break; } }
+print('current again after ' + got + ' s'); await L.screenshot({path:'/tmp/beta-look/g/outph-after.webp', timeout:20000}).catch(()=>{});
