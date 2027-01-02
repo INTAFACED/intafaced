@@ -1,3 +1,5 @@
 const s = Date.now(); let out="";
-await me.page.getByText('Create an account').click({timeout:8000});
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('10'); return c+' '+out;
+await me.page.getByPlaceholder('Email').fill(me.who.email);
+await me.page.getByRole('button',{name:'Send code'}).click({timeout:8000});
+await me.page.waitForFunction(()=>!/Send code|Sending/.test(document.body.innerText),null,{timeout:15000}).catch(()=>{out='slow'});
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('11'); return c+' '+out;
