@@ -294,8 +294,8 @@ export function Setting({
           <p className="y-say">You can name them now. {NAMED_FOR_LATER}.</p>
         ) : heir[0] ? (
           <p className="y-say">
-            {heir[0].name ?? 'They'} can claim the account once your main key hasn’t been used for {long(offer.waits.silence)}, and take it{' '}
-            {long(offer.waits.notice)} later. You can end the claim with one press.
+            {heir[0].name ?? 'They'} can claim the account once your main key and everyday wallet haven’t been used for{' '}
+            {long(offer.waits.silence)}, and take it {long(offer.waits.notice)} later. You can end the claim with one press.
           </p>
         ) : take && start.heir ? (
           <p className="y-say">

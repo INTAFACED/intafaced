@@ -21,13 +21,14 @@ const warns = (field: Said['field'], words: string): Said => ({ field, code: OVE
 /** One that nobody could read may be running in any market. */
 export const unreadPieces = (coin?: string): Said => warns('market', `${UNREAD_OVER_TIME}. One may still trade${coin ? ` ${coin}` : ''}.`);
 
-const does = (one: Piece): string => {
+/** `most`: what it can still trade here. A reduce-only order never trades more than is open, however much of it is left. */
+const does = (one: Piece, most: string): string => {
   if (one.spread) {
     const row = one.spread;
     const when = row.paused || row.pausedByPlatform ? ' is paused. If it resumes, it' : '';
-    return `Your spread${when} can ${one.side} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
+    return `Your spread${when} can ${one.side} up to ${shown(most)} ${coinOf(one.market)}`;
   }
-  const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
+  const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(most)} ${coinOf(one.market)}`;
   const start = twapStart(one);
   if (start) return `A ${TWAP} that starts ${start} ${what}`;
   return `A ${TWAP} still ${what}${one.ends !== null && one.ends > Date.now() ? ` until ${clock(one.ends)}` : ''}`;
@@ -55,7 +56,8 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
     const local = rows.filter((one) => one.spread);
     const mixed = local.length > 0 && local.length !== rows.length;
     const kind = !local.length ? `${TWAP}s` : mixed ? 'orders' : 'spreads';
-    const what = rows.length === 1 ? does(first) : `${rows.length} ${kind} can ${side} up to ${shown(total)} ${coinOf(market)} together`;
+    const what =
+      rows.length === 1 ? does(first, total) : `${rows.length} ${kind} can ${side} up to ${shown(total)} ${coinOf(market)} together`;
     const when =
       rows.length === 1
         ? ''

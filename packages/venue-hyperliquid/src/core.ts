@@ -623,6 +623,12 @@ export abstract class HyperliquidCore {
     current.byType.set(type, row);
   }
 
+  /** A signed action that goes out now: it spends the same minute as the reads, and is never held back for it. */
+  protected spendSent(action: string, weight: number, user: string): void {
+    this.spend(`exchange:${action}`, weight);
+    this.weightBudget?.sent(this.laneOf(), user, weight);
+  }
+
   /** What one address may ask of the exchange is counted here: what is left of it for a page right now. Null where nothing is counted. */
   weightLeft(): number | null {
     return this.weightBudget?.left() ?? null;

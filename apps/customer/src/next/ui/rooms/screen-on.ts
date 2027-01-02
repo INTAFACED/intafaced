@@ -19,15 +19,24 @@ export function useScreen(active: boolean): void {
       try {
         const got = await navigator.wakeLock.request('screen');
         if (mine !== turn) await got.release();
-        else lock = got;
+        else {
+          lock = got;
+          got.addEventListener?.('release', () => {
+            if (lock === got) lock = undefined;
+          });
+        }
       } catch {
         // The device may be saving power.
       }
     };
+    // A phone that saves power takes it away, or doesn't give it. The next press asks again.
+    const press = () => void (lock || take());
     void take();
     document.addEventListener('visibilitychange', take);
+    document.addEventListener('click', press);
     return () => {
       document.removeEventListener('visibilitychange', take);
+      document.removeEventListener('click', press);
       release();
     };
   }, [active]);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { matchesOwnerActionTypedData } from './owner-action';
 import { freshKey, heldKey, keepKey, orderKey } from './trading-session';
 
@@ -24,6 +24,24 @@ describe('the trading session key, on this device only', () => {
     expect(heldKey('user-1', store)).toEqual({ ...key, pendingOrder });
     keepKey('user-1', { ...key, pendingOrder: null, nextTicket: 2 }, store);
     expect(heldKey('user-1', store)).toMatchObject({ nextTicket: 2, pendingOrder: null });
+  });
+});
+
+describe('the file that signs', () => {
+  afterEach(() => {
+    vi.doUnmock('viem/accounts');
+    vi.resetModules();
+  });
+  // Catches: one failed fetch remembered for as long as the page is open, and with it every order refused.
+  it('is asked for again after it didn’t come', async () => {
+    vi.resetModules();
+    vi.doMock('viem/accounts', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    const fresh = await import('./trading-session');
+    await expect(fresh.unheldKey()).rejects.toThrow();
+    vi.doUnmock('viem/accounts');
+    expect(await fresh.unheldKey()).toMatchObject({ nextTicket: 1 });
   });
 });
 

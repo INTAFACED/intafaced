@@ -9,7 +9,7 @@ import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
-import { day, Face, hour, long, many, when } from '../../columns/kit.tsx';
+import { day, exactHour, Face, hour, long, many, when } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Amount, land, Lit, whyOf } from '../parts.tsx';
 import type { Lab } from '../state.ts';
@@ -680,7 +680,7 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
       </p>
       {run.ends !== null && run.state !== 'over' ? (
         <p className="words dim">
-          Scheduled stop on {day(run.ends)} at {hour(run.ends)}.
+          Scheduled stop on {day(run.ends)} at {exactHour(run.ends)}.
         </p>
       ) : run.permission && !run.permission.renews ? (
         <p className="words dim">
