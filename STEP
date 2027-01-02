@@ -1,0 +1,8 @@
+const sleep = (n) => new Promise((r) => setTimeout(r, n));
+const ph = await home('phone'), q = ph.page; globalThis.ph = ph;
+await ph.ask('checklist'); await sleep(700); await q.getByText(/^Checklist before a trade$/).last().click(); await sleep(1500);
+const e = q.locator('.ck-edit'); for (const x of ['With the trend', 'Stop loss set', 'No big news in the next hour']) { const b = kit.btn(e, '+ ' + x); if (await kit.vis(b)) await b.click(); else { await kit.field(e, 'New line').fill(x); await kit.btn(e, 'Add').click(); } } await e.getByRole('checkbox').check(); await sleep(700);
+let why = ''; await ph.long('ETH', 300, { send: false }).catch((x) => (why = String(x).slice(0, 200))); print('long', why);
+if (!(await q.locator('.ck input').count())) { await kit.btn(q, '$500, worth').click().catch(() => {}); await sleep(800); await kit.btn(q, 'Review').last().click().catch((x) => print(String(x).slice(0, 200))); await sleep(1500); }
+print('boxes', await q.locator('.ck input').count()); await ph.snap('r0');
+if (await q.locator('.ck input').count()) { await q.locator('.ck input').first().check(); await sleep(300); await ph.snap('r1'); }
