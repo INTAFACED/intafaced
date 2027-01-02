@@ -1,16 +1,8 @@
-const legend = () => page.evaluate(() => [...document.querySelectorAll('*')].filter(e => /^O\s*[\d,]/.test(e.innerText || '') && (e.innerText||'').length < 90).map(e => e.innerText.replace(/\s+/g,' ')).slice(-1)[0]);
-await page.mouse.move(560, 430); await page.waitForTimeout(500);
-print('at 560:', await legend());
-await page.mouse.click(560, 430, { button: 'right' }); await page.waitForTimeout(700);
-print(await t.snap('rightclick'));
-const menu = page.getByText('Replay from this candle', { exact: false }).first();
-print('menu', await kit.squash(menu.locator('xpath=ancestor::*[self::div or self::dialog][1]')));
-await menu.click(); await page.waitForTimeout(3500);
+// what the chart legend holds, visible only
+const leg = () => page.evaluate(() => [...document.querySelectorAll('div,span,p')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.y > 120 && r.y < 160 && /O\s*[\d,.]+\s*H\s*[\d,.]+/.test((e.innerText||'').replace(/\s+/g,' ')) && e.innerText.length < 120; }).map(e => e.innerText.replace(/\s+/g, ' ')).slice(-1)[0]);
 const bar = page.getByRole('group', { name: 'Replay', exact: true });
-print('bar', await kit.squash(bar));
-print(await t.snap('replay-0'));
-await page.mouse.move(700, 430); await page.waitForTimeout(300);
-for (let i = 0; i < 4; i++) { print(i, await kit.squash(bar.getByRole('timer')), '|', await legend()); await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(1200); }
-print(await t.snap('replay-4'));
-print('steps', await bar.getByLabel('How far one step goes').evaluate(e => [e.value, [...e.options].map(o => o.value)]), 'tz', await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
-print(await kit.squash(page.getByRole('form').filter({ visible: true }).first()));
+await page.mouse.move(700, 800);
+for (let i = 0; i < 6; i++) { print(await kit.squash(bar.getByRole('timer')), '|', await leg()); await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(700); }
+await bar.getByLabel('How far one step goes').selectOption('15m');
+for (let i = 0; i < 3; i++) { await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(900); print('15m', await kit.squash(bar.getByRole('timer')), '|', await leg()); }
+print(await t.snap('replay-15'));
