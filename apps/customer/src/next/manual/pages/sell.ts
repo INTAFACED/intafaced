@@ -36,7 +36,7 @@ export default {
             'Wait until it says **Paid**, then hand over something valuable.',
           ],
         },
-        'To give money back, open the sale and choose **Refund a part** or **Refund all of it**. “Español”, at the top, puts the whole till into Spanish.',
+        'To give money back, open the sale and choose **Refund a part** or **Refund all of it**. Right after a sale the refund waits until the payment is confirmed and then leaves by itself, as long as the app is open. Until then you can cancel it. “Español”, at the top, puts the whole till into Spanish.',
       ],
     },
     {

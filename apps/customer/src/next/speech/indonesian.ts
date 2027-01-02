@@ -256,7 +256,6 @@ export const AROUND = {
   '{n} sales': '{n} penjualan',
   '{amount} given back': '{amount} di-refund',
   '{amount} going back': 'refund {amount} sedang diproses',
-  'just paid': 'baru masuk, belum pasti',
   'not confirmed yet': 'belum terkonfirmasi',
   'Not paid yet': 'Belum dibayar',
   'Somebody is paying this right now.': 'Pembayaran sedang diproses.',

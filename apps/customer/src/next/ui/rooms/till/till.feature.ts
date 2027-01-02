@@ -24,7 +24,7 @@ export default {
     'A refund counts once it reached the buyer.',
     'Cashiers never fall back to a wallet of their own.',
     'What the shop has opens only on a press, without private payments.',
-    'Paid once in a block; both hear if it’s undone. Refunds and sums wait longer.',
+    'Paid once in a block; both hear if it’s undone. Refunds leave and sums count once it’s final.',
     'Every receipt names simulated money.',
   ],
   reads: ['account', 'transfer', 'spendable'],
@@ -62,5 +62,6 @@ export default {
     'apps/mobile/tap/talk/src/test/kotlin/app/intafaced/tap/TalkTest.kt',
     'services/svc-get-paid/test/till.test.ts',
     'services/svc-get-paid/test/undone.test.ts',
+    'services/svc-get-paid/test/refund-at-once.test.ts',
   ],
 } satisfies Feature;

@@ -62,6 +62,41 @@ export const MAY_BE_UNDONE = 'For a few more minutes the network could still und
 export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
 /** The two words for money that is there, by name, to an address, by a link and at a till: "Received" at once, "Paid" once nothing can undo it. */
 export const thereSays = (final: boolean) => (final ? 'Paid' : 'Received');
+/** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
+export const THERE_IN_LIST = 'received';
+/** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
+export const waitsSays = (
+  { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
+  { say, money }: Speech = ENGLISH,
+): string => {
+  const of = { amount: money(sum(amount)) };
+  if (finalAt === undefined)
+    return byItself
+      ? say('Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.', of)
+      : say('Your refund of {amount} is approved. You can send it in a few minutes, once the payment is confirmed.', of);
+  const at = { ...of, time: clockTime(finalAt) };
+  return byItself
+    ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the app open.', at)
+    : say('Your refund of {amount} is approved. You can send it around {time}, once the payment is confirmed.', at);
+};
+/** To whoever paid: what its seller has agreed to give back and hasn't sent. Never said to be back, or to have left. Null: nothing. */
+export const agreedSays = (
+  { backAgreed, final, finalAt }: Pick<Payment, 'backAgreed' | 'final' | 'finalAt'>,
+  { say, money }: Speech = ENGLISH,
+): string | null => {
+  if (backAgreed === undefined) return null;
+  const of = { amount: money(sum(backAgreed)) };
+  if (final) return say('You get {amount} back. The seller still has to send it.', of);
+  return finalAt === undefined
+    ? say(
+        'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.',
+        of,
+      )
+    : say('You get {amount} back. It leaves around {time}, once your payment is confirmed. Until then the seller can still cancel it.', {
+        ...of,
+        time: clockTime(finalAt),
+      });
+};
 /** They were told that it is paid, and it isn't any more. `again`: it is being sent once more, and whoever pays again would pay twice. */
 export const undoneSays = (again: boolean) =>
   again
@@ -136,6 +171,7 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
     sent = outBefore(p, speech),
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every),
+    agreed = p.payments[0] && p.kind !== 'member' ? agreedSays(p.payments[0], speech) : null,
     undone =
       p.kind !== 'member' && ['going', 'over'].includes(p.state) ? p.payments.find((one) => one.undone && one.state !== 'held') : undefined;
   if (undone) return say(undoneSays(isAgain(undone)));
@@ -173,7 +209,7 @@ export function standing(p: Purchase, speech: Speech = ENGLISH): string {
       return p.kind === 'member'
         ? `Membership active. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? `. ${MAY_BE_UNDONE}` : '.'}`
         : say('{name} received it.', { name: p.leader.handle === null ? say('The seller') : who(p.leader.handle) }) +
-            (p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
+            (agreed ? ` ${agreed}` : p.payments[0]?.final === false ? ` ${say(MAY_BE_UNDONE)}` : '');
     case 'short': {
       const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You have access until ${when(p.outAt, every)}.`;
       if (p.asks === 'cheaper') return `The price dropped to ${sum(p.amount)}. Nothing is charged until you authorize it.${out}`;

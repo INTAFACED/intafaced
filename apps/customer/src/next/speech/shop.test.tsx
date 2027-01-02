@@ -112,6 +112,7 @@ function till(path: string, args: Args = {}, more: Partial<TillPart['sales']> = 
       buy: vi.fn(),
       giveBack: vi.fn(),
       sendBack: vi.fn(),
+      cancelBack: vi.fn(),
       change: vi.fn(),
       ...more,
     },
@@ -283,6 +284,38 @@ it('a refund that the wallet didn’t send yet says so, and is sent by one press
   expect(box.textContent).toContain('En unos minutos podés empezarla de nuevo');
   expect(button('Mantené')).toBeUndefined();
   isSpanish('too late');
+});
+// Catches: a cashier who isn't told when it leaves or can't take it back, and a guest who reads that the money is back while it hasn't left.
+it('a refund that waits for the sale says when it leaves to both, and can be cancelled', async () => {
+  const cancelBack = vi.fn<TillPart['sales']['cancelBack']>(async () => ({ refused: 'get_paid.over', words: 'Too late.' }) as never),
+    finalAt = new Date(Date.now() + 600_000).toISOString(),
+    some = { final: false, ownBack: true as const, left: '530', toSend: null, waiting: [{ back: 'b', amount: '200' }], finalAt };
+  for (const byItself of [true, false]) {
+    till(`sale/${code}`, { sale: { offer: { ...offer, paid: true }, came: [came(some)] } }, { cancelBack, leavesByItself: () => byItself });
+    expect(box.textContent).toContain(byItself ? 'sale sola alrededor de las' : 'La podés enviar alrededor de las');
+    expect(box.textContent).not.toContain('Devuelto');
+    expect(box.querySelector('h2')?.textContent).toBe('Recibido');
+    isSpanish('waits');
+  }
+  await act(async () => button('Cancelar la devolución').click());
+  expect(cancelBack.mock.calls.map(([, back]) => back)).toEqual(['b']);
+  const paid = {
+    id,
+    amount: '730',
+    state: 'arrived',
+    final: false,
+    why: null,
+    paidAt: at,
+    back: '0',
+    backComing: '0',
+    backAt: null,
+  } as const;
+  till(`pay/${code}`, {
+    buys: [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, backAgreed: '200', finalAt })] })],
+  });
+  expect(box.textContent).toContain('Te devuelven US$\u00a0200,00. Salen alrededor de las');
+  expect(box.textContent).not.toContain('Devuelto');
+  isSpanish('the guest');
 });
 it('says why a refund didn’t go by its code, and lets it be tried again', async () => {
   const giveBack = vi.fn(async () => ({ refused: 'get_paid.more_than_came', words: 'That is more.' }) as never);

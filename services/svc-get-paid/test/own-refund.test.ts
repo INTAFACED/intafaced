@@ -113,8 +113,10 @@ it('parts never add up to more than what was paid, also when two are signed side
 
 // Catches: money given back for a payment that the network then takes away.
 it('nothing can go back before the payment itself is there for good', async () => {
-  const { seller, came: pay } = await paid('early', '20', { final: false });
-  expect(await w.no(seller, call.BACKS_CREATE, begins(seller, pay.id, '20', '20').asked)).toBe('409 get_paid.over');
+  const { seller, buyer, came: pay } = await paid('early', '20', { final: false });
+  const { id } = await signed(seller, pay.id, '20', '20');
+  expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.refund_waits');
+  expect(await wentBack(seller, buyer)).toEqual([]);
 });
 
 // Catches: a second refund while the first can still land, and a sale whose money is stuck because somebody signed and walked away.
