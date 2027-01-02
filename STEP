@@ -1,6 +1,7 @@
-await o.page.getByRole('textbox',{name:'Amount to deposit'}).fill('20');
-await o.page.waitForTimeout(2000);
-await o.page.getByRole('button',{name:/^Review|^Deposit \$|^Check/}).last().click({force:true,timeout:6000}).catch(()=>{});
-await o.page.waitForTimeout(4000);
-await o.snap('owner-deposit-review-narrow');
-return [(await kit.pressable(o.page)).slice(-300), (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Deposit.{0,400}/)?.[0]];
+await o.page.getByRole('checkbox').last().check({force:true});
+const b = o.page.getByRole('button',{name:'Hold to deposit'});
+await b.evaluate(e=>e.scrollIntoView({block:'center'})); await o.page.waitForTimeout(1000);
+const r = await b.boundingBox(); await o.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await o.page.mouse.down(); await o.page.waitForTimeout(3200); await o.page.mouse.up();
+await o.page.waitForTimeout(25000);
+await o.snap('owner-deposited-narrow');
+return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Protected money.{0,600}/)?.[0];
