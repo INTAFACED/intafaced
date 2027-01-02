@@ -1,8 +1,4 @@
-await page.getByRole('button',{name:'testrio',exact:true}).click(); await page.waitForTimeout(1500);
-await page.getByRole('textbox',{name:'Recibe US$'}).fill('60'); await page.waitForTimeout(3500); await t.snap('sup-es');
-const a=await page.locator('.pay-limit').allInnerTexts(); const all=(await page.locator('body').innerText());
-await page.getByRole('button',{name:'Límite diario'}).click(); await page.waitForTimeout(6000); await t.snap('limits-es');
-const url=page.url(); const b=(await page.locator('body').innerText()).slice(60,500);
-await page.goto(new URL('/my/till',page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'English'}).click(); await page.waitForTimeout(3000);
-return a.join('|')+'\nbuttons in '+all.split('Límite diario').length+'\n'+url+'\n'+b;
+await ph.page.close().catch(()=>{});
+const u=await kit.another('laptop','old2',{older:true}); globalThis.u=u;
+const p=u.page; await p.goto(new URL('/my/payday',p.url()).href); await p.waitForTimeout(8000); await u.snap('payday');
+return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,1500)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-900);
