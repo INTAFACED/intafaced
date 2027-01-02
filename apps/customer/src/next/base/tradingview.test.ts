@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { Market, Plug } from '../plug.ts';
 import { still } from './known.ts';
-import { atTradingView, placesAtTradingView, tradingViewSaid } from './tradingview.ts';
+import { atTradingView, tradingViewSaid } from './tradingview.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T;
 const symbolOf = (market: string): string | null => {
@@ -61,10 +61,12 @@ it('is found in Search for the market in front or the one that is named, and car
     }),
     open = vi.fn();
   vi.stubGlobal('window', { open });
-  expect(placesAtTradingView(plug, 'NEW-PERP', () => '1h')).toEqual([]);
+  expect(tradingViewSaid(plug, 'NEW-PERP', 'tradingview')).toBeNull();
   expect(tradingViewSaid(plug, 'BTC-PERP', 'open new in tradingview')).toBeNull();
-  expect(tradingViewSaid(plug, 'BTC-PERP', 'open this chart in tradingview')).toBeNull();
-  expect(placesAtTradingView(plug, 'BTC-PERP', () => '1h')[0]!.now!()).toBe('Bitcoin');
+  for (const said of ['tradingview', 'Trading V', 'open this chart in tradingview'])
+    expect(tradingViewSaid(plug, 'BTC-PERP', said)!.now!()).toBe('Bitcoin');
+  // Enter on any of these would have left the app (#23205).
+  for (const said of ['chain', 'open', 'that', 'into', 'trading', 'chart']) expect(tradingViewSaid(plug, 'BTC-PERP', said)).toBeNull();
   tradingViewSaid(plug, 'BTC-PERP', 'Open gold in Trading View', () => '4h')!.go();
   expect(open.mock.calls).toEqual([
     ['https://www.tradingview.com/chart/?symbol=HIP3XYZ%3AGOLDUSDC.P&interval=240', '_blank', 'noopener,noreferrer'],
