@@ -439,6 +439,9 @@ export function usePayPage(code: string | null) {
       proven.current = payer && { wallet: payer.address, key: by };
       put({ place: null });
       // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
+      // The same wallet has opened it in another browser since, and it is that one's now.
+      if (signed.code === 'get_paid.not_found')
+        return say('You opened this on another device too. Press again to pay here. Nothing was sent.');
       return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : why(signed.code, signed.words);
     }
     if (!early && before.id !== id) rememberBought(page.code, own);

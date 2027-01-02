@@ -251,6 +251,8 @@ export const SENTENCES = {
       'Esta página muestra otra dirección que la que dio quien vende. No se cobró nada. Pedile un enlace nuevo, en persona o por teléfono.',
     'This link has lost the seller’s address. Nothing was charged. Ask the seller for the whole link.':
       'A este enlace le falta la dirección de quien vende. No se cobró nada. Pedile el enlace completo.',
+    'You opened this on another device too. Press again to pay here. Nothing was sent.':
+      'También lo abriste en otro dispositivo. Apretá de nuevo para pagar acá. No se envió nada.',
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
@@ -1216,7 +1218,10 @@ export const REFUSED = {
   'get_paid.sign_in': ['Sign in first.', 'Primero iniciá sesión.'],
   'get_paid.signature_wrong': ['The signature doesn’t fit. Nothing was sent.', 'La firma no coincide. No se envió nada.'],
   'get_paid.signatures_missing': ['Something isn’t signed yet. Nothing was sent.', 'Falta firmar algo. No se envió nada.'],
-  'get_paid.too_many': ['That was very often. Try again later.', 'Lo hiciste demasiadas veces. Probá de nuevo más tarde.'],
+  'get_paid.too_many': [
+    'You have too much open at once, or did this very often. Try again later.',
+    'Tenés demasiado abierto a la vez, o lo hiciste muchas veces. Probá de nuevo más tarde.',
+  ],
   'get_paid.trading_unset': ['Trading records can’t be read here right now.', 'Ahora no se pueden leer los registros de trading.'],
   'get_paid.wallet_off': [
     'You stopped payments from your wallet. Nothing was sent.',

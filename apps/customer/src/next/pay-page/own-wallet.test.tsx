@@ -66,6 +66,8 @@ class World {
   longer = 0n;
   /** As with real money: nothing is made before the wallet has shown that it is theirs. And what came along to show it. */
   wantsProof = false;
+  /** The same wallet has opened it on another device since. */
+  isElsewhere = false;
   proof: unknown = undefined;
   readonly calls: string[] = [];
   // ---- the wallet
@@ -171,6 +173,7 @@ class World {
       }
       if (path.endsWith('/receipt')) return { name: 'receipt-one.pdf', pdf: btoa('%PDF') };
       if (path.endsWith('/sign')) {
+        if (this.isElsewhere) return { error: { code: 'get_paid.not_found', message: 'There is nothing here.' } };
         this.is = 'yours';
         if (this.hangs) return new Promise(() => undefined);
       }
@@ -433,6 +436,19 @@ test('with real money the wallet first confirms that it is theirs, then signs an
   await sees(() => expect(w.out).toHaveLength(1));
   expect(w.asked).toEqual(['sign', 'sign', 'send']);
   expect(w.proof).toMatchObject({ signature: `0x${'11'.repeat(65)}` });
+});
+
+// Catches: "There is nothing here" for somebody who opened the link on the phone as well, and no way on.
+test('opened on another device since, it says so, and the next press pays here', async () => {
+  w.isElsewhere = true;
+  await open();
+  await press('Foxy');
+  await press('Pay $20');
+  await reads('You opened this on another device too. Press again to pay here. Nothing was sent.');
+  expect(w.out).toHaveLength(0);
+  w.isElsewhere = false;
+  await press('Pay $20');
+  await sees(() => expect(w.out).toHaveLength(1));
 });
 
 // Catches: a step for large sums that somebody can press past.

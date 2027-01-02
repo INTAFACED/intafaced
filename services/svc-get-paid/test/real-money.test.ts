@@ -405,7 +405,7 @@ const held = async () =>
 /** The same wallet in another browser. */
 const elsewhere = async ({ wallet: same }: Stranger): Promise<Stranger> => ({ ...(await w.stranger()), wallet: same });
 
-// Catches: $10 that fill the founders' day because one link was opened a hundred times, and one payment that arrives twice because two devices had its words.
+// Catches: one payment that counts again each time its link is opened, or arrives twice because two devices had its words.
 it('a link opened again by the same wallet is one payment, which counts once and is paid once', async () => {
   const [seller, laptop] = [await w.person('again'), await w.stranger(510)];
   const phone = await elsewhere(laptop);
@@ -440,7 +440,7 @@ it('a link opened again by the same wallet is one payment, which counts once and
   expect([next, await held(), (await w.read(phone, ten)).payments[0]?.amount]).toEqual(['no', ['10', '500'], '10']);
 });
 
-// Catches: one wallet that opens many links and holds the day with money it doesn't have, and free days that count a month for an empty wallet.
+// Catches: a wallet whose open payments count for more than it holds, and free days that count a month for an empty one.
 it('what one wallet has open never counts for more than it holds', async () => {
   const [seller, ten, empty] = [await w.person('manylinks'), await w.stranger(10), await w.stranger()];
   await aNewDay();
