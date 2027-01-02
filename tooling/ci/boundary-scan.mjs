@@ -462,6 +462,9 @@ export function checkRecorder(text, rel) {
  * The real dollars of the payment link: one file says where they are, facts alone, and two may load it. The start of svc-get-paid takes that network only
  * where nothing but the founders' release lets a payment go, and the app lets a wallet sign for it only in a build for real money. Each name as a path, whole
  * or put together from pieces.
+ *
+ * Two payments between the founders may go through that link: project-state decision PR #6226. The one test in `PUBLIC_LIST` is no decision but a false
+ * alarm, and the pull request shows why.
  */
 export const REAL_DOLLARS = 'packages/get-paid-contract/src/real-dollars.ts';
 const MAY_LOAD_DOLLARS = [
