@@ -1,0 +1,16 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+await t.go('/money');
+await page.waitForTimeout(3000);
+const read = () => page.evaluate(() => {
+  const r = (q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return b.height ? [Math.round(b.top), Math.round(b.height), Math.round(b.width)] : 0; };
+  return JSON.stringify({ total: r('.m-total'), places: r('.f-right'), outside: r('.outside'), wallet: r('.vessel.wallet'), people: r('.f-right .people'), spending: r('.vessel.spending'), pair: r('.m-pair'), savings: r('.vessel.savings'), sells: r('.vessel.sells'), months: r('.money > .months, .money > .years') });
+});
+print('plain', await read());
+await t.snap('plain');
+for (const h of [200, 225, 250, 275, 300]) {
+  const s = await page.addStyleTag({ content: `.money .m-spend { min-height: ${h}px; }` });
+  await page.waitForTimeout(700);
+  print(h, await read());
+  if (h === 275) await t.snap('tall275');
+  await s.evaluate((x) => x.remove());
+}
