@@ -1,7 +1,8 @@
-globalThis.ph = await home('phone'); const p = ph.page ?? ph;
 const q = ph.page;
-await q.evaluate(() => localStorage.setItem('if.speech','es'));
-await q.goto(new URL('/replay', q.url()).href); await q.waitForTimeout(6000);
-print(q.url() + ' ' + (await q.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,500));
-print(await q.evaluate(() => [...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\s+/g,' ').slice(0,30)).join(' | ')));
-await ph.snap('phone-replay');
+const txt = async () => (await q.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,700);
+await q.getByRole('button',{name:'Probar una sesión grabada'}).click(); await q.waitForTimeout(6000);
+print(await txt()); print(await q.evaluate(() => [...document.querySelectorAll('input')].map(i=>(i.placeholder||i.ariaLabel)+'='+i.value).join(' | ')));
+const f = q.locator('.rp-m-field input').first();
+if (await f.count()) { await f.fill('48.000'); await q.waitForTimeout(400); print('stop: '+ await f.inputValue()); }
+const mar = q.getByRole('tab',{name:/margen/i}); print('margin tab '+await mar.count());
+if (await mar.count()) { await mar.click(); const a=q.locator('.rp-m-field input').first(); await a.fill('1.000'); await q.waitForTimeout(400); print(await q.evaluate(()=>document.querySelector('.which-number')?.innerText)); await a.scrollIntoViewIfNeeded(); await ph.snap('phone-replay-margen'); await q.locator('.which-number button').last().click(); await q.getByRole('button',{name:/Revisar/}).last().click(); await q.waitForTimeout(500); print(await q.evaluate(()=>document.querySelector('.rp-mobile-ticket')?.innerText)); }
