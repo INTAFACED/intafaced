@@ -43,6 +43,11 @@ export default {
           facts: [
             ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
             ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['A picked drawing', 'has a bar with its colour, line style, width, copy, hide, lock and remove.'],
+            [
+              'Everything drawn here',
+              'is listed under **Draw**, the newest first. Press one to go to it. Hide all, lock all and remove all stand above the list, and Undo takes back each of them.',
+            ],
             ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
           ],
         },
