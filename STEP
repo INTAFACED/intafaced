@@ -1,7 +1,5 @@
-globalThis.sum = async () => { const b = await txt(q); const i = b.indexOf('Everything you have'); const m = b.indexOf('Month by month'); return (i < 0 ? '(' + b.slice(60, 120) + ')' : b.slice(i + 22, i + 34)) + ' / month ' + (b.slice(m).match(/You have now \| (\S+)/)?.[1] ?? '?'); };
-await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(6000); print('BEFORE ' + (await sum()));
-await q.getByRole('button', { name: /^Move \$/ }).first().click(); await q.waitForTimeout(3500);
-const sumBox = q.locator('input').filter({ visible: true }); print('IN ' + (await sumBox.evaluateAll((l) => l.map((x) => (x.getAttribute('aria-label') || x.placeholder) + '=' + x.value).join(' / '))));
-await q.getByRole('button', { name: /^Review/ }).last().click().catch((e) => print('no review ' + String(e.message).slice(0, 200))); await q.waitForTimeout(3500);
-const four = q.locator('input').filter({ visible: true }); const labels = await four.evaluateAll((l) => l.map((x) => x.type + ':' + (x.getAttribute('aria-label') || x.placeholder || '') + ':' + x.maxLength)); print(labels.join(' / ')); const at = labels.findIndex((x) => /:4$/.test(x)); if (at >= 0) await four.nth(at).fill(OURS.slice(-4));
-const box = q.getByText(/I am not located in/).first(); if (await box.count()) await box.click(); await q.waitForTimeout(700); print('BTN ' + (await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /hold|send|sign/i.test(x)).join(' / ')); await mm.t.snap('2-review');
+const h = q.getByRole('button', { name: /^Hold to send/ }); await h.hover(); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up();
+const seen = []; let t1 = 0; const note = async () => { const s = ((Date.now() - t1) / 1000).toFixed(1) + 's ' + (await sum()); if (!seen.length || seen.at(-1).replace(/^\S+ /, '') !== s.replace(/^\S+ /, '')) seen.push(s); };
+for (let i = 0; i < 9 && !t1; i++) { await q.waitForTimeout(1500); const s = await mm.asks(); if (s) { print('ASKS ' + s.slice(0, 400)); await mm.yes(); if (/TransferWith|Value/.test(s)) t1 = Date.now(); } } await q.bringToFront(); t1 ||= Date.now();
+while (Date.now() - t1 < 24000) { await note(); await q.waitForTimeout(300); }
+print('SEEN\n' + seen.join('\n')); print(await figs('3-sent'));
