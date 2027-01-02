@@ -130,6 +130,8 @@ export interface Host {
   visit?(to: Visit): void;
   /** The product's own review for a move of money. Without it the box shows what `plug.money.review` says as a sheet. */
   money?(draft: MoneyDraft): void;
+  /** What has to happen before that move can go, where its review offers it in one press. Null: there is nothing that helps, or nothing is missing. */
+  before?(draft: MoneyDraft): string | null;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
   /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */

@@ -6408,6 +6408,7 @@ ui/columns/can-pay.ts
   =shutOut → from | to
   =stay → amount
   =there → from | to
+  Move # from trading first → amount
   You can use # → free
   Your savings have the rest. .need → amount
   Your wallet needs # → lacks
@@ -11233,7 +11234,7 @@ ui/glass/money-form.tsx
   =after → add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
   =both → from
-  =brings → move
+  =brings → move ×2
   =cents → noBetter#0:x
   =exp → max#0:floorExp | max#1:exp
   =fee → fee ×2
@@ -11270,7 +11271,7 @@ ui/glass/money-form.tsx
   From → from
   Hold to send # → amount
   Lands() line#0 → from | to
-  Move # from trading first → amount
+  Move # from trading first → amount ×2
   Move to # → to
   MoveCard() endWords#0 → from | to
   MoveCard() map#0 → due
@@ -13218,6 +13219,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =brings → move
   =came → stop ×2 | target ×2 | lever ×4 | spread
   =canSpread → borrowed
   =changed → changed ×3
@@ -13284,6 +13286,7 @@ ui/phone/forms.tsx
   Liquidation then Liquidation → now.at
   Loss at the → stopAt
   Minimum margin → keeps
+  Move # from trading first → amount
   Price of one Price of one, on average → price
   Price of one → price ×2
   ShiftForm() useKnown#0 → safeMoney
@@ -17150,7 +17153,7 @@ ui/glass/index.tsx → 9 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 4 | 21
+ui/glass/money-form.tsx → 4 | 22
 ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4

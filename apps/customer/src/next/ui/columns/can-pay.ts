@@ -131,6 +131,11 @@ export function firstFor(
     ? null
     : { move: { k: 'shift', from: 'trading', to: 'wallet', amount }, amount };
 }
+/** The same in a few words, where one press does it. */
+export function firstSays(plug: Plug, d: MoneyDraft): string | null {
+  const first = firstFor(plug, d);
+  return first?.move ? `Move ${exact(first.amount)} from trading first` : first?.need ? first.words : null;
+}
 /** The same of every place at once, for whoever says how much of a coin somebody has, or that they have none. */
 export function unreadHere(plug: Plug, asset?: string, of: Live<readonly Gap[]> | undefined = plug.money?.gaps): readonly Gap[] {
   const gaps = of?.read();
