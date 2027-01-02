@@ -1,7 +1,11 @@
-page.setDefaultTimeout(7000);
-if (await kit.vis(page.getByRole('button', { name: 'Close' }))) await page.getByRole('button', { name: 'Close' }).first().click();
-await t.ask('pay a shop');
-await page.getByRole('option', { name: /^Pay a shop, an invoice/ }).click(); await t.settle();
+await page.getByRole('button', { name: /^Open Pay/ }).click(); await t.settle();
 print(page.url());
-print((await kit.pressable(page)).slice(0, 1500));
+const all = (await kit.pressable(page)); print(all.slice(-1500));
+const shop = page.getByRole('button', { name: /QRIS|shop/i }); print(await shop.allInnerTexts());
 await t.snap('pay-room');
+await shop.first().click(); await t.settle(); print(page.url());
+await page.locator('.py-tries .py-hit').first().waitFor();
+await t.snap('scan');
+await page.locator('.py-tries .py-hit').first().click(); await kit.wait(3500);
+print(await kit.squash(page.locator('.py-till')));
+await t.snap('guest-unknown');
