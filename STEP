@@ -1,4 +1,7 @@
 const q=lt.page; await q.waitForTimeout(500);
-await q.getByLabel('Amount $').fill('100'); await q.waitForTimeout(1200);
-print((await kit.pressable(q)).match(/textbox "Amount[^]*?Pay yourself/)?.[0]);
-await q.getByRole('button',{name:/^(Review|Transfer|Withdraw|Move)/}).last().click(); await q.waitForTimeout(1500); await lt.snap('w2'); print((await kit.pressable(q)).slice(-300));
+await q.getByRole('textbox',{name:/Amount/}).first().fill('100'); await q.waitForTimeout(1200);
+const all=await kit.pressable(q); print(all.slice(all.indexOf('textbox "Amount'),all.indexOf('textbox "Amount')+200));
+const b=q.locator('button:visible').filter({hasText:/^(Review|Transfer \$|Withdraw \$|Move)/}).last(); print(await b.innerText()); await b.click(); await q.waitForTimeout(1500); await lt.snap('w2');
+print((await kit.pressable(q)).slice(-400));
+const h=q.getByRole('button',{name:/^Hold/}).last(); const r=await h.boundingBox(); await q.mouse.move(r.x+r.width/2,r.y+r.height/2); await q.mouse.down(); await q.waitForTimeout(1700); await q.mouse.up(); await q.waitForTimeout(14000); await lt.snap('w3');
+await q.goto('/money'); await q.waitForTimeout(3500); await lt.snap('w4'); print((await kit.squash(q.locator('body'))).slice(60,700));
