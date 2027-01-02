@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/waits for your yes/}).click(); await kit.wait(3500);
-print(page.url());
-await t.snap('s23-cardroom-ask');
-print((await page.locator('body').innerText()).slice(0,900));
+await hold(page, page.getByRole('button',{name:/Hold to pay \$50/})); await kit.wait(15000);
+await t.snap('s24-owner-yes');
+print('OWNER', (await page.locator('body').innerText()).slice(200,1200));
+await f.snap('s25-friend-yes');
+print('FRIEND', (await f.page.locator('body').innerText()).slice(-400));
+print('SHOP', (await s.page.locator('body').innerText()).slice(-300));
