@@ -1,7 +1,11 @@
 const out={};
 const f=globalThis.friend;
-await f.go('/money'); await f.draws(4);
-let b=f.page.getByRole('button',{name:'Let others find me'}); out.c=await b.count();
-if(!out.c){ const s=await f.page.locator('body').innerText(); out.s=s.slice(0,600); out.has=s.includes('find me'); }
-else { await b.first().click(); await f.draws(4); const s=await f.page.locator('body').innerText(); const i=s.indexOf('Between you and others'); out.after=s.slice(i,i+400); }
+await f.go('/account'); await f.draws(3);
+const sw=f.page.getByRole('switch',{name:/find me/i}); out.sw=await sw.count();
+if(out.sw){await sw.first().click();} else {const c=f.page.getByRole('checkbox',{name:/find me/i}); out.cb=await c.count(); if(out.cb) await c.first().click(); else await f.page.getByText('Others can find me by it').first().click();}
+await f.draws(5); await f.snap('l-friend-account');
+const s=await f.page.locator('body').innerText(); const i=s.indexOf('the name others see'); out.after=s.slice(i-40,i+200);
+out.fname=(s.match(/You\n(\S+)\nthe name others see/)||[])[1];
+const boxes=page.locator('input:visible'); await boxes.nth(2).fill(''); await boxes.nth(2).fill(out.fname); await t.draws(6);
+const a=(await page.locator('body').innerText()); const j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+500);
 return out;
