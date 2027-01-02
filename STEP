@@ -1,2 +1,1 @@
-await page.getByRole('textbox', {name:'It gets'}).fill('9999'); await page.waitForTimeout(1500);
-const txt = await page.locator('main').last().innerText(); print(txt.slice(txt.indexOf('It gets')-700, txt.indexOf('It gets')+900)); await t.snap('lab-give');
+const x = await page.locator('body').innerText(); const i = x.indexOf('Every hour'); print(x.slice(Math.max(0,x.indexOf('It gets')-600), x.indexOf('It gets')+900)); await t.snap('lab-give'); print(await page.getByRole('textbox', {name:'It gets'}).inputValue());
