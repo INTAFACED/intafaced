@@ -1,1 +1,4 @@
-await t.snap('m-sell2'); return 'ok';
+await page.getByText('Reduce only', { exact: true }).first().click();
+await page.getByText('Spread over time').click(); await page.waitForTimeout(800);
+await page.getByText('USDC', { exact: true }).last().click(); await page.waitForTimeout(800); await t.snap('m-unit');
+return JSON.stringify(await kit.pressable(page)).match(/Sell \/ Short.{0,900}/)?.[0];
