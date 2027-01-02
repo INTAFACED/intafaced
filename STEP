@@ -1,7 +1,8 @@
 const out = {};
 const s = globalThis.s; const p = s.page;
-const txt = async (n=900, pg=p) => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
-const b = p.getByRole('button', { name: 'Hold to refund $2.35' }); const box = await b.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-await p.waitForTimeout(12000); await s.draws(30); await s.snap('l-refunded'); out.a = await txt(1000);
-await t.go('/money'); await t.draws(20); await t.snap('l-buyer-refunded'); out.buyer = await txt(2600, page);
+const txt = async (n=900) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
+out.sale = await txt(300);
+await p.getByRole('button', { name: 'Take another payment' }).click(); await s.draws(20);
+await p.getByRole('button', { name: /^Book/ }).first().click(); await s.draws(30); await p.getByRole('textbox').first().fill('27.00'); await s.draws(15); await s.snap('l-short'); out.short = await txt(900);
+await p.getByRole('textbox').first().fill('27.45'); await s.draws(15); await p.getByRole('button', { name: 'Close the day' }).click(); await p.waitForTimeout(5000); await s.draws(20); await s.snap('l-closed'); out.closed = await txt(1500);
 return JSON.stringify(out);
