@@ -1,6 +1,2 @@
-await page.waitForTimeout(20000);
-await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(3000);
-await t.go('/money'); await page.waitForTimeout(10000);
-const s=await page.locator('body').innerText();
-await t.snap('l53-money-month');
-return {head:s.slice(0,500), month:(s.match(/Month by month[\s\S]{0,500}/)||[''])[0], rec:(s.match(/Recent transfers[\s\S]{0,700}/)||[''])[0]};
+const p=await kit.straight();
+return {keys:Object.keys(p), fns:Object.entries(p).filter(([k,v])=>typeof v==='function').map(([k,v])=>k+': '+String(v).slice(0,160))};
