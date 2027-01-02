@@ -1,3 +1,16 @@
 const p = old.page;
-print(p.url()); print((await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 3000));
-await old.snap('03-now');
+await p.getByRole('button', { name: 'Back', exact: true }).first().click({ timeout: 5000 }).catch((e) => print('back', String(e).slice(0, 100)));
+await kit.wait(1500);
+const o = p.getByText('Pay yourself', { exact: true }).first();
+await o.click({ timeout: 6000 }).catch((e) => print(String(e).slice(0, 150)));
+await kit.wait(2000);
+await p.getByText('Set aside a bill').first().click({ timeout: 6000 }).catch((e) => print(String(e).slice(0, 150)));
+await kit.wait(3000);
+const f = async (l, v) => p.getByLabel(l, { exact: false }).last().fill(v, { timeout: 4000 }).catch((e) => print(l, String(e).slice(0, 120)));
+const d = await p.evaluate(() => { const n = new Date(Date.now() + 2 * 3600e3), z = (x) => String(x).padStart(2, '0'); return [`${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())}`, `${z(n.getHours())}:${z(n.getMinutes())}`]; });
+await f('Bill name', 'January rent'); await f('Recipient name', 'Made-up Homes Ltd'); await f('Account or IBAN', '0000000001');
+await f('Amount with currency', 'USD 1,500'); await f('Due date', d[0]); await f('Due time', d[1]);
+await kit.wait(1000);
+print(d, await p.evaluate(() => [...document.querySelectorAll('.pd-hint,[role=alert]')].map((e) => e.innerText).join(' | ')));
+print(await p.getByText('Set aside a bill').first().locator('xpath=ancestor::details[1]').locator('button').allInnerTexts().catch(() => 'no details'));
+await old.snap('03-filled');
