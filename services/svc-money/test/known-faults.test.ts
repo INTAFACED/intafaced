@@ -81,6 +81,8 @@ it('nobody gets a yes before every part of the app has said what it had promised
   await s.door('people-pay').carry({ rows: [], last: true });
   await expect(ask()).rejects.toThrow(MoneyUnanswered);
   await s.door('save').carry({ rows: [], last: true });
+  await expect(ask()).rejects.toThrow(MoneyUnanswered);
+  await s.door('payouts').carry({ rows: [], last: true });
   expect(await ask()).toEqual({ ok: false, code: 'money.not_enough' });
   expect(await s.door('people-pay').read({ userId: USER, wallet, key: old.key })).toMatchObject({ state: 'taken', takenAt: signedAt });
 });
