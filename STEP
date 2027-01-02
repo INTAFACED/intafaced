@@ -1,2 +1,66 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":5,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA4puooRZGLWrlEPaigdkt\nDwop8lY4iGitY+Tsn94pYj7v1y33LsHlbYLHBdqESp0zWCbuCf5PgFhQXk/GPdjc\nHo8V1WvGTI3tklTwwxAFPDrtM9SC3XnDjgtUJbS74Whbyq3rKdaoHnsJEB5sKNWS\n8f45Pi1kSM0U8s8tS1sPKFOWVJh2hBxGALzB8ZVG910dmhKVNX3beLjAQ+4ymEVl\nq6ZbOd75Ja3y/KhAH7Rqc9nSa6YJUk+AuCmGFf4jB83Gj5B4DlZWUzDBySjdmvvo\nAazsnkDZ/82xy2GAWCJOE7IzBnmLqgYvVuhdQMPf8SSDqLbUIo+9wVIgUwHaKkdz\nFpYMZ1VmUoZf5URfMN24FRnqCEWgwg5mEoS5fCB/g9EFHxhPpowCbO4ceODlgm3J\n1zXCr1bOnOS+PAxj3gZBHPldgnsLUrZgzFWVDfhmknOTxLFpbyFtKhdTedltJMmQ\nfV1pJThaTdk44ZsgO/tdM2RY+er/3fp62BEt6VWlD5+NqMxfA+CD02fKeZaXc/Bg\nm8iquuh8I7Wyp9J1/UvVjwJTHdjfArWooWIEZBx7KuoKQ5Iv/4r7NSmbxMtTgxik\n+blLtbcfJfAacaDUVYWMbgRT0YfShKr5IM2/AYADj8J3BgsyB9iq1/PMTHy/A8jr\nRoiyXTQC80cwKug8C0EUi/UCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+// A cashier who typed too much asks the owner, a till that sleeps, and a guest whose line drops right after the yes.
+const S = (globalThis.S ??= {});
+S.now = Date.now; S.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+S.net = async (ph, on = true) => { ph.cdp ??= await ph.ctx.newCDPSession(ph.page); await ph.cdp.send('Network.enable'); await ph.cdp.send('Network.emulateNetworkConditions', on === 'cut' ? { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 } : { offline: false, latency: on ? 300 : 0, downloadThroughput: on ? 200000 : -1, uploadThroughput: on ? 94000 : -1 }); };
+S.mine = async (ph) => { await ph.page.setViewportSize({ width: 360, height: 740 }); ph.page.setDefaultTimeout(45000); return ph; };
+S.B = (ph, n, x = true) => ph.page.getByRole('button', { name: n, exact: x }).first();
+S.see = (l, ms = 45000) => l.waitFor({ timeout: ms });
+S.text = async (ph) => (await ph.page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1600);
+S.copy = async (ph, name) => { await ph.page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.__c = x; }; }); await S.B(ph, name).click(); await S.wait(60); return ph.page.evaluate(() => window.__c); };
+S.amt = (ph) => ph.page.getByLabel(/^Amount in rupiah/);
+S.code = async (ph, amount) => { await S.amt(ph).fill(String(amount)); const at = S.now(); await S.B(ph, /^Show code for/).click(); await S.see(S.B(ph, 'Copy code')); return { at, ms: S.now() - at, code: await S.copy(ph, 'Copy code') }; };
+S.pay0 = async (g) => { await g.page.goto('/my/pay/shop'); await S.see(g.page.getByPlaceholder('000201…')); };
+S.bill = async (g, code) => { const box = g.page.getByPlaceholder('000201…'); if (!(await box.isVisible().catch(() => false))) { await S.B(g, 'Done').click().catch(() => {}); await S.see(box); } const at = S.now(); await box.fill(code); await g.page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Hold to pay \$/.test(x.innerText.trim())); return (b && !b.disabled) || /short\.|already been paid|cancelled this code|Add money|from Trading/.test(document.body.innerText); }, null, { timeout: 45000 }); return S.now() - at; };
+S.pay = async (ph) => { const h = ph.page.getByRole('button', { name: /^Hold to pay \$/ }).first(); await S.see(h); await h.scrollIntoViewIfNeeded(); await h.focus(); await ph.page.keyboard.down('Enter'); await S.wait(800); await ph.page.keyboard.up('Enter'); return S.now(); };
+S.paid = async (g) => { await g.page.waitForFunction(() => /^\s*(Paid|Not paid|Money back)/.test(document.querySelector('.py-state')?.innerText ?? ''), null, { timeout: 60000 }); return S.now(); };
+S.got = async (ph) => { await S.see(ph.page.getByRole('heading', { name: /received$/ }), 60000); return S.now(); };
+S.next = async (ph) => { await S.B(ph, 'Take another payment').click(); await S.see(S.amt(ph)); };
+// The exact moment in which the words stand there, on this machine's own clock. Playwright looks only every half second.
+S.eye = (ph, where, words) => ph.page.evaluate(([where, words]) => { window.__hit = null; window.__eye?.disconnect(); const look = () => { if (!window.__hit && [...document.querySelectorAll(where)].some((e) => new RegExp(words).test(e.innerText.trim()))) window.__hit = Date.now(); }; window.__eye = new MutationObserver(look); window.__eye.observe(document.body, { subtree: true, childList: true, characterData: true }); }, [where, words]);
+S.hit = (ph) => ph.page.evaluate(() => window.__hit);
+S.log = [];
+S.trace = (ph, who) => {
+  const began = new Map();
+  ph.page.on('request', (r) => began.set(r, S.now()));
+  ph.page.on('requestfinished', async (r) => {
+    const end = S.now(), url = new URL(r.url());
+    if (!/trpc|\/v1\/|rest|api/.test(url.pathname)) return;
+    const e = { who, at: began.get(r), end, call: url.pathname.split('/').slice(-3).join('/').slice(0, 70) };
+    S.log.push(e);
+    if (/orders|schedule/.test(url.pathname)) { const body = await r.response().then((x) => x.text()).catch(() => ''); e.stages = [...body.matchAll(/"stage":"(\w+)"/g)].map((m) => m[1]).slice(0, 1); }
+  });
+};
+const out = {};
+const make = async (role) => { const who = kit.freshTester(); const ph = await S.mine(await kit.openTester({ size: 'phone', shotName: (x) => `${role}-${x}.webp` })); await kit.signUp(ph, who); await S.net(ph); S[role] = ph; };
+S.g1 = await S.mine(await home('phone'));
+S.$ = (ph) => ph.page.getByLabel(/^Amount/).first();
+await Promise.all([make('owner'), make('cashier')]);
+const o = S.owner, c = S.cashier, g = S.g1; for (const p of [o, c, g]) await S.net(p, false).catch(() => {});
+const pic = async (ph, name) => { await S.wait(600); await ph.snap(name).catch(() => print('no picture ' + name)); };
+const has = (ph, words, ms = 45000) => S.see(ph.page.getByText(words, { exact: false }).first(), ms);
+const part = async (name, work) => { try { print(name + ' ' + JSON.stringify((await work()) ?? 'ok')); } catch (e) { print(name + ' FAILED ' + e.message.slice(0, 300)); for (const [n, p] of [['till', c], ['owner', o], ['guest', g]]) { print('  ' + n + ': ' + new URL(p.page.url()).pathname + ' ' + (await S.text(p)).slice(0, 700)); await pic(p, name + '-failed'); } } };
+await part('OPEN', async () => {
+  await o.page.goto('/my/till'); await S.B(o, 'Not now').click(); await S.B(o, 'Cashiers, cash and closing the day').click(); await S.see(o.page.getByLabel('Shop name')); await o.page.getByLabel('Shop name').fill('Corner Cafe'); await S.B(o, 'Open the shop').click(); await S.see(S.$(o));
+  await S.B(o, 'Cashiers').click(); await o.page.getByLabel('Name').fill('Ketut'); await o.page.getByLabel('PIN').fill('482913'); await S.B(o, 'Add cashier').click(); await S.see(S.B(o, 'Copy link')); const link = await S.copy(o, 'Copy link');
+  await c.page.goto(link); await S.see(c.page.getByLabel('PIN')); await c.page.getByLabel('PIN').fill('482913'); await S.B(c, 'Open the till').click(); await S.see(S.$(c));
+});
+const sell = async (amount) => {
+  for (const b of ['Take another payment', 'New sale']) if (await S.B(c, b).isVisible().catch(() => false)) { await S.B(c, b).click(); break; }
+  await S.see(S.$(c)); await S.$(c).fill(amount); await S.B(c, /^Show code for/).click(); await S.see(S.B(c, 'Copy link')); const url = await S.copy(c, 'Copy link');
+  await g.page.goto('/my/till/pay/' + new URL(url).pathname.split('/').pop() + new URL(url).hash); const h = g.page.getByRole('button', { name: /^Hold to pay/ }).first(); await S.see(h); await g.page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Hold to pay/.test(x.innerText.trim())); return b && !b.disabled; }, null, { timeout: 40000 }); print('guest before the hold: ' + (await S.text(g)).slice(0, 260)); await h.focus(); await g.page.keyboard.down('Enter'); await S.wait(900); await g.page.keyboard.up('Enter');
+  await has(c, 'received', 60000); await S.see(S.B(c, 'Ask the owner for a refund')); return { ownerHome: null, text: (await S.text(c)).slice(0, 260) };
+};
+const asks = async (amount, says) => { await S.B(c, 'Ask the owner for a refund').click(); await c.page.getByLabel(/^Give back/).first().fill(amount); await has(c, 'If the owner says yes'); await pic(c, 'asks'); await S.B(c, `Ask for ${says} back`).click(); await has(c, 'Nothing has gone back yet'); };
+const onHome = async (says) => { await o.page.goto('/'); await has(o, `asks to give ${says} back`, 30000); };
+await part('EARLY', async () => {
+  const first = await sell('45.00'); const t0 = S.now(); await asks('40.50', '$40.50'); const asked = S.now() - t0; await pic(c, 'asked'); const askedText = (await S.text(c)).slice(0, 420);
+  await onHome('$40.50'); await pic(o, 'home'); await o.page.getByText('asks to give $40.50 back', { exact: false }).first().click(); await S.see(S.B(o, 'Give money back')); await S.B(o, 'Give money back').click(); await S.wait(1200);
+  if (await S.B(o, 'Give money back').isVisible().catch(() => false)) await S.B(o, 'Give money back').click().catch(() => {});
+  const h = o.page.getByRole('button', { name: /^Hold to refund \$40\.50/ }).first(); await S.see(h); await pic(o, 'asked-sum'); await h.focus(); await o.page.keyboard.down('Enter'); await S.wait(900); await o.page.keyboard.up('Enter');
+  await has(o, /refund/i, 20000); await S.wait(3000); print('owner after the hold: ' + (await S.text(o)).slice(0, 500)); const signed = S.now() - t0; await pic(o, 'signed');
+  await has(c, 'The owner said yes.', 20000); const heard = S.now() - t0; await pic(c, 'yes'); const yes = (await S.text(c)).slice(0, 420);
+  await o.page.goto('/'); await S.wait(6000); const still = /asks to give/.test(await S.text(o)); await o.page.goto('/my/till');
+  await c.page.waitForFunction(() => /\$40\.50 (given|returned|back)|Given back|given back/.test(document.body.innerText), null, { timeout: 120000 }); const back = S.now() - t0; await pic(c, 'back');
+  await S.wait(4000); print('owner at the end: ' + (await S.text(o)).slice(0, 400)); print('guest at the end: ' + (await S.text(g)).slice(0, 400)); return { first, asked, askedText, signed, heard, yes, stillOnHome: still, back, end: (await S.text(c)).slice(0, 420) };
+});
+await part('NO', async () => { await sell('12.00'); await asks('2.00', '$2.00'); await onHome('$2.00'); await o.page.getByText('asks to give $2.00 back', { exact: false }).first().click(); await S.B(o, 'Don’t give it back').click(); await has(c, 'The owner said no to giving $2.00 back.', 20000); await pic(c, 'no'); return (await S.text(c)).slice(0, 300); });
