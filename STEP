@@ -1,1 +1,3 @@
-return (await watch(() => me.page.getByRole('button', { name: 'Create an account' }).first().click({ timeout: 8000 }), 9000, '04')).replace(/: Live .*?(Activity|Money)/g, ': ...');
+globalThis.cut = (x) => x.replace(/: Live .*?by itself there\. (Pro )?(Create an account )?/g, ': ... ');
+await me.page.getByRole('textbox', { name: 'Email' }).fill(me.who.email);
+return cut(await watch(() => me.page.getByRole('button', { name: 'Send code' }).first().click({ timeout: 8000 }), 9000, '05'));
