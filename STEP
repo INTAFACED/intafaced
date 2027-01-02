@@ -1,26 +1,9 @@
-page.setDefaultTimeout(4000);
-const list = () => page.evaluate(() => { const k = Object.keys(localStorage).find(k => k.endsWith('desk:drawings:BTC-PERP')); return JSON.parse(localStorage[k] || '[]').filter(d => d.id !== 'told').map(d => d.as || d.shape); });
-await page.keyboard.press('Escape');
-const P = [[300, 420], [400, 250], [470, 330], [560, 210], [620, 380], [700, 260], [730, 450]];
-const names = ['Trend line', 'Ray', 'Extended line', 'Info line', 'Arrow', 'Level', 'Horizontal ray', 'Vertical line', 'Channel', 'Regression trend', 'Pitchfork', 'Path', 'Brush', 'Box', 'Ellipse', 'Triangle', 'Fibonacci', 'Fib extension', 'Text', 'Callout', 'Elliott impulse', 'Elliott correction', 'XABCD pattern', 'Measure', 'Price range', 'Date range', 'Volume profile', 'Long position', 'Short position'];
-let n = 0;
-for (const name of names) {
-  try {
-    const before = (await list()).length;
-    await page.getByRole('button', { name: 'Draw', exact: true }).filter({ visible: true }).first().click();
-    await page.locator('button').filter({ hasText: new RegExp('^' + name + '(\\s*Alt.*)?$') }).filter({ visible: true }).first().click();
-    await page.waitForTimeout(150);
-    let used = 0;
-    if (name === 'Brush') { await page.mouse.move(300, 420); await page.mouse.down(); for (const [x, y] of P) await page.mouse.move(x, y, { steps: 4 }); await page.mouse.up(); used = 1; }
-    else for (const [x, y] of P) {
-      await page.mouse.move(x, y); await page.mouse.click(x, y); used++; await page.waitForTimeout(120);
-      if (name === 'Path' && used === 4) { await page.keyboard.press('Enter'); break; }
-      if (/Text|Callout/.test(name) && used === (name === 'Text' ? 1 : 2)) { await page.waitForTimeout(200); await page.keyboard.type('hello'); await page.keyboard.press('Enter'); break; }
-      if ((await list()).length > before) break;
-    }
-    await page.waitForTimeout(150);
-    const now = await list(); print(name, 'points', used, now.length > before ? 'kept as ' + now.at(-1) : 'NOT KEPT');
-    await page.keyboard.press('Escape'); n++;
-    if (n % 6 === 0 || n === names.length) { await t.snap('tools-' + n); await page.getByRole('button', { name: 'Draw', exact: true }).filter({ visible: true }).first().click(); await page.getByRole('button', { name: /^Remove all/ }).filter({ visible: true }).first().click(); await page.keyboard.press('Escape'); }
-  } catch (e) { print(name, 'ERR', String(e).slice(0, 160)); await page.keyboard.press('Escape'); }
+page.setDefaultTimeout(5000);
+const marks = () => page.locator('.bigDates').filter({ visible: true }).first().getByRole('button').evaluateAll(a => a.map(e => (e.getAttribute('aria-label') || e.innerText) + ' @' + Math.round(e.getBoundingClientRect().x)));
+for (const [sym, iv] of [['BTC-PERP', '1D'], ['BTC-PERP', '1h'], ['CL', '1D']]) {
+  if (sym === 'CL') { await page.getByRole('button', { name: /^CL / }).filter({ visible: true }).first().click(); await page.waitForTimeout(2000); }
+  await page.getByRole('button', { name: iv, exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(3500);
+  const m = await marks().catch(e => [String(e).slice(0, 80)]); print(sym, iv, m.length, JSON.stringify(m));
+  if (m.length && !/Error/.test(m[0])) { await page.locator('.bigDates').filter({ visible: true }).first().getByRole('button').last().click(); await page.waitForTimeout(500); print('card', await kit.squash(page.locator('.bigDates').filter({ visible: true }).first())); print(await t.snap('dates-' + sym + '-' + iv)); await page.keyboard.press('Escape'); }
 }
+for (const q of ['what\'s today', 'cpi', 'fed meeting', 'us jobs', 'ecb']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(200); await page.keyboard.type(q); await page.waitForTimeout(1300); print(q, '=>', (await kit.squash(page.getByRole('dialog').filter({ visible: true }))).slice(0, 420)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
