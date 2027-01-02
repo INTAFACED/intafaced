@@ -1,3 +1,2 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(1000); await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000); await t.snap('savings-0');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(80,900)+'\n'+(await page.locator('button:visible').allInnerTexts()).join(' | ').slice(200,700)+'\n'+await page.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder)));
+await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(15000); await t.snap('savings-1');
+return (await page.locator('body').innerText()).slice(80,700);
