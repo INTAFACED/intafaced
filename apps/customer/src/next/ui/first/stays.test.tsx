@@ -79,19 +79,22 @@ it('both doors stay while a read is late, each leads on, and they go with the fi
   });
   const went: unknown[] = [];
   let first!: First;
+  let phone = false;
   const Home = () => {
     first = useFirst();
-    return useDoorsOn(first) ? <TwoDoors first={first} go={(to) => went.push(to)} /> : <i>no doors</i>;
+    return useDoorsOn(first) ? <TwoDoors phone={phone} first={first} go={(to) => went.push(to)} /> : <i>no doors</i>;
   };
   const box = document.createElement('div'),
     root = rootFor(box);
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug, desk: () => went.push('desk') })}>
-        <Home />
-      </HouseIs.Provider>,
-    ),
-  );
+  const draw = () =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, desk: () => went.push('desk') })}>
+          <Home />
+        </HouseIs.Provider>,
+      ),
+    );
+  draw();
   const press = (word: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === word)!.click());
   act(() => {
     account.set({ is: 'old', value: HAS, at: 1 });
@@ -100,6 +103,14 @@ it('both doors stay while a read is late, each leads on, and they go with the fi
   press('Buy Bitcoin');
   press('Open the desk');
   expect(went).toEqual([FIRST_TRADE, 'desk']);
+  // The phone has no desk, and its house answers that press with nothing.
+  phone = true;
+  draw();
+  expect(box.textContent).not.toMatch(/the desk/);
+  press('Open Markets');
+  expect(went.at(-1)).toEqual({ k: 'markets' });
+  phone = false;
+  draw();
   press('Import from Hyperliquid');
   expect([first.visible, box.textContent]).toEqual([true, 'no doors']);
   act(() => first.leave());

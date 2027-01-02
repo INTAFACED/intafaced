@@ -1,7 +1,7 @@
 /* Two doors side by side, where the line of somebody without a past would stand empty. */
 :is(.glass, .ph) .ft-doors {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 1fr 1fr;
+  grid-template: auto auto / 1fr 1fr;
   gap: 11px;
   min-width: 0;
   text-align: start;
@@ -76,8 +76,25 @@
   padding: 12px 20px 18px 22px;
   overflow: auto;
 }
-.glass .home .ft-doors section {
-  max-width: 760px;
+/* The line that stands here later needs its height. Two doors don't, so what lies under them gets it. */
+@media (min-width: 1021px) {
+  .glass .home:has(.ft-doors) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+/* On the widest screen the press stands at the end of its sentence's line, and no door is an empty field. */
+@media (min-width: 2600px) {
+  .glass .home .ft-doors section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+    & .ft-door-do {
+      grid-area: 1 / 2 / 3;
+      margin: 0;
+      padding: 0;
+    }
+  }
 }
 .ph .ft-doors {
   grid-template: none / 1fr;

@@ -25,6 +25,10 @@ export default {
   'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
     'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',
   'Charts, order book and your own layout on the desk.': 'Gráficos, libro de órdenes y tu propia disposición en la mesa.',
+  'Every market with its chart, and the order book under Pro in an order. Or copy your positions from Hyperliquid.':
+    'Cada mercado con su gráfico, y el libro de órdenes en Pro dentro de una orden. O copia tus posiciones de Hyperliquid.',
+  'Every market with its chart, and the order book under Pro in an order.':
+    'Cada mercado con su gráfico, y el libro de órdenes en Pro dentro de una orden.',
   'Buy {a}': 'Comprar {a}',
   'Short {a}': 'Short {a}',
   '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí cierra la operación por sí solo.',

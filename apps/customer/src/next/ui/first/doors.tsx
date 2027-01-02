@@ -28,7 +28,8 @@ export function useDoorsOn(first: First): boolean {
   return name !== null && (never || sure === name) && !ordered && !first.skipped && !first.visible && !first.visitor;
 }
 
-export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }): JSX.Element {
+/** `phone`: there is no desk there, so whoever trades already goes to the markets. */
+export function TwoDoors({ first, go, phone = false }: { first: First; go: (to: Page) => void; phone?: boolean }): JSX.Element {
   const plug = usePlug(),
     { leave, desk } = useContext(HouseIs),
     m = useMarket(FIRST_TRADE.market),
@@ -37,7 +38,8 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
     broke = isZero(useKnown(plug.account)?.everything ?? '1'),
     falls = pct(STOP_DISTANCE, 0, false),
     mark = 'value' in quote && cmp(quote.value.mark, '0') > 0 ? quote.value.mark : null,
-    toDesk = desk ? () => desk() : leave ? () => leave({ room: 'desk' }) : null;
+    toDesk = desk ? () => desk() : leave ? () => leave({ room: 'desk' }) : null,
+    start = phone ? () => go({ k: 'markets' }) : toDesk;
   return (
     <div className="ft-doors">
       <div className="ft-doors-head">
@@ -63,14 +65,18 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
       <section aria-labelledby="door-trader">
         <h3 id="door-trader">I trade already</h3>
         <p>
-          {first.copies
-            ? 'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.'
-            : 'Charts, order book and your own layout on the desk.'}
+          {phone
+            ? first.copies
+              ? 'Every market with its chart, and the order book under Pro in an order. Or copy your positions from Hyperliquid.'
+              : 'Every market with its chart, and the order book under Pro in an order.'
+            : first.copies
+              ? 'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.'
+              : 'Charts, order book and your own layout on the desk.'}
         </p>
         <div className="ft-door-do">
-          {toDesk ? (
-            <button type="button" className="press" onClick={toDesk}>
-              Open the desk
+          {start ? (
+            <button type="button" className="press" onClick={start}>
+              {phone ? 'Open Markets' : 'Open the desk'}
             </button>
           ) : null}
           {first.copies ? (

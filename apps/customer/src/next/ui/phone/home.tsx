@@ -538,7 +538,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <>
           <Lead label="Everything you have" figure={<Cents of={cash(everything)} />} />
           <Pane label="Where to begin" className="ft-begin">
-            <TwoDoors first={first} go={open} />
+            <TwoDoors phone first={first} go={open} />
           </Pane>
           <Presses />
           <PhoneAsks />
