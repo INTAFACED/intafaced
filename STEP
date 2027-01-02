@@ -1,4 +1,4 @@
-const ph = globalThis.ph = await home('phone');
-await ph.go('/money'); await ph.page.waitForTimeout(2000); await ph.snap('p-money');
-await ph.page.goto(new URL('/my/payouts', ph.page.url()).href); await ph.page.waitForTimeout(3500); await ph.snap('p-desk');
-print((await ph.page.locator('body').innerText()).slice(0, 900));
+await t.go('/activity'); await page.waitForTimeout(3000);
+print(page.url()); print((await page.locator('main, body').first().innerText()).slice(0, 2500));
+await t.snap('activity');
+await ph.go('/activity').catch((e) => print(String(e).slice(0, 200))); await ph.page.waitForTimeout(2000); await ph.snap('p-activity');
