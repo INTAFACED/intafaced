@@ -1,0 +1,13 @@
+const f = await kit.another('laptop','friend'); await f.go('/home'); await kit.wait(1500); await f.page.getByRole('button',{name:'Your account'}).click(); await kit.wait(1500); await f.page.getByRole('button',{name:/Others can find me by it/}).click(); await kit.wait(1500); globalThis.fname = (await f.page.locator('body').innerText()).match(/trader_[0-9a-f]+/)[0]; globalThis.p = await home('phone'); await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2000);
+const cp = process.getBuiltinModule('child_process'); const pid = cp.execSync('pgrep -f dist/svc-ledger').toString().trim().split('\n')[0]; cp.execSync('kill -STOP ' + pid); await kit.wait(1000); await globalThis.p.page.reload(); await kit.wait(8000); await globalThis.p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2000);
+const paused = async (x) => (await x.page.locator('body').innerText()).match(/[^\n]*paused for[^\n]*/g);
+const one = async (x) => { const pg = x.page; try {
+  if (x === t) { await pg.goto(kit.PUBLIC + '/my/pay'); await kit.wait(7000); }
+  await pg.getByRole('textbox',{name:'Pay to'}).first().fill(globalThis.fname + ' 10'); await kit.wait(2500);
+  await x.snap('1-line');
+  await pg.locator('.py-hit').first().click({timeout:6000}); await kit.wait(4000);
+  await x.snap('2-form'); print(x.size, 'form', JSON.stringify(await paused(x)));
+  const a = pg.locator('input[inputmode=decimal]:visible').first(); await a.click(); await a.fill('10'); await kit.wait(1500);
+  await x.snap('3-typing'); print(x.size, 'typing', JSON.stringify(await paused(x)));
+} catch (e) { print(x.size, e.message.slice(0,300)); await x.snap('err'); } };
+try { await Promise.all([one(t), one(globalThis.p)]); } finally { cp.execSync('kill -CONT ' + pid); }
