@@ -1,8 +1,6 @@
-await kit.depth('SOL', 1000000); await kit.price('SOL', 150);
-print(kit.bookLine(await kit.venueBook(user)));
-await kit.clock('2027-01-08T12:10:00Z');
-await page.waitForTimeout(5000);
-await page.reload(); await page.waitForTimeout(12000);
-print(await page.evaluate(()=>new Date().toISOString()));
-print(await t.snap('n14-clock'));
-print((await kit.squash(page.locator('body'))).match(/.{100}(NFP|Jobs|CPI|jobs).{100}/g));
+print(await t.long('SOL', 500, { stop: 145 }));
+const b = page.getByRole('button', {name:'Done', exact:true}); if (await kit.vis(b.first())) await b.first().click();
+print(await t.ask('can i walk away'));
+await page.waitForTimeout(3000);
+print(await t.snap('n15-walk'));
+print((await kit.squash(page.locator('body'))).match(/.{200}(Jobs|CPI)[^§]{0,150}/g));
