@@ -1,0 +1,35 @@
+const friend = globalThis.friend = await kit.another('phone','friend');
+await friend.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(friend.page);
+await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+await kit.wait(2500);
+globalThis.fname = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1];
+print('name', !!globalThis.fname);
+const {spawn} = process.getBuiltinModule('node:child_process'), fs = process.getBuiltinModule('node:fs'), rl = process.getBuiltinModule('node:readline');
+await page.goto(kit.PUBLIC + '/my/ai'); await kit.settlePage(page);
+const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button',{name:'Connect your assistant',exact:true}).click()]);
+const dir = fs.mkdtempSync('/tmp/mate-'); const file = dir + '/mate.mjs'; await d.saveAs(file);
+fs.writeFileSync(dir+'/door.mjs', `import https from 'node:https';
+const [host, port] = process.env.DOOR.split(':');
+globalThis.fetch = (at, { method, headers, body }) => new Promise((ok, no) => {
+  const url = new URL(at);
+  https.request({ host, port, servername: url.hostname, ca: process.env.CERT, path: url.pathname, method, headers: { ...headers, host: url.host, 'content-length': Buffer.byteLength(body) } }, async (r) => {
+    const said = Buffer.concat(await r.toArray()); ok(new Response(said, { status: r.statusCode }));
+  }).on('error', no).end(body);
+});`);
+const child = spawn(process.execPath, ['--import', dir+'/door.mjs', file], { env: { PATH: process.env.PATH, DOOR: kit.here.door, CERT: kit.here.cert } });
+let err=''; child.stderr.on('data', x => err += x);
+const lines = rl.createInterface({ input: child.stdout })[Symbol.asyncIterator](); let id=0;
+globalThis.ask = async (name, args={}) => { child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method:'tools/call',params:{name,arguments:args}})+'\n'); return JSON.parse(JSON.parse((await lines.next()).value).result.content[0].text); };
+const a = await globalThis.ask('access');
+await page.locator('.ai-words li').first().waitFor({timeout: 20000});
+const shown = (await page.locator('.ai-words li').allInnerTexts()).join(' ').trim();
+print('words equal', shown === a.match, err.includes(a.match));
+await page.getByRole('button',{name:/^They match/}).click(); 
+await kit.wait(2000);
+print(JSON.stringify(Object.keys(await globalThis.ask('status'))));
+const p = await globalThis.ask('prepare_payment', { handle: globalThis.fname, amount: '7.35', asset:'USDC', note:'Lunch' });
+print('draft', p.ok, p.job?.proposals?.length, p.authority);
+await kit.wait(3000);
+print(await t.snap('ai-laptop'));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(ph.page); print(await ph.snap('ai-phone'));
+print(await kit.pressable(ph.page));
