@@ -1,23 +1,2 @@
-const g = guest.page;
-const text = (p) => kit.squash(p.locator('body'));
-globalThis.shopSays = async () => (await text(page)).replace(/^.*?Bahasa Indonesia/, '').slice(0, 480);
-globalThis.guestSays = async () => (await text(g)).replace(/^.*?Kopi Satu/, '').slice(0, 260);
-const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(1)} s `;
-const out = []; let last = '';
-const look = async () => { const now = 'SHOP: ' + (await shopSays()) + ' || GUEST: ' + (await guestSays()); if (now !== last) { last = now; out.push(at() + now); } return now; };
-const back = async (sum) => {
-  const open = page.getByRole('button', { name: 'Give money back' }); if (await kit.vis(open)) await open.click();
-  await page.locator('.till-giveback input').first().fill(sum);
-  await page.locator('.till-giveback button.hold').click({ delay: 2000 });
-  out.push(at() + 'held for ' + sum);
-  for (let i = 0; i < 40 && (await page.locator('.till-giveback').count()); i++) { await look(); await kit.wait(250); }
-};
-await back('15.000'); await back('30.000');
-let snapped = false;
-for (const end = Date.now() + 60000; Date.now() < end; await kit.wait(400)) {
-  const now = await look();
-  if (!snapped && /is on its way to your wallet/.test(now) && /on its way to the guest/.test(now)) { snapped = true; await t.snap('1-shop-on-its-way'); await guest.snap('2-guest-on-its-way'); }
-  if (/gave back \$2\.47/.test(now) && /30,000 given back ·/.test(now)) break;
-}
-print(out.join('\n'));
-await t.snap('3-shop-given-back'); await guest.snap('4-guest-given-back');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars that leave twice"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAq+lH+kok3FU6ywHJBXKD\ngem0HjMkP6pK3EvW1U0lS8s0INYqNuwEjNGa635k1fQgk+Re8zPgvSgpZV6em0FP\nzSl81jGKZNWdpyk+2T9DxUs2W+qUcBSB8H4o46F/FXuEylyHi6IDUIWH3Ab18AXe\nRwz5oERYvQHp6a4MPgV2Bfx07zPC5IxgyodJuOuSihjmIwWHa3alG79MF/wZ3DER\nVzMe6BuwCO8GvGA0yyjUr6E3PdknzPRZQm6eS9V3w7SgfcwmYO6vWhE2XBQvbPi1\nszH71CWe6R3HN+xtcC1kqMQCftQdFkbWpQ1g3Ali0VBimrf2rYyof8+s4Ltkxa8a\n32HNGG8EGXZj1K5atCkiSUO56hXGFto5lSoZ1j5JvAKVxvfX/Fgg61fd9s4l9WZs\nu7V2By/uQYEpmjIOWMHUrRenU2yOfkwBWUqfnyOV5WNPEf9M0cFS3fGuh3DOvL+M\nqGubj3tvPqUeT5h2R4N91DR5DLb2nzV+En79hoe4UddeBWTXi5xCXOpwad5d2L9k\nynS9DZRP5cled94ROUtJsTOiu9HF7qrSBivc7x0IvQjdfIUM08y9vPdKhbLrEni4\n8Zxr45tqGbbrzcGQiKvsD5t1D+R0Ye0bWYUIgrhz1co/uEwxONVXAW1xtBMFJjzv\n6+NILvEC/J9jx8Ir+puyXa8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
