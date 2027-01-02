@@ -1,12 +1,2 @@
-// the fix isn't here yet: the other way in, Draw > VWAP
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Draw',exact:true}).first().click();
-await kit.wait(700);
-await t.snap('07-draw');
-await page.getByText('VWAP from a candle').first().click({timeout:5000});
-await kit.wait(300);
-await page.mouse.move(470,300,{steps:5}); await kit.wait(400);
-await t.snap('08-ghost');
-await page.mouse.click(470,300);
-await kit.wait(1500);
-await t.snap('09-vwap');
+print(await page.evaluate(()=>document.querySelector('[class*=legend],.legends,.reading')?.outerHTML.slice(0,600)));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/VWAP|Bands|σ/.test(b.innerText+b.ariaLabel)).map(b=>{const r=b.getBoundingClientRect();return [b.innerText,b.ariaLabel,b.title,Math.round(r.x),Math.round(r.y)].join(';')}).join('\n')));
