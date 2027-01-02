@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
+import { BIG_DATES_SOURCES } from './market-facts/big-dates.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { DAY_RATES_SOURCES } from './market-facts/day-rates.js';
 
@@ -196,6 +197,9 @@ export const tradeEnvSchema = serviceEnvSchema
 
       /** Where the tax file reads what a dollar was worth in somebody's own currency on each day (`facts.dayRates`, market-facts/day-rates.ts). Blank refuses every read by name (`trade.day_rates_source_unset`); `ecb` reads the European Central Bank's public reference rates, which take no key and no sign-up. */
       TRADE_DAY_RATES_SOURCE: z.enum(DAY_RATES_SOURCES).default(''),
+
+      /** Where the chart reads when rate decisions, inflation and jobs are published (`facts.bigDates`, market-facts/big-dates.ts). Blank refuses every read by name (`trade.big_dates_source_unset`); `publishers` reads the public calendars of those who publish them, without a key. */
+      TRADE_BIG_DATES_SOURCE: z.enum(BIG_DATES_SOURCES).default(''),
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */

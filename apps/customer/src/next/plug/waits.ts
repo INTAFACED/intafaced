@@ -138,6 +138,11 @@ export interface Walk {
   other?: Walk;
   /** `go`: a stop in time closes all of every open trade. */
   covered?: boolean;
-  /** `cant tell`: only because of a read that is asked again within seconds, so whoever keeps this answer asks again soon too. */
+  /**
+   * A rate decision, inflation or jobs within the day, for a market they hold or have an order in. It stands beside the verdict and never changes it: a stop
+   * holds or it doesn't, whatever is published.
+   */
+  ahead?: string;
+  /** Only because of a read that is asked again within seconds, so whoever keeps this answer asks again soon too. */
   soon?: true;
 }
