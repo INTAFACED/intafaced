@@ -1,8 +1,4 @@
-await f.go('/home'); await kit.wait(1000);
-await f.ask('share a card'); await kit.wait(1000); await f.page.keyboard.press('Enter'); await kit.wait(3000);
-await f.page.getByRole('button',{name:'Cancel'}).click().catch(()=>{}); await kit.wait(1500);
-print('FRIEND', (await f.page.locator('body').innerText()).match(/Cards shared with you[\s\S]{0,200}|More cards[\s\S]{0,200}/)?.[0]);
-await s.page.getByRole('button',{name:'Take another payment'}).click(); await kit.wait(2000);
+await s.page.getByRole('button',{name:'Cancel this code'}).click(); await kit.wait(4000);
 await s.page.getByRole('textbox',{name:'Amount in dollars'}).fill('5');
 await s.page.getByRole('textbox',{name:'What for?'}).fill('After stop');
 await s.page.getByRole('button',{name:'Show code'}).click(); await kit.wait(5000);
