@@ -1,5 +1,2 @@
-await page.goto(new URL('/my/limits',page.url()).href); await page.waitForTimeout(7000); await t.snap('limits-after');
-const a=(await page.locator('body').innerText()).slice(60,600);
-await page.goto(new URL('/my/till',page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'Your dollars'}).click(); await page.waitForTimeout(6000); await t.snap('dollars');
-return a+'\n===\n'+(await page.locator('body').innerText()).slice(60,900)+'\nPRESS '+JSON.stringify(await kit.pressable(page)).slice(-600);
+await page.getByRole('button',{name:'Pay a supplier'}).click(); await page.waitForTimeout(5000); await t.snap('supplier-form');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(60,900)+'\nPRESS '+JSON.stringify(await kit.pressable(page)).slice(-700);
