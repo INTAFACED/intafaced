@@ -306,7 +306,10 @@ try {
       /** The same browser in a new tab. */
       again: async (who) => {
         const next = await inBrowser(who.ctx, who.name, who.as);
-        if (who === seller) ((page = next.page), Object.assign(seller, next));
+        if (who === seller) {
+          page = next.page;
+          Object.assign(seller, next);
+        }
         return next;
       },
     };
