@@ -56,6 +56,11 @@ const FUNDINGS_LISTED = 100;
 const IDLE_MS = 60_000;
 /** External: "Maximum of 10 unique users across user-specific websocket subscriptions". */
 const MOST_USERS = 10;
+/** External: "Maximum of 10 websocket connections", "Maximum of 30 new websocket connections per minute", "Maximum of 1000 websocket subscriptions". */
+const MOST_LINES = 10;
+const MOST_NEW_LINES = 30;
+const MOST_SUBSCRIPTIONS = 1_000;
+const MINUTE_MS = 60_000;
 const LIQUIDATOR = `0x${'6'.repeat(40)}`;
 
 const OF_USER = new Set(['userFills', 'orderUpdates', 'userEvents', 'userFundings', 'userNonFundingLedgerUpdates']);
@@ -80,6 +85,11 @@ export class Stream {
   /** After a full compressed book, also send the change that led to it, as the venue sometimes does. */
   isEchoing = false;
   tradesListed = 30;
+  /** Whether the venue's caps on connections and subscriptions count. Its cap on users always does. */
+  isLimited = false;
+  /** Connections and subscriptions that were turned away because of a cap. */
+  turnedAway = 0;
+  private opened: number[] = [];
   /** Channels that say nothing by themselves, only what `send` gives them. */
   readonly quiet = new Set<string>();
   connectionsMade = 0;
@@ -163,6 +173,16 @@ export class Stream {
 
   // ---- connections ----
 
+  /** Whether a new connection fits under the venue's caps. Asking counts as opening one. */
+  takesAnother(): boolean {
+    const now = Date.now();
+    this.opened = this.opened.filter((at) => at > now - MINUTE_MS);
+    const fits = this.lines.size < MOST_LINES && this.opened.length < MOST_NEW_LINES;
+    if (fits) this.opened.push(now);
+    else this.turnedAway += 1;
+    return fits;
+  }
+
   accept(ws: WebSocket): void {
     const line: Line = { ws, number: this.connectionsMade, subs: new Map(), held: [], isHanging: false, free: 0, told: Date.now() };
     this.connectionsMade += 1;
@@ -232,7 +252,14 @@ export class Stream {
       return say('error', `Invalid subscription ${coin}`);
     }
     const users = new Set([...this.lines.values()].flatMap((l) => [...l.subs.values()].map((s) => s.user)).filter((u) => u !== null));
-    if (isOfUser && !users.has(user) && users.size >= MOST_USERS) return say('error', `Cannot track more than ${MOST_USERS} total users.`);
+    if (isOfUser && !users.has(user) && users.size >= MOST_USERS) {
+      this.turnedAway += 1;
+      return say('error', `Cannot track more than ${MOST_USERS} total users.`);
+    }
+    if (this.isLimited && [...this.lines.values()].reduce((n, l) => n + l.subs.size, 0) >= MOST_SUBSCRIPTIONS) {
+      this.turnedAway += 1;
+      return say('error', `Cannot have more than ${MOST_SUBSCRIPTIONS} subscriptions.`);
+    }
     say('subscriptionResponse', { method: 'subscribe', subscription });
     if (this.losesAfterConfirming > 0) {
       this.losesAfterConfirming -= 1;

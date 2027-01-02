@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { SITE } from './settings.mjs';
-import { exchange, pause } from './stack.mjs';
+import { exchange, pause, testDoor } from './stack.mjs';
 
 const { generatePrivateKey, privateKeyToAccount } = createRequire(new URL('../../apps/customer/package.json', import.meta.url))(
   'viem/accounts',
@@ -17,6 +17,8 @@ export const deposit = async (owner, amount) => {
 };
 /** The real exchange opens an account with a leverage already set. Our simulator wants one signed first, so the wallet signs it there. */
 export async function opensWithLeverage({ owner, wallet }) {
+  // An exchange with a door of its own for tests speaks Hyperliquid's protocol, and opens an account as that one does.
+  if (testDoor() !== '7560') return;
   const { venue } = await exchange('/venue');
   const intent = { kind: 'update_leverage', symbol: MARKET, leverageBps: 50_000, marginMode: 'isolated' };
   const prepared = await exchange('/prepare', {
@@ -156,11 +158,11 @@ export class Person {
     if (sent.outcome?.accepted !== true) throw new Error(`${intent.kind} was not taken: ${JSON.stringify(sent).slice(0, 400)}`);
   }
   /** Connects the wallet, puts money at the exchange and gives the desk's key and our fee their permission. */
-  async openWallet(amount = '10000') {
+  async openWallet(amount = '10000', { pay = deposit } = {}) {
     const protocol = (what, input) => this.must('POST', `/api/protocol/trpc/venueWallet.${what}`, input);
     const { message, challenge } = await protocol('challenge', { address: this.wallet.address, origin: SITE });
     await protocol('open', { challenge, signature: await this.wallet.signMessage({ message }) });
-    await deposit(this.owner, amount);
+    await pay(this.owner, amount);
     await opensWithLeverage(this);
     await this.sign(
       await this.must('POST', '/api/v1/venue/session/start', { owner: this.owner, agentAddress: this.desk.address }),

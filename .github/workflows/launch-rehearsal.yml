@@ -19,7 +19,7 @@ on:
         description: 'On which machine; ubuntu-24.04-arm has an ARM processor (without the browser of `stranger`)'
         default: ubuntu-24.04
       people:
-        description: 'For load: how many open desks, step by step, like 10,25,50,100. Empty: on until it is too slow. For day: how many people, 100 by itself'
+        description: 'For load: how many open desks, step by step, like 10,25,50,100. Empty: on until it is too slow. For limits the same, 10,50,100,300 by itself. For day: how many people, 100 by itself'
         default: ''
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
   rehearse:
     name: ${{ matrix.part }}
     runs-on: ${{ inputs.machine }}
-    timeout-minutes: ${{ matrix.part == 'day' && 200 || 60 }}
+    timeout-minutes: ${{ matrix.part == 'day' && 200 || matrix.part == 'limits' && 120 || 60 }}
     strategy:
       fail-fast: false
       matrix:
