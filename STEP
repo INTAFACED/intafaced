@@ -5,7 +5,7 @@ globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC 
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
 const fs = await import('node:fs'), path = await import('node:path'), url = await import('node:url');
 const root = process.cwd(); say(root);
-const ports = (await import(url.pathToFileURL(path.join(root, 'tooling/scripts/local-stack-ports.mjs')).href).catch((e) => (say(String(e)), {}))).CHAIN_PORTS; say(JSON.stringify(ports));
+const ports = (await import(url.pathToFileURL(path.join(root, 'tooling/scripts/local-test-facts.mjs')).href).catch((e) => (say(String(e)), {}))).CHAIN_PORTS; say(JSON.stringify(ports));
 globalThis.node = `http://127.0.0.1:${ports?.anvil}/`;
 globalThis.rpc = async (method, params = []) => { const r = await (await fetch(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); return r.error ? 'ERR ' + JSON.stringify(r.error).slice(0, 300) : r.result; };
 say(await rpc('web3_clientVersion'), await rpc('eth_chainId'), JSON.stringify(await rpc('anvil_nodeInfo')).slice(0, 300));
