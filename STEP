@@ -1,4 +1,6 @@
-globalThis.linkOf = async () => { const p=c.page; await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__c = x; }; }); await p.getByRole('button',{name:'Copy link'}).click(); await kit.wait(300); return p.evaluate(()=>window.__c); };
-const url = await linkOf(); print(url);
-const q=b.page; await q.goto(kit.nameHere(url)); await kit.wait(6000); print(q.url(), (await q.locator('body').innerText()).slice(0,1500)); await b.snap('pay30');
+const q=b.page; const url = await linkOf();
+await q.goto(kit.PUBLIC+'/money'); await kit.wait(3000);
+await q.goto(kit.PUBLIC+new URL(url).pathname+new URL(url).hash); await kit.wait(2500);
+const link = q.getByText('Pay with your INTAFACED account'); await link.click(); await kit.wait(7000);
+print(q.url(), (await q.locator('body').innerText()).slice(0,1500)); await b.snap('pay30b');
 print(await q.locator('[role=radio]').evaluateAll(e=>e.map(x=>x.innerText+' '+x.getAttribute('aria-checked'))));
