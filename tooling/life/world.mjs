@@ -60,6 +60,8 @@ const keyFile = (name) => {
   return file;
 };
 async function rail(name, file, port, env) {
+  // A second bank beside the one that the service pays through would know of no transfer.
+  if (name === 'bank' && bankHere().is !== 'own') return;
   const log = openSync(path.join(STATE, 'logs', `life-${name}.log`), 'a');
   const child = fork(path.join(REPO, 'packages/pretend-rails/src', file), {
     env: { PATH: process.env.PATH, APP_ENV: 'test', ...env },
@@ -93,11 +95,10 @@ export async function startRails() {
       TEST_CARD_BANK_URL: at(PORTS.bank),
       TEST_ISSUER_FILE: path.join(STATE, 'data', 'life-issuer.sqlite'),
     }),
-    bankHere().is === 'own' &&
-      rail('bank', 'bank.mjs', RAILS.bank, {
-        ...Object.fromEntries(Object.entries(env).filter(([k]) => /BANK/.test(k))),
-        TEST_BANK_FILE: path.join(STATE, 'data', 'life-bank.sqlite'),
-      }),
+    rail('bank', 'bank.mjs', RAILS.bank, {
+      ...Object.fromEntries(Object.entries(env).filter(([k]) => /BANK/.test(k))),
+      TEST_BANK_FILE: path.join(STATE, 'data', 'life-bank.sqlite'),
+    }),
   ]);
 }
 /** What only the one that started a firm may do: move its clock, lose an answer, let a stranger pay in. */
