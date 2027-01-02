@@ -37,7 +37,7 @@ import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
 import { takesAway, useWaiting } from '../columns/waiting.ts';
-import { Goes, useWalkedAway, useWalkNow } from '../columns/walk.tsx';
+import { Goes, Tells, useWalkedAway, useWalkNow } from '../columns/walk.tsx';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
@@ -551,6 +551,7 @@ export function LeaveIs(): JSX.Element {
         words={plain(now.line)}
       >
         {now.stays ? <Say>{plain(now.stays)}</Say> : null}
+        <Tells go={now.is === 'go'} as="say-so" />
       </Lead>
       {next ? <Press press={() => after({ k: 'sure', draft: next.draft }, null)}>{next.name}</Press> : null}
     </div>
@@ -573,6 +574,7 @@ function WalkedAway({ out }: { out: Extract<Outcome, { result: 'accepted' }> }):
           </Say>
         ))}
         {now.stays ? <Say>{plain(now.stays)}</Say> : null}
+        <Tells go={now.good} as="say-so" />
       </Slip>
       {next ? <Press press={() => after({ k: 'sure', draft: next.draft }, null)}>{next.name}</Press> : null}
     </div>

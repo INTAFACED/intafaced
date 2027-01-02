@@ -157,6 +157,7 @@ const OUT: Readonly<Record<string, Hex>> = {
   'names another main key': call('setOwner', SAFE, SHOP),
   'takes it over with that key': call('accept', SAFE),
   'ends the protection': call('leave', SAFE, SHOP),
+  'agrees as a friend to what waits': call('agree', SAFE, `0x${'00'.repeat(32)}`, '0x', SHOP, 0n, '0x'),
 };
 const GOES: Readonly<Record<string, Hex>> = {
   'stops what waits': call('stop', SAFE, 0n, [], []),

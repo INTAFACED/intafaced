@@ -282,7 +282,7 @@ const Quiet = ({ press, children }: { press(): void; children: ReactNode }): JSX
 
 export interface TellInsideProps {
   plug: Plug;
-  moment?: 'alert' | 'protected';
+  moment?: 'alert' | 'protected' | 'leave';
   market?: MarketId | null;
   /** Over a list of alerts: only its button. */
   small?: boolean;

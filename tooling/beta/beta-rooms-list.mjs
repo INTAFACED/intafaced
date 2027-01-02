@@ -49,7 +49,7 @@ const practiceExchange = await (async () => {
  *
  * There are two kinds. One is a page under a name of its own: it has a `host` and the port the front opens for it, `listen`. The other has no
  * name and no page. Only the app's front door asks it, on this machine: `edge` is the setting of svc-edge that holds its address
- * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking.
+ * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking. So is a page with `knowsAccounts`.
  *
  * One whose service isn't in the repository yet is left out until it is.
  *
@@ -110,7 +110,8 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     door: 'PAYOUT_DESK_FRONT_DOOR',
-    reaches: ['payouts.intafaced.com', 'sepolia.base.org'],
+    knowsAccounts: true,
+    reaches: ['payouts.intafaced.com', 'beta.intafaced.com', 'sepolia.base.org'],
     settings: {
       // Base's free node for its test network, where the money has no value. The service refuses any other network.
       PAYOUT_DESK_PRACTICE: 'on',
@@ -126,7 +127,9 @@ const EVERY_ROOM = [
       PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
       // Blank: we send nothing and hold no key. The firm's own wallet sends the payout.
       PAYOUT_DESK_RELAYER_KEY_FILE: '',
-      PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
+      // Who wants a new desk opens it in the app. A desk that was opened here stays here, with its wallet, and works as before.
+      PAYOUT_DESK_ACCOUNTS_ONLY: 'on',
+      PAYOUT_DESK_APP_URL: 'https://beta.intafaced.com',
     },
     files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
     // Anvil with Circle's own code and our real contract. Its contract has an address of its own, which it tells.
@@ -334,8 +337,6 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta:
-      'its page in the app comes with the next change, and two people have to have paid with it on a machine for a walk (project-state#6140)',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
@@ -345,6 +346,8 @@ const EVERY_ROOM = [
       PAYOUT_DESK_TOKEN: '0x000000000000000000000000000000000000d011',
       PAYOUT_DESK_POLL_MS: '1000',
       PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
+      // That chain calls a block final after two or three minutes. With the ten of the real network the service would wait for its first one for ever.
+      PAYOUT_DESK_TEST_FINAL_SECONDS: '30',
       // TEST values, the same as at the address of its own.
       PAYOUT_DESK_MAX_PEOPLE: '400',
       PAYOUT_DESK_MAX_USDC_PER_PERSON: '10000',

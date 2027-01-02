@@ -309,6 +309,9 @@ export const STATE: Readonly<Record<SpendState, string>> = {
   missed: 'Not paid',
   unclear: 'Checking',
 };
+/** The same of one payment. Dollars that went straight to the partner can have an end before they are back. */
+export const stateOf = ({ state, straight }: Pick<AbroadPaid, 'state' | 'straight'>): string =>
+  straight && straight.dollars !== 'there' ? (straight.dollars === 'kept' ? 'Not paid' : 'On its way back') : STATE[state];
 /** What came back of a paid one. */
 export const cameBack = ({ amount, refunded, backs }: AbroadPaid): { readonly of: Dec; readonly all: boolean } => {
   const of = add(refunded, ...(backs ?? []).map((one) => one.amount));
@@ -393,7 +396,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
           <Letter of={one.shop} />
           <span>
             <b>{`${one.shop} · ${one.total}`}</b>
-            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : STATE[one.state]}</small>
+            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : stateOf(one)}</small>
           </span>
           <Sign of="go" />
         </button>

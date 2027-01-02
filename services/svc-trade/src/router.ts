@@ -22,6 +22,8 @@ import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { ownAgentsRouter, type OwnAgentsDoor } from './venue/own-agents-router.js';
 import type { VenueCoolDowns } from './venue/cool-down.js';
 import { coolDownRouter } from './venue/cool-down-router.js';
+import { walkAwayRouter } from './venue/walk-away-router.js';
+import type { WalkAways } from './venue/walk-away.js';
 import { accountCopyRouter, accountLookRouter, CopiesSeen, type AccountCopyDoor, type CopyClosed } from './venue/account-copy.js';
 import type { StrategyDoor } from './quant/live-run/strategy-door.js';
 import { strategyRunsRouter } from './quant/live-run/strategy-runs-router.js';
@@ -251,6 +253,7 @@ export function createTradeRouter(
   tradeNotes?: TradeNotesStore | null,
   freezeLeft?: FreezeLeft | null,
   spread?: VenueAlgoOrders | null,
+  walkAways?: WalkAways | null,
 ) {
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
@@ -321,6 +324,7 @@ export function createTradeRouter(
     keptMonths: keptMonthsRouter(keptMonths),
     notes: tradeNotesRouter(tradeNotes),
     spread: spreadRouter(spread),
+    walkAway: walkAwayRouter(walkAways),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({

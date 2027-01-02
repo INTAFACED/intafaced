@@ -100,6 +100,7 @@ describe("what a program's key may do to a person's own limits", () => {
       'trade.profitLock.set',
       'trade.riskAlerts.off',
       'trade.tradeLimit.off',
+      'trade.walkAway.start',
     ]);
   });
 });

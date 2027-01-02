@@ -70,6 +70,8 @@ export interface WalletRead {
  savings?:string|undefined;
  /** The address of whoever pays the shop, as the price named it. */
  partner:string;
+ /** The page said that the dollars go straight to that partner. Then it gives an address for this payment alone, and signs it. */
+ straight?:true|undefined;
 }
 export interface BankOrder extends BankPrice,Repeat {
  wait?:BillWait|undefined;

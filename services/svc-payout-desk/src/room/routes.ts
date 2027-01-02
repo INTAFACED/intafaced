@@ -10,7 +10,7 @@ import { sha256 } from '../ids.js';
 import { approverIsThere, join, nameApprover, openDesk, ownDesk, readInvitation } from './desks.js';
 import { awake, stillGood } from './held.js';
 import type { Me } from './people.js';
-import { receivedBy, roomPayout, roomView, seenBy } from './views.js';
+import { paidBy, receivedBy, roomPayout, roomView, seenBy } from './views.js';
 
 /** The desk behind the app's front door. Who asks is what that door has signed, and nothing a request says. */
 export function registerRoom(server: FastifyInstance, app: App, room: Room): void {
@@ -28,9 +28,10 @@ export function registerRoom(server: FastifyInstance, app: App, room: Room): voi
   serve(calls.ROOM_APPROVER, async ({ input, req }) => nameApprover(app, await room.people.me(who(req)), input.approver));
   serve(calls.ROOM_JOIN_READ, async ({ params, req }) => readInvitation(app, await room.people.me(who(req)), params.code ?? ''));
   serve(calls.ROOM_JOIN, async ({ params, req }) => join(app, await room.people.withWallet(who(req)), params.code ?? ''));
-  serve(calls.ROOM_RECEIVED, async ({ req }) => {
-    const { wallet }: Me = await room.people.me(who(req));
-    return { received: wallet === null ? [] : await receivedBy(app.sql, wallet) };
+  serve(calls.ROOM_MOVED, async ({ req }) => {
+    const { id, wallet }: Me = await room.people.me(who(req));
+    const [received, paid] = await Promise.all([wallet === null ? [] : receivedBy(app.sql, wallet), paidBy(app.sql, id)]);
+    return { received, paid };
   });
 
   serve(calls.ROOM_PAYOUT_MAKE, async ({ input, req }) => {

@@ -37,6 +37,8 @@ export interface Settings {
   readonly place: Place;
   /** Only somebody who is signed in at INTAFACED opens a new desk. */
   readonly accountsOnly: boolean;
+  /** INTAFACED's app, where they open it. Null: nobody said where it stands. */
+  readonly appUrl: string | null;
   /** Who that is, when the request came through their front door. */
   readonly accountOf: AccountOf;
 }

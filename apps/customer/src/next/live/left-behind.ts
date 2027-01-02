@@ -50,6 +50,7 @@ export const STAYS: readonly string[] = [
   'ideas-settled',
   'desk:here',
   'desk:gap-read',
+  'desk:by-hand', // How many orders they sent through the review, up to ten, and that they answered the one offer. No market and no amount.
   'desk:trade-read',
   'desk:trade-told',
   // Public prices from the moment they left, for what moved since.

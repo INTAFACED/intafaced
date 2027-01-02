@@ -56,7 +56,10 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   // "Pay yourself" is a part of Money. Pay is for paying others.
   [/\b(?:salary|allowance|payday|pay (?:myself|yourself)|weekly payout)\b|^pay me$/, ['place:money', 'place:my-pay']],
   [/\b(?:repeat payments?|standing order|schedules?)\b/, ['place:my-pay', 'place:people', 'place:money']],
-  [/\b(?:payroll|mass pay(?:ment|out)|pay (?:my )?(?:team|staff|people))\b/, ['place:next-door-payouts', 'place:people']],
+  [
+    /\b(?:payroll|mass pay(?:ment|out)|pay (?:my )?(?:team|staff|people))\b/,
+    ['place:my-payouts', 'place:next-door-payouts', 'place:people'],
+  ],
   [
     /\b(?:split (?:a |the )?(?:bill|check)|iban|sepa|wire|bank transfer)\b/,
     ['place:my-pay', 'place:people', 'place:withdraw', 'place:money'],
