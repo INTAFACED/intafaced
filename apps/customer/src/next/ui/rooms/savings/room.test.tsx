@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { overviews } from '@intafaced/savings-contract/examples';
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
@@ -88,4 +89,34 @@ it.each([
   const own = shown(overviews.off, null);
   expect(own.text).not.toContain(words);
   expect(own.named('Turn on savings')).toBeDefined();
+});
+
+// Catches: savings switched on by the press that only opens the wallet, because the same button became the one that confirms during that press.
+it('opening the wallet we made switches nothing on', async () => {
+  let name: string | null = 'MetaMask',
+    tell = (): void => undefined;
+  const me = { read: () => 'me', watch: () => () => undefined },
+    on = vi.fn(async () => null),
+    brought = { read: () => name, watch: (hear: () => void) => ((tell = hear), () => undefined) },
+    openOurs = async (): Promise<void> => {
+      name = null;
+      flushSync(tell);
+    },
+    engine: Partial<SavingsPart> = {
+      owner: me,
+      wallet: me,
+      brought,
+      openOurs,
+      now: still({ is: 'known', value: overviews.off, at: 1 }),
+      on,
+    },
+    host = document.createElement('div');
+  document.body.append(host);
+  act(() => createRoot(host).render(<OnLaptop {...({ engine, door: () => undefined } as ScreenProps<SavingsPart>)} />));
+  const named = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words);
+  const pressed = named('Open your INTAFACED wallet')!;
+  await act(async () => pressed.click());
+  expect(named('Turn on savings')).toBeDefined();
+  expect(named('Turn on savings')).not.toBe(pressed);
+  expect(on).not.toHaveBeenCalled();
 });
