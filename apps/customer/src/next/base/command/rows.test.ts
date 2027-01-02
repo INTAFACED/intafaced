@@ -1363,7 +1363,7 @@ describe('what somebody earned, in other words than "make"', () => {
       expect(says(line, [loading, failed]), line).toBe('Reading your account…');
     }
     // Catches: "Reading your account…" for as long as the service behind the wallet's list reads the network, which can be hours.
-    const behind = 'Still catching up, so newer transfers are missing';
+    const behind = 'Your wallet transfers on Base Sepolia since 04:23 are still loading';
     for (const line of ['How much did I make in the last 7 days', 'How much did I pay in fees today?']) {
       expect(says(line, [behind]), line).toBe(`I can’t tell from the current account data. ${behind}.`);
       expect(says(line, [behind, failed]), line).toBe(`Your past trades can’t be read right now. ${failed}.`);

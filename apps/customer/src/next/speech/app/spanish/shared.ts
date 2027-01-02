@@ -1388,9 +1388,12 @@ export default {
   'Loading {length} more lists': 'Cargando {length} listas más',
   '{length} gaps in this list.': '{length} huecos en esta lista.',
   'What is shown is correct. The rest is still loading.': 'Lo que se muestra es correcto. El resto todavía se está cargando.',
-  'Still catching up, so newer transfers are missing': 'Todavía nos estamos poniendo al día, así que faltan transferencias recientes',
-  'Still catching up, so newer transfers are missing.': 'Todavía nos estamos poniendo al día, así que faltan transferencias recientes.',
-  'Still catching up': 'Poniéndonos al día',
+  'Your wallet transfers on {network} since {since} are still loading':
+    'Todavía se están cargando las transferencias de tu billetera en {network} desde {since}',
+  'Your wallet transfers on {network} since {since} are still loading.':
+    'Todavía se están cargando las transferencias de tu billetera en {network} desde {since}.',
+  'Your wallet transfers on {network} are still loading': 'Todavía se están cargando las transferencias de tu billetera en {network}',
+  'Your wallet transfers on {network} are still loading.': 'Todavía se están cargando las transferencias de tu billetera en {network}.',
   'No transfers yet.': 'Todavía no hay transferencias.',
   'Transfers can’t be read right now.': 'Ahora no se pueden leer las transferencias.',
   'Loading transfers…': 'Cargando transferencias…',

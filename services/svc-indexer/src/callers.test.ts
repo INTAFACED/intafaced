@@ -123,39 +123,8 @@ describe('svc-indexer callers', () => {
         traced: true,
         asOf: new Date(TEST_NOW_MS).toISOString(),
         asOfHeight: 0,
-        networkHeight: 0,
       });
     }
-  });
-
-  // Catches: an answer that reads as whole while the service has read only the first part of the network.
-  it('says how far the network is while it is still being read, and that it caught up', async () => {
-    const store = new MemoryProjectionStore(CHAIN_ID);
-    const source = new MemoryChainSource(CHAIN_ID);
-    for (let block = 0; block < 5; block++) source.append([]);
-    const indexer = new Indexer({ source, store, finalityDepth: 2, batchSize: 2, ingestEnabled: () => true, startHeight: 0 });
-    const router = createIndexerRouter({
-      store,
-      indexer,
-      chainId: CHAIN_ID,
-      chainSource: 'evm',
-      venue: VENUE,
-      explorer: { listLimit: parseExplorerListLimit('25') },
-      address: { txs: async () => [], traced: async () => true },
-    });
-    const heights = async () => {
-      const { asOfHeight, networkHeight } = await router
-        .createCaller(anonCtx('DE'))
-        .explorer.address.txs({ chainId: CHAIN_ID, address: ACCOUNT });
-      return [asOfHeight, networkHeight];
-    };
-    expect(await heights()).toEqual([null, null]);
-    await indexer.sync();
-    const [read, network] = await heights();
-    expect(read).toBeLessThan(network!);
-    await indexer.sync();
-    await indexer.sync();
-    expect(await heights()).toEqual([network, network]);
   });
 
   it.each([

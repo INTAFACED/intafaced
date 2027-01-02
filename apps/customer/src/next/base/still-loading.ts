@@ -3,5 +3,8 @@
  * first is worth waiting for.
  */
 export const stillLoading = (list: string): boolean => /still loading$/.test(list);
-/** The service behind the wallet's list hasn't read the network to its newest block. What it lists is right, and what came after isn't there. That can take hours, so nobody waits for it. */
-export const CATCHING_UP = 'Still catching up, so newer transfers are missing';
+/**
+ * The words of `lagging` in `live/money/rooms.ts`: the reader of a network is behind its chain. What it lists is right, and newer moves are missing. That
+ * can take hours, so unlike the rest of what is loading nobody waits for it.
+ */
+export const isBehind = (list: string): boolean => /^Your wallet transfers on .+ are still loading$/.test(list);

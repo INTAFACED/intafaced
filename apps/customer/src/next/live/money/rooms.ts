@@ -4,7 +4,7 @@ import type { VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
 import { someRead } from '../../base/known';
-import { CATCHING_UP } from '../../base/still-loading.ts';
+import { isBehind } from '../../base/still-loading.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -23,7 +23,7 @@ import type {
   Way,
   Year,
 } from '../../plug/money';
-import { dayDate } from '../../../shared/time';
+import { clockTime, dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
 import { feesIn } from '../rest/fees';
@@ -65,7 +65,7 @@ import { neverThere } from './never-there';
 import { cameIn, isDollar, type Moment } from './past';
 import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
-import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { answer, beganBy, holdsOn, paidInTime, pastFor } from './then';
 import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce } from './together';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
@@ -88,8 +88,6 @@ interface Told {
   readonly coming: readonly string[];
   /** The same lists, as far as anything in here is made from them: beside a copied account only those of the exchange. */
   readonly silent: Listed['gaps'];
-  /** What to say of a wallet's list that isn't read up to the network's newest block. */
-  readonly behind: readonly string[];
   /** What the account did before it was copied is still on its way, or not in these lists yet: every sum would be one of the few lines since. */
   readonly late: boolean;
   /** A deposit is told as moved from their own wallet before the wallet's list says so. */
@@ -103,8 +101,8 @@ function missing(get: Get, lists: Listed): string[] {
   const main = get(venueStatus).up?.chainId;
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
-  const networks = lists.passages.flatMap(({ network, chainId, from, coins, behind }) => [
-    ...(from === null && !behind && (chainId === main || holdsOn(get, chainId))
+  const networks = lists.passages.flatMap(({ network, chainId, from, coins, behindSince }) => [
+    ...(from === null && behindSince === undefined && (chainId === main || holdsOn(get, chainId))
       ? [`Your wallet transfers on ${network} aren’t listed`]
       : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
@@ -112,6 +110,24 @@ function missing(get: Get, lists: Listed): string[] {
   ]);
   return [...closed, ...networks, ...beside];
 }
+/**
+ * The networks whose reader is behind the chain, each with the moment from which the wallet's moves are missing. `came`, as with a transfer that is seconds
+ * old (`JUST_NOW`): it can take hours, and what trading made is the exchange's to say. Only a network fee of those moves isn't in the days until then.
+ */
+const lagging = ({ passages }: Listed): Listed['gaps'] =>
+  passages.flatMap(({ network, chainId, behindSince: at }) => {
+    if (at === undefined) return [];
+    const day = at === null ? '' : dayDate(at);
+    const since = at === null ? '' : ` since ${day === dayDate(Date.now()) ? clockTime(at) : `${day}, ${clockTime(at)}`}`;
+    return [
+      {
+        of: 'wallet' as const,
+        words: `Your wallet transfers on ${network}${since} are still loading`,
+        chainId,
+        came: true as const,
+      },
+    ];
+  });
 /** The first list without which nobody knows what was booked. What was paid in is no part of it. `trades`: only what the trades alone are made of. */
 const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | null =>
   silent.find((one) => !one.came && (!trades || one.of === 'trading'))?.words ?? null;
@@ -174,7 +190,7 @@ const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one
 const told = derive((get): Answer<Told> => {
   const lists = get(recalled);
   if (!has(lists)) return lists;
-  const price = paidAt(get, lists.value.moved);
+  const price = paidInTime(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
   const { ended, trades, untold, unshared } = counted({ fills, funding });
@@ -187,6 +203,7 @@ const told = derive((get): Answer<Told> => {
   const isCopied = has(copied) && copied.value;
   const { orders, ideas } = lists.value;
   const ours: Listed['gaps'] = [
+    ...lagging(lists.value),
     ...(has(copied) ? [] : [{ of: 'trading' as const, words: COPY_UNREAD }]),
     ...(orders?.unread ? [{ of: 'orders' as const, words: orders.unread }] : []),
     ...(ideas ? [{ of: 'ideas' as const, words: ideas }] : []),
@@ -207,9 +224,6 @@ const told = derive((get): Answer<Told> => {
         ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
       silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
-      behind: lists.value.passages.flatMap(({ behind, network }) =>
-        behind ? [behind === 'unread' ? `Your wallet transfers on ${network} couldn’t be read` : CATCHING_UP] : [],
-      ),
       late,
       likely: !isCopied && hasLikely(moved),
       fills: fills.length,
@@ -262,7 +276,6 @@ const allTold = kept(({ key, ...all }: { key: string } & { [at: number]: Told })
     gaps: [...new Set(flat((one) => one.gaps))],
     coming: [...new Set(flat((one) => one.coming))],
     silent: flat((one) => one.silent),
-    behind: flat((one) => one.behind),
     late: each.some((one) => one.late),
     likely: each.some((one) => one.likely),
     fills: Math.max(...each.map((one) => one.fills)),
@@ -333,12 +346,6 @@ const JUST_NOW = 'Your latest transfers are still loading';
 /** Money came or went so lately that a list which has to tell of it doesn't yet. Both are always asked: they remember what lay there before. */
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
-/** What of the transfers themselves isn't here yet, though every list answered. */
-const transfersToCome = (get: Get, now: Pick<Told, 'likely' | 'behind'>): readonly string[] => {
-  const just = isJustNow(get, now);
-  return now.behind.length > 0 ? [...new Set(now.behind)] : just ? [JUST_NOW] : [];
-};
-
 const PAGE = 100;
 type Shown = { count: number; whole: boolean; today: Time; unconnected: boolean };
 const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> } => {
@@ -355,8 +362,10 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   // what trades and funding come to needs only the lists of the exchange, and of the orders from their own wallet
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
   const found = kept(
-    ({ rows, trades, count, gaps, coming, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
+    ({ rows, trades, count, gaps, coming: left, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
       const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
+      // funding is on the exchange's list alone
+      const coming = ask.what === 'funding' ? left.filter((one) => !isBehind(one)) : left;
       // each line is right by itself, and what they come to together is only said once all of them are here
       return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}), ...(unconnected ? { unconnected } : {}) };
     },
@@ -365,11 +374,11 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
     const count = get(shown);
     return map(get(toldAll), (now) => {
       const { rows, gaps, late } = now;
-      const toCome = only ? [] : transfersToCome(get, now);
-      const coming = toCome.length > 0 ? [...now.coming, ...toCome] : now.coming;
+      const just = !only && isJustNow(get, now);
+      const coming = just ? [...now.coming, JUST_NOW] : now.coming;
       const whole =
         !late &&
-        toCome.length === 0 &&
+        !just &&
         (only
           ? !now.silent.some((one) => !one.came && (one.of === 'trading' || (one.of === 'orders' && ask.what !== 'funding')))
           : now.silent.length === 0);
@@ -780,7 +789,7 @@ async function file(of: Parameters<Money['file']>[0], taxAs: TaxAs = DOLLARS): P
   if ('trades' in of) return paper('trades', tradesFile(of.trades, of.gaps));
   if (!has(now)) return NOT_YET;
   const { rows, gaps: left } = now.value;
-  const coming = [...now.value.coming, ...transfersToCome((one) => one.read(), now.value)];
+  const coming = isJustNow((one) => one.read(), now.value) ? [...now.value.coming, JUST_NOW] : now.value.coming;
   const all = activityOf(rows, of.activity, rows.length, [...coming, ...left], Date.now(), now.value.trades);
   return paper('activity', activityFile(coming.length > 0 ? { ...all, sums: null } : all));
 }

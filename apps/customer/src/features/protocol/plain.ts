@@ -39,7 +39,7 @@ export {
   type WithdrawalRoute,
 } from './venue-wallet/venue-account-api';
 export { createProtocolApi } from './api';
-export { createExplorerApi, isBehind } from './explorer/explorer-api';
+export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel } from './blockers';
 export { createEmbeddedWalletApi, lateDoor } from './embedded-wallet/embedded-wallet-api';

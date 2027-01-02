@@ -16,7 +16,7 @@ import { Away, Face, Sign, day, marketsBy, useKnown, usePlug, Left } from './kit
 import { Fact, Part, Row } from './pieces.tsx';
 import { cash, priced, tone } from './figure.ts';
 import { outcomeOf, whenEnded } from './outcome.ts';
-import { MOVES_BEHIND, useNoMoves } from './state-move.tsx';
+import { saysBehind, useNoMoves } from './state-move.tsx';
 import { baseOf, idOf, otherNeeds } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -174,7 +174,7 @@ export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
           c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}
-      {!all.length || none === MOVES_BEHIND ? <p className="empty">{none}</p> : null}
+      {!all.length || saysBehind(none) ? <p className="empty">{none}</p> : null}
     </>
   );
 }

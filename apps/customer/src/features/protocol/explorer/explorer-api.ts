@@ -1,12 +1,6 @@
 import { INDEXER_EXPLORER_ADDRESS_TXS, type ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 
-/** A reader that keeps up is some blocks behind between two of its looks. Further than this it is still reading what came before. */
-const KEEPS_UP_BLOCKS = 30;
-/** A service from before `networkHeight` doesn't say it, and one that has just begun doesn't know it yet. */
-export const isBehind = ({ asOfHeight, networkHeight }: Pick<ExplorerAddressTxsPage, 'asOfHeight' | 'networkHeight'>): boolean =>
-  networkHeight !== undefined && (networkHeight === null || asOfHeight === null || networkHeight - asOfHeight > KEEPS_UP_BLOCKS);
-
 export function createExplorerApi(api: ApiClient) {
   const addressTxs = (
     chainId: number,

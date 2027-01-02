@@ -6,7 +6,7 @@ import { Fact, Go, Head, Part, Row, Words } from '../columns/pieces.tsx';
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { Why } from '../columns/state.tsx';
-import { MOVES_BEHIND, useNoMoves } from '../columns/state-move.tsx';
+import { saysBehind, useNoMoves } from '../columns/state-move.tsx';
 import { outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
@@ -104,7 +104,7 @@ export function AddMoney(): JSX.Element {
                 c={when(e.at)}
               />
             ))}
-        {(moves.length || came(plug).length) && none !== MOVES_BEHIND ? null : <p className="empty">{none}</p>}
+        {(moves.length || came(plug).length) && !saysBehind(none) ? null : <p className="empty">{none}</p>}
       </div>
     </>
   );

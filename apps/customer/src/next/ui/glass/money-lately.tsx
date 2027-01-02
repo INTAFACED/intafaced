@@ -2,7 +2,6 @@
 import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
-import { CATCHING_UP } from '../../base/still-loading.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
 import { useContext, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
@@ -88,7 +87,7 @@ export function Lately(): JSX.Element {
           ) : lines.length && a?.coming?.length ? (
             // Where the total stood it says why it is gone (#19916). Without a line the list itself says so.
             <span className="dim">
-              <Fits of={stillComes(a.coming)} short={a.coming.includes(CATCHING_UP) ? 'Still catching up' : 'Still loading'} />
+              <Fits of={stillComes(a.coming)} short="Still loading" />
             </span>
           ) : null
         }
