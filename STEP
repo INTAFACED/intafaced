@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Copy the link Enter'}).click(); await page.waitForTimeout(800);
-globalThis.link = await page.evaluate(()=>navigator.clipboard.readText()).catch(e=>'ERR '+e.message.slice(0,150)); print('got', String(link).split('#')[0].slice(0,80), String(link).length);
-print(Object.keys(kit).join(' '));
+globalThis.b = await kit.another('laptop','bob');
+print(Object.keys(b).join(' '), '|', typeof b.page);
+const bp = b.page ?? b;
+await (b.page ?? b).goto(link); await new Promise(r=>setTimeout(r,5000));
+await b.snap('b-collect'); print((await (b.page??b).locator('body').innerText()).slice(0,900)); print(JSON.stringify(await kit.pressable(b.page??b)).slice(-600));
