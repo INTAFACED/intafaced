@@ -1,4 +1,1 @@
-const q = t.page; const seen = {};
-q.on('response', async (r) => { const u = new URL(r.url()).pathname; if (u.startsWith('/api/') && (r.status() >= 400 || u.includes('money'))) seen[r.status() + ' ' + u] = (await r.text().catch(() => '')).slice(0, 260); });
-await q.goto(kit.PUBLIC + '/money'); await kit.wait(12000); await q.goto(kit.PUBLIC + '/home'); await kit.wait(8000);
-for (const [k, v] of Object.entries(seen)) print(k, v);
+const q = t.page; print(await q.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('/api/')).map((n) => new URL(n).pathname).join(' ')));
