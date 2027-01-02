@@ -1,1 +1,1 @@
-globalThis.BP=await ent('budi',LB,'739154');
+globalThis.GP=(await (async()=>{const k=await kit.another('laptop','gast'); return k.page??k.t?.page;})()); await GP.goto(B+'/my/pay'); await UN(GP,/You can (spend|send) now \$/,12); print('guest',(await S(GP,9000)).match(/You can (spend|send) now.{0,80}/)?.[0]); await O.goto(B+'/my/shop'); await UN(O,/Cashiers/,8); await O.getByRole('button',{name:/^Cashiers/}).first().click(); await O.waitForTimeout(2000); print(await S(O,900,90)); print(await IN(O)); print((await BT(O)).slice(-300));
