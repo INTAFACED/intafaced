@@ -16,6 +16,8 @@ export default {
     'split a bill',
     'payment link',
     'invoice',
+    'send an invoice',
+    'make an invoice',
     'subscription',
   ],
   about: ['Pay a person', 'Get paid'],
@@ -27,13 +29,13 @@ export default {
       has: [
         {
           steps: [
-            'Open Pay, or type `send 20 to` and their name in Search. That only fills in the form.',
+            'Open Pay, or type `send 20 to` and their name in Search.',
             'Check the name and the amount. The app warns you if that name belongs to somebody new.',
             'Read the review: what leaves, what arrives and the fee.',
             'Hold the button. The money leaves your wallet.',
           ],
         },
-        'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first. You can also [pay from MetaMask](pay-from-your-own).',
+        'The money comes from what [you can spend](money), never from Trading. You can also [pay from MetaMask](pay-from-your-own).',
       ],
     },
     {
@@ -78,7 +80,7 @@ export default {
           ],
         },
         'A monthly price can include a place in your Telegram group or Discord server. Face to face, [take a payment](sell): you type the sum, they scan it.',
-        'Those dollars stay in your wallet. **Your dollars and suppliers** there pays invoices with them.',
+        '**Send an invoice** there names the customer, the lines and a due date, and adds up the total. **Your dollars and suppliers** pays the invoices you get.',
       ],
     },
     {

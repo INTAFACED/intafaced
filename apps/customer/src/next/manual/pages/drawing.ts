@@ -27,6 +27,8 @@ export default {
           facts: [
             ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
             ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['A second one', `hold ${MOD_WORDS} and pull a line: the first stays where it is.`],
+            ['**Keep the tool in hand**', 'under **Draw**, is for several in a row. Esc ends it.'],
             ['A picked drawing', 'has a bar with its colour, line style, width, copy, hide, lock and remove.'],
             [
               'Everything drawn here',

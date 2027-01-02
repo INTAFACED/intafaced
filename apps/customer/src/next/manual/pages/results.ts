@@ -25,6 +25,20 @@ export default {
     'taxes',
     'tax',
   ],
+  answers: [
+    {
+      title: 'Its history says what closed it',
+      says: 'On the Desk, open **History** and **Closed trades**, and read **Closed by**. Elsewhere open Activity and press the trade. Mostly it was the stop loss, the take profit or a liquidation.',
+      asked: [
+        'why was my trade closed',
+        'why did my trade close',
+        'who closed my trade',
+        'what closed my trade',
+        'why is my trade gone',
+        'where is my trade gone',
+      ],
+    },
+  ],
   about: ['Trade results', 'One trade’s story', 'Trade notes and setups', 'Tax report', 'What the account says'],
   opens: 'See what your closed trades made after every cost, and which of them earned it. A trade counts once, when all of it is closed.',
   parts: [

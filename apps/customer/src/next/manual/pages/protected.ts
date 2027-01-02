@@ -67,7 +67,7 @@ export default {
           facts: [
             ['Your everyday wallet', 'pays out of it, up to your daily limit. Stolen, it can take no more than that a day.'],
             ['Your main key', 'does everything else. It is made on your phone, and we don’t have it.'],
-            ['Your friends', 'bring you back. Of four, two are enough if you lose the phone, and three if somebody stole your main key.'],
+            ['Your friends', 'bring you back. Of five, three are enough if you lose the phone, and four if somebody stole your main key.'],
             [
               'Allowances',
               'let a person or an app take money by itself: so much a day and in all, until a day you choose and, if you like, only to named shops. All together stay under your daily limit.',
@@ -84,9 +84,9 @@ export default {
         {
           steps: [
             'Open Money and press **Protected money**, or type `protected money` in Search.',
-            'On a laptop, choose the **Daily limit** and **Friends**. The table shows how each bad day ends. Then point your phone’s camera at the code.',
+            'On a laptop, choose the **Daily limit** and **Friends**. Then point your phone’s camera at the code.',
             'On the phone, press **Create main key**. It asks for your face or finger twice.',
-            'Name your friends, and hold to protect. Four are best, three the fewest.',
+            'Name your friends, and hold to protect. Five are best, three the fewest. Under five, any two can take the account over unless you stop them.',
           ],
         },
       ],

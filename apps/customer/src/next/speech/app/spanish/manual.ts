@@ -525,10 +525,6 @@ export default {
   'Max slippage is yours to set.': 'El deslizamiento máximo lo pones tú.',
   'In Desk settings, or on the worst price in the ticket. A tighter limit can leave part of an order unfilled.':
     'En los ajustes de la Mesa, o sobre el peor precio en el ticket. Un límite más estrecho puede dejar parte de una orden sin ejecutar.',
-  'A narrow window has its own arrangement.': 'Una ventana estrecha tiene su propia disposición.',
-  'Your wide one is still there when you make it wide again.': 'La ancha sigue ahí cuando la vuelves a ensanchar.',
-  'Closed a panel by mistake?': '¿Cerraste un panel por error?',
-  '[[{name}]] brings it back.': '[[{name}]] lo trae de vuelta.',
   'Stay safe': 'Mantente a salvo',
   'Ask now': 'Preguntar ahora',
   'Ask before you leave': 'Pregunta antes de irte',
@@ -542,7 +538,6 @@ export default {
     'nombra lo que falta, como una operación sin [stop loss](stop-loss), y lo que costaría un día muy malo. Un botón lo arregla, después de una revisión.',
   '“I couldn’t read…”': '«No pude leer…»',
   'means that nobody can say right now. Take it as a no.': 'significa que ahora nadie puede decirlo. Tómalo como un no.',
-  'For any other Hyperliquid address, type `can i sleep`.': 'Para cualquier otra dirección de Hyperliquid, escribe `can i sleep`.',
   'No answer says that the price will go your way.': 'Ninguna respuesta dice que el precio vaya a tu favor.',
   'Let your phone warn you': 'Deja que tu teléfono te avise',
   'Open the app on your phone and sign in. On an iPhone, press Share and **Add to Home Screen** first, and open it from there.':
@@ -550,8 +545,6 @@ export default {
   'In Search, type `notifications`.': 'En Buscar, escribe `notifications`.',
   'Switch on **Alerts on this device**, and press Allow when the phone asks.':
     'Activa **Avisos en este dispositivo**, y pulsa Permitir cuando el teléfono pregunte.',
-  'After your first trade or alert the app may ask you by itself: press **Yes, tell me**. Once the first message has come, press **I saw it**.':
-    'Después de tu primera operación o alerta la app puede preguntarte sola: pulsa **Sí, avísame**. Cuando llegue el primer mensaje, pulsa **Lo vi**.',
   'What you are told with the app closed': 'De qué te avisamos con la app cerrada',
   'Liquidation is near:': 'La liquidación está cerca:',
   'less than 10% away, and again below 5% and 2%.': 'a menos de 10%, y otra vez por debajo de 5% y 2%.',
@@ -613,20 +606,14 @@ export default {
   'does everything else. It is made on your phone, and we don’t have it.':
     'hace todo lo demás. Se crea en tu teléfono, y nosotros no la tenemos.',
   'Your friends': 'Tus amigos',
-  'bring you back. Of four, two are enough if you lose the phone, and three if somebody stole your main key.':
-    'te traen de vuelta. De cuatro, bastan dos si pierdes el teléfono, y tres si alguien robó tu clave principal.',
   'can ask for it after a long silence. One press of yours stops that.':
     'puede pedirla después de un largo silencio. Una pulsación tuya lo detiene.',
   'Anything larger than the limit waits first. If it wasn’t yours, stop it before it goes out.':
     'Todo lo que pase del límite espera primero. Si no fuiste tú, detenlo antes de que salga.',
   'Open Money and press **Protected money**, or type `protected money` in Search.':
     'Abre Dinero y pulsa **Dinero protegido**, o escribe `protected money` en Buscar.',
-  'On a laptop, choose the **Daily limit** and **Friends**. The table shows how each bad day ends. Then point your phone’s camera at the code.':
-    'En un portátil, elige el **Límite diario** y **Amigos**. La tabla muestra cómo termina cada mal día. Luego apunta la cámara de tu teléfono al código.',
   'On the phone, press **Create main key**. It asks for your face or finger twice.':
     'En el teléfono, pulsa **Crear clave principal**. Pide tu cara o tu dedo dos veces.',
-  'Name your friends, and hold to protect. Four are best, three the fewest.':
-    'Nombra a tus amigos, y mantén pulsado para proteger. Cuatro es lo mejor, tres el mínimo.',
   'It doesn’t cover': 'No cubre',
   'money in trading, or what lies in the everyday wallet itself.': 'el dinero en Trading, ni lo que hay en la propia billetera diaria.',
   'With the app closed, we warn only you.': 'Con la app cerrada, solo te avisamos a ti.',
@@ -726,8 +713,6 @@ export default {
   '**Connect an existing wallet**': '**Conectar una billetera que ya tienes**',
   'takes one you have, such as MetaMask. On a laptop, open the app in the browser where it is installed. On a phone, open it inside that wallet’s own app.':
     'usa una que ya tienes, como MetaMask. En un portátil, abre la app en el navegador donde está instalada. En un teléfono, ábrela dentro de la app de esa billetera.',
-  'With another wallet you see that wallet’s balances and trades. Nothing moves between the two.':
-    'Con otra billetera ves los saldos y las operaciones de esa billetera. Nada se mueve entre las dos.',
   'Before you lose your phone': 'Antes de que pierdas tu teléfono',
   'Read the line **If you lose this device:** on the wallet’s page. If it says that nobody can open the wallet again, add a second way in:':
     'Lee la línea **Si pierdes este dispositivo:** en la página de la billetera. Si dice que nadie puede volver a abrirla, añade una segunda forma de entrar:',
@@ -802,14 +787,10 @@ export default {
   '**Amount owed** shows the loan and your locked coins. After **Repay all** it is gone.':
     '**Importe que debes** muestra el préstamo y tus monedas bloqueadas. Después de **Devolver todo** desaparece.',
   'Open Pay': 'Abrir Pagar',
-  'Open Pay, or type `send 20 to` and their name in Search. That only fills in the form.':
-    'Abre Pagar, o escribe `send 20 to` y su nombre en Buscar. Eso solo rellena el formulario.',
   'Check the name and the amount. The app warns you if that name belongs to somebody new.':
     'Comprueba el nombre y el importe. La app te avisa si ese nombre es de una persona nueva.',
   'Read the review: what leaves, what arrives and the fee.': 'Lee la revisión: lo que sale, lo que llega y la comisión.',
   'Hold the button. The money leaves your wallet.': 'Mantén pulsado el botón. El dinero sale de tu billetera.',
-  'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first. You can also [pay from MetaMask](pay-from-your-own).':
-    'El dinero viene de lo que [puedes gastar](money), nunca de Trading. Si no alcanza, transfiere algo primero. También puedes [pagar desde MetaMask](pay-from-your-own).',
   'Somebody who isn’t here yet': 'Alguien que aún no está aquí',
   'In Pay choose **A shop that isn’t here yet** and type the price.':
     'En Pagar elige **Una tienda que aún no está aquí** y escribe el precio.',
@@ -842,8 +823,6 @@ export default {
   'Whoever opens it pays into your wallet, with or without an account here.': 'Quien lo abra paga a tu billetera, con o sin cuenta aquí.',
   'A monthly price can include a place in your Telegram group or Discord server. Face to face, choose **Take a payment**: you type the sum, they scan it.':
     'Un precio mensual puede incluir un lugar en tu grupo de Telegram o servidor de Discord. Cara a cara, elige **Aceptar un pago**: escribes el importe y la otra persona lo escanea.',
-  'Those dollars stay in your wallet. **Your dollars and suppliers** there pays invoices with them.':
-    'Esos dólares se quedan en tu billetera. Ahí **Tus dólares y proveedores** paga facturas con ellos.',
   'A payment that has arrived can’t be taken back.': 'Un pago que llegó no se puede recuperar.',
   'Ask the other person to send it back.': 'Pide a la otra persona que lo devuelva.',
   'Paying twice:': 'Pagar dos veces:',
@@ -859,4 +838,74 @@ export default {
     'Lo que vencía en ese tiempo no se paga después por sí solo: lo apruebas de nuevo.',
   'The payment stands under **Recent payments** on Pay, on the phone under **Payments**, and says when it has arrived.':
     'El pago está en **Pagos recientes** en Pagar, en el teléfono en **Pagos**, y dice cuándo llegó.',
+  'Start with one small trade': 'Empieza con una operación pequeña',
+  'Open a market, press Long or Short, choose $100 and read the review. Nothing is sent before you confirm it.':
+    'Abre un mercado, pulsa Long o Short, elige $100 y lee la revisión. No se envía nada antes de que lo confirmes.',
+  'You start slightly in the minus': 'Empiezas un poco en negativo',
+  'The fee is taken when a trade opens. A market order can also fill a little worse than the last price.':
+    'La comisión se cobra al abrir una operación. Una orden a mercado también puede ejecutarse a un precio algo peor que el último.',
+  'No. You trade its price': 'No. Operas con su precio',
+  'A long or a short follows the price and owns nothing. To own a coin, open it and press Buy.':
+    'Un long o un short sigue el precio y no te da la moneda. Para tenerla, ábrela y pulsa Comprar.',
+  'You don’t need to. These dollars come from us': 'No hace falta. Estos dólares te los damos nosotros',
+  'Real money can’t be added here. For more to trade with, open your account and press Get more.':
+    'Aquí no se puede añadir dinero real. Para tener más con que operar, abre tu cuenta y pulsa Obtener más.',
+  'Its history says what closed it': 'Su historial dice qué la cerró',
+  'On the Desk, open History and Closed trades, and read Closed by. Elsewhere open Activity and press the trade. Mostly it was the stop loss, the take profit or a liquidation.':
+    'En la Mesa, abre Historial y Operaciones cerradas, y lee Cerrada por. En lo demás, abre Actividad y pulsa la operación. Casi siempre fue el stop loss, el take profit o una liquidación.',
+  'Replay any candle': 'Repite desde cualquier vela',
+  'On the Desk, right-click a candle and choose Replay from this candle. On the phone, open a coin, press More under its chart, then Replay. What came next stays hidden.':
+    'En la Mesa, haz clic derecho en una vela y elige la repetición desde esa vela. En el teléfono, abre una moneda, pulsa Más bajo su gráfico y luego Repetir. Lo que vino después queda oculto.',
+  'Bring a friend makes your link': 'Traer a un amigo crea tu enlace',
+  'Open your account, press Bring a friend, then Make my link. You see how many joined, never who. It pays no reward.':
+    'Abre tu cuenta, pulsa Traer a un amigo y luego Crear mi enlace. Ves cuántos se unieron, nunca quién. No paga ninguna recompensa.',
+  'Can’t get in? sets a new one': '¿No puedes entrar? te da una nueva',
+  'It stands on the sign-in page. A link comes by mail, and the new password signs you out everywhere else. You can also sign in with a code from your mail.':
+    'Está en la página de inicio de sesión. Llega un enlace por correo, y la contraseña nueva cierra tu sesión en los demás sitios. También puedes entrar con un código de tu correo.',
+  'Switch on Alerts on this device': 'Activa las alertas en este dispositivo',
+  'Open the app on the phone and type notifications in Search. On an iPhone, add it to the Home Screen first and open it from there.':
+    'Abre la app en el teléfono y escribe notifications en Buscar. En un iPhone, añádela primero a la pantalla de inicio y ábrela desde ahí.',
+  'Keep it separate under Safe money': 'Sepáralo en Dinero a salvo',
+  'In Money, type an amount under Safe money and press Keep separate. + Add pot gives a part of it a name, such as rent. Each order then warns you before it touches that money. It moves nothing.':
+    'En Dinero, escribe un importe en Dinero a salvo y pulsa Mantener separado. También puedes dar nombre a una parte, como el alquiler. Cada orden te avisa antes de tocar ese dinero. No mueve nada.',
+  'You and our staff': 'Tú y nuestro equipo',
+  'Nobody else here sees your trades. A link you share shows one trade. At the exchange, whoever knows your wallet’s address can look its trades up.':
+    'Aquí nadie más ve tus operaciones. Un enlace que compartes muestra una sola. En el exchange, quien conoce la dirección de tu billetera puede consultar las suyas.',
+  'Yes, also with the phone off': 'Sí, también con el teléfono apagado',
+  'The exchange holds your stop loss. If our server holds it instead, the trade says so, and it needs us to be up.':
+    'El exchange guarda tu stop loss. Si lo guarda nuestro servidor, la operación lo dice, y entonces depende de que funcionemos.',
+  'Language stands under your account': 'El idioma está en tu cuenta',
+  'Choose English or Spanish there.': 'Elige ahí inglés o español.',
+  'Against a stranger: type “what protects my money”.': 'Contra un extraño: escribe «what protects my money».',
+  'Open it and press Buy': 'Ábrela y pulsa Comprar',
+  'Type the dollars, read the review and hold the button. Without a Buy button you can only trade its price, with Long or Short.':
+    'Escribe los dólares, lee la revisión y mantén pulsado el botón. Si no hay botón Comprar, solo puedes operar con su precio, con Long o Short.',
+  'Sell a coin, or close a trade': 'Vende una moneda, o cierra una operación',
+  'Open the coin, press Sell and choose how much. A long or a short ends with Close.':
+    'Abre la moneda, pulsa Vender y elige cuánto. Un long o un short termina con Cerrar.',
+  'You trade its price, not the share': 'Operas con su precio, no con la acción',
+  'Type the company in Search, such as Tesla, and press Long or Short. You own no share and get no dividend.':
+    'Escribe la empresa en Buscar, por ejemplo Tesla, y pulsa Long o Short. No tienes la acción ni recibes dividendos.',
+  'One account to trade and pay from': 'Una cuenta para operar y pagar',
+  'You trade futures on crypto, US stocks, gold and oil here, and pay people from the same account. The prices are real. The dollars come from us and aren’t.':
+    'Aquí operas con futuros de cripto, acciones de EE. UU., oro y petróleo, y pagas a personas desde la misma cuenta. Los precios son reales. Los dólares te los damos nosotros y no lo son.',
+  'No more than is in your trading account': 'No más de lo que hay en tu cuenta de trading',
+  'Isolated risks only the margin of that trade. Cross risks all free money in Trading. Your wallet and savings never stand behind a trade.':
+    'El aislado arriesga solo el margen de esa operación. El cruzado, todo el dinero libre en Trading. Tu billetera y tus ahorros nunca responden por una operación.',
+  'Once the first message has come, press **I saw it**.': 'Cuando llegue el primer mensaje, pulsa **Lo vi**.',
+  'Or get them in Telegram: in the same place press **Your Telegram chat**, then **Open Telegram**. Our bot tells you of alerts, filled orders and trades in danger. It can’t trade.':
+    'O recíbelos en Telegram: en el mismo sitio pulsa **Tu chat de Telegram** y luego **Abrir Telegram**. Nuestro bot te avisa de alertas, órdenes ejecutadas y operaciones en peligro. No puede operar.',
+  'bring you back. Of five, three are enough if you lose the phone, and four if somebody stole your main key.':
+    'te traen de vuelta. De cinco, bastan tres si pierdes el teléfono, y cuatro si alguien robó tu clave principal.',
+  'On a laptop, choose the **Daily limit** and **Friends**. Then point your phone’s camera at the code.':
+    'En un portátil, elige el **Límite diario** y **Amigos**. Luego apunta la cámara de tu teléfono al código.',
+  'Name your friends, and hold to protect. Five are best, three the fewest. Under five, any two can take the account over unless you stop them.':
+    'Nombra a tus amigos, y mantén pulsado para proteger. Cinco es lo mejor, tres el mínimo. Con menos de cinco, dos cualesquiera pueden quedarse con la cuenta si no los detienes.',
+  '**Everything you have** counts all your wallets together. Trades and payments use the one that is open. Switching moves nothing.':
+    '**Todo lo que tienes** cuenta todas tus billeteras juntas. Las operaciones y los pagos usan la que está abierta. Cambiar no mueve nada.',
+  'Open Pay, or type `send 20 to` and their name in Search.': 'Abre Pagar, o escribe `send 20 to` y su nombre en Buscar.',
+  'The money comes from what [you can spend](money), never from Trading. You can also [pay from MetaMask](pay-from-your-own).':
+    'El dinero viene de lo que [puedes gastar](money), nunca de Trading. También puedes [pagar desde MetaMask](pay-from-your-own).',
+  '**Send an invoice** there names the customer, the lines and a due date, and adds up the total. **Your dollars and suppliers** pays the invoices you get.':
+    'Ahí, **Enviar una factura** lleva el cliente, las líneas y una fecha de vencimiento, y suma el total. **Tus dólares y proveedores** paga las facturas que recibes.',
 };

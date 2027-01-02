@@ -24,6 +24,13 @@ export default {
     'hide my balance',
     'max slippage',
   ],
+  answers: [
+    {
+      title: 'Language stands under your account',
+      says: 'Choose English or Spanish there.',
+      asked: ['how do i change the language', 'how do i change language', 'can i use it in spanish'],
+    },
+  ],
   about: ['Settings and colours', 'The app in Spanish'],
   opens: 'Settings for the Desk stand behind the sliders at its top right. Everything else stands under your account.',
   parts: [

@@ -24,6 +24,25 @@ export default {
     'orders from your own wallet',
     'order from your own wallet',
   ],
+  answers: [
+    {
+      title: 'Open it and press Buy',
+      says: 'Type the dollars, read the review and hold the button. Without a **Buy** button you can only trade its price, with **Long** or **Short**.',
+      asked: [
+        'how do i buy',
+        'how do i buy something',
+        'how do i buy a coin',
+        'how do i buy crypto',
+        'how do i buy bitcoin',
+        'how do i buy btc',
+      ],
+    },
+    {
+      title: 'Sell a coin, or close a trade',
+      says: 'Open the coin, press **Sell** and choose how much. A long or a short ends with **Close**.',
+      asked: ['how do i sell', 'how do i sell something', 'how do i sell a coin', 'how do i sell my bitcoin', 'how do i sell my coins'],
+    },
+  ],
   about: ['Buy and sell a coin', 'Orders from the own wallet'],
   opens: 'Buying a coin makes it yours, with no leverage and no liquidation. You can lose what you paid for it, and never more.',
   parts: [

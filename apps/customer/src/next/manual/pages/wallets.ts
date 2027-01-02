@@ -47,7 +47,7 @@ export default {
             ],
           ],
         },
-        'With another wallet you see that wallet’s balances and trades. Nothing moves between the two.',
+        '**Everything you have** counts all your wallets together. Trades and payments use the one that is open. Switching moves nothing.',
       ],
     },
     {

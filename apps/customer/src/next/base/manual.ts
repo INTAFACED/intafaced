@@ -22,6 +22,15 @@ export interface Head {
   readonly opens: string;
   /** What people type when they want it. */
   readonly asked: readonly string[];
+  /** Whole questions whose answer stands further down the page, or on several: "how do I invite a friend". */
+  readonly answers?: readonly Answer[];
+}
+/** What Search says to one question, before "Read more". The name of it is the answer itself, never the question again. */
+export interface Answer {
+  readonly title: string;
+  readonly says: string;
+  /** One wording of each: word order, "my", "please" and the like don't count. */
+  readonly asked: readonly string[];
 }
 export interface OpenAt {
   /** Empty: the list of all pages. */ readonly id: string;
@@ -83,10 +92,53 @@ const plain = (text: string): string =>
     .replace(/[’]/g, "'")
     .replace(/[?!.]+$/, '')
     .replace(/\s+/g, ' ');
-/** Somebody asks what a word means, and not about anything of their own. */
-export const asksWord = (text: string): boolean => !/\b(?:i|my|me|mine|we|our)\b/i.test(text) && pageAsked(text) !== null;
+/** What a question may hold or leave out and stay the same question. Never who, what, why, when, where or should: "what should I buy" isn't "how do I buy". */
+const LOOSE = new Set(
+  'a an the i me my mine you your we our am is are be do does did can could would will may to of in on at for it this that there here please just now how get got any some actually really so and im ive'.split(
+    ' ',
+  ),
+);
+const QUESTIONS =
+  /\?\s*$|^(?:(?:please|hey|hi|ok|okay|so|and)[, ]+)*(?:how|what|whats|who|why|when|where|can|could|is|are|am|do|does|did|will|should|may|i (?:want|need|forgot|lost))\b/i;
+const senseOf = (text: string): string =>
+  [
+    ...new Set(
+      plain(text)
+        .replace(/[^\p{L}\p{N} ]+/gu, '')
+        .split(' ')
+        .filter((w) => w && !LOOSE.has(w))
+        .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w)),
+    ),
+  ]
+    .sort()
+    .join(' ');
+const BARE = /^(?:what)?$/;
+let senses: { of: readonly Head[]; by: ReadonlyMap<string, Head> } | null = null;
+/** The answer to exactly this question, as the head of its page. Null: no page has it. All words that carry its sense have to be the same. */
+export function questionAsked(text: string): Head | null {
+  if (text.length > 80 || !QUESTIONS.test(text.trim())) return null;
+  if (senses?.of !== heads)
+    senses = {
+      of: heads,
+      by: new Map(
+        heads.flatMap(({ id, answers = [] }) =>
+          answers.flatMap(({ title, says, asked }) =>
+            // One without a word that carries its sense, "what is this", counts only as it is written.
+            asked.map((one) => [BARE.test(senseOf(one)) ? plain(one) : senseOf(one), { id, title, opens: says, asked: [] }] as const),
+          ),
+        ),
+      ),
+    };
+  const sense = senseOf(text);
+  return senses.by.get(BARE.test(sense) ? plain(text) : sense) ?? null;
+}
+/** Somebody asks what a word means or how something works here, and not how their own things stand. */
+export const asksWord = (text: string): boolean =>
+  questionAsked(text) !== null || (!/\b(?:i|my|me|mine|we|our)\b/i.test(text) && pageAsked(text) !== null);
 /** The page that these words ask about, whole: "what is a trailing stop", "how does leverage work". A bare word is no question. Null: none. */
 export function pageAsked(text: string): Head | null {
+  const own = questionAsked(text);
+  if (own) return own;
   const said = plain(text);
   if (said.length > 60) return null;
   const about = said.replace(QUESTION, '').replace(/ (?:mean|means|work|works|do|for|here)$/, '');

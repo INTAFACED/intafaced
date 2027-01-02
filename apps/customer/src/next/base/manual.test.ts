@@ -2,7 +2,7 @@ import { questionOf } from './command/question-words.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRoomCommand } from '../ui/room-command.ts';
 import type { Account, Live, Plug } from '../plug.ts';
-import { bringManual, manual, manualAt, pageAsked } from './manual.ts';
+import { bringManual, manual, manualAt, pageAsked, questionAsked } from './manual.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -223,4 +223,47 @@ it.each([false, true])('opens a page by its whole title, and puts it under how t
   expect(wrong).toEqual([]);
   c.type('how do I borrow');
   expect(c.read().rows.at(-1)?.id).toBe('place:manual-borrow');
+});
+
+// Catches: a question of somebody's first week that ends in "I can’t answer that yet", or that an answer about their own account takes for itself.
+it.each([false, true])('answers the questions of a first week in a line of their own, and leads on (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  c.open();
+  const wrong: string[] = [];
+  for (const { id, answers = [] } of manual.heads())
+    for (const { title, asked } of answers)
+      for (const one of asked) {
+        c.type(one);
+        const row = c.read().rows[0];
+        if (row?.id !== 'answer' || row.title !== title || !row.acts?.some((act) => act.id === 'manual'))
+          wrong.push(`${one} (${id}): ${row?.id} ${row?.title}`);
+      }
+  expect(wrong).toEqual([]);
+  c.type('Please, who can actually see my trades?');
+  expect(c.read().rows[0]!.title).toBe('You and our staff');
+});
+
+// Catches: a question about their own account that a line for everybody answers instead, because it only sounds alike.
+it('leaves what is asked about their own account to the account', async () => {
+  await bringManual();
+  for (const own of ['why am i down', 'do i have alerts on my phone', 'how did my last trade close', 'trades', 'start', 'what can i lose'])
+    expect(questionAsked(own), own).toBeNull();
+});
+
+// Catches: "what should I buy" answered with how to buy, as if that were our advice, and "what do I do now" with what this app is.
+it('answers the question that was asked, not one with the same words left out', async () => {
+  await bringManual();
+  expect(questionAsked('How do I buy something?')?.id).toBe('buy-a-coin');
+  expect(questionAsked('what is this?')?.id).toBe('try-it');
+  for (const other of [
+    'what should i buy',
+    'should i sell',
+    'what can i buy',
+    'what do i do now',
+    'what should i do',
+    'what is it',
+    'when do i sell',
+  ])
+    expect(questionAsked(other), other).toBeNull();
 });

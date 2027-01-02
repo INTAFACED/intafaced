@@ -26,6 +26,20 @@ export default {
     'morning',
     'morning routine',
   ],
+  answers: [
+    {
+      title: 'Keep it separate under Safe money',
+      says: 'In Money, type an amount under **Safe money** and press **Keep separate**. **+ Add pot** gives a part of it a name, such as rent. Each order then warns you before it touches that money. It moves nothing.',
+      asked: [
+        'how do i put money aside for rent',
+        'how do i put money aside',
+        'how do i set money aside',
+        'how do i set aside money for rent',
+        'how do i save for a holiday',
+        'where do i put my rent money',
+      ],
+    },
+  ],
   about: ['Own rules', 'Checklist before a trade', 'Held back by your limit', 'Safe money', 'Your morning'],
   opens:
     'Decide on a calm day how much a bad day may cost. Once you have lost that much, no new trade opens until the next day, and you can always close.',

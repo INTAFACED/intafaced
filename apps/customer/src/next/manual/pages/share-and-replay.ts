@@ -22,6 +22,20 @@ export default {
     'bar replay',
     'practise on the past',
   ],
+  answers: [
+    {
+      title: 'Replay any candle',
+      says: 'On the Desk, right-click a candle and choose **Replay from this candle**. On the phone, open a coin, press **More** under its chart, then Replay. What came next stays hidden.',
+      asked: [
+        'how do i practice on old prices',
+        'how do i practise on old prices',
+        'can i practice on past prices',
+        'can i practise on past prices',
+        'how do i replay the chart',
+        'can i go back in time',
+      ],
+    },
+  ],
   about: ['Share a trade', 'Replay a trade', 'Replay from a candle', 'Ten recorded minutes'],
   opens:
     'Send somebody a picture or a link of one trade. Or go back to your worst ten minutes, decide differently, and see what would have happened.',
