@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'4 times'}).evaluate(e=>e.scrollIntoView({block:'center'})); await page.waitForTimeout(800);
+await page.getByRole('combobox').first().press('Escape'); await page.waitForTimeout(1000);
 await page.getByRole('button',{name:'4 times'}).click({timeout:8000}).catch(e=>print('blocked', e.message.slice(0,60)));
-await t.snap('recurring');
+await page.getByRole('button',{name:/Verify your wallet/}).click(); await page.waitForTimeout(8000);
+print('after verify', (await kit.pressable(page)).slice(0,1200)); await t.snap('recurring2');
