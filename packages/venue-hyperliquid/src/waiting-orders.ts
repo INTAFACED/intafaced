@@ -74,7 +74,7 @@ export class WaitingOrders {
     const sent = [...list.sent];
     const [kept, added] = await Promise.all([
       Promise.all(before.map(async (row) => (isObj(row) && typeof row.oid === 'number' ? stillWaits(row, await ask(row.oid)) : null))),
-      Promise.all(sent.map(async ([name]) => await ask(name))),
+      Promise.all(sent.map(async ([name, sentMs]) => ({ name, sentMs, answer: await ask(name) }))),
     ]);
     const rows: Json[] = [];
     for (const row of kept) {
@@ -82,17 +82,20 @@ export class WaitingOrders {
       if (row !== 'gone') rows.push(row);
     }
     const ended: string[] = [];
-    for (const [i, answer] of added.entries()) {
-      const [name, sentMs] = sent[i] ?? ['', 0];
+    const isUnknown = ({ sentMs, answer }: (typeof added)[number]) =>
+      isObj(answer) && answer.status === 'unknownOid' && now() - sentMs < UNKNOWN_MS;
+    // The stop is there and its entry isn't yet: whether that stop protects anything only the list says.
+    if (added.some(isUnknown) && !added.every(isUnknown)) return null;
+    for (const one of added) {
+      const { name, answer } = one;
       if (!isObj(answer)) return null;
-      if (answer.status === 'unknownOid') {
-        if (now() - sentMs < UNKNOWN_MS) continue;
-        ended.push(name);
-      } else if (isObj(answer.order) && typeof answer.order.status === 'string' && ENDED.test(answer.order.status)) ended.push(name);
+      if (isUnknown(one)) continue;
+      if (answer.status === 'unknownOid') ended.push(name);
+      else if (isObj(answer.order) && typeof answer.order.status === 'string' && ENDED.test(answer.order.status)) ended.push(name);
       else {
         const row = waitingRow(answer);
-        if (!isObj(row ?? undefined) || row === null) return null;
-        const { oid, coin } = row as Row;
+        if (!isObj(row)) return null;
+        const { oid, coin } = row;
         if (typeof coin === 'string' && isHere(coin) && !rows.some((one) => isObj(one) && one.oid === oid)) rows.unshift(row);
         ended.push(name);
       }

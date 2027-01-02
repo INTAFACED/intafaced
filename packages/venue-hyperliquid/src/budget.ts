@@ -318,6 +318,15 @@ export class WeightBudget {
     else this.queue.delete(place.key);
   }
 
+  private somebodyWaits(): boolean {
+    const nowMs = this.clock().getTime();
+    const isLately = (atMs: number) => nowMs - atMs < PLACE_KEPT_MS;
+    return (
+      (this.orderWaitedMs !== null && isLately(this.orderWaitedMs)) ||
+      [...this.queue.values()].some(({ askedMs, isLater }) => !isLater && isLately(askedMs))
+    );
+  }
+
   /** What a page may not take, because what goes before it still needs it. */
   private keptBefore(lane: VenueLane, place: Place | undefined): number {
     if (lane !== 'person') return 0;
@@ -358,8 +367,9 @@ export class WeightBudget {
       const inFloor = backgroundUsed + weight <= this.budget.backgroundFloor && total + weight <= cap;
       const spare = cap - this.budget.backgroundFloor;
       if (inFloor) return null;
-      if (backgroundUsed + weight > this.budget.background)
-        return { reason: 'background_share_spent', retryInMs: room(this.budget.background, own) };
+      // While somebody waits for a balance, our own jobs get no more than what is kept for them.
+      const most = this.somebodyWaits() ? this.budget.backgroundFloor : this.budget.background;
+      if (backgroundUsed + weight > most) return { reason: 'background_share_spent', retryInMs: room(most, own) };
       if (total + weight > spare) return { reason: 'background_share_spent', retryInMs: room(spare, this.spent) };
       return null;
     }
