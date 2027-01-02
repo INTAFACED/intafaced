@@ -1,4 +1,4 @@
 globalThis.say = print;
-globalThis.conn = async () => { const q = mm.t.ctx.pages().find(x=>/confirm-permissions/.test(x.url())); if (q) { await q.mouse.click(295,600); await kit.wait(2500); await q.close().catch(()=>{}); } };
-await conn(); for (let i=0;i<4;i++){ const a=await mm.asks(); say(i,(a||'none').slice(0,160)); if(!a) break; await mm.yes(); await kit.wait(2500); }
-await kit.wait(3000); await mm.t.snap('fw1');
+await p.getByRole('button',{name:/Put \$10,000/}).click(); await kit.wait(9000);
+globalThis.ord = async () => { await p.getByRole('button',{name:'A quarter'}).last().click(); await kit.wait(3500); await p.getByRole('button',{name:/^Review/}).filter({visible:true}).last().click(); await kit.wait(6000); };
+await ord(); await mm.t.snap('fw2'); await btns();
