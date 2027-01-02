@@ -551,7 +551,13 @@ export function createPay(deps: PayDeps): Pay {
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees), ...raiseOf(day.raise) };
+    const today = {
+      left: day.left,
+      ...(day.limit ? { limit: day.limit } : {}),
+      ...(day.everybodys ? { everybodys: true as const } : {}),
+      ...freesOf(day.frees),
+      ...raiseOf(day.raise),
+    };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   /** The wallet they brought, and why it can't pay, or that it has to be connected first. */

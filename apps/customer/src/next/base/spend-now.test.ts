@@ -53,3 +53,12 @@ it('names the limit itself where nothing of it is used', () => {
     '$2999.00 is there in all. At most $1000.00 can leave in 24 hours, so $1999.00 has to wait.',
   );
 });
+// Catches: "At most $1,000 can leave in 24 hours" read as a limit of their own by somebody who never set one, with no word on where it is changed.
+it('says who set the limit everybody begins with, and where it is raised', () => {
+  const of = (raise: boolean) =>
+    limitSays({ all: '1099', now: '1000', more: null, unused: '1000', everybodys: { raise } }, (x) => `$${Number(x).toFixed(2)}`, noon);
+  expect(of(false)).toBe(
+    '$1099.00 is there in all. INTAFACED starts everybody with a limit of $1000.00 in 24 hours, so $99.00 has to wait.',
+  );
+  expect(of(true)).toBe(`${of(false)} You can raise it under “What can leave”.`);
+});

@@ -215,6 +215,8 @@ export interface PayNow {
   today?: {
     left: Dec;
     limit?: Dec;
+    /** It is the one everybody begins with: they set none of their own. */
+    everybodys?: true;
     more: { from: Time; amount: Dec } | null;
     later?: readonly { from: Time; amount: Dec }[];
     raise?: Raise;

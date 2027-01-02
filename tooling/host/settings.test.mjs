@@ -108,6 +108,29 @@ test('what the beta gives a service, a real server makes, asks for, or leaves bl
   if (spare.length) t.diagnostic(`left-blank.mjs can lose: ${spare.join(', ')}`);
 });
 
+test('no service is given a word that all of them know', () => {
+  const production = made(silent({ ROOMS: Object.keys(ROOMS).join(',') }));
+  for (const service of Object.keys(services)) assert.ok(!givenTo(service, production).INTERNAL_SERVICE_SECRET, service);
+});
+
+test('every service whose code signs its calls is given a key of its own to do it with', () => {
+  const { own } = made(silent({ ROOMS: Object.keys(ROOMS).join(',') }));
+  const signs = Object.keys(services).filter((service) => {
+    const src = `${ROOT}/services/${service}/src`;
+    return (
+      existsSync(src) &&
+      readdirSync(src, { recursive: true }).some(
+        (file) => /(?<!\.test)\.ts$/.test(file) && /\b(?:callerKey|s2sFromEnv)\(/.test(readFileSync(join(src, file), 'utf8')),
+      )
+    );
+  });
+  assert.ok(signs.length > 10, `${signs.length} services were seen to sign`);
+  assert.deepEqual(
+    signs.filter((service) => own[service]?.S2S_AUTH_MODE !== 'keypair' || !own[service].S2S_SIGNING_KEY),
+    [],
+  );
+});
+
 test('what the owner writes arrives: compose passes on what stands above the first service, and nothing it names stands below', () => {
   for (const [name, service] of askedFor()) {
     const passedOn = new RegExp(`\\$\\{${name}[:}?-]`).test(composeText + readFileSync(new URL('host.yml', import.meta.url), 'utf8'));

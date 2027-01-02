@@ -9,13 +9,23 @@ export const marks = ({ SENTENCES, REFUSED }: typeof List): Record<string, unkno
   ),
   REFUSED: Object.fromEntries(Object.entries(REFUSED).map(([code, [en, es]]) => [code, [en, marked(es)]])),
 });
+/** The same page with each typed name that has an element of its own put back into its sentence, so that a sentence is read whole. */
+export function wholeSentences(box: HTMLElement): HTMLElement {
+  const page = box.cloneNode(true) as HTMLElement;
+  for (const name of page.querySelectorAll('bdi[translate="no"]')) {
+    const around = name.parentElement!;
+    name.replaceWith(name.textContent!);
+    around.normalize();
+  }
+  return page;
+}
 /** Everything that is read or read out and isn't marked, without names, codes, figures, the Enter key and Spanish days, which no list holds. */
 export function leftInEnglish(box: HTMLElement, names: readonly string[] = []): readonly string[] {
   const words: string[] = [],
     take = (text: string | null): void => void (text && words.push(text));
   for (const one of box.querySelectorAll('[aria-label], [placeholder], [title]'))
     for (const name of ['aria-label', 'placeholder', 'title']) take(one.getAttribute(name));
-  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const walk = document.createTreeWalker(wholeSentences(box), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const of = walk.currentNode.parentElement!;
     if (!of.closest('.speech-switch, .meant-words, .meant-which button, [aria-hidden] svg, style')) take(walk.currentNode.textContent);

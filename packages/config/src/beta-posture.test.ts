@@ -22,14 +22,11 @@ import {
 } from './index.js';
 
 type Env = Record<string, string | undefined>;
-const REAL = 'q8Vx2mZr7LpT4nBw9KcYh3JdFgA6sUeO1iRtXvNzMoE';
 const schema = baseEnvSchema.merge(s2sEnvSchema);
 
 const beta = (extra: Env = {}): Env => ({
   APP_ENV: 'staging',
   [BETA_POSTURE_ENV]: 'test-networks',
-  INTERNAL_SERVICE_SECRET: REAL,
-  INTERNAL_SERVICE_BODY_BIND: 'require',
   S2S_AUTH_MODE: 'keypair',
   PAY_CRYPTO_RPC_URL: 'https://sepolia.base.org',
   PAY_CRYPTO_CHAIN_ID: '84532',

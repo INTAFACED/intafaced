@@ -18,7 +18,7 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
-import { NotOwned, StartsWith, WithStop } from '../first/with-stop.tsx';
+import { NotOwned, Opened, StartsWith, WithStop } from '../first/with-stop.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
@@ -1032,6 +1032,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           </div>
         )}
         {asksWorth && <div className="lossQuestion">{firstQuestion(side)}</div>}
+        {asksWorth ? <NotOwned side={side} of={a} name={id} /> : null}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
@@ -1306,7 +1307,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        {asksWorth && simple ? <NotOwned side={side} /> : null}
+        {asksWorth ? <Opened signsUp={signsUp} free={trouble ? null : free} /> : null}
         {signsUp ? <StartsWith /> : <Say of={stuck || (less && !limit) ? undefined : trouble} />}
         {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
         {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}
