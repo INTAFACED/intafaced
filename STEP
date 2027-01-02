@@ -1,14 +1,12 @@
 t = await home('phone');
 const p = t.page, say = async () => (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ');
-await p.getByRole('button', { name: /Comprar 0.0075/ }).tap();
-await new Promise((r) => setTimeout(r, 2500));
-await t.snap('order'); print('ORDER: ' + await say());
-await p.getByRole('dialog').last().getByRole('button', { name: /Cancelar/ }).last().tap();
-await new Promise((r) => setTimeout(r, 2500));
-await t.snap('review'); print('REVIEW: ' + await say());
-const hold = p.getByRole('button', { name: /Mant/ }).last();
+await p.getByRole('button', { name: 'Permitir trading' }).tap();
+await new Promise((r) => setTimeout(r, 4000));
+print('ASKED: ' + await say());
+const hold = p.getByRole('button', { name: /^Mant/ }).last();
+await hold.waitFor({ timeout: 8000 });
+await t.snap('review');
 await hold.click({ delay: 1500 });
-await new Promise((r) => setTimeout(r, 2500));
-await t.snap('receipt'); print('RECEIPT: ' + await say());
-print('PAGE: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1200));
+for (const ms of [700, 2500]) { await new Promise((r) => setTimeout(r, ms)); print('RECEIPT: ' + await say()); await t.snap('receipt-' + ms); }
+print('PAGE: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
 print(await t.book());
