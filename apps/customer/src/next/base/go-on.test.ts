@@ -9,12 +9,12 @@ const half: Draft = { do: 'close', market: 'BTC', share: '0.5' } as Draft,
   known = <T>(value: T): Live<T> => still({ is: 'known', value, at: 0 });
 const plug = (
   of: string | null,
-  openedAt: number | null,
+  openedAt: number | null | 'unread',
   as: 'person' | 'visitor' = 'person',
 ): Pick<Plug, 'who' | 'positions' | 'unsent'> => ({
   who: known({ as } as Who),
   unsent: { all: known(of === null ? null : { of, orders: {} }), keep: () => undefined },
-  positions: openedAt === null ? NOT_YET : known([{ market: 'BTC', side: 'short', openedAt } as Position]),
+  positions: openedAt === 'unread' ? NOT_YET : known([{ market: 'BTC', side: 'short', openedAt } as Position]),
 });
 beforeEach(() => sessionStorage.clear());
 
@@ -22,6 +22,8 @@ beforeEach(() => sessionStorage.clear());
 it('offers the order once, for the same account and the same trade', () => {
   keepToGoOn(plug('ann', 5), half);
   expect(takeToGoOn(plug(null, 5))).toBeUndefined();
+  expect(takeToGoOn(plug('ann', 'unread'))).toBeUndefined();
+  // The trade is read, and since when it is open isn't yet.
   expect(takeToGoOn(plug('ann', null))).toBeUndefined();
   expect(takeToGoOn(plug('ann', 5))).toEqual(half);
   expect(takeToGoOn(plug('ann', 5))).toBeNull();
