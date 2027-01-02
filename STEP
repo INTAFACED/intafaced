@@ -1,6 +1,4 @@
-await page.waitForTimeout(3000); await t.snap('seller-after');
-print((await kit.squash(page.locator('body'))).slice(0,900));
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('seller-money'); print((await kit.squash(page.locator('body'))).slice(0,900));
-const p = payer.page; await payer.go('/money'); await p.waitForTimeout(2000); await payer.snap('money'); print((await kit.squash(p.locator('body'))).slice(0,700));
-globalThis.phone = await home('phone');
-print(await kit.pressable(phone.page));
+globalThis.pp = await kit.another('phone','payerphone');
+const p = pp.page;
+await p.goto(globalThis.href.replace(/^https:\/\/app\.local-test\.invalid/, new URL(page.url()).origin)); await p.waitForTimeout(6000); await pp.snap('page');
+print(await kit.squash(p.locator('body'))); print(await kit.pressable(p));
