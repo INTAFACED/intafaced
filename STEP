@@ -1,4 +1,1 @@
-await t.snap('l-desk2');
 console.log('url', new URL(page.url()).pathname);
-const btns = await page.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility()).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)));
-console.log(btns.join(' | '));
