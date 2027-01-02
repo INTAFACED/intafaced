@@ -1,0 +1,16 @@
+// Search on the desk in Spanish: the phrases, an order in Spanish and in English, and a button that moves money.
+const ASKS = ['cerrar todo', 'compra 100 de btc con stop 2% abajo', 'cuánto puedo gastar', 'puedo irme', 'ayuda', 'por qué estoy perdiendo', 'cuánto puedo perder', 'mi peor día', 'y si btc cae 10%', 'está subiendo gold', 'long btc 100 stop 2%', 'if btc falls below 40000 close half btc'];
+await t.long('BTC', 1000);
+const one = await open('laptop');
+await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await one.go('/trade/futures?symbol=BTC-PERP');
+await one.page.reload();
+await one.page.waitForTimeout(5000);
+for (const [i, words] of ASKS.entries()) {
+  await one.page.keyboard.press('Escape');
+  await one.page.keyboard.press('Escape');
+  await one.page.waitForTimeout(300);
+  print(`desk | ${words} => ${await one.ask(words).catch((e) => `FAILED ${e.message}`)}`);
+  print(await one.snap(`desk-${i}`));
+}
+print(`desk still English: ` + JSON.stringify(await one.page.evaluate(() => [...(globalThis.stillEnglish ?? [])])));
