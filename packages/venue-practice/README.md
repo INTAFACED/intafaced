@@ -85,7 +85,7 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   seconds of it, with what was bought and sold at each price.
   - Only time that was surely heard is written down as heard. Everything else is a gap, also after a crash, so none ever looks like a quiet market.
   - A day lies as lines, about 105 MB, and is packed hour by hour once it is over, to about a third. At 12 GB the oldest whole days go.
-  - When the disk can't keep up, the record loses trades and says so. An order never waits for it.
+  - With less than 5 GB free it adds nothing until there is room again. When the disk can't keep up, the record loses trades and says so. An order never waits for it.
 - **What closes an entry closes what that entry filled** (`leftToClose` in `src/engine.ts`): its stop, its target and the exits our service
   places for its parts (`closesEntryKey`) count together, over restarts too. One with nothing left to close leaves.
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price

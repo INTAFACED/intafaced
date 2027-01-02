@@ -141,8 +141,9 @@ export function judge({
     // Nobody reads a review before one press, so there the worst price of an order at the market stands beside the key.
     const atOnce = /^One press: /.test(one.said.words);
     // So are the price of a limit order and the price its stop goes off at.
-    const stop = ordersOf(one.intent).find((x) => x.trigger?.role === 'stop_loss');
+    const stop = ordersOf(one.intent).find(protects);
     for (const [what, price] of [
+      ['stop entry', o.reduceOnly ? null : o.trigger?.price],
       ['limit', o.type === 'limit' && !o.trigger ? o.price : null],
       ['stop loss', stop?.trigger.price],
       ['worst', atOnce && o.type === 'market' && !o.trigger && !o.reduceOnly ? o.price : null],

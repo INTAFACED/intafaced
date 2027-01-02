@@ -776,6 +776,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
   const d = draftOf(plug, t),
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
+    /** What is wrong with whom it goes to, while no amount is typed. Afterwards the preview says it. */
+    refuses = useKnown(money.refusesTo),
+    notTo = !d && t.who ? refuses?.(t.who.address) : null,
     ok = !!d && bad?.weight !== 'stops' && (!t.out || !!way),
     first = useFirst(t.out ? null : d, !ok && !step),
     brings = first?.move ?? null,
@@ -944,6 +947,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           )}
         </p>
       ) : null}
+      {notTo ? <Trouble>{notTo}</Trouble> : null}
       {t.who ? (
         <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
       ) : null}

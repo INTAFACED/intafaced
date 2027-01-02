@@ -425,6 +425,11 @@ export interface Keys {
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
 }
+/** The link they send to a friend. Who came by it is the friend's to tell, so only how many is known. */
+export interface Inviting {
+  /** Null: they have none yet. */ link: string | null;
+  joined: number;
+}
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
   /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs, or a `program`. */
@@ -560,6 +565,8 @@ export type PersonOrder =
   | { do: 'appeal'; words: string }
   | { do: 'close account' }
   | { do: 'keep account' }
+  /** Everybody has one: a second press gives the same link. */
+  | { do: 'make my link' }
   // keys
   /** One that only reads, for a program of theirs. It is shown once, and ends by itself. */
   | { do: 'make key'; name: string }
@@ -627,6 +634,7 @@ export interface Person {
   reach: Live<readonly Reach[]>;
   happened: Live<readonly Happened[]>;
   keys: Live<Keys>;
+  inviting: Live<Inviting>;
   keyUse(id: string): Live<readonly KeyUse[]>;
   traders: Live<readonly Trader[]>;
   telling: Live<Telling>;

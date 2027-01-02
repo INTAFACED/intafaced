@@ -2,7 +2,7 @@
 import { nearest } from '../../base/cents.ts';
 import type { Dec, Known, Position } from '../../plug.ts';
 import { clockTime } from '../../../shared/time.ts';
-import { billTime, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
+import { billTime, missedBill, sameMiss, wholeMinute, type BillLike } from '../../base/bill-goes.ts';
 import { billGoes } from '../../base/bill-due.ts';
 import { coverOf, unsureSays, type Cover } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
@@ -176,7 +176,7 @@ function underWaySays({ state, until, straight }: UnderWay, frozen: boolean): st
         ? 'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.'
         : straight.backBy === null
           ? 'Not paid. The partner is sending it back to your wallet.'
-          : `Not paid. The partner is sending it back to your wallet, by ${billTime(straight.backBy)} at the latest.`;
+          : `Not paid. The partner is sending it back to your wallet, by ${billTime(wholeMinute(straight.backBy))} at the latest.`;
   if (state === 'unclear') return 'We can’t tell right now whether it was sent or paid.';
   if (state === 'held')
     return until === null

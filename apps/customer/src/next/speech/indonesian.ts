@@ -119,9 +119,9 @@ export const SHARED = {
     'Refund {amount} untuk pelanggan dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi. Sampai saat itu pemilik masih bisa membatalkannya.',
   '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
     'Refund {amount} untuk pelanggan dikirim dari aplikasi pemilik, yang harus terbuka. Beberapa detik kemudian pelanggan menerimanya.',
-  '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
-    '{amount} sudah masuk ke dompet pelanggan. Dalam beberapa menit ke depan jaringan masih bisa membatalkannya.',
-  '{amount} in the guest’s wallet': '{amount} di dompet pelanggan',
+  '{amount} went back to the card or wallet that paid. For a few more minutes the network could still undo it.':
+    '{amount} sudah kembali ke kartu atau dompet yang membayar. Dalam beberapa menit ke depan jaringan masih bisa membatalkannya.',
+  '{amount} back where it was paid from': '{amount} kembali ke asal pembayaran',
   'The owner is giving money of this sale back already.': 'Pemilik sudah memproses refund untuk transaksi ini.',
   'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
   '{who} asks to give {amount} back.': '{who} minta refund {amount}.',

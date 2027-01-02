@@ -734,6 +734,8 @@ export interface Money {
   /** What this person calls somebody, for themselves alone. An empty name takes it away. The review still says the whole address. */
   name?(address: string, name: string): Promise<{ ok: true } | Refused>;
 
+  /** Why nothing can go to that address, as soon as it is read and before anybody says how much. Null: nothing speaks against it. */
+  refusesTo?: Live<(to: string) => string | null>;
   preview(draft: MoneyDraft): MoneyPreview;
   /** Reads everything again, checks every rule and the address, and fixes the result for the person to see. */
   review(draft: MoneyDraft): Promise<MoneyReviewed | Refused>;

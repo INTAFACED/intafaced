@@ -2,7 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { bankAmount } from '../../../base/bank-amount.ts';
-import { billTime } from '../../../base/bill-goes.ts';
+import { billTime, wholeMinute } from '../../../base/bill-goes.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { hoursSay } from '../../../base/offer-hours.ts';
@@ -628,7 +628,7 @@ const onWayBack = (cents: string, sinceMs: string, into: string): string =>
  */
 function straightSays(order: BankOrder): { readonly state: string; readonly means: string } | null {
   const costs = cash(fromMinor(order.debit)),
-    by = order.backByMs ? Number(order.backByMs) : null,
+    by = order.backByMs ? wholeMinute(Number(order.backByMs)) : null,
     why = order.arrivedMs ? 'It was paid, and then reversed.' : 'The shop couldn’t be paid.';
   switch (order.stage) {
     case 'waiting':

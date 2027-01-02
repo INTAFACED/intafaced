@@ -838,7 +838,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     stops('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`);
   else if (!missing && stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
     stops('stop', PAST_END, pastEnd(liquidation));
-  else if (!missing && comesClose({ side: draft.side, liquidation }, stop)) problems.push(closeToEnd(liquidation!));
+  else if (!missing && stop && above(stop) && comesClose({ side: draft.side, liquidation }, stop)) problems.push(closeToEnd(liquidation!));
 
   const basis = {
     side,

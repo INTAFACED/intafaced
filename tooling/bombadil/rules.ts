@@ -58,6 +58,17 @@ const look = extract((state) => {
         worth: number(text(e.querySelector('.ln small'))),
         stop: text(e.querySelector('.track small')),
       }));
+  // From ten trades on Home folds the small ones into one line, until a touch lays them out: how many, the names that have room, and what they make together.
+  const fold = atHome ? shown('.trades .ln-row.others').find((e) => /^\d+ more trades?$/.test(text(e.querySelector('.ln b')))) : null;
+  const makes = text(fold?.querySelector('.lb b'));
+  const folded = fold
+    ? {
+        count: Number(number(text(fold.querySelector('.ln b')))),
+        names: text(fold.querySelector('.ln small')).split(', '),
+        // "–" is no zero.
+        makes: number(makes) === null ? null : Number(number(makes)) * (/^[−-]/.test(makes) ? -1 : 1),
+      }
+    : null;
   // Home says what a trade is worth. How large it is stands on three pages: the coin's own, the one to close it, and Pro above its order.
   const sizes = sheets.flatMap((e) => {
     const words = text(e);
@@ -156,9 +167,18 @@ const look = extract((state) => {
   const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
   const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
   const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
+  // Every trade without a line of its own is in the folded one, and nothing else is.
+  const others = lines && folded ? (truth?.positions ?? []).filter((p) => !lines.some((l) => l.market === p.market)) : [];
+  const foldIsReal =
+    !folded ||
+    (folded.count === others.length &&
+      folded.names.every((name) => others.some((p) => p.market === `${name}-PERP`)) &&
+      folded.makes !== null &&
+      Math.abs(folded.makes - others.reduce((sum, p) => sum + Number(p.pnl), 0)) <= 1 + worthOf(others) * 0.002);
   const onPhone =
     lines &&
-    lines.length === truth?.positions.length &&
+    lines.length + (folded?.count ?? 0) === truth?.positions.length &&
+    foldIsReal &&
     lines.every((l) =>
       truth.positions.some((p) => p.market === l.market && p.side === l.side && near(l.worth, Number(p.size) * Number(p.mark), 0.02)),
     );
@@ -320,6 +340,7 @@ const look = extract((state) => {
     strangers,
     ownThings,
     positions: seen ?? lines ?? (sizes.length ? sizes : null),
+    folded,
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,

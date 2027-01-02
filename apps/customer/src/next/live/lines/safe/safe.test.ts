@@ -175,6 +175,12 @@ describe('SAFE MONEY — Pillar 1: at the start & unified with upcoming bills', 
       { id: 'paid', name: 'Insurance', amount: '400', dueAt: NOW + 8 * 86_400_000, dueDays: 8, locked: true },
     ];
     // Unset explicit figure -> pre-filled from unlocked bills ($2,300.50).
+    // A pot of $500 beside a bill: an order that would take either of them is warned about.
+    const billsAlone = resolveSafeTarget('500', bills, NOW).billsTotal!;
+    expect(resolveSafeTarget('500', bills, NOW, [{ amount: '500' }])).toMatchObject({
+      effectiveTarget: billsAlone + 500n * 10n ** 18n,
+      extraCushion: 500n * 10n ** 18n,
+    });
     const fromBills = resolveSafeTarget(null, bills, NOW);
     expect(fromBills.status).toBe('known');
     expect(fromBills.effectiveTarget).toBe(23005n * 10n ** 17n);

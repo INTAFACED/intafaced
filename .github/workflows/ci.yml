@@ -270,7 +270,7 @@ jobs:
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
         run: node tooling/bombadil/before.mjs picks HEAD^1
 
-  # About one change in five. The robot presses what nobody thinks of, and a fault near money stops the change that brought it.
+  # About two changes in five. The robot presses what nobody thinks of, and a fault near money stops the change that brought it.
   bombadil:
     name: Bombadil
     needs: [changes]

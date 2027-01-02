@@ -12,7 +12,7 @@ node tooling/bombadil/bombadil.mjs plants "a stop"            # is a rule awake?
 node tooling/bombadil/bombadil.mjs night                      # on the Linux box: what the last night found near money, whole. With a run's number that night, or that pull request's check
 ```
 
-**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about one in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. A change to Bombadil itself plays too, so that it still can. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
+**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about two in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. A change to Bombadil itself plays too, so that it still can. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
 
 **Something is broken. What now?** What was pressed, what left and what the exchange held stand side by side in `faults.json` (`seen.yes`, `seen.sent`, `seen.truth`), with a picture.
 
@@ -36,7 +36,7 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 
 1. What the page shows: read it in `look` in [rules.ts](rules.ts), and give the comparison a line in `agrees`: true, false, or null when it can't be seen. Then `export const yourRule = within(12, 'yours')`. What only the exchange and the sent orders can tell goes into [judge.mjs](judge.mjs), with a test.
 2. Its words, and whether it is near money: `RULES` in [tested.mjs](tested.mjs). When it has something to judge: `MET`, in the same file. The promise of a feature that it judges whole: `keeps`, beside its words.
-3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green.
+3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green. If its moment is rare, let the plant say where its games begin (`start`) or what comes next for an order that waits (`turn`).
 4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: a line in `STARTS` in [world.mjs](world.mjs).
 
 ## What catches you out

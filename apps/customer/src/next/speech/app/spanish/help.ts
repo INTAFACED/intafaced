@@ -72,6 +72,8 @@ export default {
   'Answer what is asked about you, and choose a password.': 'Responde a lo que se pregunta sobre ti y elige una contraseña.',
   'We make a [wallet](wallets) for you. You can connect your own later.':
     'Creamos una [billetera](wallets) para ti. Puedes conectar la tuya más tarde.',
+  'Open **Your account**, press **Bring a friend** and then **Make my link**. Whoever opens it makes an account of their own. You see how many joined with it, never who. It pays no reward.':
+    'Abre **Tu cuenta**, pulsa **Traer a un amigo** y después **Crear mi enlace**. Quien lo abra crea su propia cuenta. Ves cuántos se han unido con él, nunca quiénes. No da ninguna recompensa.',
   'Make it harder to break in': 'Haz que sea más difícil entrar',
   'At first a code from your mail opens the account alone. So whoever reads your mail gets in. Your account, at the top right, shows what a stranger could do with each thing.':
     'Al principio, un código de tu correo abre la cuenta por sí solo. Así que quien lee tu correo entra. Tu cuenta, arriba a la derecha, muestra qué podría hacer un extraño con cada cosa.',
@@ -492,6 +494,8 @@ export default {
     'En Dinero, busca **Dinero a salvo**, escribe un importe y pulsa **Mantener separado**. Desde entonces, cada orden te dice cuándo dejaría demasiado poco.',
   'Only money outside Trading is safe, because what is in Trading can be lost. **Move** takes it to your wallet.':
     'Solo está a salvo el dinero fuera de Trading, porque lo que está en Trading se puede perder. **Mover** lo lleva a tu billetera.',
+  'Under it, **+ Add pot** names a part of it: tax, rent, a holiday. It moves no money.':
+    'Debajo, **+ Añadir apartado** da nombre a una parte: impuestos, alquiler, vacaciones. No mueve dinero.',
   'Your whole morning in one line': 'Toda tu mañana en una línea',
   'Type `set up my morning` and say it in one sentence: “ETH and SOL, risk 1% stop 2%, no trades before 9”. You see each part before you set it: charts, watchlist, size, alerts and the pause. No order is sent.':
     'Escribe `set up my morning` y dilo en una frase: “ETH and SOL, risk 1% stop 2%, no trades before 9”. Ves cada parte antes de ponerla: gráficos, seguimiento, tamaño, alertas y la pausa. No se envía ninguna orden.',

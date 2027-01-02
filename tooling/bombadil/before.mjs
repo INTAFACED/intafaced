@@ -15,6 +15,9 @@ const TRADES = ['order', 'protection'];
 /** What lies where, what can be spent of it, and what is on its way. */
 const DOLLARS = ['balance', 'spendable', 'transfer'];
 
+const beside = ({ states }, folder) =>
+  Object.keys(states).filter((state) => states[state].places.some((place) => path.dirname(place.replace(/#.*$/, '')) === folder));
+
 /** The rows of walk/day/bombadil.mjs this change has to pass: none for most. */
 export async function picks(files, world = null) {
   const code = files.filter((file) => PLAYED.test(file) && !SAYS_NOTHING.test(file) && existsSync(file));
@@ -24,7 +27,9 @@ export async function picks(files, world = null) {
   const changed = new Set(
     code.flatMap((file) => {
       const { starts, states } = ofFile(world, file);
-      return [...states, ...starts.flatMap((one) => one.changes ?? [])];
+      const own = [...states, ...starts.flatMap((one) => one.changes ?? [])];
+      // No record names most of the small files that a sum or an order is made of. Such a one works for what its neighbours in the folder work out.
+      return own.length || starts.some((one) => one.changes) ? own : beside(world, path.dirname(file));
     }),
   );
   return [
