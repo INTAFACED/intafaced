@@ -1,7 +1,6 @@
 export default {
-  name: 'Active practice account',
-  called: ['practice account'],
-  for: 'Says which of somebody’s accounts at the practice exchange stands behind their wallet’s address, and which earlier ones can come back.',
+  name: 'Practice account',
+  for: 'Says which of somebody’s accounts at the practice exchange is the active one behind their wallet’s address, and which earlier ones can come back.',
   never: ['An answer about the account before is never shown as the one that stands there now.', 'Only their own accounts come back.'],
   note: 'Real or not is the exchange’s word: “The real exchange”. Somebody else’s: “Look at a public account”. The buttons: “More dollars or a fresh start”.',
   changes: ['account'],

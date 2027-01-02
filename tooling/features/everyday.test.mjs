@@ -26,7 +26,7 @@ test('the records stand', () => assert.deepEqual(check(world), []));
 test('which practice account is active leads to what hears it from the exchange, and the real one stays apart', () => {
   leads(
     ['which practice account is active', 'practice account', 'switch back to my earlier practice account'],
-    'Active practice account',
+    'Practice account',
     /shared\/account-stands\.ts#accountHeard \(line \d+\)/,
     /venue-practice\/src\/runs\.ts#holds \(line \d+\)/,
     /account-turns\.test\.ts|venue-practice\/src\/runs\.test\.ts/,
