@@ -1,18 +1,2 @@
-t = await open('laptop'); const p = t.page;
-const hold = async (name) => { const b = p.getByRole('button',{name}); const box = await b.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(3000); };
-await kit.depth('SOL', 50000); await kit.price('SOL', 150);
-await p.getByText('Home',{exact:true}).first().click(); await p.waitForTimeout(800);
-await t.ask('buy $600 SOL coin'); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(2000);
-await hold('Hold to buy SOL');
-await p.getByRole('button',{name:'Close',exact:true}).first().click(); await p.waitForTimeout(800);
-await t.ask('stop loss on my SOL coin at 147'); await p.waitForTimeout(1200);
-await p.getByRole('option',{name:/SOL-USDC 147/}).click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(2000);
-const allow = p.getByRole('button',{name:'Allow stops Enter'}); if (await allow.count()) { await allow.click(); await p.waitForTimeout(5000); }
-const rev = (await p.locator('body').innerText()).split('SOL, coin').pop().slice(-700);
-await hold('Hold to set stop loss');
-await t.snap('s2set');
-await kit.depth('SOL', 10); await kit.price('SOL', 146.9); await p.waitForTimeout(2000); await t.snap('s2part');
-const a = (await p.locator('body').innerText()).split('SOL, coin').pop().slice(0,900);
-return rev + '\n=== after trigger ===\n' + a;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAnrqpqYp0hP62+ZtEhIFy\nRoy8KbA8/WYg2u3VUgxGOwLbmf8BuMxNcAt4Ii9dCqwdf4ZDfb2eRcsg/xkblD61\n3ipRwwrAiHgJdY9aLKwPITqMMfARpfh0IjFp/kzMbxh/r01D2CdOQN4i5tsZfM+Z\nWYz1ZYspQJSprLpuvbbezf47L/haCH4zBN0Puxomwv1OtHxYRtqetmUfswAzVCjz\nr69OEZtenDvJTStprMfPlwL0M/4pVGjM6gfX31uKhQL0xzTHdgIxUk7wvhISmgQn\ngpq5IvgEh3g26BFYZ9/7s1i6AVDdImd9dNJGZck23NWZYupvDf8EVrVqhKI9K/NB\nJYBEBXiNwQBYMrcOeOPW6HEXL5SHl9KSCsWnMvXS/ZqeWJHM9MKz2iVuiq4MRrzg\ndeD3mVNMjxrNpuVjuBoiZOGtdMDnjZA/AiRF+b15iBiH2JUYNvgOwa31Ty0EIAha\nievHW85BqeDj+7gVd7/sVaNz5lVBRYrew6Lz0yUNWW8ZwNpLhuv4Dn75LZy7XZxA\nmmBv8wLLwxuoN09a9eIxGdjFKFBtMJmWt6JYGaldH/h3v3nbpVDdotQMvP+2peph\nt+XmN5ZAsVVnGLRli1WuB3oZJ8BSomj3aVYkZfx2BLrPcN/zxGkNPXMJzWw4pePz\nhQZAROF8BIP5sthDqoSdwzECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
