@@ -65,6 +65,20 @@ export default {
       ],
     },
     {
+      title: 'A key for your own program',
+      has: [
+        'A spreadsheet, a script or a trading journal can read your trades, orders and balances with a key. It can’t trade, move money or change anything.',
+        {
+          steps: [
+            'Open **Who may act for you** and press **Make a key for a program**. It needs a passkey.',
+            'Name the program, confirm, and copy the key. It is shown once and ends by itself after 90 days.',
+            'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key.',
+          ],
+        },
+        'It reads `/api/v1/venue/positions`, `/api/v1/venue/balances`, `/api/v1/venue/orders/open` and `/api/v1/venue/fills`, at the same web address as this app.',
+      ],
+    },
+    {
       title: 'Your own AI',
       has: [
         'In **Your AI** you connect an assistant that runs on your computer and supports MCP. It can draft a strategy and [test it](test-an-idea). It can’t start one, send a payment or sign. What it prepares waits for your yes.',

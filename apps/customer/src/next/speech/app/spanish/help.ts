@@ -529,6 +529,17 @@ export default {
     'Escribe `is it down` en Buscar y abre **¿Funciona todo?**. Dice si ahora funcionan el inicio de sesión, operar, mover dinero y las alertas. **Qué protege mi dinero** dice qué te protege aquí, y dónde termina eso. Las dos páginas se abren sin cuenta.',
   'Under **Who may act for you** stands everything that can act without asking you each time: this device, which sends the orders you confirm, other devices, and programs with a key. None of them can take money out. **End it** stops one.':
     'En **Quién puede actuar por ti** está todo lo que puede actuar sin preguntarte cada vez: este dispositivo, que envía las órdenes que confirmas, otros dispositivos, y programas con una clave. Ninguno puede sacar dinero. **Terminarla** detiene uno.',
+  'A key for your own program': 'Una clave para tu propio programa',
+  'A spreadsheet, a script or a trading journal can read your trades, orders and balances with a key. It can’t trade, move money or change anything.':
+    'Una hoja de cálculo, un script o un diario de trading puede leer tus operaciones, órdenes y saldos con una clave. No puede operar, mover dinero ni cambiar nada.',
+  'Open **Who may act for you** and press **Make a key for a program**. It needs a passkey.':
+    'Abre **Quién puede actuar por ti** y pulsa **Crear una clave para un programa**. Necesita una llave de acceso.',
+  'Name the program, confirm, and copy the key. It is shown once and ends by itself after 90 days.':
+    'Ponle el nombre del programa, confirma y copia la clave. Se muestra una sola vez y termina sola a los 90 días.',
+  'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key.':
+    'Haz que tu programa la envíe con cada petición, en la cabecera `Authorization`, como `Bearer` y después la clave.',
+  'It reads `/api/v1/venue/positions`, `/api/v1/venue/balances`, `/api/v1/venue/orders/open` and `/api/v1/venue/fills`, at the same web address as this app.':
+    'Lee `/api/v1/venue/positions`, `/api/v1/venue/balances`, `/api/v1/venue/orders/open` y `/api/v1/venue/fills`, en la misma dirección web que esta app.',
   'Your own AI': 'Tu propia IA',
   'In **Your AI** you connect an assistant that runs on your computer and supports MCP. It can draft a strategy and [test it](test-an-idea). It can’t start one, send a payment or sign. What it prepares waits for your yes.':
     'En **Tu IA** conectas un asistente que funciona en tu computadora y admite MCP. Puede redactar una estrategia y [probarla](test-an-idea). No puede iniciar una, enviar un pago ni firmar. Lo que prepara espera tu sí.',

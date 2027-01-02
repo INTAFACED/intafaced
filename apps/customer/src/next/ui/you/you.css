@@ -1040,6 +1040,20 @@
     word-spacing: 0.1em;
   }
 }
+.you .y-key {
+  display: block;
+  padding: 10px 14px;
+  border-radius: calc(5px * var(--k, 1));
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.2);
+  font-size: 13.5px;
+  line-height: 21px;
+  font-weight: 560;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
 .you .y-codes {
   display: grid;
   grid-template-columns: 1fr 1fr;
