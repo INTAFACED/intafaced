@@ -195,6 +195,13 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
     [cancelAt, cancels] = useState<number | null>(null),
     cancelNow = out.result === 'accepted' ? cancelHeard(sent, { orders: out.orders, market, since, scope }) : null;
   if (cancelAt === null && cancelNow !== null) cancels(cancelNow);
+  /** An order that waited leaves the list before anybody hears why: its fill, or the answer to a cancel, can come a moment later. */
+  const [place, moves] = useState<'never' | 'waits' | 'left' | 'over'>('never');
+  useEffect(() => {
+    if (place !== 'left') return;
+    const t = setTimeout(() => moves('over'), READ_AGAIN_MS);
+    return () => clearTimeout(t);
+  }, [place]);
   if (out.result !== 'accepted') return { ...all, is: 'no' as const, out };
   const filled = cmp(out.filled, '0') > 0,
     requested = sealed.preview.size;
@@ -211,6 +218,9 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
         o.role !== 'target' &&
         cmp(waitingSize(o), '0') > 0,
     );
+  if (rest && place !== 'waits') moves('waits');
+  else if (!rest && place === 'waits' && orders.is === 'known') moves('left');
+  const looks = early || place === 'left';
   /**
    * An order that filled nothing and is cancelled. `own`: they did it themselves, and the exchange says that nothing filled before. `reads`: they did, and it
    * hasn't said that yet. `ended`: the exchange lists it as cancelled, and this page knows of no cancel of theirs.
@@ -268,7 +278,7 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
               ? d.when
                 ? 'Stop entry placed · Waiting for trigger'
                 : 'Order placed · Waiting to fill'
-              : early
+              : looks
                 ? 'Checking fill…'
                 : 'Can’t confirm the fill yet. Check open orders.'
           : d.do === 'close'
@@ -324,6 +334,7 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
     requested,
     partial,
     rest,
+    looks,
     cancelled,
     waitingStop,
     ended,

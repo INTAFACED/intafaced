@@ -93,7 +93,7 @@ function bareLine({ pos, fresh, status, asked, missing, reads, covers, over, end
 }
 function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined): Line {
   const { d, out, pos, ownStop, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
-    { early, orders, title, cancelled } = j,
+    { early, looks, orders, title, cancelled } = j,
     { sealed } = sent;
   if (d.do !== 'open' && d.do !== 'close' && d.do !== 'flip') return { is: 'good', rank: FINE, head: title, facts: [] };
   const b = base(d.market),
@@ -119,7 +119,7 @@ function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined):
             ? [said('No SL on this order', 'warn')]
             : [],
       };
-    if (early) return { is: 'reads', rank: FINE, head: `${orderName(sealed, undefined)}: checking the fill…`, facts: [] };
+    if (looks) return { is: 'reads', rank: FINE, head: `${orderName(sealed, undefined)}: checking the fill…`, facts: [] };
     return {
       is: 'bad',
       rank: UNCONFIRMED,

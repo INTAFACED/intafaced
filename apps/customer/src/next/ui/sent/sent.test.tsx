@@ -377,6 +377,7 @@ it('calls an order gone only when the list of open orders was read without it', 
   expect(wrong().join()).toContain('Open orders can’t be read right now.');
   expect(wrong().join()).not.toContain('any more');
   await act(async () => orders.set(known([])));
+  await pass(5_500);
   expect(wrong().join()).toContain('It isn’t in Open orders any more.');
 });
 
@@ -409,6 +410,19 @@ it.each([false, true])('an order that they cancelled themselves is no alarm (pho
   await pass(7_000);
   expect(all()).toEqual([]);
 });
+// Catches: a red line in the moment between the order leaving the list and the answer to its cancel, and a question that is never asked again.
+it('an order that has just left the list is looked up first, and is an alarm when nobody says what became of it', async () => {
+  await render();
+  const waits = partial<Order>({ id: 'TEST 0', market: 'SOL-PERP', role: 'entry', side: 'buy', size: '5', filled: '0', price: '140' });
+  await goes(filled('0', false), WAITED);
+  await act(async () => orders.set(known([waits])));
+  await pass(5_500);
+  await act(async () => orders.set(known([])));
+  expect(wrong()).toEqual([]);
+  expect(all().join()).toContain('checking the fill…');
+  await pass(5_500);
+  expect(wrong().join()).toContain('fill unconfirmed');
+});
 // Catches: a new order called cancelled while it waits at the exchange, because all the ones before it were cancelled a moment ago, so that it is sent twice.
 it('"Cancel all" says nothing about an order that was placed after it', async () => {
   await render();
@@ -425,6 +439,7 @@ it('"Cancel all" says nothing about an order that was placed after it', async ()
   await pass(5_500);
   await act(async () => orders.set(known([])));
   // Nobody here cancelled this one, so what became of it is still a question.
+  await pass(5_500);
   expect(all().join()).not.toContain('Cancelled: Buy');
   expect(wrong().join()).toContain('fill unconfirmed');
 });
