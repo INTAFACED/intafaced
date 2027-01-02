@@ -162,6 +162,15 @@ describe('a stop that follows the price', () => {
     expect(stops()).toEqual([]);
   });
 
+  // Catches: "all stops to entry" that quietly turns a trail somebody chose into a fixed price.
+  it('keeps trailing when every stop goes to its entry in one press', async () => {
+    const { x, tab, stops } = world();
+    await press(tab, buy({ trail: { by: 'percent', away: '8' } }));
+    x.priceTo(BTC, '52000');
+    expect(await tab.review({ do: 'protect all', stops: [{ market: BTC, stop: 'entry' }] })).toMatchObject({ refused: 'next.stop_trails' });
+    expect(stops()).toMatchObject([{ trigger: { trail: { retracement: '8' } } }]);
+  });
+
   // Catches: "the stop losses at 49,000 and 49,000 are cancelled", and nothing about what the person gives up with them.
   it('says that it ends following when a fixed price takes the place of several at one price', async () => {
     const { tab, stops } = world();

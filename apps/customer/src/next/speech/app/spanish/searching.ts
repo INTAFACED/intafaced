@@ -1639,6 +1639,7 @@ export default {
   'Reduced {pct}% of all positions': 'Reducido el {pct}% de todas las posiciones',
   'Reduced half of all positions': 'Reducida la mitad de todas las posiciones',
   'Stop on {n} open trades': 'Stop en {n} operaciones abiertas',
+  'Stop to entry on {n} open trades': 'Stop a la entrada en {n} operaciones abiertas',
   'Closed {size} {coin} at {price}.': 'Cerrados {size} {coin} a {price}.',
   'Closed {size} {coin}.': 'Cerrados {size} {coin}.',
   '{n} of {of} orders is in, and {size} {coin} filled at once.':

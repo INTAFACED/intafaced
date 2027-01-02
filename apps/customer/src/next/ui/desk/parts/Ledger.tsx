@@ -8,7 +8,8 @@ import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp, plain } from '../../../base/dec';
 import { targetFiredSays } from '../../../base/fired.ts';
 import { orderType } from '../../../base/distance.ts';
-import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
+import { canGoToEntry, TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
+import { toEntry as allToEntry } from '../../../base/to-entry.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { ManualMark } from '../../../base/manual-mark';
@@ -413,6 +414,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
   const against = useAgainst(isPositions ? ps : undefined);
   const offer = useEntryOffer(p, isPositions && !watching ? ps : null);
+  /** Two or more can go there now. For one alone the line under its row says it. */
+  const severalToEntry =
+    isPositions && visible.is === 'known' && !p.borrowed && p.replayAt === undefined && (ps?.filter(canGoToEntry).length ?? 0) > 1;
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -494,6 +498,14 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                 )}
                 {!watching && !!ps?.length && (
                   <>
+                    {severalToEntry && (
+                      <button
+                        title={'Every stop to where its trade ends without a loss, fees included' + keyOf('All stops to entry')}
+                        onClick={() => review(allToEntry(ps.map((r) => r.market)))}
+                      >
+                        Stops to entry
+                      </button>
+                    )}
                     {p.walkAway && (
                       <button data-goes="leave" onClick={() => popup('leave')}>
                         Walk away

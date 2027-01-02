@@ -83,6 +83,28 @@ const FOR_BED = 'to (?:bed|sleep)',
     ')(?: (?:now|tonight|for (?:the (?:night|day|weekend)|a (?:while|bit)|now)|ahora|ya))?',
   );
 
+/** "Move all stops to breakeven", "everything to entry", "stops on all my trades to be": each open trade's stop to its own entry, in one review. */
+const STOPS = '(?:stops?|stop[- ]?loss(?:es)?|sls?)',
+  TO_ENTRY = String.raw`(?:to|at|auf|a) (?:(?:my|the|their|its|la|el) )?(?:entry|entries|entry prices?|break[- ]?even|be|entrada|einstand)`,
+  DO = '(?:please )?(?:(?:move|put|set|bring|get|pull|take|mueve|pon|setz\\p{L}*) )?',
+  THEM = '(?:my |the |open |mis |las |los )*',
+  ALL_OF = `(?:everything|all of them|(?:all|every|each|both) (?:of )?${THEM}(?:trades?|positions?)|todo|alles)`,
+  EVERY_TO_ENTRY = line(
+    DO,
+    '(?:',
+    [
+      `(?:(?:all|every|each|both|todos|alle) (?:of )?${THEM}${STOPS}|${THEM}(?:stops|stop[- ]?losses|sls)) ${TO_ENTRY}(?: (?:on|for) ${ALL_OF})?`,
+      `${THEM}${STOPS} (?:on|of|for) ${ALL_OF} ${TO_ENTRY}`,
+      `${THEM}${STOPS} ${TO_ENTRY} (?:on|for) ${ALL_OF}`,
+      `${ALL_OF} ${TO_ENTRY}`,
+      `break[- ]?even (?:on |for )?${ALL_OF}`,
+    ].join('|'),
+    ')(?: now)?',
+  );
+/** As whoever reads trades knows it. */
+export const ALL_TO_ENTRY = 'stop to entry on everything';
+export const asksAllToEntry = (words: string): boolean => EVERY_TO_ENTRY.test(lowered(words));
+
 /** What a trade costs, as the answers know that question. */
 const TRADE_COST = 'what does a trade cost';
 /** What a trade costs, asked with a size or without one. Its answer reads Bitcoin's fee, so a trade in anything else stays as it was typed. */
@@ -186,6 +208,7 @@ export function inOurWords(words: string): string {
   // Home's own answer to what became of everything in 24 hours, whichever way it went. It says itself which time that is.
   if (SINCE.test(text)) return 'why am i up today';
   if (LEAVES.test(text)) return 'can i walk away';
+  if (EVERY_TO_ENTRY.test(text)) return ALL_TO_ENTRY;
   if (asksTradeCost(text)) {
     const size = sizeIn(text);
     return size ? `what does a $${size} trade cost` : TRADE_COST;
