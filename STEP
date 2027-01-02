@@ -5,6 +5,9 @@ const pick = async(shop)=>{ if(!page.url().includes('/my/pay/shop')){ await page
   let b = page.getByRole('button', { name: new RegExp(shop) }).filter({ hasNotText: 'Show code' }).first();
   if(!(await b.count()) && await all.count()) { await all.click(); await page.waitForTimeout(500);} 
   await b.click(); await page.waitForTimeout(4000); };
-const pay = async(shop, tag)=>{ const done=page.getByRole('button', { name: 'Done', exact: true }); if(await done.count()){ await done.first().click(); await page.waitForTimeout(1500);} 
-  await pick(shop); await t.snap(tag+'-bill'); print(shop,'BILL', await body()); await holdIt(/^Hold to pay/); await page.waitForTimeout(12000); await t.snap(tag+'-after'); print(shop,'AFTER', await body()); };
-await pay('Ran Song','p18-th'); await pay('Kedai Satu','p19-my'); await pay('Padaria Um','p20-br'); await pay('Dosa Ek','p21-in');
+await page.waitForTimeout(20000); await t.snap('p22-in-later'); print('IN later', await body());
+await page.getByRole('button', { name: 'Done', exact: true }).first().click(); await page.waitForTimeout(3000);
+await t.snap('p23-scan-lately'); print('SCAN', (await body()).slice(0,200), '...', ((await page.locator('body').innerText()).match(/Paid lately[\s\S]{0,400}?In other countries/)||[''])[0].replace(/\n+/g,' | '));
+const sect = page.locator('body'); 
+await page.getByRole('button', { name: /Kopitiam One|Kedai Satu|Padaria Um|Dosa Ek/ }).filter({ hasNotText: 'Show code' }).first().scrollIntoViewIfNeeded().catch(()=>{});
+await t.snap('p24-scan-lately-scrolled');
