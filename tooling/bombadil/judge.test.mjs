@@ -134,7 +134,6 @@ test('amounts are compared exactly, however they are written', () => {
   assert.notEqual(units('0.1'), units('0.10000000000000001'));
   assert.equal(units('h'), null);
 });
-
 const limit = (more = {}) => order({ type: 'limit', price: '59000', ...more });
 const guarded = (entry, stop, amount = entry.amount) => ({
   kind: 'place_orders',
@@ -155,6 +154,13 @@ test('the price of a limit order and of its stop are those of the review', () =>
   assert.deepEqual(told({ yes, sent: [sent(guarded(limit(), '57600'))] }), []);
   assert.deepEqual(told({ yes, sent: [sent(guarded(limit({ price: '59100' }), '57600'))] }), ['reviewedIsSent']);
   assert.deepEqual(told({ yes, sent: [sent(guarded(limit(), '56700'))] }), ['reviewedIsSent']);
+});
+test('with no time to settle it says at once that a stop is missing, and by itself only after ten seconds', () => {
+  const yes = [press('Confirm buy BTC futures', 'Review · Buy BTC futures Buy 0.01 BTC Stop loss 57,600')];
+  const now = { at: 3000, yes, sent: [sent(guarded(order(), '57600'))], positions: [{ market: 'BTC-PERP', side: 'long', size: '0.01' }] };
+  assert.deepEqual(told(now), []);
+  assert.deepEqual(told({ ...now, settles: 0 }), ['sentWithStopHasStop']);
+  assert.deepEqual(told({ ...now, at: 30_000 }), ['sentWithStopHasStop']);
 });
 test('half a stop, one that still waits for an order that is gone, and a later order the same way excuse no bare trade', () => {
   const yes = [press('Confirm buy BTC futures', 'Review · Buy BTC futures Buy 0.01 BTC Stop loss 57,600')];

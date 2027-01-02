@@ -40,6 +40,7 @@ const parsed = (text) => {
  * rooms where money lives. There their own wallet signs by itself, as on the beta, so they really move dollars. `book` outlives a run and a world:
  * what earlier ones sent and had gone by then. `people` are the two who share one browser in the mood 'two people', each with what only they may see.
  * `plant` makes one thing wrong on purpose (plants.mjs).
+ * `over` hears that a list which is played again has come to its end (again.ts).
  */
 export async function world({
   kit,
@@ -52,6 +53,7 @@ export async function world({
   start = 'day',
   plant = null,
   keys = path.join(process.env.RUNNER_TEMP, 'door'),
+  over = () => {},
 }) {
   const [host, port] = kit.here.door.split(':');
   // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
@@ -452,16 +454,19 @@ export async function world({
       wallet: own && { ...own, ...way },
       prices: now.prices,
     };
+    const judged = {
+      ...seen,
+      yes: now.yes.filter(mine),
+      sent: now.sent.filter((one) => !one.way && mine(one)),
+      elsewhere: now.elsewhere,
+      marks: now.marks,
+    };
     return {
       ...seen,
+      // The rules that are broken if it stays as it is. Nothing counts before its time: it only says when a fault began (shorten.mjs).
+      soon: [...new Set(judge({ ...judged, settles: 0 }).map((one) => one.rule))],
       wrong: [
-        ...judge({
-          ...seen,
-          yes: now.yes.filter(mine),
-          sent: now.sent.filter((one) => !one.way && mine(one)),
-          elsewhere: now.elsewhere,
-          marks: now.marks,
-        }),
+        ...judge(judged),
         ...(people ? wrongHands() : []),
         ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : []),
       ],
@@ -615,6 +620,7 @@ export async function world({
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now(), who: now.in });
     else if (at.pathname === '/__world/weather') await weather(said);
+    else if (at.pathname === '/__world/over') over();
     return json({ ok: true });
   };
 
