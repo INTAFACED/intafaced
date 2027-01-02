@@ -1,7 +1,6 @@
 const l = await open('laptop');
-const box = l.page.locator('textarea:visible').first();
-await box.fill('Buy BTC on the 1 day chart when the close is above 1, $1,000 per trade, 50% stop');
-await l.page.getByRole('button', {name:'Review strategy'}).click(); await l.page.waitForTimeout(8000);
-await l.snap('lab-3');
-print((await l.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(150,1200));
+await l.page.getByRole('button', {name:'Run backtest'}).click(); await l.page.waitForTimeout(30000);
+await l.snap('lab-4');
+const x = await l.page.locator('body').innerText(); print((x.match(/[^\n]*over 1 trade[^\n]*/g)||['none']).join(' || ')); print((x.match(/[^\n]*over \d+ trade[^\n]*/g)||['none']).join(' || '));
+print(x.replace(/\n+/g,' · ').slice(150,900));
 print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8).join(' | ').slice(0,700));
