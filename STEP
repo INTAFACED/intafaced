@@ -1,8 +1,5 @@
-await page.waitForTimeout(20000);
-const b = await page.locator('body').innerText(); const s = b.indexOf('Export as a file');
-await t.snap('name-done');
 const o = await kit.another('laptop', 'rina');
-await o.page.reload(); await o.page.waitForTimeout(8000);
+await o.page.waitForTimeout(3000);
 const c = await o.page.locator('body').innerText();
-await o.snap('other-received');
-return { mine: b.slice(s+16, s+500), spendOther: c.slice(c.indexOf('You can spend'), c.indexOf('You can spend')+60), has: (c.match(/[^\n]*12\.34[^\n]*/g)||[]) };
+await o.snap('other');
+return { len: c.length, head: c.slice(0,500) };
