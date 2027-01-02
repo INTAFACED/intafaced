@@ -1222,3 +1222,74 @@ fn somebody_without_spending_has_no_bank_payments_and_a_bank_that_is_away_still_
     let k = with_settings(opts, bank.settings()).unwrap();
     assert_eq!(home(&k, &new).code(), AWAY);
 }
+
+fn told_of(k: &Kit) -> Vec<(String, String)> {
+    let mut all: Vec<_> = k
+        .bus
+        .sent()
+        .iter()
+        .filter(|e| e.0 == "intafaced.bank.new_payee_bill.created")
+        .filter_map(|e| e.2.get("payload").cloned())
+        .map(|one| (text(&one, "billId"), text(&one, "amount")))
+        .collect();
+    all.sort();
+    all.dedup();
+    all
+}
+// Catches: a bill whose owner was never told its sum, because another one was set up at the same moment.
+#[test]
+fn two_bills_set_up_at_the_same_moment_are_each_told_with_their_own_sum() {
+    let bank = PretendBank::start();
+    let Some((k, _)) = setup(&bank) else { return };
+    let now = k.door.now().0;
+    let (small, large) = (uuid(), uuid());
+    for (id, amount, days) in [(&small, "1", 2), (&large, "4000", 3)] {
+        k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee,set_up_at) VALUES ($1::text::uuid,$2,'Rent',$3::text::numeric,timestamptz 'epoch'+$4::bigint*interval '1 millisecond','waiting',now(),true,'somebody',timestamptz 'epoch'+$5::bigint*interval '1 millisecond')",&[id,&HOLDER,&amount,&(now+days*DAY),&now]).unwrap();
+    }
+    for _ in 0..3 {
+        k.door.run_bank_orders().unwrap();
+    }
+    let told = told_of(&k);
+    assert!(told.iter().any(|(id, _)| *id == large), "{told:?}");
+    assert_eq!(told.len(), 2);
+}
+#[test]
+fn a_plan_with_several_dates_is_told_once() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let id = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &Json::obj([
+            ("id", Json::str(&id)),
+            ("payee", Json::str(&payee)),
+            ("minor", Json::str("96000")),
+            ("currency", Json::str("GBP")),
+            ("fee", Json::str("0")),
+            ("debit", Json::str("120000")),
+            ("cadence", Json::str("monthly")),
+            ("times", Json::str("3")),
+            ("source", Json::str("new")),
+            ("firstMs", Json::str((k.door.now().0 + 2 * DAY).to_string())),
+        ]),
+    )
+    .ok();
+    for _ in 0..3 {
+        k.door.run_bank_orders().unwrap();
+    }
+    assert_eq!(told_of(&k).len(), 1);
+    let rows: i64 =
+        k.db.client()
+            .query_one(
+                "SELECT count(*) FROM bank.dated_bills WHERE told AND rang",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+    assert_eq!(rows, 3);
+}
