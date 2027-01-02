@@ -1,0 +1,5 @@
+console.log(await t.long('BTC', 1000, { stop: 5 }).catch(e => e.message));
+console.log(await t.long('ETH', 1500, { stop: 7 }).catch(e => e.message));
+await t.go('/');
+await t.snap('home-1');
+console.log(await page.locator('body').innerText());
