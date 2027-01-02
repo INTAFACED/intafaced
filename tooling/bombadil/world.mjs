@@ -933,7 +933,8 @@ export async function world({
     // A game can take all of it out with a yes of its own, and no game after it gets it back.
     for (const one of persons) {
       const { equity } = await ofAccount('/account-summary', one);
-      if (Number(equity) >= ENOUGH) continue;
+      if (Number(equity) >= (globalThis.__tried ? ENOUGH : 1e9)) continue;
+      globalThis.__tried = true;
       over();
       throw new Error(`${EMPTY}: ${equity}`);
     }
