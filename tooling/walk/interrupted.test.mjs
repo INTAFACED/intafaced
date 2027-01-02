@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { judged, MAY_WAIT, NEEDED } from './interrupted.mjs';
+import rows, { judged, MAY_WAIT, NEEDED } from './interrupted.mjs';
 
 const CARD = { what: MAY_WAIT, state: 'soon', why: 'no new card can be made here yet' };
 /** A day on which everything was seen, and the card isn't open. `change` may turn a part into another one, or into nothing. */
@@ -46,4 +46,33 @@ test('a row that never came, or a day nobody began, is red too', () => {
 test('each part that has to be seen is one the walk has', () => {
   const source = ['interrupted.mjs', 'day/after.mjs'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n');
   for (const what of [...all, MAY_WAIT]) assert.ok(source.includes(`part('${what}'`), what);
+});
+
+// Catches: the last look at what is held for the payments, gone from a day that still ends green. The name is written out here, so that it can't
+// leave the list unseen.
+test('a day that never saw the holds of both payments released is red', () => {
+  const what = 'Once both payments are final nothing is held for them, and the rest of the wallet is free';
+  const day = walkedDay().map((one) => ({ ...one, parts: one.parts.filter((each) => each.what !== what) }));
+  const last = day.find((one) => one.row === 'Tomorrow, elsewhere');
+  const ends = (...seen) => judged(day.map((one) => (one === last ? { ...one, parts: [...one.parts, ...seen] } : one))).tally;
+  assert.deepEqual(ends(), { needed: all.length, work: all.length - 1, broken: [what], notOpen: [MAY_WAIT] });
+  assert.deepEqual(ends({ what, state: 'broken', why: 'a hold stayed' }), {
+    needed: all.length,
+    work: all.length - 1,
+    broken: [what],
+    notOpen: [MAY_WAIT],
+  });
+  assert.deepEqual(ends({ what, state: 'works' }), { needed: all.length, work: all.length, broken: [], notOpen: [MAY_WAIT] });
+});
+
+// Catches: a part that the walk has and nobody has to see. The rows run as they are, and only the work inside each part is left out.
+test('each part the walk has is one that has to be seen, in its own row', async () => {
+  const has = {};
+  for (const [row, walks] of Object.entries(rows)) {
+    has[row] = [];
+    await walks({ part: async (what) => void has[row].push(what) });
+  }
+  const optional = has['The answer gets lost'].indexOf(MAY_WAIT);
+  assert.deepEqual(has['The answer gets lost'].splice(optional, 1), [MAY_WAIT]);
+  assert.deepEqual(has, NEEDED);
 });
