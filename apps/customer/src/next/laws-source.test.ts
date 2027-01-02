@@ -1026,6 +1026,7 @@ live/index.ts
   .lends → owed
   .line → safeMoney
   .loss → loss | value
+  .made → wallet
   .mayLeave → free
   .other → other
   .owes → owed
@@ -5551,6 +5552,7 @@ live/rooms/payday/plan.ts
   .amount → amount
   .cap → cap ×2
 live/rooms/payouts/index.ts
+  .made → made
   =isSameList → total ×2 | amount ×2
   asWallet() → done
 live/rooms/payouts/may-sign.ts
@@ -15574,14 +15576,18 @@ ui/rooms/payouts/list.ts
   =isLarge → size
   =rows → amount
 ui/rooms/payouts/parts.tsx
+  # This desk pays from → other
   .room → value
-  =can → noBetter#0:left
+  =can → most
+  =canRelease → toStop
   =day → limit
   =isOpen → amount | level
   =limit → total
   =more → add#0:day
+  =needsOther → other
   =off → total
   =raises → raise
+  =signer → wallet ×2
   =today → today
   @# asks you to approve this → by
   Couldn’t be paid. The amount came back. → says
@@ -15589,8 +15595,8 @@ ui/rooms/payouts/parts.tsx
   List() exact#0 → total
   More → noBetter#0:amount | from
   New address → amount ×2
+  Paid from → wallet
   People() map#0 → says
-  Your wallet, → wallet
   costs=<RaiseLimit → total
   key=<p → says ×2
   lost=<Stands → lost
@@ -15606,6 +15612,12 @@ ui/rooms/payouts/parts.tsx
   …Couldn’t be paid. The amount came back. → address
   …New address → address
   …No answer right now. This is the last we heard. → total
+ui/rooms/payouts/which-wallet.tsx
+  =called → is
+  =has → ours
+  =openOurs → spend
+  Your INTAFACED wallet Your wallet .most → noBetter#0:goes
+  …Open your INTAFACED wallet → other
 ui/rooms/payouts/words.ts
   =exact → of | max·2
   =sum → add#0:so | add#1:amount
@@ -17359,7 +17371,7 @@ ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-receipt.tsx → 6 | 1
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/payouts/laptop.tsx → 2 | 1
-ui/rooms/payouts/parts.tsx → 3 | 12
+ui/rooms/payouts/parts.tsx → 3 | 13
 ui/rooms/payouts/phone.tsx → 2 | 1
 ui/rooms/payouts/words.ts → 0 | 4
 ui/rooms/pays-to.tsx → 0 | 3
