@@ -1,6 +1,7 @@
 const out={};
-await page.setViewportSize({width:1440,height:900});
+await page.setViewportSize({width:390,height:844});
 await page.goto(new URL('/money', page.url()).href); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
-await page.getByRole('button',{name:/^Protected money/}).first().click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
-out.url=new URL(page.url()).pathname; let s=await page.locator('body').innerText(); out.s=s.slice(0,1800); await t.snap('l-protected');
+await page.getByRole('button',{name:/Protected money/}).first().click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
+out.url=new URL(page.url()).pathname; let s=await page.locator('body').innerText(); const i=s.search(/Daily limit/); out.s=s.slice(i-300,i+1900); await t.snap('p-protected');
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,30);
 return out;
