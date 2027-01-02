@@ -1,5 +1,5 @@
 const s = Date.now();
 
-await me.page.waitForTimeout(300);
-await me.snap('34');
+await me.page.waitForTimeout(2000);
+await me.snap('35');
 return Date.now() - s;
