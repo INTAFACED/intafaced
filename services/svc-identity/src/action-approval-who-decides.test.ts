@@ -5,6 +5,7 @@ import { createActionApprovalRouter } from './action-approval-router.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { MemoryActionApprovalStore } from './auth/action-approval-store.js';
 import { audienceOfApproval, staticFounderDirectory } from './auth/action-approval-audience.js';
+import { identityActionPayloadHash, requirePrivilegedDualControl } from './auth/privileged-dual-control.js';
 import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
 
 const authConfig = {
@@ -122,4 +123,25 @@ it('only the person who asked for it applies what two people agreed on', async (
   await expect(r.createCaller(await who(F1, ['admin:write'])).actionApproval.consumeForEdge(use)).resolves.toMatchObject({
     status: 'CONSUMED',
   });
+});
+
+// Catches: a third colleague setting off what two others agreed on, through an action of this service.
+it('holds for what this service does itself', async () => {
+  const approvals = new ActionApprovalService(new MemoryActionApprovalStore(), {
+    ttlSeconds: 60,
+    founders: staticFounderDirectory([F1, F2]),
+  });
+  const payloadHash = identityActionPayloadHash('kyc.reject', { recordId: 'r1' });
+  const asked = await approvals.propose(F1, { ...ask('kyc.reject'), payloadHash });
+  await approvals.approve(F2, asked.approvalId, payloadHash);
+  const run = (actorId: string) =>
+    requirePrivilegedDualControl(approvals, {
+      actorId,
+      approvalId: asked.approvalId,
+      operationId: asked.operationId,
+      targetId: 'kyc.reject',
+      fields: { recordId: 'r1' },
+    });
+  for (const other of [DECIDES, F2]) await expect(run(other)).rejects.toMatchObject({ code: 'action_approval.not_requester' });
+  await expect(run(F1)).resolves.toEqual({ requesterId: F1, approverId: F2 });
 });

@@ -140,6 +140,7 @@ export class ConsolePolicyRows {
     };
     const approval = await spendFirst(
       requirePrivilegedDualControl(approvals, {
+        actorId,
         approvalId: input.approvalId,
         operationId: input.operationId,
         targetId: APPROVAL_POLICY_SET_ACTION_TYPE,

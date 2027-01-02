@@ -127,9 +127,13 @@ export class AuthKeyRing {
     };
   }
 
-  private async approve(targetId: string, fields: Record<string, string>, approvalId: string, operationId: string) {
+  private async approve(
+    targetId: string,
+    fields: Record<string, string>,
+    { actorId, approvalId, operationId }: { actorId: string; approvalId: string; operationId: string },
+  ) {
     try {
-      return await requirePrivilegedDualControl(this.approvals, { approvalId, operationId, targetId, fields });
+      return await requirePrivilegedDualControl(this.approvals, { actorId, approvalId, operationId, targetId, fields });
     } catch (err) {
       if (err instanceof PrivilegedDualControlError) throw new AuthKeyError(err.message, 'auth_key.approval_required');
       throw err;
@@ -139,7 +143,7 @@ export class AuthKeyRing {
   async rotate(input: { keyId: string; actorId: string; approvalId: string; operationId: string }): Promise<AuthKeyState> {
     if (!KEY_ID.test(input.keyId) || input.keyId === LEGACY_KEY_ID) throw new AuthKeyError('Key id is not valid', 'auth_key.invalid_id');
     if (!this.keys.has(input.keyId)) throw new AuthKeyError('No key material for that id on this host', 'auth_key.material_missing');
-    await this.approve(AUTH_KEY_ROTATE_TARGET, { keyId: input.keyId }, input.approvalId, input.operationId);
+    await this.approve(AUTH_KEY_ROTATE_TARGET, { keyId: input.keyId }, input);
     await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext('identity.auth_signing_keys'))`;
       const [known] = await tx<Array<{ key_id: string }>>`SELECT key_id FROM auth_signing_keys WHERE key_id = ${input.keyId}`;
@@ -161,7 +165,7 @@ export class AuthKeyRing {
     await this.refresh();
     const ids = this.verifyOnly.map((k) => k.keyId);
     if (ids.length === 0) throw new AuthKeyError('There is no previous key to remove', 'auth_key.nothing_to_remove');
-    await this.approve(AUTH_KEY_REMOVE_OLD_TARGET, { keyIds: [...ids].sort().join(',') }, input.approvalId, input.operationId);
+    await this.approve(AUTH_KEY_REMOVE_OLD_TARGET, { keyIds: [...ids].sort().join(',') }, input);
     await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext('identity.auth_signing_keys'))`;
       await tx`UPDATE auth_signing_keys SET state = 'removed', retired_at = now() WHERE state = 'verify_only' AND key_id = ANY(${ids})`;
