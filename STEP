@@ -1,7 +1,6 @@
 const out={};
-await page.keyboard.press('Escape'); await page.goto(new URL('/my/limits', page.url()).href); await t.draws(12);
-let a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('In one day')+200);
-await t.go('/activity'); await t.draws(8); a=await page.locator('body').innerText(); out.act=(a.match(/[^\n]*(BTC|Bought|Sold|Bitcoin)[^\n]*\n[^\n]*/g)||[]).slice(-8);
-await page.goto(new URL('/my/limits', page.url()).href); await t.draws(12);
-out.b=(await page.getByRole('button',{name:'Let payments go again'}).count());
+await new Promise(r=>setTimeout(r,8000)); await t.draws(10);
+let a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('In one day')+200); out.tail=a.slice(-300);
+const b=page.getByRole('button',{name:'Let payments go again'}); out.n=await b.count(); if(out.n){await b.click(); await t.draws(8);}
+a=await page.locator('body').innerText(); out.after=a.slice(-200);
 return out;
