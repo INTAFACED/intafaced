@@ -1,5 +1,7 @@
-await t.go('/money'); await t.draws(5);
-await page.getByRole('button', { name: /Ethereum 0\.001/ }).first().click();
+await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
+await page.waitForTimeout(500);
+await page.getByRole('tab', { name: 'People' }).click();
 await page.waitForTimeout(1500);
-await t.snap('eth');
-return { press: (await kit.pressable(page)).slice(0,3000), body: (await page.locator('body').innerText()).slice(-900) };
+await t.snap('people-tab');
+const txt = async () => { const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Add money'); return b.slice(i, i+900); };
+return { panel: await txt(), press: (await kit.pressable(page)).split(', ').slice(-30).join(', ') };
