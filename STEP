@@ -1,1 +1,2 @@
-return await watch(at(585, 2406), '17');
+globalThis.trace = async (act, n, max = 15000) => { const out = []; const txt = () => me.page.evaluate(() => [...document.querySelectorAll('button,[role=status],[role=alert]')].slice(-8).map((b) => b.innerText.replace(/\s+/g, ' ').slice(0, 90)).join(' | ')).catch(() => ''); let last = await txt(); const s = Date.now(); await act(); let q = Date.now(); while (Date.now() - s < max && Date.now() - q < 5000) { const t = await txt(); if (t !== last) { out.push((Date.now() - s) + ': ' + t); last = t; q = Date.now(); } await me.page.waitForTimeout(100); } await me.snap(n); return out.join('\n'); };
+return await trace(at(585, 2406), '18');
