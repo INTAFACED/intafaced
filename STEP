@@ -1,5 +1,5 @@
 await page.waitForTimeout(500);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(3000);
+if (!(await page.getByRole('button',{name:/^Language/}).count())) { await page.getByRole('button',{name:'Your account', exact:true}).click(); await page.waitForTimeout(3000); }
 await page.getByRole('button',{name:/^Language/}).click(); await page.waitForTimeout(3000);
 await t.snap('01-es-account');
 const rows = async (pg) => (await pg.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/(Abrir|Abierta|Copiar|Copia)\s*$/.test(x));
