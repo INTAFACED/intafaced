@@ -1,7 +1,5 @@
 const s = Date.now();
-await me.page.mouse.click(1170, 197);
+await me.page.mouse.click(1240, 543);
 await me.page.waitForTimeout(700);
-await me.page.mouse.click(1103, 349);
-await me.page.waitForTimeout(700);
-await me.snap('11');
+await me.snap('12');
 return Date.now() - s;
