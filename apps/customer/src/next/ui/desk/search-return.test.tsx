@@ -335,8 +335,7 @@ it('Shortcuts opened by its key gives the keyboard back to the button that had i
     guide = () => document.querySelector<HTMLElement>('dialog[open]');
   from.focus();
   // happy-dom draws no focus ring, and a button pressed by hand has none.
-  const matches = from.matches.bind(from);
-  from.matches = (what: string) => what === ':focus-visible' || matches(what);
+  vi.spyOn(from, 'matches').mockImplementation((what: string) => what === ':focus-visible');
   await press('/', { ctrlKey: true });
   await vi.waitFor(() => act(async () => expect(guide()).toBeTruthy()), { timeout: 8000 });
   expect(document.activeElement === from).toBe(false);
