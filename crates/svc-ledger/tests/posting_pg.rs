@@ -225,44 +225,32 @@ fn a_post_is_booked_once_and_its_intent_published_once_in_the_events_shape() {
     }
 }
 
+// Catches: "it went wrong" as the answer to an entry that is in the books, so that its sender takes it for a lost one.
 #[test]
-fn a_failed_publish_answers_a_fault_and_the_booked_post_is_sent_by_its_retry_or_the_recovery() {
+fn what_is_booked_is_answered_as_booked_while_the_bus_is_away_and_is_told_once_later() {
     let Some(db) = TestDb::new() else { return };
     let store = db.store();
     let bus = Arc::new(MemoryBus::default());
     let p = posting(&bus);
+    let untold = "SELECT count(*) FROM ledger.ledger_tx_outbox WHERE published_at IS NULL";
 
     bus.failing.store(true, Ordering::SeqCst);
-    assert_eq!(
-        post(&store, &p, &earned("down-1", "3")),
-        Err(Failure::Fault)
-    );
-    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
-    assert_eq!(
-        db.count("SELECT count(*) FROM ledger.ledger_tx_outbox WHERE published_at IS NULL"),
-        1
-    );
+    let first = post(&store, &p, &earned("down-1", "3")).unwrap();
+    assert_eq!(post(&store, &p, &earned("down-1", "3")).unwrap(), first);
+    post(&store, &p, &earned("down-2", "4")).unwrap();
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 2);
+    assert_eq!(db.count(untold), 2);
+    assert!(bus.sent.lock().unwrap().is_empty());
 
     bus.failing.store(false, Ordering::SeqCst);
-    let ack = post(&store, &p, &earned("down-1", "3")).unwrap();
-    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
-    assert_eq!(
-        db.count("SELECT count(*) FROM ledger.ledger_tx_outbox WHERE published_at IS NULL"),
-        0
-    );
+    assert_eq!(post(&store, &p, &earned("down-1", "3")).unwrap(), first);
     assert_eq!(
         bus.sent.lock().unwrap()[0].1,
-        format!("ledger.tx:{}", text(&ack, "txId"))
+        format!("ledger.tx:{}", text(&first, "txId"))
     );
-
-    bus.failing.store(true, Ordering::SeqCst);
-    assert_eq!(
-        post(&store, &p, &earned("down-2", "4")),
-        Err(Failure::Fault)
-    );
-    bus.failing.store(false, Ordering::SeqCst);
     assert_eq!(boot::recover_outbox(&store, &[&TxRelay(&p)]).unwrap(), 1);
     assert_eq!(boot::recover_outbox(&store, &[&TxRelay(&p)]).unwrap(), 0);
+    assert_eq!(db.count(untold), 0);
     assert_eq!(bus.sent.lock().unwrap().len(), 2);
 }
 
