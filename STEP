@@ -1,8 +1,8 @@
 const p = await open('phone');
 const pg = p.page;
-const bob = await kit.another('phone', 'bob');
-await bob.go('/money'); await bob.page.waitForTimeout(1000);
-await bob.page.getByRole('button', { name: 'Let others find me' }).click(); await bob.page.waitForTimeout(2500);
-const b = await bob.page.locator('body').innerText();
-const handle = (b.match(/@[a-z0-9_]{5,}/) || [])[0];
-return handle + '\n' + b.slice(b.indexOf('People'), b.indexOf('People') + 300) + JSON.stringify((await bob.page.getByRole('button').allInnerTexts()).slice(-6)) + '\n' + b.slice(-300);
+await p.go('/money'); await pg.waitForTimeout(1000);
+await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(1500);
+const input = pg.locator('input:visible[aria-label="Pay to"]');
+await input.fill('@trader_3781943fc1e0 125'); await pg.waitForTimeout(2500);
+await p.snap('08-phone-pay-typed');
+return (await pg.locator('body').innerText()).slice(0, 900) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(0,10)) + JSON.stringify(await pg.locator('input:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value])));
