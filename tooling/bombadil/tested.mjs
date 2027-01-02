@@ -345,32 +345,37 @@ export function reached(all) {
   return `Reached ${names.length - never.length} of ${names.length} situations (${by.join(', ')}). Never: ${never.join(', ') || 'none'}`;
 }
 
+/** The last looks of a rule, and those in which another one that turned red saw something wrong. */
+const looksOf = (states, rule, red) => {
+  const all = states.map((state) => of(state, 'truth')).filter(Boolean);
+  const names = red.filter((one) => one !== rule).map((one) => RULES[one]?.as);
+  const last = all.filter(MET[rule] ?? (() => true)).slice(-60);
+  const wrong = all.filter((l) => names.some((name) => l.wrongFor?.[name] > 0)).slice(0, 60);
+  return all.filter((l) => l.truth && (last.includes(l) || wrong.includes(l)));
+};
 /** What was held against each other when a rule looked, without the rest of the page: why a planted fault got past it. */
-export const beside = (states, rule) =>
-  states
-    .map((state) => of(state, 'truth'))
-    .filter((l) => l && (MET[rule] ?? (() => true))(l))
-    .slice(-60)
-    .map(({ at, path: room, positions, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
-      at: at - truth.began,
-      room,
-      everything,
-      walletDollars,
-      equity,
-      canSpend,
-      wrongFor,
-      total: truth.total,
-      wallet: truth.wallet,
-      eth: truth.prices?.ETH,
-      pnl: truth.positions.map((p) => p.pnl),
-      // What the page said of each stop, beside those at the exchange.
-      stops: [
-        positions?.map((p) => `${p?.market} ${p?.stop}`),
-        truth.orders.flatMap((o) => (o.role === 'stop_loss' ? `${o.market} ${o.left} at ${o.price}${o.waits ? ', waits' : ''}` : [])),
-      ],
-      calmFor: truth.calmFor,
-      left: truth.left,
-    }));
+export const beside = (states, rule, red = []) =>
+  looksOf(states, rule, red).map(({ at, path: room, positions, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
+    at: at - truth.began,
+    room,
+    everything,
+    walletDollars,
+    equity,
+    canSpend,
+    wrongFor,
+    total: truth.total,
+    coins: truth.coins,
+    wallet: truth.wallet,
+    eth: truth.prices?.ETH,
+    pnl: truth.positions.map((p) => p.pnl),
+    // What the page said of each stop, beside those at the exchange.
+    stops: [
+      positions?.map((p) => `${p?.market} ${p?.stop}`),
+      truth.orders.flatMap((o) => (o.role === 'stop_loss' ? `${o.market} ${o.left} at ${o.price}${o.waits ? ', waits' : ''}` : [])),
+    ],
+    calmFor: truth.calmFor,
+    left: truth.left,
+  }));
 
 export function told(states, { sent, yes, weather }) {
   const looks = states.map((state) => of(state, 'truth')).filter(Boolean);
@@ -397,6 +402,9 @@ export function told(states, { sent, yes, weather }) {
   for (const l of looks)
     for (const [what, ms] of Object.entries(l.wrongFor ?? {}))
       if (ms > 0) longest[what] = Math.max(longest[what] ?? 0, Math.round(ms / 100) / 10);
+  for (const l of looks)
+    for (const [words, ms] of Object.entries(l.waitedFor ?? {}))
+      if (ms > 5000) longest[`“${words}”`] = Math.max(longest[`“${words}”`] ?? 0, Math.round(ms / 100) / 10);
   const broken = {};
   for (const state of states)
     for (const one of state.metadata.violations) {

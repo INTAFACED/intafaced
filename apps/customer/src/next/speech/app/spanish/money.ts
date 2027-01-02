@@ -2014,6 +2014,8 @@ export default {
   Manager: 'Encargado',
   'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
     'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que tú permites.',
+  'A manager also reads every sale, closes the day and removes cashiers.':
+    'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
   'You can give back up to {amount} of this sale now. Ask the owner for more.':
     'De esta venta puedes devolver hasta {amount} por ahora. Pide el resto al dueño.',
   'Only the owner can give this back.': 'Solo el dueño puede devolver esto.',

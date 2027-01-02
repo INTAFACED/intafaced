@@ -1042,6 +1042,22 @@ test('the coins to buy give way before their heading lies on another, and the na
   expect(wide).toContain('minmax(0, 1.7fr)');
 });
 
+// Catches: "Savi $283.65" under Pay somebody, and the three tiles there behind "Month by month", at 1440 × 900 (#23698).
+test('savings keep their whole name beside Get paid and a shop, and the three never lie over the months', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  // 57 for the name, 104 for a sum of seven digits and 18 around them make 179.
+  const narrow = rules.slice(
+    rules.indexOf('@container vessel (max-width: 179px) { .money .m-pair:has(.aparts + .aparts) .savings .v-head {'),
+  );
+  expect(narrow.slice(0, 200)).toContain('flex-direction: column;');
+  // From outside 44, a wallet of one line 56, people 32, two roads of 22 and 11 over tiles of 46 make 233, and the gap under the people 11 or 22 more.
+  const low = (high: number, side: string) =>
+    rules.includes(
+      `@container places (max-height: ${high}px) { .money .f-right${side} .m-pair:has(.aparts) .aparts .v-head { height: 34px; } }`,
+    );
+  expect([low(254, '.pays'), low(243, '')]).toEqual([true, true]);
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));

@@ -3540,9 +3540,26 @@
       }
     }
   }
-  @container places (max-height: 233px) {
+  /* Without Spending the rest needs 255 where a road leads on from the people, else 244. */
+  @container places (max-height: 254px) {
+    .money .f-right.pays .m-pair:has(.aparts) .aparts .v-head {
+      height: 34px;
+    }
+  }
+  @container places (max-height: 243px) {
     .money .f-right .m-pair:has(.aparts) .aparts .v-head {
       height: 34px;
+    }
+  }
+  /* Then the roads are as short as their words allow. */
+  @container places (max-height: 242px) {
+    .money .f-right.pays :is(.outside, .wallet, .people) {
+      margin-bottom: 16px;
+    }
+  }
+  @container places (max-height: 231px) {
+    .money .f-right :is(.outside, .wallet) {
+      margin-bottom: 16px;
     }
   }
   /* Not even a line each: then they would lie over the months. */
@@ -3556,9 +3573,56 @@
       display: none;
     }
   }
-  @container places (max-height: 220px) {
+  @container places (max-height: 224px) {
+    .money .f-right.pays .m-pair .aparts {
+      display: none;
+    }
+  }
+  @container places (max-height: 219px) {
     .money .f-right .m-pair .aparts {
       display: none;
+    }
+  }
+  /* Coins and trades beside each other leave this column narrow in a wide window too (#23698). */
+  @container places (max-width: 330px) {
+    .money .m-pair:has(.aparts + .aparts),
+    .money .m-pair:has(.aparts + .aparts) .aparts {
+      gap: 6px;
+    }
+  }
+  @container places (max-width: 299px) {
+    .money .m-pair:has(.aparts + .aparts) .aparts:has(.sells + .sells) {
+      flex-basis: 112px;
+      & .vessel:first-child {
+        display: none;
+      }
+    }
+  }
+}
+/* Savings beside what somebody sells: where its name and its amount don't fit beside each other, the amount stands under the name. */
+@container vessel (max-width: 179px) {
+  .money .m-pair:has(.aparts + .aparts) .savings .v-head {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0;
+    & > button {
+      flex: none;
+      padding-block: 0;
+    }
+    & strong {
+      font-size: 14px;
+      line-height: 17px;
+      padding-inline: 6px;
+    }
+  }
+}
+/* In a line of 34 both stand in smaller letters. */
+@container places (max-height: 301px) {
+  @container vessel (max-width: 179px) {
+    .money .m-pair:has(.aparts + .aparts) .savings .v-head :is(b, strong) {
+      font-size: 12px;
+      line-height: 14px;
     }
   }
 }
