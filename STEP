@@ -1,6 +1,5 @@
-globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
-me.who = kit.freshTester();
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return me.who.email + ' ' + me.who.password + JSON.stringify(me.page.viewportSize());
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Markets', exact: true }).last().click({ timeout: 8000 }).catch(async e => { await me.page.mouse.click(150, 808); });
+await me.page.waitForTimeout(700);
+await me.snap('02');
+return Date.now() - s;
