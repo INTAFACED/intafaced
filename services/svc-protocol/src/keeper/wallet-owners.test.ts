@@ -10,7 +10,8 @@ const wallet = `0x${'aB'.repeat(20)}`;
 const owners = [randomUUID(), randomUUID()];
 const peopleOf = vi.fn(async () => owners);
 const app = Fastify();
-registerWalletOwners(app, { secret, readSecret, chainId: 84532, peopleOf });
+const isMade = vi.fn(async () => true);
+registerWalletOwners(app, { secret, readSecret, chainId: 84532, peopleOf, isMade });
 afterAll(async () => app.close());
 const ask = (key?: string, service = 'svc-get-paid', address = wallet) =>
   app.inject({
@@ -27,6 +28,16 @@ it('reads all the accounts of this wallet for Get paid with either service setti
     expect(res.json()).toEqual({ wallet: wallet.toLowerCase(), owners });
     expect(peopleOf).toHaveBeenLastCalledWith({ account: null, chainId: 84532, signer: wallet.toLowerCase() });
   }
+});
+
+it('says whether the app made this wallet only to whoever asks, so that one of before still reads the answer', async () => {
+  const more = wallet + '?made=1';
+  expect((await ask(secret, 'svc-get-paid', more)).json()).toEqual({ wallet: wallet.toLowerCase(), owners, made: true });
+  isMade.mockResolvedValueOnce(false);
+  expect((await ask(secret, 'svc-get-paid', more)).json()).toMatchObject({ made: false });
+  expect(isMade).toHaveBeenLastCalledWith(wallet.toLowerCase());
+  expect((await ask(secret)).json()).not.toHaveProperty('made');
+  expect((await ask(undefined, 'svc-get-paid', more)).statusCode).toBe(401);
 });
 
 it('keeps the list private and distinguishes a missing answer from an empty list', async () => {

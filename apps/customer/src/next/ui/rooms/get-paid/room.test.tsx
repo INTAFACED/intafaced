@@ -616,6 +616,25 @@ it('a leader whose bot was put out of the server adds it again from the same pla
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Add bot');
   close();
 });
+// Catches: a seller with real money who fills in a link or an invoice that is refused at its last press.
+it('with real money nothing asks for a product or an invoice before the seller has set their own wallet', async () => {
+  const into = { wallet: '0x42', own: false, seller: 'maya', ownOnly: true as const };
+  for (const [at, field] of [
+    ['', '.gr-sell input'],
+    ['invoice', '.gr-bill'],
+  ] as const) {
+    const { host, to, close } = draw(at, 'maya', { paidInto: into });
+    expect(host.textContent).toContain('Set your own wallet first');
+    expect(host.querySelector(field)).toBeNull();
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Choose your wallet')?.click());
+    expect(to).toHaveBeenCalledWith('into');
+    close();
+    const set = draw(at, 'maya', { paidInto: { ...into, own: true } });
+    expect(set.host.querySelector(field)).not.toBeNull();
+    set.close();
+  }
+});
+
 // Catches: a code that gives a server to whoever has the address.
 it('a leader comes back from Discord, and what it gave them is used once and leaves the address', async () => {
   history.replaceState(null, '', '/my/get-paid/discord-on%2Fce.wo-rd');

@@ -490,6 +490,8 @@ function realExchange(root) {
     if (!reader) out.push(...checkReaderUse(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
     else if (SOURCE.test(rel) && !TEST.test(rel) && rel !== `${reader.root}vitest.config.ts`)
       out.push(...checkReader(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
+    if (rel === REAL_DOLLARS) out.push(...checkRealDollars(text).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
+    out.push(...checkLoadsDollars(text, rel).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
   }
   return out;
 }
@@ -525,6 +527,80 @@ export function scan(root = ROOT) {
     }
   }
   return { findings, files, schemas: schemas.length };
+}
+
+/**
+ * The real dollars of the payment link: one file says where they are, facts alone, and two may load it. The start of svc-get-paid takes that network only
+ * where nothing but the founders' release lets a payment go, and the app lets a wallet sign for it only in a build for real money. Each name as a path, whole
+ * or put together from pieces.
+ *
+ * Two payments between the founders may go through that link: project-state decision PR #6226. The one test in `PUBLIC_LIST` is no decision but a false
+ * alarm, and the pull request shows why.
+ */
+export const REAL_DOLLARS = 'packages/get-paid-contract/src/real-dollars.ts';
+const MAY_LOAD_DOLLARS = [
+  'services/svc-get-paid/src/env.ts',
+  'apps/customer/src/next/get-paid/may-sign.ts',
+  // Offers it to those two, by its name.
+  'packages/get-paid-contract/package.json',
+  // This guard and its planted mistakes.
+  'tooling/ci/boundary-scan.mjs',
+  'tooling/ci/boundary-scan.test.mjs',
+];
+const DOLLARS = [
+  'export const REAL_DOLLARS = {',
+  'chainId: 8_453,',
+  "network: 'Base',",
+  "coin: 'USDC',",
+  "token: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',",
+  '} as const;',
+];
+export function checkRealDollars(text) {
+  const lines = withoutComments(text)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  return lines.join('\n') === DOLLARS.join('\n') ? [] : ['holds something else than where USDC on Base is'];
+}
+/** Written out again the address is as good as the file, so it stands nowhere else. */
+const MAY_NAME_DOLLARS = [
+  REAL_DOLLARS,
+  // What leaves a made wallet, behind the same lock (svc-protocol), and its test.
+  'services/svc-protocol/src/embedded-wallet/real-sends.ts',
+  'services/svc-protocol/src/embedded-wallet/real-networks.pg.test.ts',
+  // The tests of the two that may load it.
+  'services/svc-get-paid/test/env.test.ts',
+  'apps/customer/src/next/get-paid/real-dollars.test.ts',
+  'tooling/ci/boundary-scan.mjs',
+  'tooling/ci/boundary-scan.test.mjs',
+];
+/** One line of one test, which holds each public address against the page that names it. It loads nothing and sends nothing. Anything else there is caught. */
+const PUBLIC_LIST = 'packages/venue-hyperliquid/src/public-addresses.test.ts';
+const PUBLIC_LINE = "  'token on Base': '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', // usdc\n";
+/** One line of the facts of the venue's real network, where its deposits come from. The same decision, and that file has a guard of its own. */
+const VENUE_FACTS = 'packages/venue-hyperliquid/src/real-network.ts';
+const VENUE_LINE = "        token: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',\n";
+const MAY_SAY = { [PUBLIC_LIST]: PUBLIC_LINE, [VENUE_FACTS]: VENUE_LINE };
+const GUARD = ['tooling/ci/boundary-scan.mjs', 'tooling/ci/boundary-scan.test.mjs'];
+/** Without its plain imports, whose paths stand there to be read. */
+const valuesOnly = (code) => code.replace(/^\s*(?:import|export)\b[^;]*?\bfrom\s*['"][^'"]*['"];?/gm, '');
+/** Loaded by others, written out again, or handed on by one of the two that may have it. */
+export function checkLoadsDollars(text, rel) {
+  const out = [];
+  const code = joined(withoutComments(text.replace(MAY_SAY[rel] ?? '', '')));
+  const mayLoad = MAY_LOAD_DOLLARS.includes(rel) || rel === REAL_DOLLARS;
+  if (!mayLoad && /\breal-dollars\b(?!\.test)/.test(code)) out.push('loads the real dollars');
+  // A path that only the running program knows, or a whole folder by a pattern.
+  const loadsUnseen = [...code.matchAll(/\b(?:import|require|import\.meta\.glob)\s*(?:<[^>]*>)?\(\s*([^)]*)/g)].some(([, path]) =>
+    /get-paid-contract/.test(path)
+      ? /[`$*+[]/.test(path)
+      : !/^(['"`])[^'"`$*]*\1/.test(path) && /get-paid-contract['"`/]/.test(valuesOnly(code)),
+  );
+  if (loadsUnseen && !GUARD.includes(rel)) out.push('loads something of the contract by a path that nobody can read here');
+  if (!MAY_NAME_DOLLARS.includes(rel) && /833589fcd6edb6e08f4c7c32d4f71b54bda02913/i.test(code)) out.push('names the real dollars');
+  if (rel !== REAL_DOLLARS && /\.ts$/.test(rel) && /\bexport\s+(?:const|let|default|\{|\*)[^;]*?\bREAL_DOLLARS\b/.test(code) && mayLoad)
+    out.push('hands the real dollars on');
+  return out;
 }
 
 export function applyAllow(findings, allow) {

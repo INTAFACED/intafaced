@@ -52,8 +52,20 @@ export const units = (x: Dec): bigint => (dec(x) ?? 0n) / 10n ** 12n;
 export const ofUnits = (x: bigint): Dec => str(x * 10n ** 12n);
 const seconds = (ms: number): string => String(Math.floor(ms / 1000));
 
+/** Where the real dollars are. Only a build for real money has them, and only what is bought by a link hands them in (`get-paid/may-sign.ts`). */
+export interface RealDollars {
+  readonly chainId: number;
+  readonly token: string;
+}
+const isTheReal = ({ chainId, contract, real }: { chainId: number; contract: string; real?: RealDollars | null }): boolean =>
+  import.meta.env['VITE_MONEY'] === 'real' && real != null && real.chainId === chainId && same(contract, real.token);
+
 /** This kind and no other, for this contract on this network, with its fields and no more. */
-function is(kind: Kind, { domain, types, primaryType, message }: Words, at: { chainId: number; contract: string }): boolean {
+function is(
+  kind: Kind,
+  { domain, types, primaryType, message }: Words,
+  at: { chainId: number; contract: string; real?: RealDollars | null },
+): boolean {
   const { EIP712Domain: _, ...own } = types,
     fields = KINDS[kind],
     declared = own[kind] ?? [];
@@ -63,7 +75,7 @@ function is(kind: Kind, { domain, types, primaryType, message }: Words, at: { ch
     declared.length === fields.length &&
     fields.every(([name, type], i) => declared[i]?.name === name && declared[i].type === type && typeof message[name] === 'string') &&
     Object.keys(message).length === fields.length &&
-    at.chainId in TEST_NETWORKS &&
+    (at.chainId in TEST_NETWORKS || isTheReal(at)) &&
     domain.chainId === at.chainId &&
     same(domain.verifyingContract, at.contract)
   );
@@ -75,6 +87,8 @@ export interface Paid {
   readonly from: string;
   readonly chainId: number;
   readonly token: string;
+  /** Left out, this stays on test networks. */
+  readonly real?: RealDollars | null;
   /** Whose wallet the service says it is, beside the name. */
   readonly to: string;
   /** For each time: from when and until when it can be taken, as the person read it. Null: at once. */
@@ -85,7 +99,7 @@ export function wrongWith(all: readonly ToSign[], of: Paid): string | null {
   const numbers = new Set<string>();
   for (const [i, { typedData: t }] of all.entries()) {
     const m = t.message;
-    if (!is('TransferWithAuthorization', t, { chainId: of.chainId, contract: of.token }))
+    if (!is('TransferWithAuthorization', t, { chainId: of.chainId, contract: of.token, real: of.real ?? null }))
       return 'The signature request isn’t a dollar payment. Nothing was signed.';
     if (m['value'] !== String(units(of.amount))) return 'The signature request has a different amount. Nothing was signed.';
     if (!same(m['from'], of.from)) return 'This is paid from a different wallet. Open that one, then review it again.';

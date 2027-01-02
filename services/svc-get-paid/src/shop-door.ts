@@ -21,7 +21,7 @@ import type { Settings } from './env.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toAmount } from './money.js';
 import { madeBefore, notFound, positive } from './offers.js';
-import { isPaidNow, isStillPaid, paidWallet } from './paid-into.js';
+import { isPaidNow, isStillPaid, sellsInto } from './paid-into.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { cameUnits, isSold, wholes, type OfferRow, type Whole, notOnlyOpened } from './rows.js';
@@ -96,7 +96,7 @@ export async function createShop(
 ): Promise<{ shop: Shop; key: string | null }> {
   if (readsAsOurs(asked.name)) throw new Refusal('get_paid.name_ours', 'Use your shop’s own name. This one reads as ours.');
   // All of its money goes there for as long as the key stands.
-  const { into: wallet } = await paidWallet(app, who, true);
+  const { into: wallet } = await sellsInto(app, who);
   const site = siteFrom(asked.site);
   const hook = asked.hook ?? null;
   if (hook !== null && !mayBeSent(app.settings, hook))

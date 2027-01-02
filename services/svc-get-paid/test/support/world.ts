@@ -23,6 +23,7 @@ import postgres from 'postgres';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
 import { readSettings } from '../../src/env.js';
+import { browserOf } from '../../src/ids.js';
 import { TOKEN_ABI } from '../../src/network.js';
 import { build, type Running } from '../../src/server.js';
 import { newKey, signWith } from '../practice-town/people.js';
@@ -92,7 +93,7 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
-  /** Other wallets of theirs, by address in small letters, and whose each is. */
+  /** Other wallets of theirs, by address in small letters, and whose each is. The app made none of them. */
   readonly second = new Map<string, string>();
   /** Nobody says whose a wallet is. */
   unowned = false;
@@ -241,11 +242,12 @@ export class World {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (req.url === '/health') return void (this.halted === null ? res.destroy() : say(200, { ok: true, postingEnabled: !this.halted }));
-      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
+      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})(?:\?made=1)?$/.exec(req.url ?? '')?.[1];
       if (owned !== undefined) {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
+        const made = req.url?.endsWith('?made=1') ? { made: owners.length > 0 } : {};
         owners.push(...[this.second.get(owned) ?? []].flat());
-        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
+        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners, ...made }));
       }
       const [, asked, freeze] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (freeze !== undefined) {
@@ -348,6 +350,16 @@ export class World {
     await this.ok(human, call.MORNING_READ);
     return human;
   }
+  /** The same, and their links pay a wallet of their own that the app didn't make, as they have to where the money is real. */
+  async seller(handle: string): Promise<Human> {
+    const human = await this.person(handle);
+    const wallet = privateKeyToAccount(generatePrivateKey());
+    const { network } = await this.ok(human, call.MORNING_READ);
+    const at = Math.floor(Date.now() / 1000);
+    const signature = await signWith(wallet, call.paidIntoData({ wallet: wallet.address, seller: handle, at, network }));
+    await this.ok(human, call.PAID_INTO_SET, { body: { wallet: wallet.address, at, signature } });
+    return { ...human, wallet };
+  }
   async stranger(dollars = 0): Promise<Stranger> {
     const stranger = { browser: newKey(), wallet: privateKeyToAccount(generatePrivateKey()) };
     if (dollars > 0) await this.chain.mint(stranger.wallet.address, usd(dollars));
@@ -355,7 +367,23 @@ export class World {
   }
 
   /** One call as this person, straight to the service: in the front door's name, or with the key of a browser, or as nobody. */
-  async ask(who: Human | Stranger | null, record: ProcedureRecord, { params = {}, body, query = '' }: Asked = {}) {
+  async ask(who: Human | Stranger | null, record: ProcedureRecord, asked: Asked = {}): Promise<{ status: number; json: unknown }> {
+    const said = await this.askOnce(who, record, asked);
+    if (who === null || !('browser' in who) || !JSON.stringify(said.json).includes('"get_paid.prove_wallet"')) return said;
+    // As the page does it: their own wallet says that it is theirs, and the same call goes on.
+    const body = { ...(asked.body as object), proof: await this.proof(who, asked.params?.['code'] ?? '') };
+    return this.askOnce(who, record, { ...asked, body });
+  }
+  /** What a wallet signs for one link and one browser before it pays real money. */
+  async proof({ browser, wallet }: Stranger, code: string, at = Math.floor(Date.now() / 1000)) {
+    const { chainId, token } = this.app.network.at;
+    const network = { chainId, token, name: '', coin: '' };
+    return {
+      at,
+      signature: await signWith(wallet, call.proveData({ wallet: wallet.address, code, browser: browserOf(browser), at, network })),
+    };
+  }
+  async askOnce(who: Human | Stranger | null, record: ProcedureRecord, { params = {}, body, query = '' }: Asked = {}) {
     if (record.transport !== 'http') throw new Error('not an http call');
     const path = record.path.replace(/:(\w+)/g, (_, name: string) => params[name] ?? '');
     const answer = await fetch(`${this.url}${path}${query}`, {

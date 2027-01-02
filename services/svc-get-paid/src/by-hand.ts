@@ -10,7 +10,7 @@ import type { App } from './app.js';
 import { transact, type Db } from './db.js';
 import { idFrom, newCode, nonceOf } from './ids.js';
 import { toAmount } from './money.js';
-import type { Head } from './network.js';
+import type { Head, Network } from './network.js';
 import { notFound } from './offers.js';
 import { isOwnMoney, neverBuyers } from './own-money.js';
 import type { Who } from './people.js';
@@ -42,11 +42,15 @@ interface LooseRow {
   readonly from_wallet: Address;
   readonly to_wallet: Address;
   readonly units: string;
+  readonly chain_id: number | null;
 }
 
 export class ByHand {
   private lookedAt = 0;
-  constructor(private readonly app: App) {}
+  constructor(
+    private readonly app: App,
+    private readonly network: Network,
+  ) {}
 
   /** Reads on from the last block that is final, so what the network takes back is read again. Two services that do this at once write the same. */
   async look(head: Head): Promise<void> {
@@ -57,7 +61,7 @@ export class ByHand {
   }
   /** Says of each transfer whether it came from outside. What nobody can say now is asked again in the next look, and stands nowhere until then. */
   private async sort(): Promise<void> {
-    const { app } = this;
+    const app = { ...this.app, network: this.network };
     // Also what was sorted before we knew the address.
     await app.sql`UPDATE loose SET own = true WHERE own = false AND from_wallet IN ${app.sql([...neverBuyers(app.network)])}`;
     const open = await app.sql<LooseRow[]>`SELECT * FROM loose WHERE own IS NULL ORDER BY at DESC, tx, log LIMIT ${MOST_ASKED}`;
@@ -75,7 +79,8 @@ export class ByHand {
     );
   }
   private async read(head: Head): Promise<void> {
-    const { sql, network } = this.app;
+    const { network } = this;
+    const { sql } = this.app;
     const [until] = await sql<{ block: bigint }[]>`SELECT block FROM loose_until`;
     const from = until === undefined ? head.final.number : until.block + 1n;
     if (from > head.block) return;
@@ -215,9 +220,9 @@ export async function takeByHand(
         ${newCode()}, ${BY_HAND})`;
     await tx`
       INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, agreed,
-        hand_tx, hand_log, seen, seen_units, seen_at, seen_tx, seen_block, seen_block_hash)
+        hand_tx, hand_log, seen, seen_units, seen_at, seen_tx, seen_block, seen_block_hash, chain_id)
       VALUES (${pay}, 'pay', ${member}, ${offer.id}, ${who.id}, 1, ${one.from_wallet}, ${one.to_wallet}, ${one.units}, 0, ${NEVER}, ${nonceOf(pay)}, 'by hand',
-        ${as === 'paid'}, ${sent}, ${log}, 'paid', ${one.units}, ${one.at}, ${sent}, ${one.block}, ${one.block_hash})`;
+        ${as === 'paid'}, ${sent}, ${log}, 'paid', ${one.units}, ${one.at}, ${sent}, ${one.block}, ${one.block_hash}, ${one.chain_id})`;
     await stir(tx, offer.id);
     return { payment: pay };
   });

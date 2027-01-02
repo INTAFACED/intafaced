@@ -231,13 +231,18 @@ it('the seller’s wallet signs what it asks for, and nobody else’s signature 
 
 // Catches: anything to sign on a network whose dollars are real, before both founders have opened it. Their addresses are blank today.
 it('on every real network the lock refuses before there is anything to sign, and before anything is sent', async () => {
-  const [seller, buyer] = await Promise.all([w.person('real'), w.stranger(100)]);
+  const [seller, buyer] = await Promise.all([w.seller('real'), w.stranger(100)]);
   const open = w.app.gate;
   const { code } = await sale(seller);
   const before = await signs(buyer, code);
   try {
     for (const chainId of [1, 10, 137, 8_453, 42_161]) {
-      Object.assign(w.app, { gate: moneyGate(w.app, chainId, { env: { APP_ENV: 'prod' }, builtFrom: () => 'a'.repeat(40) }) });
+      Object.assign(w.app, {
+        gate: moneyGate({ ...w.app, time: () => w.app.head?.time ?? null }, chainId, {
+          env: { APP_ENV: 'prod' },
+          builtFrom: () => 'a'.repeat(40),
+        }),
+      });
       const next = await sale(seller);
       const late = await w.stranger(100);
       const asked = { params: { code: next.code }, body: { id: randomUUID(), wallet: late.wallet.address, name: '@real' } };
@@ -268,14 +273,15 @@ it('under a release the total of any 24 hours holds, also for a payment that was
   });
   const release = JSON.stringify({ text, signatures: await Promise.all(founders.map((one) => one.signMessage({ message: text }))) });
   let now = new Date('2027-01-11T12:00:00Z');
-  const gate = moneyGate(w.app, 8_453, {
+  const network = () => BigInt(now.getTime() / 1000);
+  const gate = moneyGate({ ...w.app, time: network }, 8_453, {
     env: { APP_ENV: 'prod', REAL_MONEY_RELEASE_FILE: '/release.json', REAL_MONEY_FOUNDERS: founders.map((one) => one.address).join() },
     builtFrom: () => 'a'.repeat(40),
     readRelease: () => release,
     clock: () => now,
   });
   const take = (id: string, dollars: bigint) =>
-    gate.take({ id, seller, units: dollars * 1_000_000n }).then(
+    gate.take({ id, seller, units: dollars * 1_000_000n, before: network(), chainId: 8_453 }).then(
       () => 'goes',
       () => 'refused',
     );

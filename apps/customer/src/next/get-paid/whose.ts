@@ -2,7 +2,7 @@
  * Whether the money goes to the seller. Our own server says which address that is, so this asks three others: the link, in which the seller's app wrote
  * their address behind the #, where no server sees it; the seller's wallet, which signed address, amount and title; and, for larger sums, the seller.
  */
-import { offerData, type Page } from '@intafaced/get-paid-contract';
+import { offerData, TEST_NETWORKS, type Page } from '@intafaced/get-paid-contract';
 import { cmp } from '../base/dec';
 
 export { rememberLink, scannedWith } from './came-with.ts';
@@ -27,6 +27,12 @@ export function linkSays(hash: string): string | null | undefined {
 }
 /** The link that a seller gives out. The address behind the # is the wallet that is open in their app, never what our server says. */
 export const linkWith = (wallet: string): string => `#to=${wallet.toLowerCase()}`;
+/**
+ * With real money a link that has lost the seller's address is no link. Then only our own server says whom it pays, a signature that it hands out proves no
+ * more than that, and somebody who has the server can make an address that ends in the same six characters.
+ */
+export const hasLost = ({ network }: Pick<Page, 'network'>, hash: string): boolean =>
+  !(network.chainId in TEST_NETWORKS) && linkSays(hash) === undefined;
 export async function isSwapped(page: Page, hash: string): Promise<boolean> {
   const said = linkSays(hash),
     wallet = page.leader.wallet.toLowerCase();

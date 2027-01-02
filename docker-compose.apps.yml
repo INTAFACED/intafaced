@@ -1081,9 +1081,13 @@ services:
       IDENTITY_URL: http://svc-identity:4002
       LEDGER_URL: http://svc-ledger:4001
       PROTOCOL_URL: http://svc-protocol:4012
-    # keys.json, which pays the network's fees and opens the doorman's chats, in .env.d/svc-get-paid/.
+      # The two founders' public addresses, the owner's. Blank keeps the lock on real money shut.
+      REAL_MONEY_FOUNDERS: ${REAL_MONEY_FOUNDERS:-}
+      REAL_MONEY_RELEASE_FILE: /run/real-money/release.json
+    # keys.json, which pays the network's fees and opens the doorman's chats, in .env.d/svc-get-paid/. The release that both founders signed.
     volumes:
       - ${SETTINGS_DIR:-./.env.d}/svc-get-paid:/run/get-paid:ro
+      - '${REAL_MONEY_DIR:-./.real-money}:/run/real-money:ro'
     expose: ['4064']
     healthcheck: *healthcheck
     depends_on:

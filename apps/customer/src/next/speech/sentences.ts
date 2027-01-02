@@ -277,6 +277,8 @@ export const SENTENCES = {
     'Don’t pay here': 'No pagues acá',
     'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.':
       'Esta página muestra otra dirección que la que dio quien vende. No se cobró nada. Pedile un enlace nuevo, en persona o por teléfono.',
+    'This link has lost the seller’s address. Nothing was charged. Ask the seller for the whole link.':
+      'A este enlace le falta la dirección de quien vende. No se cobró nada. Pedile el enlace completo.',
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
@@ -482,6 +484,7 @@ export const SENTENCES = {
     'Sending the refund': 'Enviando el reembolso',
     'Approve in your wallet': 'Aprobá en tu billetera',
     'Approve in {wallet}': 'Aprobá en {wallet}',
+    'Confirm your wallet in {wallet}': 'Confirmá tu billetera en {wallet}',
     'Approve in {wallet}, {n} of {all}': 'Aprobá en {wallet}, {n} de {all}',
     'Finding your purchase': 'Buscando tu compra',
     'Creating a new link': 'Creando un enlace nuevo',
@@ -1200,6 +1203,10 @@ export const REFUSED = {
   'get_paid.chat_unset': ['This chat can’t be used here yet.', 'Este chat todavía no se puede usar acá.'],
   'get_paid.frozen': ['Your account is frozen, so nothing was sent.', 'Tu cuenta está congelada, así que no se envió nada.'],
   'get_paid.have_it': ['You have this already.', 'Esto ya lo tenés.'],
+  'get_paid.prove_wallet': [
+    'Your wallet confirms first that it’s yours. That moves no money.',
+    'Primero tu billetera confirma que es tuya. Eso no mueve dinero.',
+  ],
   'get_paid.held_back': [
     'Not paid: your account was frozen when this was due. Look at it again to pay it now.',
     'No pagado: tu cuenta estaba congelada cuando vencía. Miralo de nuevo para pagarlo ahora.',
@@ -1237,6 +1244,18 @@ export const REFUSED = {
   'get_paid.no_fee': [
     'Your wallet has no ETH for the network fee. Add a little and try again. Nothing was sent.',
     'Tu billetera no tiene ETH para la comisión de la red. Cargá un poco y probá de nuevo. No se envió nada.',
+  ],
+  'get_paid.own_wallet_first': [
+    'Set your own wallet first, under Get paid, Paid into. The wallet that the app made for you can’t send a refund with real money yet.',
+    'Primero elegí una billetera tuya, en Cobrar, Dónde cobras. La que te hizo la app todavía no puede devolver dinero real.',
+  ],
+  'get_paid.refund_by_hand': [
+    'This money is in the wallet that the app made for you, and a refund can’t leave that one with real money yet. Nothing was sent, and trying again won’t help. To give it back, send it yourself from any wallet of yours, to the address on the receipt.',
+    'Este dinero está en la billetera que te hizo la app, y de ahí todavía no puede salir un reembolso con dinero real. No se envió nada, y probar de nuevo no cambia nada. Para devolverlo, envialo vos desde cualquier billetera tuya a la dirección del recibo.',
+  ],
+  'get_paid.made_wallet': [
+    'The wallet that INTAFACED made for you can’t pay a link with real money yet. Open this link where you have a wallet of your own, such as MetaMask, and pay from that one. Nothing was sent.',
+    'La billetera que te hizo INTAFACED todavía no puede pagar un enlace con dinero real. Abrí este enlace donde tengas una billetera tuya, como MetaMask, y pagá desde esa. No se envió nada.',
   ],
   'get_paid.no_wallet': ['Make your wallet first.', 'Primero creá tu billetera.'],
   'get_paid.not_enough': [

@@ -192,6 +192,23 @@ test('links with real dollars start without svc-money, which refuses them, and s
   assert.throws(() => made(owner), /svc-money takes no real dollars/);
 });
 
+// Catches: the founders filled in where the file asks for them, and a payment link whose lock knows no founder, so that it never opens.
+test('the founders named once are the founders of the payment links too', () => {
+  const owner = silent({ GET_PAID: 'on' });
+  owner.own['svc-get-paid'] = {
+    GET_PAID_CHAIN_ID: '8453',
+    GET_PAID_RPC_URL: 'https://node',
+    GET_PAID_TOKEN: '0xd0',
+    GET_PAID_TRADING_PAYS_FROM: 'none',
+  };
+  assert.equal(made(owner).env.REAL_MONEY_FOUNDERS, undefined, 'nobody named, and the lock stays shut');
+  owner.own['svc-trade'] = { REAL_MONEY_FOUNDERS: '0xa1,0xb2' };
+  const { env, own } = made(owner);
+  assert.equal(env.REAL_MONEY_FOUNDERS, '0xa1,0xb2');
+  assert.equal(own['svc-trade'].REAL_MONEY_FOUNDERS, '0xa1,0xb2');
+  assert.match(services['svc-get-paid'].environment.REAL_MONEY_FOUNDERS, /\$\{REAL_MONEY_FOUNDERS:-\}/);
+});
+
 test("the owner's word wins over what we would take, and a room is told to those who ask it", () => {
   const owner = silent({ ROOMS: 'personal-pay, partner-desk', PUSH: 'on' });
   owner.own['svc-identity'] = { IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '300' };

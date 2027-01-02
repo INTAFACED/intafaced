@@ -626,6 +626,12 @@ export default {
   'Pays your old wallet. Create a new link': 'Paga a tu billetera anterior. Crea un enlace nuevo',
   'Paid into': 'Dónde cobras',
   'Choose a wallet': 'Elige una billetera',
+  'Choose your wallet': 'Elige tu billetera',
+  'Set your own wallet first': 'Primero elige una billetera tuya',
+  'Your links pay into a wallet of yours, such as MetaMask. The wallet that the app made for you can’t send a refund with real money yet.':
+    'Tus enlaces cobran en una billetera tuya, como MetaMask. La que te hizo la app todavía no puede enviar un reembolso con dinero real.',
+  'Open a wallet of your own, such as MetaMask. The one that the app made for you can’t send a refund with real money yet, so no link pays into it.':
+    'Abre una billetera tuya, como MetaMask. La que te hizo la app todavía no puede enviar un reembolso con dinero real, así que ningún enlace cobra en ella.',
   'Your own wallet': 'Tu propia billetera',
   'Your own wallet, {wallet}': 'Tu propia billetera, {wallet}',
   'Your INTAFACED wallet': 'Tu billetera de INTAFACED',

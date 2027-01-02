@@ -69,7 +69,8 @@ describe('the lock on real money', () => {
       });
     expect(text).toBe(
       `INTAFACED: this build may move real money\nCommit: ${COMMIT}\nNetwork: mainnet\nAllows: trade\nAccounts: ${ACCOUNT}\n` +
-        'Largest single amount: 50 USD\nLargest total in 24 hours: 120 USD\nEnds: 2027-01-11T12:00:00Z',
+        'Largest single amount: 50 USD\nLargest total in 24 hours: 120 USD\n' +
+        'The total for trading counts every order that opens or grows a trade. Closing one is never held back.\nEnds: 2027-01-11T12:00:00Z',
     );
   });
 
@@ -119,6 +120,8 @@ describe('the lock on real money', () => {
       ['Allows: trade', 'Allows: '],
       ['12:00:00Z', '12:00:00+08:00'],
       ['Ends: ', 'Ends:  '],
+      ['Closing one is never held back.', 'Closing one is held back.'],
+      ['The total for trading counts every order that opens or grows a trade. Closing one is never held back.\n', ''],
       ['Network', 'network'],
       [ACCOUNT, `${ACCOUNT}, ${ACCOUNT}`],
     ] as const)

@@ -1,6 +1,6 @@
 /** The page behind a link. Whoever opens it sees who is paid, how much and when, pays from a wallet of their own, and gets into the group. No account. */
 import type { Arrived, Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
-import { FIRST_MINUTES, OPEN_ARRIVE } from '@intafaced/get-paid-contract';
+import { FIRST_MINUTES, OPEN_ARRIVE, TEST_NETWORKS } from '@intafaced/get-paid-contract';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { NO_YES, takeBack, toRoom } from '../get-paid/back';
 import { ChatWindow } from '../get-paid/chat';
@@ -38,7 +38,7 @@ import { Six } from '../ui/rooms/pays-to';
 import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
-import { asksSix, isLarge, lastSix } from '../get-paid/whose';
+import { asksSix, hasLost, isLarge, lastSix } from '../get-paid/whose';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -166,7 +166,7 @@ function ByLink(): JSX.Element {
                   </>
                 )}
               </Pane>
-              {(page.shut !== null && bought === null) || p.now.swapped ? null : (
+              {(page.shut !== null && bought === null) || p.now.swapped || (!member && hasLost(page, location.hash)) ? null : (
                 <Steps
                   page={page}
                   bought={member ? bought : null}
@@ -306,6 +306,13 @@ function Buy({
   // What became of the payment they approved here before.
   const before =
     was !== null && was.state === 'over' && was.address === null && !member ? <p role="status">{standing(was, speech)}</p> : null;
+  if (page.shut === null && hasLost(page, location.hash))
+    return (
+      <>
+        <h2>{say('Don’t pay here')}</h2>
+        <p role="alert">{say('This link has lost the seller’s address. Nothing was charged. Ask the seller for the whole link.')}</p>
+      </>
+    );
   if (page.shut !== null) {
     const [title, why] = shutSays({ ...page, shut: page.shut }, speech);
     return (
@@ -379,9 +386,12 @@ function Buy({
               Pay from an exchange
             </button>
           ) : null}
-          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
-            {say('Pay with your INTAFACED account')}
-          </button>
+          {/* With real money an account pays by no link yet, so nobody is sent there for nothing. */}
+          {!(page.network.chainId in TEST_NETWORKS) ? null : (
+            <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
+              {say('Pay with your INTAFACED account')}
+            </button>
+          )}
         </div>
         {wallets.length === 0 ? (
           <p className="note">

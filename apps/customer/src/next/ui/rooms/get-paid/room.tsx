@@ -19,7 +19,7 @@ import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
-import { IntoNeeds, PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
+import { IntoNeeds, needsOwn, OwnFirst, PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
 import { WebPage } from './web.tsx';
@@ -69,6 +69,14 @@ function Yours({ at }: { at: string }): JSX.Element {
     );
   if (kind === 'trading' && morning.trading) return <TradingPage trading={morning.trading} />;
   if (kind === 'into' && morning.paidInto) return <PaidIntoPage into={morning.paidInto} morning={morning} />;
+  if (kind === 'invoice' && needsOwn(morning.paidInto))
+    return (
+      <div className="gr one">
+        <Box className="gr-main">
+          <OwnFirst />
+        </Box>
+      </div>
+    );
   if (kind === 'web') return <WebPage />;
   if (kind === 'invoice') return <InvoicePage />;
   if (kind === 'transfers') return <Transfers hands={morning.hands ?? []} />;
@@ -184,7 +192,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
               <Link url={engine.urlOf(shown)} />
             </div>
           ) : null}
-          <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />
+          {needsOwn(paidInto) ? <OwnFirst /> : <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />}
           {sells ? (
             <div className="gr-ways">
               {way.transfers}

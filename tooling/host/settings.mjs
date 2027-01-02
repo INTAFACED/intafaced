@@ -260,7 +260,7 @@ export function makeSettings({ as, owner, compose }) {
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) throw new Error('SITE is a name alone, such as app.example.com');
   // No message leaves the real-money application for anybody's phone unless the owner says so. The copy rings the founders for it then.
   const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
-  // Payment links stand still too until the owner switches them on and says on which network. The service itself refuses every real one.
+  // Payment links stand still too until the owner switches them on and says on which network. On Base they hand out nothing without the release that both founders signed.
   const getPaid = GET_PAID === 'on';
   const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN', 'GET_PAID_TRADING_PAYS_FROM'].filter(
     (name) => !owner.own['svc-get-paid']?.[name],
@@ -319,6 +319,8 @@ export function makeSettings({ as, owner, compose }) {
         }
       : {}),
     ...(getPaid ? { GET_PAID_URL: 'http://svc-get-paid:4064' } : {}),
+    // The owner's file asks once who the founders are, for svc-trade. The lock of the payment links hears it from compose.
+    ...(owner.own['svc-trade']?.REAL_MONEY_FOUNDERS ? { REAL_MONEY_FOUNDERS: owner.own['svc-trade'].REAL_MONEY_FOUNDERS } : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,

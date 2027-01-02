@@ -67,6 +67,8 @@ export default {
     'services/svc-get-paid/test/selling.test.ts',
     'services/svc-get-paid/test/own-money.test.ts',
     'services/svc-get-paid/test/paid-into.test.ts',
+    'services/svc-get-paid/test/real-money.test.ts',
+    'apps/customer/src/next/get-paid/real-dollars.test.ts',
     'services/svc-get-paid/test/opened-not-paid.test.ts',
     'apps/customer/src/next/ui/rooms/get-paid/paid-into.test.tsx',
     'services/svc-notify/src/money-notice.test.ts',

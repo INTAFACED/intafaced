@@ -13,6 +13,7 @@ import { notShut, SHUT, whole } from './buys.js';
 import { notStopped, type Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { keepUp, seenNow } from './purse.js';
+import { paysOf } from './real-money.js';
 import { FEE_GAS } from './network.js';
 import { isOnlyOnce, isSold, isToSend, termsOf, wholes, type PaymentRow, notOnlyOpened } from './rows.js';
 import { purchaseOf } from './views.js';
@@ -56,8 +57,7 @@ export async function lastLook(
     throw unseen();
   });
   if (!passes) throw new Refusal('get_paid.wallet_cannot', says.cannot);
-  // The founders name the sellers, also for what goes back.
-  await gate.take({ id: pay.id, seller: pay.kind === 'back' ? terms.from : terms.to, units: terms.units });
+  await gate.take(paysOf(pay));
   // From here on it can arrive. One that was given up in this very moment, or whose seller has just changed wallets or paused, is never handed out.
   const [out] = await sql`
     UPDATE payments SET sent_at = now(), was_sent = true WHERE id = ${pay.id} AND outcome IS NULL AND dead_at IS NULL AND signature IS NOT NULL

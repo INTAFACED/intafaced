@@ -53,11 +53,19 @@ export interface Own {
   readonly next?: string | undefined;
   /** Its owner has the private link, or didn't want it. They are asked once. */
   readonly kept?: boolean | undefined;
+  /** What their wallet signed for it here. What that wallet then sends has to carry this very one. */
+  readonly signature?: string | undefined;
 }
-const ownOf = ({ id, key, next, kept: has }: Partial<Record<keyof Own, unknown>>): Own | null => {
+const ownOf = ({ id, key, next, kept: has, signature }: Partial<Record<keyof Own, unknown>>): Own | null => {
   const [one, opens, then] = [get.idSchema.safeParse(id), get.buyerKeySchema.safeParse(key), get.buyerKeySchema.safeParse(next)];
   return one.success && opens.success
-    ? { id: one.data, key: opens.data, ...(then.success ? { next: then.data } : {}), ...(has === true ? { kept: true } : {}) }
+    ? {
+        id: one.data,
+        key: opens.data,
+        ...(then.success ? { next: then.data } : {}),
+        ...(has === true ? { kept: true } : {}),
+        ...(typeof signature === 'string' ? { signature } : {}),
+      }
     : null;
 };
 /** What this browser bought by this link, or was given the private link of. */

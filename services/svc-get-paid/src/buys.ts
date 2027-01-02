@@ -1,6 +1,6 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
-import { FIND_LASTS_SECONDS, findData, MOST_MONTHS } from '@intafaced/get-paid-contract';
+import { FIND_LASTS_SECONDS, findData, MOST_MONTHS, proveData } from '@intafaced/get-paid-contract';
 import { MOST_AT_ONCE } from '@intafaced/money-contract';
 import type { Address, Hex } from 'viem';
 import { nowOf, type App } from './app.js';
@@ -13,9 +13,10 @@ import { addressWaits, DAY, HOUR, isForLater, monthsFrom, READY } from './months
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { isPaused } from './paid-into.js';
-import { inTheirAccount, notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
+import { inTheirAccount, madeWallet, notFrozen, ownersOf, paysItself, walletOf, type Buyer, type Who } from './people.js';
 import { heldBack, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
+import { atMost, paysOf } from './real-money.js';
 import {
   caseOf,
   canStopHere,
@@ -71,17 +72,29 @@ export async function whole({ sql }: App, buyer: Buyer, id: string): Promise<Who
 }
 const answer = async (app: App, buyer: Buyer, id: string): Promise<Purchase> => purchaseOf(app, await whole(app, buyer, id));
 
+/** The wallet has just signed this for this link and this browser, so whoever asks here has it. */
+async function saysSo(
+  app: App,
+  buyer: Buyer,
+  { data, code, wallet, at, signature }: { data: typeof findData; code: string; wallet: Address } & Proof,
+): Promise<void> {
+  if (Math.abs(Date.now() / 1000 - at) > FIND_LASTS_SECONDS)
+    throw over('This took too long, or the clock of this device is off. Try again.');
+  const { chainId, token } = app.network.at;
+  const asked = data({ wallet, code, at, browser: buyer.of.replace(/^key:/, ''), network: { chainId, token, name: '', coin: '' } });
+  if (!(await signedBy(wallet, asked, hexOf(signature)))) throw wrongSignature();
+}
+interface Proof {
+  readonly at: number;
+  readonly signature: string;
+}
 /** Whoever has the wallet has what it bought: it moves to the browser that asked. Only the owner of the wallet learns whether there is anything. */
 export async function find(
   app: App,
   buyer: Buyer,
-  { code, wallet, at, signature }: { code: string; wallet: Address; at: number; signature: string },
+  { code, wallet, at, signature }: { code: string; wallet: Address } & Proof,
 ): Promise<Purchase> {
-  if (Math.abs(Date.now() / 1000 - at) > FIND_LASTS_SECONDS)
-    throw over('This took too long, or the clock of this device is off. Try again.');
-  const { chainId, token } = app.network.at;
-  const asked = findData({ wallet, code, at, browser: buyer.of.replace(/^key:/, ''), network: { chainId, token, name: '', coin: '' } });
-  if (!(await signedBy(wallet, asked, hexOf(signature)))) throw wrongSignature();
+  await saysSo(app, buyer, { data: findData, code, wallet, at, signature });
   const [theirs] = await app.sql<{ given: string }[]>`
     UPDATE members SET buyer = ${buyer.of}, proven_at = now() WHERE id = (
       SELECT m.id FROM members m JOIN offers o ON o.id = m.offer_id
@@ -174,8 +187,11 @@ interface Asked {
   readonly invite?: string | undefined;
   /** The money comes from an exchange, to a wallet that their page made for this. */
   readonly later?: boolean | undefined;
+  readonly proof?: Proof | undefined;
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
+  // Whoever is signed in pays from the wallet that the app made.
+  if (app.gate.isReal) throw madeWallet();
   const me = await walletOf(app, who);
   return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? NOBODY : `@${me.handle}` });
 }
@@ -187,6 +203,20 @@ async function isTheirs(tx: Db, buyer: Buyer, wallet: Address): Promise<boolean>
   if (buyer.userId !== null) return true;
   const [proven] = await tx`SELECT 1 FROM members WHERE buyer = ${buyer.of} AND wallet = ${wallet} AND proven_at IS NOT NULL LIMIT 1`;
   return proven !== undefined;
+}
+/**
+ * What is handed out to sign takes up the founders' day where the money is real, and naming a wallet that isn't theirs would cost a stranger nothing. So
+ * there it signs first that it is theirs, which moves nothing. True: it has just done so.
+ */
+async function proves(
+  app: App,
+  buyer: Buyer,
+  { code, wallet, proof }: Pick<Asked, 'proof'> & { code: string; wallet: Address },
+): Promise<boolean> {
+  if (!app.gate.isReal || (await isTheirs(app.sql, buyer, wallet))) return false;
+  if (!proof) throw new Refusal('get_paid.prove_wallet', 'Your wallet confirms first that it’s yours. That moves no money.');
+  await saysSo(app, buyer, { data: proveData, code, wallet, ...proof });
+  return true;
 }
 /** Makes the purchase and says what to sign. Nobody has paid anything yet, and nobody is told of it. */
 export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purchase: Purchase; toSign: ToSign[] }> {
@@ -200,6 +230,10 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
   if (!(await known(app.sql))) {
     await keepUp(app);
     const { time } = seenNow(app);
+    const ends = await app.gate.ends();
+    const hasProven = await proves(app, buyer, { ...asked, wallet });
+    // Before any words are handed out: those would take up the founders' day for a payment that is refused once it is signed.
+    if (app.gate.isReal) await paysItself(app, wallet);
     await withMoney(app, wallet, async (tx, enough) => {
       if (await known(tx)) return;
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
@@ -219,7 +253,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
         SELECT count(*)::int AS n FROM members m WHERE m.buyer = ${buyer.of} AND m.created_at > now() - interval '1 hour'
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.signature IS NOT NULL)`;
       if (n >= MOST_UNSIGNED) throw new Refusal('get_paid.too_many', 'You opened this very often. Try again in an hour.');
-      const theirs = await isTheirs(tx, buyer, wallet);
+      const theirs = hasProven || (await isTheirs(tx, buyer, wallet));
       if (theirs) await notTwice(app, tx, { offer, wallet });
       // Whoever was brought had their free days with their leader before, so they begin on the day they have paid until, or now if that is over.
       const isFree =
@@ -230,6 +264,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       // Free days need no money, so then it is like any other wallet: the address needs it by the day of the first payment.
       const waits = later && !isFree;
       const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash, waits });
+      if (hasProven) await tx`UPDATE members SET proven_at = now() WHERE id = ${member.id}`;
       // Free days run from the yes. What is made ready here can be signed for some minutes (`isTooLate`), so nobody has less than all of them.
       const starts = member.free_until > time ? member.free_until : isFree ? time + BigInt(offer.free_days) * DAY + READY : time;
       // Whoever is charged on a later day needs the money on that day.
@@ -239,7 +274,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       } else {
         const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
         const { waits: long, more } = addressWaits(null);
-        const until = time + (waits ? long + more : ownSend ? THEIR_TIME : HOUR);
+        const until = atMost(time + (waits ? long + more : ownSend ? THEIR_TIME : HOUR), ends);
         await insert(tx, [
           {
             ...common(offer, { id: member.id, wallet }, 1),
@@ -344,7 +379,8 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
   }
   const rows = member(now) && !isTooLate(now, nowOf(app) ?? 0n) ? toSignOf(now) : [];
   if (rows.length > 0) await notShut(app.sql, now);
-  for (const p of rows) await app.gate.check({ id: p.id, seller: now.offer.to_wallet, units: BigInt(p.units) });
+  if (rows.length > 0 && now.member.wallet !== null) await proves(app, buyer, { code: now.offer.code, wallet: now.member.wallet });
+  for (const p of rows) await app.gate.take(paysOf(p));
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
@@ -413,7 +449,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
         (p.signature.toLowerCase() === s.signature.toLowerCase() || !rows.some((r) => r.id === s.id)),
     );
   if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
-  for (const p of rows) await app.gate.check({ id: p.id, seller: before.offer.to_wallet, units: BigInt(p.units) });
+  for (const p of rows) await app.gate.take(paysOf(p));
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');
@@ -431,10 +467,11 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   if (buyer.userId === null)
     await app.sql`UPDATE members SET proven_at = now() WHERE id = ${before.member.id} AND buyer = ${buyer.of} AND wallet = ${wallet}`;
   // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
-  const owners = buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
+  const isReal = app.gate.isReal;
+  const owners = isReal ? await paysItself(app, wallet) : buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
   await notFrozen(app, owners);
   // What leaves the wallet of an account stands in that account, where its owner sees it and can stop it. So it is paid from there and nowhere else.
-  if (buyer.userId === null && owners.length > 0) {
+  if (!isReal && buyer.userId === null && owners.length > 0) {
     await inTheirAccount(app, wallet, owners);
     if (before.member.by_address) throw new Refusal('get_paid.no_exchange', 'This is the wallet of your account. Pay from it there.');
     throw new Refusal(

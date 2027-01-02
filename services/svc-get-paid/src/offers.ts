@@ -7,7 +7,7 @@ import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { BY_HAND, looseFor } from './by-hand.js';
-import { isStillPaid, paidWallet } from './paid-into.js';
+import { isStillPaid, sellsInto } from './paid-into.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow, notOnlyOpened } from './rows.js';
@@ -65,7 +65,7 @@ interface OfferInput {
 }
 export async function createOffer(app: App, who: Who, input: OfferInput): Promise<Offer> {
   // This is where the money goes for as long as the link stands, so nothing that was true a moment ago will do.
-  const { into } = await paidWallet(app, who, true);
+  const { into } = await sellsInto(app, who);
   const units = positive(input.amount);
   const { id, ...rest } = input;
   const hash = hashOf(['offer', rest]);

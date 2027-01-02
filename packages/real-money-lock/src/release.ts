@@ -24,6 +24,14 @@ const TITLE = 'INTAFACED: this build may move real money';
 const COMMIT = /^[0-9a-f]{40}$/;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
 
+/** What the total for a day holds and what it can't, in the words that both founders sign. */
+const COVERS: Record<RealMoneyPurpose, string> = {
+  trade: 'The total for trading counts every order that opens or grows a trade. Closing one is never held back.',
+  send:
+    'The total for sending counts every payment and refund that this app gives out, and every transfer that a seller says was for a sale. ' +
+    'What somebody sends without this app it can neither stop nor count before that.',
+};
+
 const second = (at: Date): string => at.toISOString().replace('.000Z', 'Z');
 
 /** The one way to write a release. Whoever signs, signs these bytes. */
@@ -36,6 +44,7 @@ export function releaseText(release: RealMoneyRelease): string {
     `Accounts: ${release.accounts.join(', ')}`,
     `Largest single amount: ${formatAmount(release.largest)} USD`,
     `Largest total in 24 hours: ${formatAmount(release.largestPerDay)} USD`,
+    ...release.allows.map((purpose) => COVERS[purpose]),
     `Ends: ${second(release.endsAt)}`,
   ].join('\n');
 }
@@ -57,9 +66,11 @@ function positiveUsd(text: string, what: string): Amount {
 
 /** Reads a release, and takes only the text that `releaseText` writes: one space more, and it is refused. */
 export function parseRelease(text: string): RealMoneyRelease {
-  const [title, ...lines] = text.split('\n');
+  const [title, ...all] = text.split('\n');
   if (title !== TITLE) throw unreadable('it does not begin as a release does');
   const names = ['Commit', 'Network', 'Allows', 'Accounts', 'Largest single amount', 'Largest total in 24 hours', 'Ends'];
+  // What the total covers says itself: the whole text is held to the one way of writing it, below.
+  const lines = all.filter((line) => !Object.values(COVERS).includes(line));
   if (lines.length !== names.length) throw unreadable(`it has ${lines.length} lines after the first, not ${names.length}`);
   const values = names.map((name, i) => {
     const line = lines[i] ?? '';

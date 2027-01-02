@@ -121,3 +121,6 @@ apps/customer/public/developers/
 
 # Rust build output (cargo), one per worktree.
 /target/
+
+# The signed release that two founders keep on the server (packages/real-money-lock). It names accounts and limits.
+/.real-money/

@@ -5,6 +5,7 @@ import { generatePrivateKey } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
+import { COMMIT, ENV, one, other, releaseFor, signedBy, stranger } from './support/founders.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
 /**
@@ -31,8 +32,8 @@ async function sends(world: World, account: PrivateKeyAccount, send: call.ToSend
   await own.sendTransaction({ to: send.to as `0x${string}`, data: send.data as `0x${string}`, ...(gas === undefined ? {} : { gas }) });
 }
 /** $20 that came a moment ago, and that the network could still take back. */
-async function received(name: string, world = w) {
-  const [seller, buyer] = await Promise.all([world.person(name), world.stranger(500)]);
+async function received(name: string, world = w, own = false) {
+  const [seller, buyer] = await Promise.all([own ? world.seller(name) : world.person(name), world.stranger(500)]);
   const { code } = await world.offer(seller, { kind: 'sale', title: 'Two coffees', amount: '20' });
   const id = await world.buy(buyer, code);
   await sends(world, buyer.wallet, (await world.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
@@ -123,22 +124,50 @@ it('without the dollars it waits and says so, and goes once they are there', asy
   expect(await wentBack(sold)).toEqual([usd(20)]);
 });
 
-// Catches: our sender taking real dollars back before both founders have opened it.
-it('with real money nothing is given out to sign, and nothing that was signed leaves, before the lock opens', async () => {
-  const sold = await received('mason');
+// Catches: our sender taking real dollars back before both founders have opened it, or counting one refund twice.
+it('with real money nothing is given out to sign, and our sender asks the founders right before it sends', async () => {
+  const sold = await received('mason', w, true);
   const { seller, pay, came, final } = sold;
-  await signs(sold, '5', '20');
+  const id = await signs(sold, '5', '20');
   const { gate } = w.app;
-  Object.assign(w.app, { gate: moneyGate(w.app, 8_453, { env: { APP_ENV: 'prod' }, builtFrom: () => 'a'.repeat(40) }) });
+  const why: string[] = [];
+  const log = { warn: ({ reason }: { reason?: string }) => void why.push(reason ?? ''), error: () => undefined };
+  const time = () => w.app.head?.time ?? null;
+  const clock = () => new Date(Number(time() ?? 0n) * 1000);
+  const opens = (file: string | null) =>
+    Object.assign(w.app, {
+      gate: moneyGate({ sql: w.app.sql, log: log as never, time }, 8_453, {
+        env: ENV,
+        builtFrom: () => COMMIT,
+        readRelease: () => file,
+        clock,
+      }),
+    });
+  const release = releaseFor(seller);
   try {
+    opens(null);
+    await w.app.sql`UPDATE payments SET chain_id = 8453 WHERE owner = ${seller.id}`;
     expect(await w.no(seller, call.BACKS_CREATE, asks(pay.id, '5', '15'))).toBe('403 get_paid.real_money_shut');
     await final();
-    await w.rounds(6);
-    expect(await wentBack(sold)).toEqual([]);
-    expect(await came()).toMatchObject({ backComing: '0', waiting: [{ amount: '5' }] });
+    for (const [reason, file] of [
+      ['release_missing', null],
+      ['signature_missing', await signedBy(release, one)],
+      ['signature_not_a_founders', await signedBy(release, one, stranger)],
+    ] as const) {
+      opens(file);
+      await until('our sender to ask', () => why, { good: (all) => all.at(-1) === reason });
+      await w.rounds(6);
+      expect(await wentBack(sold)).toEqual([]);
+      expect(await came()).toMatchObject({ backComing: '0', waiting: [{ amount: '5' }] });
+    }
+    opens(await signedBy(release, one, other));
+    await until('the refund', came, { good: (one) => one?.back === '5' });
+    await w.finish();
+    expect(await wentBack(sold)).toEqual([usd(5)]);
+    const counted = await w.app
+      .sql`SELECT 1 FROM real_money_taken WHERE key = (SELECT '8453:' || id FROM payments WHERE given::text = ${id})`;
+    expect(counted).toHaveLength(1);
   } finally {
     Object.assign(w.app, { gate });
   }
-  await until('the refund', came, { good: (one) => one?.back === '5' });
-  expect(await wentBack(sold)).toEqual([usd(5)]);
 });
