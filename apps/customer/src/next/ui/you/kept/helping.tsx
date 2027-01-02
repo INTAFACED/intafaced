@@ -190,11 +190,11 @@ function Agree({ of: { who, account, heir }, one, phone }: { of: Helped; one: Wa
             : 'That isn’t their everyday wallet. Ask whose it is.'}
         </p>
       ) : null}
-      <p className="y-say">
-        {one.agreed ? `${one.agreed.name ?? short(one.agreed.address)} agreed to it. ` : ''}
-        {account.now >= one.from ? 'They can confirm it now.' : `They can confirm it from ${at(one.from)}.`}
-        {sooner === null ? '' : heir ? ' You are also the heir, so only another friend can agree.' : ` If you agree, from ${at(sooner)}.`}
-      </p>
+      {one.agreed ? <p className="y-say">{one.agreed.name ?? short(one.agreed.address)} agreed to it.</p> : null}
+      <p className="y-say">{account.now >= one.from ? 'They can confirm it now.' : `They can confirm it from ${at(one.from)}.`}</p>
+      {sooner === null ? null : (
+        <p className="y-say">{heir ? 'You are also the heir, so only another friend can agree.' : `If you agree, from ${at(sooner)}.`}</p>
+      )}
       {sooner === null || heir ? null : (
         <>
           <p className="y-say">Call {name} on a number you already had. If they requested nothing, don’t agree: they must stop it.</p>

@@ -1036,6 +1036,11 @@
     overflow-wrap: anywhere;
     color: var(--w1);
     font-variant-numeric: tabular-nums;
+    & small {
+      display: block;
+      font-size: inherit;
+      color: var(--w3);
+    }
   }
 }
 

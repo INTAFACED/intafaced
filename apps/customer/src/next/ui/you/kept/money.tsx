@@ -617,7 +617,8 @@ function Change({
     shut = (tooMuch || over) && !signs,
     higher = !pays && typed && coin !== undefined && cmp(amount, coin.aDay) > 0,
     after = long(offer.waits.slow),
-    sooner = soonerWords(account, offer.waits),
+    /** Only of what has to wait, or would. */
+    sooner = shut || (!pays && !higher) ? '' : soonerWords(account, offer.waits),
     order: ProtectedOrder = pays
       ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(asked ? { slowly: true as const } : {}) }
       : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
@@ -669,10 +670,11 @@ function Change({
           ? shut
             ? `Your main key must request it.${unknownKey(account) ? ' Connect it above, or open this page on the device that holds it.' : ''}`
             : asked
-              ? `${tooMuch || over ? '' : account.everydayHere ? 'Your everyday wallet can’t send this yet. ' : 'Your everyday wallet isn’t open here. '}Your main key requests it. Available in ${after}, then you confirm it here. ${sooner}`
-              : `${asks ? 'No everyday wallet is named. Enter the receiving wallet, never one that was stolen.' : `To your ${account.everyday ? 'everyday wallet' : 'wallet open here'}.`} Above today’s limit: needs ${account.key === 'wallet' ? '' : 'your main key and '}${after}. ${sooner}`
-          : `A lower limit applies immediately, a higher one after ${after}, so you have time to stop a thief. ${sooner}`}
+              ? `${tooMuch || over ? '' : account.everydayHere ? 'Your everyday wallet can’t send this yet. ' : 'Your everyday wallet isn’t open here. '}Your main key requests it. Available in ${after}, then you confirm it here.`
+              : `${asks ? 'No everyday wallet is named. Enter the receiving wallet, never one that was stolen.' : `To your ${account.everyday ? 'everyday wallet' : 'wallet open here'}.`} Above today’s limit: needs ${account.key === 'wallet' ? '' : 'your main key and '}${after}.`
+          : `A lower limit applies immediately, a higher one after ${after}, so you have time to stop a thief.`}
       </p>
+      {sooner ? <p className="y-say">{sooner}</p> : null}
       <Order
         order={order}
         hold={pays ? (asked ? 'Hold to request withdrawal' : 'Hold to withdraw') : higher ? 'Hold to request limit' : 'Hold to set limit'}

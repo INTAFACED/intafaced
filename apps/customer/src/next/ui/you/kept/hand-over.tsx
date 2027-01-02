@@ -80,8 +80,9 @@ function One({
         <>
           <p className="y-lead">
             The account moves to main key {short(to)}. Your new phone must show the same one. You confirm it in {long(offer.waits.slow)}.
-            Until then you can stop it. {soonerWords(account, offer.waits)}
+            Until then you can stop it.
           </p>
+          {offer.waits.agreed === undefined ? null : <p className="y-say">{soonerWords(account, offer.waits)}</p>}
           <p className="y-wrong">
             Continue only if you created that key yourself on your own new phone. If someone sent you this link, they would get everything
             in the account.

@@ -1631,6 +1631,8 @@ export default {
   'The new leverage in {coin} did reach the exchange.': 'El nuevo apalancamiento de {coin} sí llegó al exchange.',
   '{n} of {m} friends recover it, and that key can’t stop them.': '{n} de {m} amigos la recuperan, y esa clave no puede detenerlos.',
   'They have {time}.': 'Tienen {time}.',
+  'They have {time}, or {time2} if one of them agrees to what the thief requests.':
+    'Tienen {time}, o {time2} si uno de ellos aprueba lo que solicita el ladrón.',
   'After that, everything can be gone.': 'Después puede haberse perdido todo.',
   'The same {n} could also take your account.': 'Esos mismos {n} también podrían tomar tu cuenta.',
   'Main key copied: neither of you can withdraw.': 'Clave principal copiada: ninguno de los dos puede retirar.',

@@ -1054,6 +1054,23 @@ it('says what stops a claim, as it is, where the main key isn’t', async () => 
     expect(own).not.toContain('stops it');
   }
 });
+// Catches: an owner in a hurry who doesn't know that a friend could help, one without friends who is told so, and a yes that nobody tells them of.
+it('says from when something large goes, and how a friend makes it sooner', async () => {
+  const waiting = (more: object = {}): Account['waiting'] => [
+      { id: '1', deed: { what: 'main key', to: '0xnew' }, since: 0, from: 7 * DAY * 1000, until: 21 * DAY * 1000, ...more },
+    ],
+    offer = is(partial<Offer>({ waits: { ...waits, slow: 7 * DAY, agreed: DAY } })),
+    say = (more: Partial<Account>) => show({ accounts: some(account({ key: 'main', ...more })), offer }, 'kept money'),
+    link = () => [...document.querySelectorAll('button')].some((one) => one.textContent === 'Copy link for a friend');
+  expect(await say({ waiting: waiting() })).toContain('If they agree, you can confirm it from');
+  expect(link()).toBe(true);
+  expect(await say({ waiting: waiting({ agreed: friends[2]!, from: DAY * 1000 }) })).toContain('Friend 3 agreed to it');
+  expect(link()).toBe(false);
+  for (const nobody of [{ guardians: [] }, { guardians: [friends[0]!], heir: { who: friends[0]!, from: 0, silence: 60, opens: null } }]) {
+    expect(await say({ waiting: waiting(), ...nobody })).not.toContain('If they agree');
+    expect(link()).toBe(false);
+  }
+});
 // Catches: an heir's claim that the everyday wallet on this device could end, and the page sends them to look for the main key instead.
 it('ends the heir’s claim with the everyday wallet where the main key isn’t', async () => {
   const heir = { who: friends[0]!, from: 0, silence: 60, opens: 99 },
@@ -1203,6 +1220,58 @@ describe('whom one helps', () => {
     const quiet = { now: 1, heir: { ...heir, from: 100 } };
     expect(await show({ helps: friend(quiet, { guardian: false, heir: true }) }, 'helped')).not.toContain('you sign for the new one');
     expect(await show({ helps: friend(quiet, { guardian: true, heir: true }) }, 'helped')).toContain('you sign for the new one');
+  });
+  // Catches: a friend who agrees to a payment without reading where it goes, sooner than it is true, or as the heir who gains by it.
+  it('shows a friend what waits, and asks for one yes to exactly that', async () => {
+    const to = `0x${'f'.repeat(40)}`,
+      one = (more: Partial<Account['waiting'][number]> = {}): Account['waiting'] => [
+        {
+          id: '0x1',
+          deed: { what: 'pay', asset: 'USDC', amount: '12000.5', to: { address: to, name: null } },
+          since: 0,
+          from: 7 * DAY * 1000,
+          until: 21 * DAY * 1000,
+          ...more,
+        },
+      ],
+      sent: ProtectedOrder[] = [],
+      review = vi.fn(async (order: ProtectedOrder) => {
+        sent.push(order);
+        return partial<ProtectedReviewed>({ order, signs: 'everyday wallet', waits: null, fee: { asset: 'ETH', amount: '0.01' } });
+      }),
+      offer = is(partial<Offer>({ waits: { ...waits, slow: 7 * DAY, agreed: DAY } })),
+      say = (account_: Partial<Account>, as = { guardian: true, heir: false }) =>
+        show({ helps: friend(account_, as), offer, review: review as unknown as Protected['review'] }, 'helped'),
+      asks = () => [...document.querySelectorAll('button')].find((x) => x.textContent === 'I called, and they want this');
+    const said = await say({ waiting: one() });
+    expect(said).toContain(`Withdraw 12,000.5 USDC to ${to}`);
+    expect(said).toContain('That isn’t their everyday wallet');
+    expect(said).toContain('If you agree, from');
+    await act(async () => asks()!.click());
+    expect(sent).toEqual([{ do: 'agree', account: address, id: '0x1' }]);
+    const sheet = document.querySelector('.k-what')!.textContent;
+    expect(sheet).toContain(to);
+    expect(sheet).toContain('They can confirm it from');
+    expect(document.body.textContent).toContain('Hold to agree');
+
+    // Theirs by name, so nobody has to compare letters.
+    expect(await say({ waiting: one(), everyday: to.toUpperCase().replace('0X', '0x') })).toContain('That is their everyday wallet');
+    for (const [more, as] of [
+      [{ waiting: one({ agreed: friends[0]!, from: DAY * 1000 }) }, undefined],
+      [{ waiting: one(), now: 7 * DAY * 1000 }, undefined],
+      [{ waiting: one(), restsUntil: 5 }, undefined],
+      [
+        { waiting: one(), heir: { ...heir, who: friends[1]! } },
+        { guardian: true, heir: true },
+      ],
+      [{ waiting: one() }, { guardian: false, heir: true }],
+    ] as const) {
+      const now = await say(more as Partial<Account>, as);
+      expect(asks()).toBeUndefined();
+      expect(now).not.toContain('If you agree');
+      if (as?.guardian) expect(now).toContain('only another friend can agree');
+    }
+    expect(await say({ waiting: one({ agreed: friends[0]!, from: DAY * 1000 }) })).toContain('Friend 1 agreed to it');
   });
   // Catches: a friend who signed nothing and never hears that others claimed the account.
   it('says when a new key was named', async () => {

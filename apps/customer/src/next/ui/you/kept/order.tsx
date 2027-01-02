@@ -67,11 +67,8 @@ function What({ review }: { review: ProtectedReviewed }): JSX.Element {
       <dd>{orderWords(of, account, key, noHeirs)}</dd>
       <dt>{of.do === 'pay' ? 'Available' : 'Effective'}</dt>
       <dd>
-        {sooner !== null
-          ? `They can confirm it from ${timeOf(sooner)}`
-          : review.waits !== null && account
-            ? `${whenWords(of.do, review.waits).when}, ${timeOf(account.now + review.waits * 1000)}`
-            : whenWords(of.do, review.waits).when}
+        {sooner !== null ? `They can confirm it from ${timeOf(sooner)}` : whenWords(of.do, review.waits).when}
+        {review.waits !== null && account ? <small>{timeOf(account.now + review.waits * 1000)}</small> : null}
       </dd>
       <dt>Signed by</dt>
       <dd>{review.signs === 'main key' ? 'Main key' : 'The wallet open here'}</dd>
@@ -165,12 +162,15 @@ export function Order({
         <>
           <What review={review} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
-          {after || later || review.instead || review.open || review.gift ? (
+          {[sooner, later].filter(Boolean).map((one) => (
+            <p key={one} className="y-say">
+              {one}
+            </p>
+          ))}
+          {after || review.instead || review.open || review.gift ? (
             <p className="y-say">
               {[
                 after,
-                sooner,
-                later,
                 review.instead ? 'Your previous confirmation hasn’t gone through yet. This replaces it.' : null,
                 review.open ? 'An earlier request may still be open in your wallet. Reject it there first, or both can go through.' : null,
                 review.gift
