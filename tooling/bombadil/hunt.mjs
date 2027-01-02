@@ -232,7 +232,7 @@ export async function hunt({
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
     ...(facts.anew
       ? [
-          `Began with new people, as those before could no longer trade or had taken their dollars out: ${facts.anew} of ${facts.games} games`,
+          `Began with new people, as those before could no longer trade, had taken their dollars out or never got a game to begin: ${facts.anew} of ${facts.games} games`,
         ]
       : []),
     ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),

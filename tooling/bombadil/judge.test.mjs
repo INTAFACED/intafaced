@@ -140,6 +140,9 @@ test('an exit without a trade, and one that would add to it', () => {
   assert.deepEqual(told({ orders: [exit({ waits: true })] }), []);
   assert.deepEqual(told({ orders: [exit({ side: 'buy' })], positions: [long] }), ['exitsPointOut']);
   assert.deepEqual(told({ orders: [exit()], positions: [long] }), []);
+  // Somebody was long and an older order to sell filled: it took a part of the trade, and its stop stands there. After a reversal the same stop is one too many.
+  assert.deepEqual(told({ orders: [exit({ side: 'buy', parent: 'sold', against: true })], positions: [long] }), []);
+  assert.deepEqual(told({ orders: [exit({ side: 'buy', parent: 'sold', against: false })], positions: [long] }), ['exitsPointOut']);
 });
 test('a trade sent with a stop has one, unless its person took it away', () => {
   const withStop = {

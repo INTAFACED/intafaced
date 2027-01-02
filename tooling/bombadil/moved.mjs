@@ -42,10 +42,14 @@ export function hearsMoves({ parse, door, dollar }) {
   };
 }
 
-/** What is on its way, from sums since the run began. */
-export const underway = ({ left, arrived, credited }) => {
+/**
+ * What is on its way between two places of `me`, from sums since the run began. What goes out of trading to somebody else never comes to their wallet, and of
+ * what does the exchange keeps its `fee`.
+ */
+export const underway = ({ left, arrived, credited }, me) => {
   const sum = (all) => all.reduce((n, one) => n + one, 0n);
-  const of = (way) => sum(left.filter((one) => one.way === way).map((one) => one.amount));
+  const of = (way) =>
+    sum(left.filter((one) => one.way === way && (way !== 'out' || one.to === me)).map((one) => one.amount - (one.fee ?? 0n)));
   return { out: of('out') - arrived, in: of('in') - credited };
 };
 
