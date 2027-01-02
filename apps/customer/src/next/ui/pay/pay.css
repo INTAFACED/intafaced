@@ -391,6 +391,9 @@
     flex: 1;
     --bh: 36px;
   }
+  & + .words {
+    padding-top: 6px;
+  }
 }
 .ph .to-address {
   min-height: 44px;

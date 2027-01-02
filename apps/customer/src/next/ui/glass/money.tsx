@@ -536,9 +536,7 @@ function Total(): JSX.Element {
         {unkept ? (
           <button type="button" className="m-kept-row" onClick={() => open('', KEPT_ROW.to)}>
             <Sign of="shield" />
-            <span>
-              {KEPT_ROW.name}: {KEPT_ROW.does.toLowerCase()}
-            </span>
+            <span>{KEPT_ROW.name}</span>
             <em>{KEPT_ROW.press}</em>
           </button>
         ) : null}

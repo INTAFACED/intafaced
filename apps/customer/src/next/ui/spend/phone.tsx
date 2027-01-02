@@ -45,12 +45,12 @@ export function PhoneSpend({ said: { label, figure, whole: all, limit, parts, tr
       ) : null}
       {trading ? (
         <p className="from">
-          {trading.words}
+          {trading.words}{' '}
           {trading.bring ? (
             <button type="button" onClick={() => open(trading.bring!, -1)}>
               Transfer from Trading
             </button>
-          ) : null}
+          ) : null}{' '}
           {trading.free ? (
             <button type="button" onClick={() => open(trading.free!.page, -1)}>
               {trading.free.words}

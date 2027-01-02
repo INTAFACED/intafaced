@@ -4,10 +4,10 @@
   column-gap: 11px;
   align-content: start;
   /* A counter alone is as wide as a form. */
-  &:not(:has(> .pane ~ .pane)) {
+  &:not(:has(.pane ~ .pane)) {
     grid-template-columns: minmax(0, 560px);
   }
-  & > .pane {
+  & .till-box {
     align-self: stretch;
   }
 }
@@ -43,8 +43,8 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-size: 19px;
-    font-weight: 560;
+    font-size: var(--rk-head);
+    font-weight: 600;
   }
   & p {
     color: var(--w2);

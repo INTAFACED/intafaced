@@ -77,10 +77,13 @@
     --room: 1362px;
   }
   /* Three columns with something in each. */
-  &:has(> :is(.py:not(.fresh, .outside), .cd:not(.fresh, .first, .three), .gr:not(.fresh, .calm, .two, .one), .ai:not(.calm, .first), .gp)) {
+  &:has(
+    > :is(.py:not(.fresh, .outside), .cd:not(.fresh, .first, .three), .gr:not(.fresh, .calm, .two, .one), .ai:not(.calm, .first), .gp)
+  ) {
     --room: 1900px;
   }
-  & > h1 {
+  & > h1,
+  & > .speaks > h1 {
     grid-column: 1 / -1;
     padding: 10px 18px 0;
     font-size: 22px;
