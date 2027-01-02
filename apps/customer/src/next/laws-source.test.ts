@@ -8027,8 +8027,10 @@ ui/desk/boxes/own-place.ts
 ui/desk/boxes/place.ts
   place() → style.left
 ui/desk/boxes/places.ts
+  .beside → max#0:HALF | min#1:beside
   .x → max#0:HALF | min#1:x
-  .y → max#0:HALF | min#1:y
+  .y → max#0:HALF | min#1:y | max#0:foot | max#1:y
+  =by → by
   =on → by
   =s → min·0.35
   =suits → min·1 ×2
