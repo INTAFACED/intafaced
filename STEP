@@ -1,12 +1,1 @@
-// Send, opened by its key
-await t.go('/money');
-await page.waitForTimeout(1500);
-await page.keyboard.press('Shift+W');
-await page.waitForTimeout(2500);
-console.log(await page.evaluate(() => { const a = document.activeElement; return a && [a.tagName, a.getAttribute('aria-label'), a.getAttribute('placeholder'), a.closest('label')?.innerText].join(' | '); }));
-await t.snap('send-keyed');
-await page.keyboard.press('Escape');
-// Money as it stands, and month by month
-await t.go('/money');
-await t.snap('money');
-console.log((await page.locator('body').innerText()).slice(0, 3500));
+console.log("hello"); return "ret";
