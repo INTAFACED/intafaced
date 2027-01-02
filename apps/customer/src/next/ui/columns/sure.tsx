@@ -286,7 +286,10 @@ type Shifts = Preview['shifts'];
  */
 export function useShifts(plug: Plug, draft: Draft): (r: Reviewed | null | undefined) => Shifts {
   const key = JSON.stringify(draft),
-    first = useMemo(() => (draft.do === 'protect' ? plug.preview(draft).shifts : undefined), [plug, key]);
+    first = useMemo(() => {
+      const asked = JSON.parse(key) as Draft;
+      return asked.do === 'protect' ? plug.preview(asked).shifts : undefined;
+    }, [plug, key]);
   return (r) => (r ? r.preview.shifts : first);
 }
 const putBy = (d: Draft) =>
