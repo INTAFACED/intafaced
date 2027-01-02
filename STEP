@@ -1,4 +1,6 @@
-const inp = page.locator('input:visible').last(); await inp.fill('300'); await page.waitForTimeout(1200); await t.snap('savings-change');
-const b=(await page.locator('body').innerText()).slice(80,700);
-const btn=(await page.locator('button:visible').allInnerTexts()).slice(10);
-return b+'\n'+btn.join(' | ').slice(0,300);
+await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(12000); await t.snap('savings-saved');
+const a=(await page.locator('body').innerText()).slice(80,600);
+await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(2000); await t.snap('savings-off-ask');
+const q=(await page.locator('button:visible').allInnerTexts()).slice(10).join(' | ').slice(0,300);
+await page.getByRole('button',{name:/^(Confirm|Withdraw all|Turn off and withdraw|Yes)/}).first().click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(15000); await t.snap('savings-off');
+return a+'\n---'+q+'\n---\n'+(await page.locator('body').innerText()).slice(80,800);
