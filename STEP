@@ -1,1 +1,1 @@
-await X.goto(B+'/my/pay',{waitUntil:'commit'}); await UN(X,/Recent payments/,15); await X.waitForTimeout(3000); print(now(),'PAYER',(await S(X,720)).slice(50));
+print(now(),X.url().slice(0,60),H.url().slice(0,60)); const r=await Promise.race([S(H,300),new Promise(r=>setTimeout(()=>r("no answer"),6000))]); print(r);
