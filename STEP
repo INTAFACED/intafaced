@@ -1,1 +1,5 @@
-const p = globalThis.kp; if (!p) { print('no page'); } else { await p.bringToFront(); print(p.url()); print((await p.locator('body').innerText({timeout:20000})).slice(0,600)); print((await kit.pressable(p)).slice(0,600)); }
+const p = globalThis.kp; await p.bringToFront();
+await p.getByRole('button', {name:/Protect your money/}).click(); await p.waitForTimeout(5000);
+await p.getByRole('button', {name:'Create main key'}).click(); await p.waitForTimeout(15000);
+await p.screenshot({path:'/tmp/beta-look/g/phone-kp-key.png', timeout:60000}).catch(e=>print('no shot'));
+print((await p.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,1200)); print((await kit.pressable(p)).slice(0,900));
