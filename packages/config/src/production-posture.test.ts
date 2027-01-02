@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { makeSettings, NEEDED, readOwnerFile } from '../../../tooling/host/settings.mjs';
 import {
   BETA_POSTURE_ENV,
   BETA_POSTURE_VALUE,
@@ -225,6 +226,18 @@ describe('S2S key-pair mode in production posture', () => {
       expect(issues[0]).toContain('INTERNAL_SERVICE_SECRET must not be set here');
       expect(issues[0]).not.toContain(secret.INTERNAL_SERVICE_SECRET);
     }
+  });
+
+  it('every service starts with the settings that a real server makes for itself', () => {
+    const at = (file: string) => readFileSync(resolve(import.meta.dirname, '../../..', file), 'utf8');
+    const owner = readOwnerFile(at('tooling/host/owner.env.example'));
+    for (const name of NEEDED) owner.env[name] = name === 'SITE' ? 'app.example.com' : 'x';
+    const { own } = makeSettings({ as: 'production', owner, compose: at('docker-compose.apps.yml') });
+    const refused = Object.entries(own).flatMap(([name, given]) =>
+      productionPostureS2sIssues({ APP_ENV: 'prod', ...given }).map((issue) => `${name}: ${issue}`),
+    );
+    expect(refused).toEqual([]);
+    expect(Object.values(own).filter((given) => given.S2S_KEYRING && !given.S2S_SIGNING_KEY)).not.toEqual([]);
   });
 
   it('a staging host may still run on the secret, and never on both', () => {
