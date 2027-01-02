@@ -1,10 +1,12 @@
-const path = await import('node:path'); const fs = await import('node:fs'); const { createRequire } = await import('node:module'); const { pathToFileURL } = await import('node:url');
-const facts = await import(pathToFileURL(path.resolve('tooling/scripts/local-test-facts.mjs')).href);
-const pg = (await import(pathToFileURL(createRequire(path.resolve('packages/db/package.json')).resolve('postgres')).href)).default;
-const { pgAdmin } = JSON.parse(fs.readFileSync(path.join(kit.here.state, 'secrets.json'), 'utf8'));
-globalThis.sql = pg({ host: '127.0.0.1', port: facts.STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 });
-print(await sql`SELECT o.id,o.stage,o.retry_ms,o.arrived_ms,(extract(epoch from now())*1000)::int8 AS now,s.* FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan ORDER BY o.id`.catch((e) => kit.why(e)));
-print((await sql`SELECT table_name FROM information_schema.tables WHERE table_schema='personal_pay' AND table_name LIKE '%spend%'`).map((x) => x.table_name));
-print(await sql`SELECT * FROM personal_pay.spends ORDER BY 1 DESC LIMIT 4`.catch((e) => kit.why(e)));
-print(await w.partner.days());
-const l = path.join(process.env.RUNNER_TEMP, 'rooms', 'rooms', 'people-pay', 'service.log'); print(fs.readFileSync(l, 'utf8').split('\n').filter((x) => /told|"level":[45]0/.test(x)).slice(-8).join('\n'));
+const has = () => w.partner.has(user);
+// The answer gets lost, and then the partner is silent: nobody knows yet.
+await w.partner.hand('lose', 'submit'); let had = await has();
+await w.scan(null, 41007); await w.hold(); await w.until(/with the partner/, 20); await w.partner.hand('silent', true);
+print('8', await w.until(/hasn’t said yet/, 60)); await t.snap('8-nobody-knows-yet');
+await w.partner.hand('clock', 600000).catch((e) => print(kit.why(e)));
+await kit.wait(8000); print('8 still', await w.read(), 'buttons', await page.locator('.py-till button').allInnerTexts());
+await w.partner.hand('silent', false); print('8 then', await w.until(/\bPaid\b/, 90)); await t.snap('8-then-paid');
+print('less', String(had - (await has())), await w.last());
+// Somebody else calls and says that it is paid.
+had = await has(); await w.scan(null, 27303); await w.hold(); await w.until(/with the partner/, 20);
+const f = await w.last(); print('forged', await w.partner.forged(f.ref), (await w.read()).slice(-160)); print('9', await w.until(/\bPaid\b/, 40));
