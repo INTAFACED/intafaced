@@ -1,0 +1,44 @@
+/** What the wallet they brought needs from them before it pays, right where they pay: a yes in the wallet itself, or to be connected again. */
+import type { JSX } from 'react';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { useShut } from '../columns/shut.tsx';
+import { cutWords } from '../../base/brought.ts';
+import './wallet-asks.css';
+
+/** What the button says meanwhile: nothing is on its way before the wallet has said yes. */
+export const ASKED = 'Not sent yet';
+export const useAsking = (): boolean => !!useKnown(usePlug().pay?.asking);
+/** From the moment it is asked: a wallet's own window can stand behind this one, and then nothing here seems to happen. */
+export function WalletAsking(): JSX.Element | null {
+  const now = useKnown(usePlug().pay?.asking);
+  return now ? (
+    <p className="wallet-asks" role="status">
+      {now.older ? `${now.name} still shows an older question. Reject that one, then confirm this.` : cutWords(now.name, true)}
+    </p>
+  ) : null;
+}
+/** It isn't connected any more, so it takes the place of the button that pays. Once it is open again, or the one we made is, that button is back. */
+export function WalletCut({
+  words,
+  above = false,
+}: {
+  words: string;
+  /** A room that shows what the wallet has over the form says it there, and not twice (`has`). */ above?: boolean;
+}): JSX.Element {
+  const shut = useShut(usePlug());
+  return (
+    <div className="wallet-cut" role="status">
+      <p className={above ? 'has' : undefined}>{words}</p>
+      {shut ? (
+        <>
+          <button type="button" className="press" onClick={() => void shut.start()}>
+            Connect again
+          </button>
+          <button type="button" className="press quiet" onClick={() => void shut.shut.other.start()}>
+            {shut.shut.other.ours ? 'Pay from your INTAFACED wallet' : shut.shut.other.words}
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+}

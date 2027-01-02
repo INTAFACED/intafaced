@@ -117,6 +117,19 @@ impl Bank {
                 &[&paid],
             )
             .map_err(|e| pg(&e))?;
+            // Its dollars never came to us or to a contract of ours, so nobody here can give any of them back.
+            let is_straight = tx
+                .query_opt(
+                    "SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1 AND s.straight",
+                    &[&paid],
+                )
+                .map_err(|e| pg(&e))?
+                .is_some();
+            if is_straight {
+                return Err(no(
+                    "This sale can’t be given back here. Give the money back in cash.",
+                ));
+            }
             // Dollars that came back already, because they paid another way too, don't come back a second time. From a wallet the shop has its rupiah before the
             // network has the last step: it is written down now, and the dollars leave as soon as they can.
             let paid_with = tx
