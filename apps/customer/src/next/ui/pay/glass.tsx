@@ -322,7 +322,7 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
           ))}
           {h.is === 'looking' ? null : (
             <button type="button" className="m-copy" onClick={() => f.settle(h, null)}>
-              Leave out
+              {say('Leave out')}
             </button>
           )}
         </div>
@@ -599,7 +599,8 @@ export function GlassPaid(p: PaidAsks): JSX.Element {
   );
 }
 function Paid({ id, leave }: PaidAsks): JSX.Element {
-  const x = usePayItem(id),
+  const plug = usePlug(),
+    x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
     speech = useSpeech(),
@@ -735,7 +736,17 @@ function Paid({ id, leave }: PaidAsks): JSX.Element {
           </a>
         ) : null}
         {x.kind === 'payment' && x.final && x.who ? (
-          <button type="button" className="m-copy" onClick={() => open('again', { k: 'pay', who: [x.who!] })}>
+          <button
+            type="button"
+            className="m-copy"
+            onClick={() =>
+              open('again', {
+                k: 'pay',
+                who: [x.who!],
+                ...(x.supplier ? { supplier: plug.mode === 'practice' ? 'simulated' : 'real' } : {}),
+              })
+            }
+          >
             {say('Pay {name} again', { name: nameOf(x.who) })}
           </button>
         ) : null}

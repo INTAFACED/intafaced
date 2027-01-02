@@ -133,8 +133,10 @@ function ByLink(): JSX.Element {
     waited.current = waits;
   }, [waits]);
   useEffect(() => {
-    if (its) document.title = `${its.title}, ${speech.money(sum(its.amount))}${its.every ? ` ${PER[its.every]}` : ''}`;
-  }, [its, speech]);
+    document.title = its
+      ? `${its.title}, ${speech.money(sum(its.amount))}${its.every ? ` ${PER[its.every]}` : ''}`
+      : say(nothing ? 'Link not found' : unread === null ? 'Loading' : 'Pay');
+  }, [its, nothing, unread, speech, say]);
   useEffect(() => void (document.documentElement.lang = speech.lang), [speech]);
   return (
     <SpeechIs.Provider value={speech}>
@@ -143,7 +145,7 @@ function ByLink(): JSX.Element {
           <header>
             <img src="/brand/lockup-topbar.svg" alt="INTAFACED" height="20" />
             <a href="/my/get-paid">{say('Create your own payment link')}</a>
-            {page === null ? nothing ? <SpeechSwitch /> : null : page.kind === 'sale' ? <SpeechSwitch /> : null}
+            {page === null ? nothing || unread !== null ? <SpeechSwitch /> : null : page.kind === 'sale' ? <SpeechSwitch /> : null}
           </header>
           {nothing ? (
             <Alone title={say('Link not found')}>{say('Ask the sender for a new one. Nothing was charged.')}</Alone>

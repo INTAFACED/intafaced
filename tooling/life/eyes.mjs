@@ -112,7 +112,8 @@ export async function promisesKnow(p, ask) {
     }
     const { ward, open } = await p.wallet('/open');
     const waiting = open.filter((r) => !r.fact).map((r) => `${r.amount} ${r.state} for ${r.room}`);
-    wrong = unpromised(receipts, ward, (await ask()).left);
+    const { left, spendingToday } = await ask();
+    wrong = unpromised(receipts, ward, left, spendingToday);
     if (wrong.length && waiting.length) wrong.push(`still open: ${waiting.join(', ')}`);
     return !wrong.length;
   };

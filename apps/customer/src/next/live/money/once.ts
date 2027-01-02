@@ -32,7 +32,7 @@ export interface Way extends Between {
    * together with what lies in it.
    */
   readonly arrival?: Arrival;
-  /** For one that leaves the wallet and that only this browser tells: up to which block the wallet's list is whole, which doesn't have it yet. */
+  /** For one that this browser sent from the wallet: up to which block the wallet's list is whole. Without a `debit` it doesn't have it yet. */
   readonly departs?: Pick<Arrival, 'whole'>;
   /** When it left its old place and when it reached the new one, as its list says, and when that list was read. */
   readonly leftAt?: Time;
@@ -133,6 +133,8 @@ interface Step {
 interface Known {
   way: Way;
   readonly first: number;
+  /** When this browser sent it, written down before its wallet was asked. Null: another device did, or a list told it first. */
+  readonly sentAt: Time | null;
   /** When its list first said that it is on its way. */
   toldAt: number | null;
   left: boolean;
@@ -168,12 +170,27 @@ const isBy = (where: Where, step: Scaled, amount: Scaled): boolean => {
  * Whether a wallet that has more now can have got it from this move, though it isn't just as much: somebody else can have paid them meanwhile, or both came
  * between two reads. The wallet's own list says it, once it is whole up to the block of that read. Null: it isn't yet. Nobody can read it: then yes.
  */
-function canBe({ arrival }: Way, step: Step, amount: Scaled): boolean | null {
-  if (!arrival || !step.up || step.rest === amount || step.block === undefined) return true;
+function canBe({ way, sentAt }: Known, step: Step, amount: Scaled): boolean | null {
+  if (!step.up) return canLeave(way, sentAt, step);
+  const { arrival } = way;
+  if (!arrival || step.rest === amount || step.block === undefined) return true;
   const { came, whole } = arrival;
   if (came?.id === step.id) return came.block <= step.block;
   if (!(step.id in whole) || whole[step.id] === null) return true;
   return (whole[step.id] ?? -1) >= step.block ? false : null;
+}
+
+/**
+ * Whether a wallet that has less now can have lost it to this move. It pays others too: a fall from before this one was sent is another's, and so is one that
+ * the wallet's own list has no such payment for. Where that list isn't whole up to that block yet, `isAheadOfList` waits for it first.
+ */
+function canLeave({ from, debit, departs }: Way, sentAt: Time | null, step: Step): boolean {
+  if (from !== 'wallet') return true;
+  if (sentAt !== null && step.at < sentAt) return false;
+  if (step.block === undefined) return true;
+  if (debit) return debit.id !== step.id || debit.block <= step.block;
+  const whole = departs?.whole[step.id];
+  return typeof whole !== 'number' || whole < step.block;
 }
 
 /** Its list was read at this block, and says whether it has moved. */
@@ -343,9 +360,22 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
           each.at >= one.first - LIST_MS &&
           each.rest > ZERO &&
           isBy(where, each.rest, amount) &&
-          canBe(one.way, each, amount) !== false,
+          canBe(one, each, amount) !== false,
       )
       .sort((a, b) => Number(b.rest === amount) - Number(a.rest === amount));
+  /**
+   * The wallet changed since this was sent, and its own list isn't whole up to that block yet. That can be this one or another payment, and where something
+   * came in between the same two reads no fall is seen at all. So nobody can tell where it lies until the list is read again.
+   */
+  const isAheadOfList = ({ way: { from, asset, debit, departs }, first, sentAt }: Known): boolean =>
+    from === 'wallet' &&
+    !debit &&
+    !!departs &&
+    steps.some((each) => {
+      const whole = departs.whole[each.id];
+      if (!(each.id in departs.whole) || whole === null || each.block === undefined || each.asset !== asset) return false;
+      return each.at >= (sentAt ?? first - LIST_MS) && (whole ?? -1) < each.block;
+    });
   /** Whether a place changed by this move. What explains one move explains no other. */
   function moved(one: Known, where: Where, up: boolean, amount: Scaled): boolean {
     const step = changes(one, where, up, amount)[0];
@@ -453,6 +483,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const one: Known = had ?? {
         way,
         first: now,
+        sentAt: (way.unsaid && way.from === 'wallet' && way.leftAt) || null,
         toldAt: null,
         left: met && !way.unsaid,
         landed: false,
@@ -492,6 +523,8 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         apart = asks = true;
         froms.push(null);
       }
+      // its list can say that it is there before the wallet is read again
+      if (one.landed) one.twiceAt = now;
       if (!one.landed && !one.way.there) flying.push(one.way.id);
       return false;
     };
@@ -529,13 +562,24 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
           one.left = true;
         }
       }
-      if (!one.left && isStillThere(one.way, places)) return staysThere(one);
+      // That list is surer than any fall seen before, which was another payment's then.
+      if (isStillThere(one.way, places)) {
+        one.left = false;
+        one.unsureAt = null;
+        return staysThere(one);
+      }
+      if (!one.left && !over && isAheadOfList(one) && now - (one.unsureAt ??= now) < ASKS_MS) {
+        apart = asks = true;
+        froms.push(null);
+        flying.push(one.way.id);
+        return false;
+      }
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= againMs(from);
       one.left ||= late;
       // The wallet has more, and its own list can't say yet whether that is this one or somebody else's.
       const other = one.left && !one.landed ? changes(one, to, true, dec(amount) ?? ZERO)[0] : undefined;
-      if (other && canBe(one.way, other, dec(amount) ?? ZERO) === null) {
+      if (other && canBe(one, other, dec(amount) ?? ZERO) === null) {
         one.unsureAt ??= now;
         if (now - one.unsureAt < ASKS_MS) {
           apart = asks = true;
