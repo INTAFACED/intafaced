@@ -1,5 +1,2 @@
-await kit.price('BTC', 58990); await kit.wait(6000); await kit.price('BTC', 58934); await kit.wait(4000);
-const line = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/.{30}Your stop loss.{160}/g);
-await at2(t.page, '/', 4000); print('LAPTOP', await line(t.page)); await t.snap('sold');
-await at2(ph.page, '/', 4000); print('PHONE', await line(ph.page)); await ph.snap('sold-phone');
-print('ASKED', (await typeIt(t, 'what did my stop save me')).slice(0, 250));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","mood":"storm"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxF4v5fRIDidNVE4E08JI\nUgaJ+RNkjUpOrwB7fqdDHbGXhOqQm/WxfBhK1JliWtxniLa6X/4yxw9vVFo8VbRl\nlt++U+zugZVBNLLhIkTV8eViCElprx1g9O/wKyMFo8+DZIgalkViQ7m5bYjglI8p\nestaZJntMpwXWISUXyfbivYGijVbm63hpjnZMJF6vdTqJJPHrz1tOQu2Qt9Df9LA\ntF2RT4rPp2L4pX7a2MVByl1JcR4vbRRNghTRJMdDIE0SZJP1QUoHnUqPCi2NE+xq\niBBNdv0MyEJX/LLFeAZdWuFDOLi2Fgfx9Dn8jAgxWNYsdypCR4yqYLy1CJazxtiY\n63EF42mVRih11ZvgKro0WNi2ptjllWUAezSzqQ2kOasej4mvidje0mhi6htCKEYN\nl/S8yMXmXCf+VBMFkIEFA6sixtHU5+X+ZBUMyg+L93JdGcgdDQEKB68zWzGAiT/J\nQx9EAlzH14YEmIJRP17VePO+IQ44E6408JN1v8selGNbmRwNkVkQcw9YIaUZka9g\nWceRfpK6KtwBVfLPLzaqoXoKbhee28lFFREunIaWKQMHh/ntsnH/cbi0s7VD3Tdz\nnbKkgtmmrVwSntbGSeQfIDhjP38ff53P8Hz29HIeSqb4tJZqYAudXYRHo7Iy0Jm8\n7J2aXOMppQMtwioa93L8GtcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
