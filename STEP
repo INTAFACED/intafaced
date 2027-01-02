@@ -1,10 +1,8 @@
-await me.page.goto('/desk');
-await me.page.waitForTimeout(4000);
-const b = me.page.getByRole('textbox', { name: /size/i }).first();
-await b.click(); await b.fill('100');
-await me.page.waitForTimeout(1500);
-await me.snap('07');
-const names = (await me.page.getByRole('button').allInnerTexts()).filter((x) => /review/i.test(x));
-globalThis.pos = await me.page.getByRole('button', { name: /^Review/ }).last().boundingBox();
-await me.page.evaluate(() => { globalThis.log = []; for (const k of ['pointerdown','pointerup','click']) addEventListener(k, (e) => log.push([Math.round(performance.now()), k, (e.target?.innerText||e.target?.tagName||'').slice(0,30), e.target?.closest?.('button')?.getAttribute('aria-disabled')]), true); });
-return JSON.stringify([names, pos]);
+const s = await me.page.evaluate(() => { log.length = 0; return [Math.round(performance.now()), document.hasFocus()]; });
+await me.page.mouse.click(pos.x + pos.width / 2, pos.y + pos.height / 2);
+await me.page.waitForTimeout(900);
+const open = (await me.page.getByRole('button').allInnerTexts()).filter((x) => /confirm|allow|done/i.test(x));
+const l = await me.page.evaluate(() => log);
+await me.page.keyboard.press('Escape');
+await me.page.waitForTimeout(600);
+return JSON.stringify([s, open, l]);
