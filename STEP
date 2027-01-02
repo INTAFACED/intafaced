@@ -1,15 +1,7 @@
-const path = await import('node:path'); const fs = await import('node:fs'); const { createRequire } = await import('node:module'); const { pathToFileURL } = await import('node:url');
-const facts = await import(pathToFileURL(path.resolve('tooling/scripts/local-test-facts.mjs')).href);
-const pg = (await import(pathToFileURL(createRequire(path.resolve('packages/db/package.json')).resolve('postgres')).href)).default;
-const { pgAdmin } = JSON.parse(fs.readFileSync(path.join(kit.here.state, 'secrets.json'), 'utf8'));
-globalThis.sql = pg({ host: '127.0.0.1', port: facts.STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 });
-const partner = await kit.straight();
-await page.goto(`${kit.PUBLIC}/more/pay/shop`); await t.settle();
+page.setDefaultTimeout(7000);
+if (await kit.vis(page.getByRole('button', { name: 'Close' }))) await page.getByRole('button', { name: 'Close' }).first().click();
+await t.ask('pay a shop');
+await page.getByRole('option', { name: /^Pay a shop, an invoice/ }).click(); await t.settle();
 print(page.url());
-const code = page.locator('.py-try, .py-tries').getByRole('button').first();
-print(await page.locator('.py-tries').allInnerTexts());
-await t.snap('scan');
-// Nobody knows this guest yet.
-await page.locator('.py-tries .py-hit').first().click(); await t.settle(); await kit.wait(2500);
-print(await kit.squash(page.locator('.py-till')));
-await t.snap('guest-unknown');
+print((await kit.pressable(page)).slice(0, 1500));
+await t.snap('pay-room');
