@@ -136,7 +136,7 @@ export function WalkedAway({ out, close }: { out: Accepted; close: () => void })
       <div className="facts">
         {parts.map((one, i) =>
           one.state === 'done' ? (
-            <Pair key={i} name={dollars(one.words).replace(/\.$/, '')}>
+            <Pair key={i} name={dollars(one.words)}>
               Done
             </Pair>
           ) : (

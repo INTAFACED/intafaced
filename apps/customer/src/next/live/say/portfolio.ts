@@ -406,13 +406,15 @@ const WAITS =
 const FLAT_RE = new RegExp(
   `^(?:(?:close|flatten|exit) ${ALL}(?: and| und|,| &| \\+)? cancel ${WAITS}|cancel ${WAITS}(?: and| und|,| &| \\+)? (?:close|flatten|exit) ${ALL})[.!]?$`,
 );
+/** Both halves are about all of it, so it is one press with one review. Any other word in it, and it is read like every other line. */
+export function closesAndCancels(s: Mine, line: string): Said | null {
+  const cleaned = line.trim();
+  if (!FLAT_RE.test(foldDe(cleaned))) return null;
+  if (s.unread) return stopResult('market', 'Your positions can’t be read right now. Try again in a moment.');
+  return { draft: { do: 'close all', orders: 'cancel' }, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
+}
 export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[], cleaned: string): Said | null {
   const low = foldDe(cleaned);
-  // Both halves are about all of it, so it is one press with one review. Any other word in it, and it is read like every other line.
-  if (FLAT_RE.test(low.trim())) {
-    if (s.unread) return stopResult('market', 'Your positions can’t be read right now. Try again in a moment.');
-    return { draft: { do: 'close all', orders: 'cancel' }, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
-  }
   // IRON SAFETY GUARD 1: NEVER turn a limit / stop(s) / target(s) / take-profit order / order-cancel / spot-only / multi-action request into a market perp close!
   const hasSpecificGroup =
     /\b(?:red|green|losers?|losing|winners?|winning|underwater|under\s+water|in\s+profit|profitable|in\s+a\s+loss|negative|positive|up\s+money|making\s+money|bleeding\s+the\s+most|hurting\s+(?:me\s+)?(?:the\s+)?most|making\s+(?:me\s+)?the\s+most|highest\s+(?:dollar\s+)?(?:p\s+and\s+l|pnl|profit)|biggest|largest|smallest|worst|best|longs|short\s+(?:positions?|positionen|trades?|perps?)|long\s+(?:positions?|positionen|trades?|perps?)|shorts|whole\s+(?:perp\s+)?book|entire\s+(?:perp\s+)?book|all\s+(?:of\s+)?(?:my\s+|the\s+)?(?:other\s+)?(?:perp\s+)?positions?|every\s+(?:open\s+)?(?:perp\s+)?position|alle\s+(?:meine\s+)?positionen|im\s+minus|im\s+plus|rot\w*|gruen\w*|verlierer\w*|gewinner\w*|verlust\w*|gewinn\w*|groesst\w*|kleinst\w*|schlechtest\w*|beste\w*)\b/.test(

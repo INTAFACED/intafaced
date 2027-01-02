@@ -7,6 +7,7 @@ export default {
   asked: [
     'walk away',
     'walking away',
+    "i'm leaving",
     'leave',
     'overnight',
     'alert',
@@ -41,6 +42,20 @@ export default {
         },
         'For any other Hyperliquid address, type `can i sleep`.',
         'This is about protection. It doesn’t say that the price will go your way.',
+      ],
+    },
+    {
+      title: 'Get ready in one press',
+      has: [
+        {
+          ways: [
+            ['Desk', 'In **Positions**, press **Walk away**.'],
+            ['Home and phone', 'Press **Walk away** under your open trades.'],
+            ['Search', '`walk away`'],
+          ],
+        },
+        'One review lists the orders it would cancel because they could open a trade, and the [stop loss](stop-loss) for each trade that lacks one. Take out any line with its tick. It closes nothing.',
+        'Then your trades, stops and orders are read from the exchange again. **You can go** comes with what your stops would cost and what you can spend. If something is still missing, it is named.',
       ],
     },
     {
