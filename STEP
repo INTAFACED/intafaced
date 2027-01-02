@@ -1,5 +1,5 @@
-const txt = async (n=900) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
+const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-addr-review'); out.review = (await txt()).split('Add money |').pop().slice(0,800);
-out.press=(await kit.pressable(page)).toString().slice(-600);
+await page.getByRole('button', { name: 'Back', exact: true }).click(); await page.waitForTimeout(2000); await page.getByRole('button', { name: 'Change', exact: true }).click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.getByRole('textbox', { name: 'To' }).fill('Pay to: Pretend Plumbing Ltd IBAN: GB82 WEST 1234 5698 7654 32 Total: £100.00'); await page.waitForTimeout(6000); await t.draws(30); await t.snap('l-invoice'); out.a = (await txt()).slice(0,1500); out.press=(await kit.pressable(page)).toString().slice(-900);
 return JSON.stringify(out);
