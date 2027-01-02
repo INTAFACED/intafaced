@@ -1,8 +1,11 @@
 await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.go('/'); await page.waitForTimeout(1500);
-const b = await kit.venueBook(user); print(kit.bookLine(b));
-const px = Number((await page.locator('body').innerText()).match(/Solana\n[^\n]*\n(?:[^\n]*\n)?([\d.]+)\n/)?.[1] ?? 57.6); print('px', px);
-for (const [pct] of [[0.95],[0.90]]) { const r = await t.long('SOL', 100, { stop: Number((px*pct).toFixed(2)) }); print(r.slice(-300)); await page.waitForTimeout(3000); await t.go('/'); await page.waitForTimeout(1500); }
-print(kit.bookLine(await kit.venueBook(user)));
-const r = await t.close('SOL', { half:true }); print(r.slice(-300)); await page.waitForTimeout(4000);
-print(kit.bookLine(await kit.venueBook(user)));
+await t.go('/'); await page.waitForTimeout(2000);
+const r = await t.long('SOL', 100, { limit: 50, stop: 49, send:false }); print('LAPTOP', r); await t.snap('20-two-stops');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/loss|cover|\$\d|stop/i.test(l)).slice(-16).join(' | '));
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000); await t.snap('21-two-stops-review');
+const d = await page.locator('[role=dialog]').last().innerText(); print('REVIEW', d.slice(0,800));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800); await page.keyboard.press('Escape');
+const p = await home('phone'); await p.page.keyboard.press('Escape');
+await p.page.getByRole('button',{name:'Home', exact:true}).or(p.page.getByRole('tab',{name:'Home'})).first().click(); await p.page.waitForTimeout(3000);
+const rp = await p.long('SOL', 100, { limit: 50, stop: 49, send:false }); print('PHONE', rp); await p.snap('22-phone-two-stops');
+await p.page.keyboard.press('Escape');
