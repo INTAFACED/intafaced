@@ -208,7 +208,9 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
 const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
 /** A transfer as a person fills it in: out of trading, into it, or to an address. Review is a real press, and so is the hold. */
 const transfer = ownStep('write a transfer', async (document, window, way, amount, to) => {
-  const pane = () => [...document.querySelectorAll('.m-hand')].find((e) => e.checkVisibility());
+  // Bombadil goes on before a slow step has ended. Two of them in one form would write over each other, so the newer one ends the older.
+  const mine = (window.__transfer = (window.__transfer ?? 0) + 1);
+  const pane = () => (window.__transfer === mine ? [...document.querySelectorAll('.m-hand')].find((e) => e.checkVisibility()) : undefined);
   const frame = () => new Promise((ok) => window.setTimeout(ok, 80));
   const find = (s, words) => [...(pane()?.querySelectorAll(s) ?? [])].find((e) => !words || words.test(e.ariaLabel || e.innerText.trim()));
   const press = async (s, words) => {
