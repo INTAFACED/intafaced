@@ -1,8 +1,8 @@
-const q = globalThis.ph, p = old.page;
+const p = old.page;
 const body = async (r) => (await r.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ');
-const { writeFileSync } = await import('node:fs');
-const shot = async (r, n) => { const c = await r.context().newCDPSession(r); await r.bringToFront(); const { data } = await Promise.race([c.send('Page.captureScreenshot', { format: 'png' }), kit.wait(12000).then(() => ({ data: '' }))]); print(n, data.length); if (data) writeFileSync(`${kit.here.out}/${n}.png`, Buffer.from(data, 'base64')); };
-await p.goto(`${kit.PUBLIC}/home`); await kit.wait(2500); await p.getByRole('button', { name: /Your account|Akun/ }).first().click(); await kit.wait(1500);
-print(await p.evaluate(() => [...document.querySelectorAll('button,select')].filter((e) => /Language|Bahasa|Idioma|English|Español/.test(e.innerText + (e.getAttribute('aria-label') || ''))).map((e) => e.tagName + ':' + e.innerText.replace(/\n/g, ' ').slice(0, 60))));
-print(await p.evaluate(() => JSON.stringify(Object.entries(localStorage)).match(/"[^"]*(lang|speech|tongue)[^"]*","[^"]*"/gi)));
-await shot(q, '13-phone-stop');
+await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await p.goto(`${kit.PUBLIC}/my/pay/stop/090447c3-9fae-46ea-90a9-739a28325dac`); await kit.wait(6000);
+let s = await body(p); let i = s.indexOf('New flat'); print(s.slice(Math.max(0, i - 50), i + 300)); await old.snap('15-es-stop');
+await p.setViewportSize({ width: 393, height: 852 }); await p.reload(); await kit.wait(6000); print('small', (await body(p)).slice(0, 400)); await old.snap('16-es-phone-stop');
+await p.evaluate(() => localStorage.setItem('if.speech', 'en')); await p.reload(); await kit.wait(5000); await old.snap('17-phone-stop');
+await p.getByRole('button', { name: 'Cancel bill' }).first().click(); await kit.wait(7000); print((await body(p)).slice(0, 300)); await old.snap('18-phone-stopped');
