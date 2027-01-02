@@ -204,6 +204,20 @@ test('what the chain lost counts as paid no longer, nothing signed is left to se
       },
     })}`;
     await sql`INSERT INTO money.signatures ${sql({ wallet: me, nonce: hex(100 + n), user_id: id(91), units: 5, dies_at: late, pay_to: you, went: 5, went_at: 1, went_to: you })}`;
+    await sql`INSERT INTO money.refunds ${sql({
+      ...{
+        wallet: me,
+        nonce: hex(100 + n),
+        user_id: id(91),
+        pay_to: you,
+        units: 5,
+        dies_at: late,
+        came_from: you,
+        came_nonce: hex(700 + n),
+        came_units: 5,
+      },
+      ...{ sure: true, went: 5, went_at: 1 },
+    })}`;
     await sql`INSERT INTO money.came_back ${sql({ room: 'people-pay', key: 'payment:1', tx, log: 0, units: 1, at: 1, sure: true })}`;
     await sql`INSERT INTO savings.runs ${sql({ run: hex(500 + n), wallet: me, way: 'in', units: 5, tx, block, at: 1 })}`;
   }
@@ -325,7 +339,21 @@ test('what the chain lost counts as paid no longer, nothing signed is left to se
     ['final', kept],
     ['open', null],
   ]);
-  assert.deepEqual(both(await sql`SELECT went FROM money.signatures ORDER BY nonce`), [['5'], [null]]);
+  // Nothing that was signed waits to go: a signature is still the one that went, and a refund is given up.
+  assert.deepEqual(both(await sql`SELECT went, went_at, over_at IS NULL AS stands FROM money.signatures ORDER BY nonce`), [
+    ['5', '1', true],
+    ['5', '1', true],
+  ]);
+  assert.deepEqual(both(await sql`SELECT went, over_at IS NOT NULL AS over FROM money.refunds ORDER BY nonce`), [
+    ['5', false],
+    [null, true],
+  ]);
+  for (const table of ['signatures', 'refunds'])
+    assert.equal(
+      (await sql`SELECT 1 FROM ${sql(`money.${table}`)} WHERE went IS NULL AND over_at IS NULL`).length,
+      0,
+      `${table}: nothing waits to go`,
+    );
   assert.deepEqual(both(await sql`SELECT tx FROM money.came_back`), [[kept]]);
   // Its service sends what has no run and wasn't given up.
   assert.deepEqual(both(await sql`SELECT gave_up FROM savings.moves ORDER BY id`), [[null], ['ran_out']]);
