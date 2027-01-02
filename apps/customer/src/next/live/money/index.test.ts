@@ -3103,6 +3103,38 @@ describe('whose money it is', () => {
     expect(money.preparedStatements!.read()).toEqual(money.statements.read());
   });
 
+  // Catches: "Still reading your months…" for as long as the exchange holds back the past price of one coin they traded (#23303).
+  it('stops waiting for a past price that doesn’t come, says why, and tells the month once it is there', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', '620.5');
+    history('0xann');
+    w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' } };
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '620.5'), lies('HYPE', '10')]));
+    const rest = { venueClientOrderId: null, symbol: 'HYPE-USDC', role: 'taker', venueFee: '0', builderFee: '0', feeAsset: 'USDC' };
+    const filledAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '40', amount: '10', realisedPnl: null, filledAt };
+    w.answers.set('next-fills-all:0xann', { ...ok([bought]), at: Date.now() });
+    const { moneyWith } = await openStatements();
+    const { statements } = moneyWith();
+    const key = 'next-past:HYPE-USDC 1d';
+    const says = (answer: object) => {
+      w.answers.set(key, answer as never);
+      w.readings.get(key)?.set(answer as never);
+    };
+    // it is on its way, or the exchange holds it back (`answered`)
+    says({ data: null, failure: null, at: 0 });
+    expect(statements.read()).toEqual({ is: 'loading' });
+    vi.setSystemTime(Date.now() + 5_900);
+    expect(statements.read()).toEqual({ is: 'loading' });
+    vi.setSystemTime(Date.now() + 100);
+    expect(statements.read()).toEqual({ is: 'unknown', why: 'The price of HYPE before then is unknown.' });
+    alwaysAt('HYPE-USDC', '40');
+    says(w.answers.get(key)!);
+    expect(statements.read()).toMatchObject({ is: 'known', value: [{ id: '2026-12', running: true }] });
+  });
+
   // Catches: a second person seeing the first person's month as that file arrives.
   it('reads the months for the person here when they arrive', async () => {
     account('0xann', 'ann', '1020.5');
