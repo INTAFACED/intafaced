@@ -6025,7 +6025,7 @@ Ethereum never fell # or more from the daily open in the last ~. @ phone trade �
 Everything you have @ glass home → $5,648.23
 Everything you have @ glass money → $5,648.23
 Everything you have @ glass own → $5,648.23
-Everything you have @ phone home → $5,648 | 23
+Everything you have @ phone home → $5,648 | 23 | $5,648.23
 Everything you have @ phone own → $5,648 | 23
 Everything you’d have → $5,683.23 | +$35.00 | $5,538.23 | −$110.00 | $5,656.15 | +$7.92 | $5,629.15 | −$19.08
 Everything, before fees → −$191 | +$137
