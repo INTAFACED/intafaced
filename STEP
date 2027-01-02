@@ -1,0 +1,7 @@
+const p = t.page; const text = async (x, n = 700) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 60 + n);
+await t.go('/my/get-paid'); await kit.wait(1200);
+await p.getByRole('button', { name: /^Send an invoice/ }).click(); await kit.wait(1500);
+await t.snap('01-invoice'); print(p.url(), await text(p));
+print(await p.evaluate(() => [...document.querySelectorAll('input,textarea,select')].map(x => x.getAttribute('aria-label') || x.placeholder || x.type).join(' | ')));
+print((await p.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | '))));
+S.mm = await kit.metamask(); await S.mm.t.page.goto('https://app.local-test.invalid/home'); print('mm ready');
