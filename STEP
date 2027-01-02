@@ -1,1 +1,4 @@
-print(Object.keys(t).join(' ')); print(JSON.stringify(page.viewportSize()), t.page ? JSON.stringify(t.page.viewportSize()) : 'no t.page');
+const p = await open('phone'); const pg = p.page;
+const imgs = () => pg.evaluate(() => [...document.querySelectorAll('.face, img[src*="/coins/"]')].filter(i => i.offsetParent && !i.parentElement?.classList.contains('face')).map(i => { const m = i.matches('img') ? i : i.querySelector('img'); return m ? (m.getAttribute('src').replace('/coins/','').replace(/\.(svg|webp|png)$/,'') + (m.complete && !m.naturalWidth ? ' BROKEN' : '')) : 'LETTERS ' + i.textContent; }).join(' '));
+await pg.getByRole('tab', { name: 'Markets' }).click(); await pg.waitForTimeout(3000); await p.snap('markets-phone');
+print((await pg.locator('body').innerText()).slice(0,500)); print('MARKETS imgs: ' + await imgs()); print((await kit.pressable(pg)).slice(0,900));
