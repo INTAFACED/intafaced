@@ -1,3 +1,5 @@
 const { mm } = S; const p = mm.t.page;
-print(p.url()); await mm.t.snap('15-now'); print((await p.locator('body').innerText()).slice(100, 700));
-print((await p.getByRole('button').evaluateAll(b => b.map(x => x.getAttribute('aria-label') || x.textContent).join(' | '))).slice(0,900));
+await p.getByRole('button', { name: /MetaMask/ }).click(); await kit.wait(2500);
+for (let i = 0; i < 5; i++) { let a; try { a = await mm.asks(); } catch (e) { a = String(e).slice(0,200); } print('asks', JSON.stringify(a)?.slice(0, 900)); if (!a) { if (i) break; await kit.wait(2000); continue; } try { await mm.yes(); } catch (e) { print('yes', String(e).slice(0,200)); break; } await kit.wait(2000); }
+await mm.t.snap('16-connected');
+print(p.url()); print((await p.locator('body').innerText()).slice(100, 1300));
