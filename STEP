@@ -1,7 +1,10 @@
 const out={};
 const o=globalThis.old;
+await o.ask('what can leave'); await o.page.keyboard.press('Enter'); await o.draws(6);
+await o.page.getByRole('button',{name:'Let payments go again'}).click(); await o.draws(8);
 await o.go('/home'); await o.go('/money'); await o.draws(6);
-await o.page.getByRole('button',{name:/^Spending/}).first().click(); await o.draws(6); await o.snap('l-older-spending');
-let s=await o.page.locator('body').innerText(); out.panel=s.slice(-900);
-out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>/spending|move|add|open|top/i.test(x)).slice(-10);
+await o.page.getByRole('button',{name:/^Spending/}).first().click(); await o.draws(6);
+await o.page.getByRole('button',{name:'Move to your wallet'}).click(); await o.draws(8); await o.snap('l-older-to-wallet');
+let s=await o.page.locator('body').innerText(); out.a=s.slice(s.indexOf('From\n'),s.indexOf('From\n')+500);
+out.radios=await o.page.getByRole('radio').evaluateAll(e=>e.map(x=>(x.innerText||x.getAttribute('aria-label')||x.closest('label')?.innerText)+':'+(x.checked??x.getAttribute('aria-checked'))));
 return out;
