@@ -1,0 +1,3 @@
+await t.go('/markets'); await page.waitForTimeout(3000); await t.snap('markets-laptop');
+print(page.url()); print((await page.locator('body').innerText()).slice(0,3000));
+print(await kit.pressable(page));
