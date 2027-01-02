@@ -1,16 +1,11 @@
-await page.context().grantPermissions(['clipboard-read','clipboard-write']);
-await page.getByRole('button', { name: 'Hold to make the link' }).last().click({ delay: 2500 });
-const copy = page.getByRole('button', { name: /Copy the link/ }).last();
-await copy.waitFor({ timeout: 40000 });
-await copy.click();
-globalThis.__link = await page.evaluate(() => navigator.clipboard.readText());
-print('link made', globalThis.__link.length > 20);
-print(await t.snap('3-made'));
-const two = await kit.another('laptop', 'second');
-globalThis.__two = two;
-await two.page.goto(globalThis.__link);
-const take = two.page.getByRole('button', { name: /^Take \$20/ }).last();
-await take.waitFor({ timeout: 20000 });
-await take.click();
-await two.page.waitForTimeout(6000);
-print(await two.snap('4-taken'));
+const room = async (w, n) => {
+  await w.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await w.page.goto('/money'); await w.settle();
+  const at = w.page.getByText(/· Taxi/).filter({ visible: true }).first();
+  for (let i = 0; i < 25 && !(await at.isVisible()); i++) await w.page.waitForTimeout(1000);
+  print(n, await w.page.getByText(/Taxi/).allInnerTexts());
+  if (await at.isVisible()) await at.scrollIntoViewIfNeeded();
+  print(await w.snap(n));
+};
+await room(t, '5-es');
+await room(await home('phone'), '6-es');
