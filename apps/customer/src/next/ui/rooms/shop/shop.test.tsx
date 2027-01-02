@@ -147,7 +147,7 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
       { ...open, unpaid: 'missed' },
       ['Waiting for payment', 'The last payment didn’t arrive. This code can be paid again.', 'not paid yet'],
     ],
-    [{ ...paid, unpaid: 'reversed' }, ['Rp 45,000 received', 'This payment was reversed after it arrived.']],
+    [{ ...paid, unpaid: 'reversed' }, ['Rp 45,000 reversed', 'This payment was reversed after it arrived.']],
     [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
   ] as const) {
     const { host, close } = await draw(id, till([sale]));
@@ -156,6 +156,7 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
     expect(host.textContent!.includes('Pay with the INTAFACED app')).toBe(!sale.arrivedMs);
     expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
     expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(!sale.arrivedMs);
+    expect(host.textContent!.includes('received')).toBe(!!sale.arrivedMs && sale.unpaid !== 'reversed');
     await close();
   }
 });
