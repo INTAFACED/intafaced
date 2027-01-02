@@ -1,4 +1,6 @@
-await t.go('/pay');
-await page.waitForTimeout(1500);
-await t.snap('03-pay');
-return (await page.locator('body').innerText()).slice(0, 2500) + '\n--- BUTTONS ' + JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,1500);
+await page.goto(new URL('/', page.url()).href);
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await page.waitForTimeout(2000);
+await t.snap('04-pay');
+return (await page.locator('body').innerText()).slice(0, 2500) + '\n--- ' + page.url() + ' BUTTONS ' + JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,1500);
