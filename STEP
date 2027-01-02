@@ -1,8 +1,0 @@
-const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const said = async () => { const s = await body(); const i = s.indexOf('Needs you'); return i < 0 ? 'no line' : s.slice(i, i + 190); };
-const from = kit.phone().length; const began = Date.now();
-const until = async (n, ms) => { const end = Date.now() + ms; while (kit.phone().length < from + n && Date.now() < end) await page.waitForTimeout(2000); return Math.round((Date.now() - began) / 1000) + 's ' + JSON.stringify(kit.phone().slice(from).map((m) => m.title + ' / ' + m.body + ' / ' + m.href)); };
-await kit.price('BTC', 17700); await page.waitForTimeout(12000); print('17700 HOME', await said()); await t.snap('home-near');
-print('17700 PHONE', await until(1, 200000));
-await kit.price('BTC', 17900); await page.waitForTimeout(66000); print('17900 HOME', await said());
-await kit.price('BTC', 17700); await page.waitForTimeout(66000); print('hover PHONE', await until(2, 1000));
