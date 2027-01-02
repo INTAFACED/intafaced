@@ -1,6 +1,6 @@
 const pp = ph.page;
-await pp.getByRole('button', { name: 'Close', exact: true }).last().click(); await pp.waitForTimeout(2000);
-await ph.snap('p-03-close');
+await pp.getByRole('button', { name: 'Allow trading' }).click(); await pp.waitForTimeout(6000);
+await ph.snap('p-04-allowed');
 const press = (await kit.pressable(pp)).slice(-900);
 const text = (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900);
 return { press, text };
