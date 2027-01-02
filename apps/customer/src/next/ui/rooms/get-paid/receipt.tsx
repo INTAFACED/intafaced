@@ -11,11 +11,11 @@ import { Sum } from '../family.tsx';
 import { BackByHand } from '../loose.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
-import { isGone, keepSays, leavesSays, notSentSays, timeOf } from './says.ts';
+import { isGone, leavesSays, notSentSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
-export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet' | 'toSend'>): boolean =>
-  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0' && !c.toSend;
+export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet' | 'toSend' | 'waiting'>): boolean =>
+  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0' && !c.toSend && !c.waiting?.length;
 const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came, spends: boolean | null): string =>
   stray
     ? `${from} sent this without a purchase. Refund it if you don’t know what it’s for.`
@@ -47,7 +47,6 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
       </div>
     );
   const gone = isGone(came);
-  const keep = keepSays(came);
   return (
     <div className="gr two">
       <div className="gr-col">
@@ -72,15 +71,12 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
                 {came.backAt ? `, ${timeOf(came.backAt)}` : ''}
               </Fact>
             ) : null}
-            {came.backComing !== '0' ? (
-              <Fact name={came.final ? 'Refund on its way' : 'Refund pending'}>{sum(came.backComing)}</Fact>
-            ) : null}
+            {came.backComing !== '0' ? <Fact name="Refund on its way">{sum(came.backComing)}</Fact> : null}
             {came.wallet === null ? null : <Fact name="From wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>}
             <Fact name="Payment ID">
               <code>{came.id}</code>
             </Fact>
           </dl>
-          {keep === null ? null : <p className="rk-note">{keep}</p>}
           {came.final ? <ReceiptFile className="m-copy" get={() => engine.receipt({ sold: came.id })} /> : null}
           {came.transaction?.url ? (
             <a className="m-copy" href={came.transaction.url} target="_blank" rel="noreferrer">
@@ -127,7 +123,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
     </>
   );
 }
-/** Given back while the network could still undo the payment: it leaves after that, and until then they can take it back. */
+/** Given back, and it hasn't left. While the network could still undo the payment they can take it back. */
 function Waiting({ came }: { came: Came }): JSX.Element | null {
   const { engine, Box } = useHere(),
     { busy, no, run } = useGo();
@@ -135,12 +131,19 @@ function Waiting({ came }: { came: Came }): JSX.Element | null {
   return (
     <Box title="Refund">
       <div className="gr-in">
-        {came.waiting.map(({ back, amount }) => (
-          <div key={back}>
-            <p className="rk-note">{waitsSays({ amount, finalAt: came.finalAt, byItself: engine.leavesByItself?.(came) === true })}</p>
-            <button type="button" className="press quiet" disabled={busy} onClick={() => void run(() => engine.cancelBack(came, back))}>
-              {busy ? 'One moment' : `Cancel the refund of ${sumInCents(amount)}`}
-            </button>
+        {came.waiting.map((one) => (
+          <div key={one.back}>
+            <p className="rk-note">{waitsSays(one, { came, byItself: engine.leavesByItself?.(came) === true })}</p>
+            {came.final ? null : (
+              <button
+                type="button"
+                className="press quiet"
+                disabled={busy}
+                onClick={() => void run(() => engine.cancelBack(came, one.back))}
+              >
+                {busy ? 'One moment' : `Cancel the refund of ${sumInCents(one.amount)}`}
+              </button>
+            )}
           </div>
         ))}
         <No words={no} />
