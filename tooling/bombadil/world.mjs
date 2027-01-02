@@ -119,6 +119,9 @@ export const STARTS = {
 };
 /** A coin that only the world trades, with much leverage and alone, so that a fall takes that trade and nothing else. */
 const FALLS = { coin: 'AAVE', price: 200, amount: '3' };
+/** With less than this in trading the trades a game begins with don't fill, and only their stops stay. Nothing could then be bought or sold either. */
+const ENOUGH = 5000;
+export const EMPTY = 'too little is left in trading to begin a game';
 /** What an order is called at the exchange (`venueClientOrderId` in packages/venue-contracts). */
 const named = (venueId, key) => `0x${createHash('sha256').update(`${venueId}\0${key}`).digest('hex').slice(0, 32)}`;
 /** Which of two orders was placed first: the exchange counts them, and tells no time. */
@@ -927,6 +930,13 @@ export async function world({
     // Whoever left takes their sign-in with them, so the first one signs in anew.
     await Promise.all([...persons.map(clean), money && lands(were), people && signs('login', people[0].sign)]);
     for (const [coin, price] of [...Object.entries(PRICES), [FALLS.coin, FALLS.price]]) await mark(coin, price);
+    // A game can take all of it out with a yes of its own, and no game after it gets it back.
+    for (const one of persons) {
+      const { equity } = await ofAccount('/account-summary', one);
+      if (Number(equity) >= ENOUGH) continue;
+      over();
+      throw new Error(`${EMPTY}: ${equity}`);
+    }
     for (const one of persons) await day(one, STARTS[start]);
     now = { ...fresh(), runs: now.runs, ready: true };
     return {
