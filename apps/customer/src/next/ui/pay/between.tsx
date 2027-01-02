@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
 import type { Payee, PayItem } from '../../plug/pay.ts';
 import { Sign, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
-import { PAYS_OUT, usePaysOut } from '../columns/sells.ts';
+import { PAYS_OUT, usePaysOut } from '../columns/pays-out.ts';
 import { Dot, Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { useBetween } from './all-between.ts';

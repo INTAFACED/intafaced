@@ -38,7 +38,8 @@ import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
-import { PAYS_OUT, SELLS, SELLS_WHAT, ShopRow, usePaysOut, useSells, useShops } from '../columns/sells.ts';
+import { PAYS_OUT, usePaysOut } from '../columns/pays-out.ts';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
