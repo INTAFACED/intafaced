@@ -33,7 +33,7 @@ import type { Line, Silence } from '../../../plug/lines.ts';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { normalizeBills } from '../../risk/bills.ts';
 import { derive, has, map, type Answer, type Get, type Store } from '../../store.ts';
-import { formatDec } from './math.ts';
+import { formatDec } from '../../risk/draft-impact.ts';
 import { parseSafeAmount, type SafeMoneyStore } from './store.ts';
 
 export type SafeMoneyRecord = Pick<SafeMoneyPreference, 'version' | 'value'>;

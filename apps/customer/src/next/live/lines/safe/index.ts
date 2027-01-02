@@ -29,10 +29,9 @@ export {
   computeSafeOutsideCash,
   formatDec,
   formatUsd,
-  parseExactDec,
-  resolveSafeTarget,
   verifyWithdrawalPreservesLiquidation,
 } from './math.ts';
+export { parseExactDec, resolveSafeTarget } from './target.ts';
 export {
   assessSafeStatus,
   assessSafeWin,

@@ -7,7 +7,8 @@ import { centsUp } from '../../../base/cents.ts';
 import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
 import { mmOf, singleMarketLiqPrice } from '../../risk/draft-impact.ts';
 import { assessSafeStatus } from './engine.ts';
-import { divFloor, formatDec, isInMainUsdcPool, minBig, mulCeil, parseExactDec, SCALE } from './math.ts';
+import { divFloor, formatDec, isInMainUsdcPool, minBig, mulCeil, SCALE } from './math.ts';
+import { parseExactDec } from './target.ts';
 import type { SafeAccountFacts } from './types.ts';
 
 /** At a tenth the app calls a forced close near. So much more stays that the next price doesn't make it one. */

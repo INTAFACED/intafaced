@@ -5,10 +5,18 @@
  */
 @font-face {
   font-family: Glass;
-  src: url('./glass.woff2') format('woff2');
-  font-weight: 200 900;
+  src: url('./glass-first.woff2') format('woff2');
+  font-weight: 400 900;
   font-stretch: 100% 104%;
   font-display: swap;
+}
+@font-face {
+  font-family: Glass;
+  src: url('./glass-rest.woff2') format('woff2');
+  font-weight: 400 900;
+  font-stretch: 100% 104%;
+  font-display: swap;
+  unicode-range: U+A2, U+A4, U+A6, U+A8, U+AA-AC, U+AE-AF, U+B2-B4, U+B6, U+B8-BC, U+BE, U+C0, U+C2-C8, U+CA-CC, U+CE-D0, U+D2, U+D4-D6, U+D8-D9, U+DB-E0, U+E2-E8, U+EA-EC, U+EE-F0, U+F2, U+F4-F6, U+F8-F9, U+FB, U+FD-FF, U+102, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+201A, U+201E, U+2039-203A, U+2044;
 }
 @property --on {
   syntax: '<number>';

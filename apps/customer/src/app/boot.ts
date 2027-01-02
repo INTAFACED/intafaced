@@ -221,7 +221,7 @@ export const bootScript = (
     });
     document.head.append(first);
     // Its words wait for the desk's own letters, so they never change their shape.
-    if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '200 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
+    if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '400 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
   }
   if (is !== 'door' && !held && !isNew) try {
     ${frame}
@@ -296,10 +296,10 @@ const SPANISH = /\/src\/next\/speech\/app\/spanish\/ahead\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
-  desk: ['src/next/base/fonts/inter.woff2'],
-  home: ['src/next/ui/glass/glass.woff2', 'src/next/base/fonts/geist.woff2'],
-  phone: ['src/next/ui/glass/glass.woff2'],
-  door: ['src/next/ui/glass/glass.woff2'],
+  desk: ['src/next/base/fonts/inter-first.woff2'],
+  home: ['src/next/ui/glass/glass-first.woff2', 'src/next/base/fonts/geist-first.woff2'],
+  phone: ['src/next/ui/glass/glass-first.woff2'],
+  door: ['src/next/ui/glass/glass-first.woff2'],
 };
 
 /** What a part of the app loads at its start: its sheets, and its scripts with those they import. */
