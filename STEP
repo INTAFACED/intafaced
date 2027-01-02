@@ -1,7 +1,7 @@
-await t.go('/'); await page.waitForTimeout(6000); await t.snap('15-home-full');
-const h = await page.locator('body').innerText(); const i = h.search(/Before you leave|Walk away/i); print(h.slice(Math.max(0,i-200), i+700));
-const p = await home('phone'); await p.page.keyboard.press('Escape');
-await p.page.getByRole('button',{name:'Home', exact:true}).or(p.page.getByRole('tab',{name:'Home'})).first().click(); await p.page.waitForTimeout(8000); await p.snap('16-phone-home');
-const ph = await p.page.locator('body').innerText(); print('--- PHONE HOME'); print(ph.split('\n').filter(l=>/stop|server|worst|leave/i.test(l)));
-await p.page.getByRole('button',{name:'Money', exact:true}).or(p.page.getByRole('tab',{name:'Money'})).first().click(); await p.page.waitForTimeout(6000); await p.snap('17-phone-money');
-const pm = await p.page.locator('body').innerText(); print('--- PHONE MONEY'); print(pm.split('\n').filter(l=>/stop|server|stays|worst/i.test(l)));
+const p = await home('phone');
+await p.page.getByRole('button',{name:'Home', exact:true}).or(p.page.getByRole('tab',{name:'Home'})).first().click(); await p.page.waitForTimeout(3000);
+await p.page.getByText('Before you leave').first().click(); await p.page.waitForTimeout(5000); await p.snap('18-phone-leave');
+const s = await p.page.locator('body').innerText(); print(s.split('\n').filter(l=>/stop|server|worst|leave|cost/i.test(l)));
+await t.go('/'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Walk away'}).first().click(); await page.waitForTimeout(5000); await t.snap('19-leave');
+const h = await page.locator('body').innerText(); print('--- LAPTOP'); print(h.split('\n').filter(l=>/stop|server|worst|leave|cost/i.test(l)));
