@@ -1,13 +1,5 @@
-for (const size of ['laptop', 'phone']) {
-  const o = await open(size);
-  for (const [i, id] of globalThis.ends.entries()) {
-    await o.page.goto(`${kit.PUBLIC}/my/ai/${id}`);
-    await kit.settlePage(o.page);
-    const end = o.page.locator('.ai-allows > div').filter({ hasText: 'End time' });
-    await end.waitFor({ timeout: 20000 });
-    await end.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-    await kit.wait(800);
-    const fits = await end.evaluate((e) => ({ over: e.scrollWidth > e.clientWidth, h: e.offsetHeight }));
-    print(size, await kit.squash(end), JSON.stringify(fits), await o.snap(i ? 'ends-00-50-59' : 'ends-00-50'));
-  }
+for (const id of globalThis.ends) {
+  await page.goto(`${kit.PUBLIC}/my/ai/${id}`);
+  await kit.settlePage(page);
+  for (const s of [2, 15]) { await kit.wait(s * 1000); print(s, (await kit.squash(page.locator('#root'))).slice(60, 800)); }
 }
