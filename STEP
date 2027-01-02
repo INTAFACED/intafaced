@@ -7,6 +7,9 @@ const look = async (tag, desk = true, sizes = ['laptop','phone']) => {
     if (desk && s === 'laptop') { await q.page.goto('https://app.local-test.invalid/trade/futures'); await q.page.waitForTimeout(4000); print('## desk', (await kit.squash(q.page.locator('body'))).replace(/Watchlist Held.*?XLM \S+ \S+/, '…').slice(0, 500)); await q.snap(tag + '-desk'); } }
 };
 const go2 = async (time) => { await gone(); await kit.clock(time); print('CLOCK', new Date().toISOString()); };
-const l = await open('laptop'); await l.page.goto('https://app.local-test.invalid/home'); await l.page.waitForTimeout(2500);
-await l.page.getByRole('button',{name:'Activity',exact:true}).first().click().catch(()=>l.go('/home')); await l.page.waitForTimeout(3500); print('ACTIVITY', l.page.url(), (await text(l.page)).slice(0,2600)); await l.snap('d3-activity');
-const p = await open('phone'); await p.page.goto('https://app.local-test.invalid/home'); await p.page.waitForTimeout(1500); await p.page.getByRole('button',{name:'Activity',exact:true}).last().tap(); await p.page.waitForTimeout(3000); print('PHONE ACTIVITY', (await text(p.page)).slice(0,1800)); await p.snap('d3-activity');
+const l = await open('laptop'); await go2('2027-01-06T07:30:00Z');
+const seen = []; const h = async (r) => { const u = new URL(r.url()); if (/saving|earn|vault|bank|identity|refresh|together/.test(u.pathname)) { let extra=''; if (u.pathname.endsWith('/together')) { const j = await r.json().catch(()=>null); const asks = u.searchParams.getAll('ask'); extra = asks.map((a,i)=> { const s=j?.answers?.[i]?.status; return s===200||s===undefined?'':a.split('?')[0]+':'+s+':'+JSON.stringify(j.answers[i].body).slice(0,120); }).filter(Boolean).join(' ; '); } else if (r.status()>=400) extra=(await r.text().catch(()=>'')).slice(0,200); seen.push([((Date.now()-t0)/1000).toFixed(1), r.status(), u.pathname.slice(0,90), extra].join(' ')); } };
+l.page.on('response', h); const t0 = Date.now();
+await l.page.goto('https://app.local-test.invalid/home');
+for (let i=0;i<8;i++) { await l.page.waitForTimeout(3000); const s = await text(l.page); print(((Date.now()-t0)/1000).toFixed(0), (s.match(/(Everything you have|What could be read).{0,60}/)||[''])[0], '|', (s.match(/(Where to begin|No pending|Since you left|Account status).{0,120}/)||[''])[0]); }
+l.page.off('response', h); print(seen.join('\n'));
