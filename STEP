@@ -1,7 +1,5 @@
-await mm.close().catch(()=>{});
-const r = await t.long('BTC', 1000, { stop: false });
-await t.go('/trade').catch(()=>{});
-await page.getByRole('button', { name: 'Open the desk' }).first().click().catch(()=>{});
-await page.waitForTimeout(5000);
-await t.snap('d-01-desk');
-return { r, url: page.url(), press: (await kit.pressable(page)).slice(0,2500) };
+const p = await kit.pressable(page);
+await page.waitForTimeout(3000);
+await t.snap('d-02-desk');
+const checks = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
+return { checks, tail: p.slice(2500) };
