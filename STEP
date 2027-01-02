@@ -1,9 +1,6 @@
-await page.keyboard.press('Escape');
-const pp = ph.page;
-await pp.goto(new URL('/home', pp.url()).href); await pp.waitForTimeout(6000);
-for (let k=0;k<3;k++){ const c = pp.getByRole('button', { name: /^(Cerrar|Cerrar esta página)$/ }); if (await c.count()) { await c.last().click().catch(()=>{}); await pp.waitForTimeout(700);} }
-const s = pp.getByRole('combobox', { name: 'Busca o di qué hacer' }); await s.click(); await s.fill('manual'); await pp.waitForTimeout(2500);
-await pp.keyboard.press('Enter'); await pp.waitForTimeout(5000);
-await ph.snap('esm-30-manual');
-const txt = await pp.locator('body').innerText();
-return { en: txt.match(/[^\n]*(Write to a person|Never write a password|Is it us, or you|Close the account)[^\n]*/g) };
+for (const pg of [page, ph.page]) { await pg.goto(new URL('/uc/account', pg.url()).href); await pg.waitForTimeout(6000); for (let i=0;i<3;i++) { const s = await pg.locator('body').innerText(); if (/Sign out/.test(s) && /Language/.test(s)) break; const b = pg.getByRole('button', { name: /^(Bahasa|Language|Idioma)/ }).first(); if (await b.count()) await b.click({timeout:8000}).catch(()=>{}); await pg.waitForTimeout(3000); } }
+await rows(page, t, [], 'x');
+await page.goto(new URL('/my', page.url()).href); await page.waitForTimeout(5000);
+await page.getByText('Protected money', {exact:true}).first().click({timeout:8000}); await page.waitForTimeout(8000);
+await t.snap('en-protected');
+return await page.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(e=>e.children.length===0 && /friends sign/.test(e.textContent)&&/7/.test(e.textContent)); return e && [e.textContent, e.scrollWidth, e.clientWidth]});
