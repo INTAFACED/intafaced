@@ -201,13 +201,24 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "That is $5 in BTC, $2 in savings and $1 in ETH": each of them by itself.
     if (name === 'items') {
       const apart = text.includes('; '),
-        parts = text.split(apart ? '; ' : /, | and /).map((part) => whole(part) ?? gap(part, 'coin'));
+        and = / or \S+(?: \S+)?$/.test(text) ? 'o' : 'y',
+        parts = text.split(apart ? '; ' : /, | (?:and|or) /).map((part) => whole(part) ?? gap(part, 'coin'));
       if (parts.some((part) => part === null)) return null;
-      return apart || parts.length < 2 ? parts.join('; ') : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)!}`;
+      return apart || parts.length < 2 ? parts.join('; ') : `${parts.slice(0, -1).join(', ')} ${and} ${parts.at(-1)!}`;
     }
-    // What somebody typed for later stands there as it will be read then: an order is read in English.
+    // "close half of BTC, at 62,000": what a waiting order does, each part of it from the list.
+    if (name === 'act') {
+      const parts = text.split(', ').map((part) => whole(part) ?? (/^[\d.,]+(?:×| [\p{Lu}\d]+)$/u.test(part) ? part : null));
+      return parts.some((part) => part === null) ? null : parts.join(', ');
+    }
+    // An example of what can be typed stays as it is typed: an order is read in English.
     if (name === 'line') return text;
     if (!LETTERS.test(text)) return text;
+    // "This account: the stop loss on BTC …" goes on with a sentence that begins large where it stands alone.
+    if (name === 'words' && /^\p{Ll}/u.test(text)) {
+      const sentence = whole(text) ?? whole(text[0]!.toUpperCase() + text.slice(1));
+      if (sentence) return sentence[0]!.toLowerCase() + sentence.slice(1);
+    }
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
@@ -230,7 +241,12 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length || (!labels && by.some((it) => it.includes(' · ')))) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
-      if (weight < SENTENCE && !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))) continue;
+      if (
+        weight < SENTENCE &&
+        !gaps.includes('line') &&
+        !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))
+      )
+        continue;
       const filled = new Map<string, string>();
       if (
         !gaps.every((name, i) => {

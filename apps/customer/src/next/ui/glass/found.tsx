@@ -960,7 +960,7 @@ function Answers({
                     type="button"
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      cmd.c.type(w);
+                      cmd.c.type(asOffered(w));
                       field.current?.focus();
                     }}
                   >

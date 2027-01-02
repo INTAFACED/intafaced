@@ -40,14 +40,32 @@ const LOOKED_FOR = {
     searchAll: [1],
   },
   'base/command/markets.ts': { namesOf: [0, 1] },
+  'base/command/voice.ts': { readGlobalCtor: [0] },
+  'base/command/limits.ts': { row: [0, 4] },
 };
 /** A line that Search offers or reads, as it is typed: how an order is read is the same in every language. */
 const COMMAND =
-  /^(?:\{\w+\} )?(?:\{\w+\} )?(?:long|short|buy|sell|close|alert|add|put|take|move|double|scale|convert|if|what if|what is|rsi|stop|target|stop on|all except|day limit|done|use the trades|limit|leverage|trailing stop|risk|winning|losing|half|size|no stop)\b[^.?!’“]*$/;
+  /^(?:\{\w+\} )?(?:\{\w+\} )?(?:long|short|buy|sell|close|alert|add|put|take|move|double|scale|convert|if|what if|what is|rsi|stop|target|stop on|all except|day limit|done|use the trades|limit|leverage|trailing stop|risk|winning|losing|half|size|no stop|above|below|1m)\b(?:[^.?!’“]|’s |\.\d)*$/;
+/** Small words in a row without a sentence in them: they lead to a row or name an intent, and no page shows them. */
+const KEYWORDS = (text) =>
+  /^[a-z0-9{}' -]+$/i.test(text) &&
+  text.replace(/\{\w*\}/g, '') === text.replace(/\{\w*\}/g, '').toLowerCase() &&
+  !/\b(?:is|are|was|were|has|have|your|you|from|so|it|not|each)\b/.test(text) &&
+  !/^\{|\}$/.test(text.replace(/\{name\} \{base\}$|\{base\}$/, ''));
 const SEARCH = /^(base\/command\/|ui\/room-command|live\/say\/)/;
+/** Parts that only ever stand in a sentence, which is asked for with them in it (`THERE`), and what never comes together: "above" goes with the high. */
+const PARTS = new Set([
+  ', less {loan} borrowed',
+  'of your own',
+  'German',
+  'English',
+  '{filled} filled at once',
+  '{label} is already above yesterday’s {side} of {price}.',
+  '{label} is already below yesterday’s {side} of {price}.',
+]);
 /** An answer to a German question is German in every language of the app. */
 const GERMAN =
-  /[äöüß]|(?:^|[\s“])(?:Du|Dein\w*|deine?\w*|Dieses|Das|Dafür|Der|Ein Teil|Es sind|Diese|Die letzte|was von selbst|und|ist|sind|im Ersparten|als Dollar|bei deinen|eines davon|davon|weniger als|diese Woche|letzte Woche|Trades? zeigen|zeigen|schließen|Nein|Ja|Handlungsbedarf|Auf den|Bei|In den letzten|Jeder|Melde|Anmelden|Zwangs\w*|Haltekosten|Auftr|Limitauftr)(?=[\s:,{.]|$)/;
+  /[äöüß]|\b(?:haben|hat|kann|weiteren|sieben|herauszunehmen|kannst|verschieben|hattest|gelesen)\b|^\{whose\}nein\b|^\{length\} Trades$|^(?:Einstand|Hebel|Risiko|Prozent|Verlierer|Gewinner)$|(?:^|[\s“])(?:Du|Dein\w*|deine?\w*|Dieses|Das|Dafür|Der|Ein Teil|Es sind|Diese|Die letzte|was von selbst|und|ist|sind|im Ersparten|als Dollar|bei deinen|eines davon|davon|weniger als|diese Woche|letzte Woche|Trades? zeigen|zeigen|schließen|Nein|Ja|Handlungsbedarf|Auf den|Bei|In den letzten|Jeder|Melde|Anmelden|Zwangs\w*|Haltekosten|Auftr|Limitauftr)(?=[\s:,{.]|$)/;
 const isNode = (it) => typeof it?.type === 'string';
 const nameOf = (it) =>
   !it
@@ -125,7 +143,12 @@ export function textsOf(code, file) {
       const text = one.replace(/\s+/g, ' ').trim();
       if (
         SEARCH.test(file) &&
-        (HEARD.test(file) || (COMMAND.test(text) && /[{\d$]/.test(text)) || GERMAN.test(text) || /\(\?[:!<=]|\w\|\w/.test(text))
+        (HEARD.test(file) ||
+          PARTS.has(text) ||
+          KEYWORDS(text) ||
+          (COMMAND.test(text) && /[{\d$…]/.test(text)) ||
+          GERMAN.test(text) ||
+          /\(\?[:!<=]|\w\|\w/.test(text))
       )
         continue;
       if (TEXT.test(text.replace(/\{\w*\}/g, '')) && (drawn || looksLikeText(text))) found.push({ text, line: line(it), drawn });
@@ -232,11 +255,40 @@ const EXAMPLES = {
   way: ['above', 'below'],
   crosses: ['next crosses', 'next goes above', 'next goes below'],
 };
+/** The same where a name means something else in one file. */
+const THERE = {
+  'base/command/account-picture.ts': { own: ['BTC'] },
+  'base/command/deeds.ts': { name: ['December 2026'], way: ['by email'] },
+  'base/command/looked-at.ts': { whose: ['This account: '], line: ['The stop loss on BTC covers only a part of it.'] },
+  'base/command/morning.ts': { side: ['high', 'low'], label: ['BTC'], price: ['100'], join: ['BTC, ETH', 'BTC'] },
+  'base/command/my-results.ts': { whose: ['', 'Your own account · '] },
+  'base/command/newer-lines.ts': { side: ['above', 'below'] },
+  'base/command/questions.ts': {
+    x: ['BTC'],
+    en: ['at 14:05', 'on 9 January'],
+    what: ['funding'],
+    when: ['today', 'this week'],
+    less: ['', ', less $5 borrowed'],
+    listed: ['$5 in dollars in trading and $2 in savings'],
+  },
+  'base/command/rows.ts': { name: ['', 'BTC, '], words: ['the leverage on BTC'], PUBLIC_ACCOUNT: ['Read a public account'] },
+  'base/command/typed.ts': { join: ['ETH'], cash: ['5 USDC'], toLowerCase: ['hype'] },
+  'base/command/voice.ts': { label: ['English', 'German'] },
+  'base/command/what-is-there.ts': { join: ['', 'BTC ', 'BTC long ', 'short '] },
+  'base/command/words.ts': {
+    base: ['BTC'],
+    size: ['0.5'],
+    verb: ['Buy', 'Sell', 'Long', 'Short'],
+    sizeWords: ['500 USDC'],
+    filled: ['0.5 BTC filled at once'],
+  },
+};
 /** The same question the running app asks. */
-export function isSaid(text, said) {
+export function isSaid(text, said, file = '') {
+  const named = { ...EXAMPLES, ...THERE[file] };
   if (ALL[text] !== undefined) return true;
   const filled = [...new Set([...text.matchAll(/\{([a-zA-Z]\w*)\}/g)].map(([, name]) => name))].reduce(
-    (all, name) => (EXAMPLES[name] ? all.flatMap((one) => EXAMPLES[name].map((by) => one.replaceAll(`{${name}}`, by))) : all),
+    (all, name) => (named[name] ? all.flatMap((one) => named[name].map((by) => one.replaceAll(`{${name}}`, by))) : all),
     [text],
   );
   return filled.every((one) => saidAs(one.replace(/\s+/g, ' ').trim(), said)) || (filled.length > 1 && saidAs(text, said));
@@ -267,7 +319,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (only.length && !only.some((part) => file.includes(part))) continue;
     for (const { text, line } of textsOf(readFileSync(join(SRC, file), 'utf8'), file)) {
       all++;
-      if (!isSaid(text, said) && !left.has(text)) left.set(text, `${file}:${line}`);
+      if (!isSaid(text, said, file) && !left.has(text)) left.set(text, `${file}:${line}`);
     }
   }
   if (!count) {
