@@ -69,6 +69,8 @@ export interface OwnWallet {
   readonly has: Dec | null | undefined;
   /** Its name, where it is one they brought. Null: it is the one we made. */
   readonly brought: string | null;
+  /** That one isn't connected any more: why, for `WalletCut`, which has both ways on. Null: it is open. */
+  readonly shut: string | null;
   /** Payments are paused for everybody, so Spending can't pay a shop or a bill either. */
   readonly halted: boolean;
   /** Why this much can't go from it, in one sentence. Null: it can. */
@@ -98,6 +100,7 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
   return {
     has,
     brought: now?.brought ?? null,
+    shut: now?.shut ? (now.cant ?? null) : null,
     halted: !!now?.halted,
     parts,
     brings: (lacks) => bringFor(now, lacks, alone),

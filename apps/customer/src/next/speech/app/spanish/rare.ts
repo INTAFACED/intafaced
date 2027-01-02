@@ -185,6 +185,14 @@ export default {
   '{name} is closed, so your balance can’t be read.': '{name} está cerrada, así que no se puede leer tu saldo.',
   'Open {name} to see it.': 'Abre {name} para verlo.',
   '{name} is closed.': '{name} está cerrada.',
+  '{name} isn’t connected any more.': '{name} ya no está conectada.',
+  '{name} isn’t connected any more. Nothing was sent.': '{name} ya no está conectada. No se envió nada.',
+  '{name} still shows an older question. Reject that one, then confirm this.':
+    '{name} todavía muestra una solicitud anterior. Recházala y luego confirma esta.',
+  '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':
+    '{name} no respondió a tiempo. No se envió nada. La solicitud puede seguir abierta allí, y aprobarla ahora no hace nada. Recházala e inténtalo de nuevo.',
+  'Connect again': 'Conectar de nuevo',
+  'Pay from your INTAFACED wallet': 'Pagar desde tu billetera de INTAFACED',
   '{name} is on another network. Switch it to {name2}, or choose another wallet, then press again. Nothing was signed or sent.':
     '{name} está en otra red. Cámbiala a {name2}, o elige otra billetera, y pulsa de nuevo. No se firmó ni se envió nada.',
   '{name} is on another network. Switch it to the right one, or choose another wallet, then press again. Nothing was signed or sent.':

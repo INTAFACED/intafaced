@@ -36,6 +36,8 @@ export interface RoomDeps {
   readonly address: Store<string | null>;
   /** Its name, where it is one they brought, and what connects that one to their account. */
   readonly brought?: Store<string | null>;
+  /** The one they chose lets nobody in, and none is open. */
+  readonly shut?: Store<{ readonly name: string } | null>;
   readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   /** The services that run now, as the front door names them. */
   readonly running: Live<readonly NextDoor[]>;

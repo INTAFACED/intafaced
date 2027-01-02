@@ -7,6 +7,7 @@ import { useContext, useCallback, useEffect, useRef, useState, type JSX } from '
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
+import { WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import { useBring } from '../../pay/acts.ts';
 import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
@@ -264,10 +265,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       !!checked &&
       (!!home?.onlyWallet ||
         (!!partner &&
-          (chosen ?? ((ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+          (chosen ?? (own.shut || (ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) ===
+            'wallet')),
     both = isOwn ? split : null,
     // Paused for everybody: Spending can't pay it either, nor set it aside.
     stops = own.halted ? HALTED : isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    // Said with both ways on, where the button that pays would stand.
+    cut = isOwn && !own.halted && !frozen ? own.shut : null,
     lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
     step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
@@ -598,7 +602,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   {own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
                   <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
                 </>
-              ) : (
+              ) : isOwn && own.has === null ? null : (
                 <p className="rk-note">
                   {isOwn
                     ? `${own.brought ?? 'Your wallet'} has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
@@ -632,7 +636,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   ]}
                 />
               ) : null}
-              {warning || action.busy === 'check' ? null : stops ? (
+              {warning || action.busy === 'check' || cut ? null : stops ? (
                 <p className="rk-warn" role="status">
                   {stops}
                 </p>
@@ -661,22 +665,27 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                     Check account with bank
                   </button>
                 </>
+              ) : cut ? (
+                <WalletCut words={cut} />
               ) : (
-                <Hold
-                  thumb
-                  off={
-                    busy ||
-                    needsRepeat ||
-                    Boolean(changed && !confirmed) ||
-                    (isOwn || stops
-                      ? stops !== null
-                      : (when === 'now' && !!checked.preview.missing) ||
-                        cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
-                  }
-                  go={send}
-                >
-                  {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
-                </Hold>
+                <>
+                  <WalletAsking />
+                  <Hold
+                    thumb
+                    off={
+                      busy ||
+                      needsRepeat ||
+                      Boolean(changed && !confirmed) ||
+                      (isOwn || stops
+                        ? stops !== null
+                        : (when === 'now' && !!checked.preview.missing) ||
+                          cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
+                    }
+                    go={send}
+                  >
+                    {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
+                  </Hold>
+                </>
               )}
               <button
                 type="button"

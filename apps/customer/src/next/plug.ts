@@ -142,7 +142,8 @@ export type Step = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 export interface WalletShut {
   readonly words: string;
-  readonly other: { readonly words: string; start(): Promise<void> };
+  /** `ours`: it opens the wallet we made. Left out: a card with every way on. */
+  readonly other: { readonly words: string; readonly ours?: true; start(): Promise<void> };
 }
 export interface Who {
   /** A visitor sees the whole market and may try everything in practice. Only what is private needs a sign-in. */

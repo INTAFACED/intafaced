@@ -234,13 +234,21 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     lack = useLack(state === 'read' && !asked?.setAside ? wants : null),
     bring = useBring(lack, open),
     coming = useComing(),
-    { most = null, brought: name } = useKnown(pay.now) ?? {},
-    ready = !!r && awake && !missing && !before.length && lack === null;
+    { most = null, brought: name, shut, cant } = useKnown(pay.now) ?? {},
+    /** The wallet that was to pay isn't connected any more. What was read stays, and can be held again once that one is open. */
+    cut = shut && state === 'read' ? cant : undefined,
+    /** It was read for one wallet, and by now another one pays. */
+    isOthers = !!r && !cut && state === 'read' && most !== null && (r.from ?? null) !== (name ?? null),
+    ready = !!r && !cut && !isOthers && awake && !missing && !before.length && lack === null;
   // Gone back without a hold, by whatever way: nothing of it stays anywhere.
   useOn([JSON.stringify(draft), pay], () => () => pay.leave(draft));
   // What was missing is there now: the refusal of a moment ago is over.
   useOn([lack === null], () => {
     if (lack === null && no) look.again();
+  });
+  // It was refused because that wallet wasn't open, or read for the one that was. Now it is read for the one that pays.
+  useOn([!cut, isOthers], () => {
+    if (!cut && (no || isOthers)) look.again();
   });
   const go = (): void => {
     if (!r || once.current || !ready) return;
@@ -294,6 +302,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
       speech,
     ),
     state,
+    cut,
     unsure: bad !== null && unsure,
     ready,
     missing,
