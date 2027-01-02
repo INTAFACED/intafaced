@@ -1,1 +1,1 @@
-print(now(),X.url().slice(0,60),H.url().slice(0,60)); const r=await Promise.race([S(H,300),new Promise(r=>setTimeout(()=>r("no answer"),6000))]); print(r);
+await X.reload(); await X.waitForTimeout(7000); const s=await S(X,9000); print('PAYER',s.slice(s.indexOf('Pending payments')).slice(0,520)); await X.goto(B+'/money'); await UN(X,/Recent transfers/,10); await X.waitForTimeout(3500); const m=await S(X,9000); print('MONEY',m.slice(m.indexOf('Recent transfers')).slice(0,520));
