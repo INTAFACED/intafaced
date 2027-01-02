@@ -1,11 +1,15 @@
-const [s, said] = await (async()=>{const r=await fetch((await import('file://'+process.cwd()+'/tooling/scripts/local-test-facts.mjs')).GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_getBlockByNumber',params:['finalized',false]})});const x=await r.json();return [r.status,x];})().catch(e=>['no',kit.why(e)]);
-print(s, JSON.stringify(said).slice(0,200));
-const ph = await open('phone'); const p = ph.page;
+const ph = await open('phone'); const p = ph.page; const txt=async(q)=>(await q.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ');
 await p.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(p);
 const share = p.getByRole('button',{name:'Share receipt',exact:true});
-print('after', Math.round((Date.now()-globalThis.t0)/1000), 's', await kit.vis(share));
-const cp = process.getBuiltinModule('node:child_process'); const began=Date.now();
-const r = await new Promise(ok=>cp.execFile(process.execPath,['tooling/scripts/local-test-stack.mjs','restart','identity'],{env:process.env,timeout:50000},(e,o,x)=>ok([e?.code??0,String(o).slice(-700),String(x).slice(-500)])));
-print('restart', Math.round((Date.now()-began)/1000), JSON.stringify(r));
-const a = await globalThis.ask('status').catch(e=>kit.why(e)); print('assistant after restart', a.ok, a.job?.proposals?.length);
-await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p); print((await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,200));
+await share.waitFor({timeout:30000}).catch(()=>{}); print('after', Math.round((Date.now()-globalThis.t0)/1000), 's', await kit.vis(share));
+if (await kit.vis(share)) { await share.tap(); await p.getByText('Receipt shared').waitFor(); const s=await globalThis.ask('status'); const r=s.job.receipt; print(r.amount, r.handle===globalThis.fname, r.asset, r.id===s.job.id, Object.keys(r)); }
+const t2 = await globalThis.ask('test',{market:'SOL',interval:'1h',days:90,rule:'sma_cross',fast:10,slow:50,money:'500',order:'50',stopPercent:'2'}); print('test', t2.ok, t2.reason);
+const id = (await globalThis.ask('status')).job.id;
+await p.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(p); await kit.wait(1500);
+await p.getByRole('button',{name:'Disconnect',exact:true}).tap(); await kit.wait(2500);
+print((await txt(p)).slice(0,700)); print(await ph.snap('ai-off'));
+const gone = await globalThis.ask('status'); print('status', JSON.stringify(gone).slice(0,200)); print('pay again', JSON.stringify(await globalThis.ask('prepare_payment',{handle:globalThis.fname,amount:'9',asset:'USDC'})).slice(0,200));
+const f = await kit.openTester({size:'laptop', shotName:x=>'fresh-'+x+'.webp'}); await kit.signIn(f, t.who);
+await f.page.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(f.page); await kit.wait(1500); print('FRESH', (await txt(f.page)).slice(0,900));
+await f.page.goto(kit.PUBLIC+'/my/pay/ai/'+id); await kit.settlePage(f.page); await kit.wait(2000); print('PAYLINK', (await txt(f.page)).slice(0,500)); print(await kit.pressable(f.page)); print(await f.snap('paylink'));
+await f.page.goto(kit.PUBLIC+'/money'); await kit.settlePage(f.page); print(await kit.pressable(f.page));
