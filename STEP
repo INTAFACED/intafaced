@@ -1,0 +1,9 @@
+// A new person's first ETH: Money and its history, on the laptop and the phone.
+await page.waitForTimeout(8000);
+print(await t.both('/money'));
+print((await page.locator('body').innerText()).slice(0, 5000));
+print(await t.both('/activity'));
+for (const one of ['laptop', 'phone']) {
+  const o = await open(one);
+  print(one, (await o.page.locator('body').innerText()).slice(0, 4000));
+}
