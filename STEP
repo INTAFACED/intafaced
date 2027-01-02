@@ -1,2 +1,6 @@
-await me.snap('14');
-return Date.now() - t0;
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Review', exact: true }).click({ timeout: 8000 });
+await me.page.waitForTimeout(700);
+const w = Date.now() - s;
+await me.snap('15');
+return w;
