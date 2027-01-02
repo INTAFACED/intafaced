@@ -1,13 +1,10 @@
-const pg=t.page;
-await pg.getByRole('button',{name:'EMA gap settings'}).first().click(); await pg.waitForTimeout(500);
-await pg.locator('[popover]:popover-open').getByRole('button',{name:/alert/i}).first().click({timeout:3000}); await pg.waitForTimeout(700);
-print(await t.snap('form-2'));
-const box=pg.locator('.askAlert');
-await box.getByLabel('The number').fill('0'); await pg.waitForTimeout(1200);
-print(await box.innerText()); 
-await box.getByLabel('Alert metric').selectOption('own'); await pg.waitForTimeout(200);
-await box.getByLabel('Formula').fill('rsi(close, 14) < 45 and close >'); await pg.waitForTimeout(300); print('HALF', (await box.innerText()).slice(-160));
-await box.getByLabel('Formula').fill('rsi(close, 14) < 45 and close > lowest(low, 50)'); await pg.waitForTimeout(1500);
-print('WHOLE', (await box.innerText()).slice(-420)); print(await t.snap('form-3'));
-await box.getByRole('button',{name:'Set the alert'}).click(); await pg.waitForTimeout(2500); print(await t.snap('form-4'));
-print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.toast')].map(x=>x.textContent.slice(0,160)).filter(Boolean))));
+const p=t.page;
+await p.getByRole('button',{name:'Close',exact:true}).last().click({timeout:3000}).catch(()=>{});
+// open an alert from the legend of EMA gap as before
+await p.keyboard.press('Escape');
+const bell = await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/alert/i.test(b.getAttribute('aria-label')||b.textContent||b.title)).map(b=>[b.getAttribute('aria-label'),b.textContent.slice(0,40),b.title]));
+print(bell);
+await p.locator('button').filter({hasText:'⋯'}).first().click({timeout:3000}).catch(e=>print('no dots'));
+await p.waitForTimeout(500);
+print(await p.evaluate(()=>[...document.querySelectorAll('[role=menu],[role=dialog],.boxMenu')].map(x=>x.innerText.slice(0,500))));
+await t.snap('list-a');
