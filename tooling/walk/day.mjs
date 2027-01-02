@@ -7,7 +7,6 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
-import { opened } from './steps.mjs';
 
 const { fail, here, settlePage, units, wait, why } = kit;
 export const ONE = 10n ** 18n;
@@ -43,9 +42,9 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
-/** Opens a room by its address, and waits until it stands. */
+/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
 export async function visit(t, room) {
-  await opened(t.page, room);
+  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
   await settlePage(t.page);
 }
 /** The levels they drew on the charts of this coin, as this device keeps them. */

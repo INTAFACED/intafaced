@@ -26,9 +26,6 @@ const there = (one, what) =>
   one
     .waitFor({ timeout: here.patience ?? 10_000 })
     .catch((e) => fail(`${what} ${/strict mode/.test(e) ? 'stands there more than once, so none was pressed' : 'is not there to press'}`));
-/** Opens an address, before anything is pressed. Where the app was changing pages itself at that moment the browser drops the first try (#21777, #23234). */
-export const opened = (page, room) =>
-  page.goto(PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? page.goto(PUBLIC + room) : Promise.reject(e)));
 const HOLD_MS = 1200;
 const LONG_HOLD_MS = 6000;
 
@@ -58,7 +55,7 @@ export function everyday(t, user) {
     const form = page.getByRole('form', { name: `Order for ${market}`, exact: true });
     if (!(await vis(form))) {
       // On another market of the desk this loads the desk for the one that was asked for, as a link to it does.
-      await opened(page, `/trade/futures?symbol=${market}`);
+      await page.goto(`${PUBLIC}/trade/futures?symbol=${market}`);
       await there(form, `the desk's order form for ${market}`);
       await settlePage(page);
     }
@@ -102,7 +99,7 @@ export function everyday(t, user) {
     const one = button(page, name);
     // A receipt or another sheet may still lie on top of it.
     if (new URL(page.url()).pathname !== `/coin/${coin}` || (await page.getByRole('dialog').count()) > 1 || !(await vis(one))) {
-      await opened(page, `/coin/${coin}`);
+      await page.goto(`${PUBLIC}/coin/${coin}`);
       await settlePage(page);
     }
     const more = button(page, 'More');
