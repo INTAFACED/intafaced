@@ -127,11 +127,15 @@ function Transfers({ hands }: { hands: NonNullable<Morning['hands']> }): JSX.Ele
   const { Box, to } = useHere();
   return (
     <div className="gr one">
-      <Box>
-        <button type="button" className="m-copy" onClick={() => to('')}>
-          ← Get paid
-        </button>
-        {hands.length === 0 ? <p className="rk-note">No transfers left to match.</p> : null}
+      <Box className="gr-main">
+        <header className="gr-top">
+          <button type="button" className="m-copy" onClick={() => to('')}>
+            ← Get paid
+          </button>
+        </header>
+        <p className="rk-note">
+          {hands.length === 0 ? 'No transfers left to match.' : 'Each transfer is listed under your last sale before it.'}
+        </p>
       </Box>
       {hands.map((h) => (
         <ByHand key={h.code} code={h.code} title={h.title} />

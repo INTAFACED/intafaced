@@ -276,6 +276,10 @@
     font-size: 16px;
   }
 }
+/* No title stands above it. */
+.gr .gr-in.alone {
+  padding-top: 18px;
+}
 .gr .press {
   width: 100%;
 }

@@ -109,7 +109,7 @@ export function ByHand({ code, title }: { code: string; title?: string }): JSX.E
     sale = known(useLive(engine.sale(code)));
   return sale?.loose?.length ? (
     <Box {...(title === undefined ? {} : { title, more: sum(sale.offer.amount) })}>
-      <div className="gr-in">
+      <div className={title === undefined ? 'gr-in alone' : undefined}>
         <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${code}.${id}`)} />
       </div>
     </Box>
