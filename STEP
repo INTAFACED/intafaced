@@ -1,4 +1,4 @@
-await s.page.getByRole('button',{name:'Cancel this code'}).click(); await kit.wait(4000);
+await s.page.getByRole('button',{name:'Take another payment'}).click(); await kit.wait(2000);
 await s.page.getByRole('textbox',{name:'Amount in dollars'}).fill('5');
 await s.page.getByRole('textbox',{name:'What for?'}).fill('After stop');
 await s.page.getByRole('button',{name:'Show code'}).click(); await kit.wait(5000);
