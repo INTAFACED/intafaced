@@ -1,5 +1,5 @@
 const p = await home('phone'); const q=p.page;
-await q.getByRole('button',{name:'Your account'}).click(); await q.waitForTimeout(2500);
-print((await q.locator('body').innerText()).slice(0,900));
+await q.getByRole('button',{name:/^Notifications/}).click(); await q.waitForTimeout(2500);
+await p.snap('notif');
+print((await q.getByRole('dialog').last().innerText().catch(async()=>await q.locator('body').innerText())).slice(-1200));
 print(await kit.pressable(q));
-await p.snap('account');
