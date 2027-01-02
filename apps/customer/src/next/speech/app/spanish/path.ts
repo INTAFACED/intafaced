@@ -1684,7 +1684,7 @@ export default {
   'INTAFACED takes up to {share}% of an order and {sell}% when you sell a coin, on top of the exchange’s own fee. We can’t take more unless you agree again.':
     'INTAFACED cobra hasta {share}% de una orden y {sell}% cuando vendes una moneda, además de la comisión propia del exchange. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'INTAFACED takes {share}% of each order and {sell}% when you sell a coin, on top of the exchange’s own fee. We can’t take more unless you agree again.':
-    'INTAFACED cobra {share}% de cada orden y {sell}% cuando vendes una moneda, además de la comisión del exchange. Comprar una moneda no tiene. No podemos cobrar más si no lo aceptas otra vez.',
+    'INTAFACED cobra {share}% de cada orden y {sell}% cuando vendes una moneda, además de la comisión del exchange. No podemos cobrar más si no lo aceptas otra vez.',
   'INTAFACED takes up to {share}% of an order, on top of the exchange’s own fee. We can’t take more unless you agree again.':
     'INTAFACED cobra hasta {share}% de una orden, además de la comisión propia del exchange. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Your stop loss until now': 'Tu stop loss hasta ahora',

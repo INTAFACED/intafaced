@@ -9484,6 +9484,7 @@ ui/first/trade-risks.tsx
   · Worst change# → answer.worst
   …% against each trade → size
 ui/first/welcome.tsx
+  =others → others
   =paste → current.value ×2
   =said → ahead
   =v → current.value | target.value | target
@@ -12427,6 +12428,7 @@ ui/phone/forms.tsx
   # seconds → takes
   # until now# → size
   # → # No price → at
+  #. It closes the trade by → stopAt
   . Count in # → to
   .availableAfter → freeAfter ×2
   .equity → equity ×2
@@ -12593,7 +12595,6 @@ ui/phone/home.tsx
   =coins → amount
   =confirmMost → most
   =day → add#0:a | add#1:b
-  =everything → everything
   =gone → size
   =had → amount | add#0:a | add#1:b
   =ids → size | percent
@@ -12632,7 +12633,6 @@ ui/phone/home.tsx
   more=<Title → from ×2 | made
   name=<Line → leverage ×2 | plain#0:words
   of=<At → where
-  of=<Cents → everything
   of=<Sign → sign
   out=<Me → out
   projected=<Track → price
