@@ -65,7 +65,7 @@ export function ModuleKillDesk({ module, snapshot, readAt, loading, writesBlocke
         {badge.reason && <span className="dk-muted">Recorded reason: {badge.reason}</span>}
         {badge.lastChange && (
           <span className="dk-muted">
-            Last change for this module: {formatWhen(badge.lastChange.at)}, run with the console credential {badge.lastChange.actor}
+            Last change for this module: {formatWhen(badge.lastChange.at)}, run by {badge.lastChange.actor}
             {badge.lastChange.confirmedBy ? `, approved by ${badge.lastChange.confirmedBy}` : ', approver not recorded'}; the requester is
             on the approval record: {badge.lastChange.reason}
           </span>
