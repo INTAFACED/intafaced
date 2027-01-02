@@ -1052,6 +1052,7 @@
   & .fo-both {
     flex: 1;
     min-width: 0;
+    padding-block: 4px;
     white-space: normal;
     display: grid;
     line-height: 16px;
