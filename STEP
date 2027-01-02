@@ -1,2 +1,1 @@
-print(new Date().toISOString()); print(await page.evaluate(()=>new Date().toISOString()));
-try { await cardText(t,'owner-nextday'); } catch(e) { print(String(e).slice(0,300)); await t.snap('err'); print((await page.locator('body').innerText()).slice(0,600)); }
+await page.goto(kit.PUBLIC+'/my/card'); await kit.wait(6000); print(page.url(), (await page.locator('body').innerText()).slice(0,900)); await t.snap('nextday');
