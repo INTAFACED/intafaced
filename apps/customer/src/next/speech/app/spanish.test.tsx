@@ -12,6 +12,7 @@ import { roomWords } from '../../live/orders/words.ts';
 import type { FollowDrawnRow } from '../../plug/follow.ts';
 import type { DraftImpact } from '../../plug.ts';
 import { allDrawnWords } from '../../ui/follow/words.ts';
+import { WHY } from '../../ui/desk/boxes/why.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
@@ -957,3 +958,24 @@ it.each([
     'El dinero en Trading no puede pagar directamente a una tienda ni a un amigo.',
   ],
 ])('on the way from opening to paying a friend, %s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
+// Catches: a box that is offered with its one line in English on a Spanish desk (#23499).
+it.each(Object.values(WHY))('the list of boxes says "%s" in Spanish', (words) => {
+  expect(ALL[words as keyof typeof ALL]).toBeTruthy();
+});
+it('the foot of that list is Spanish too', () => {
+  const foot = (
+    <small>
+      <kbd>Enter</kbd> Add{' '}
+      <>
+        {' '}
+        <kbd>1–6</kbd> Place
+      </>{' '}
+      or drag
+    </small>
+  );
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  act(() => root.render(foot));
+  expect(box.textContent).toBe('Enter Añadir  1–6 Colocar o arrastrar');
+  act(() => root.unmount());
+});

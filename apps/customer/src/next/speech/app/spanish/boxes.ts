@@ -674,4 +674,9 @@ export default {
   '▼ Asks {percent}': '▼ Ventas {percent}',
   'At the trigger{a}Monitoring continues until {day} {clock}, even with the app closed. Orders require your confirmation.':
     'Al activarse{a}La vigilancia sigue hasta el {day} {clock}, también con la app cerrada. Las órdenes necesitan tu confirmación.',
+  '1m, 15m, 4h indicators': 'Indicadores de 1m, 15m y 4h',
+  'Price, 24h, volume': 'Precio, 24h, volumen',
+  'Returns · up to 24h': 'Rendimientos · hasta 24h',
+  Place: 'Colocar',
+  'or drag': 'o arrastrar',
 };
