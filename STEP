@@ -1,6 +1,4 @@
-await o.page.getByRole('button',{name:'Back'}).first().click().catch(()=>{});
-await o.go('/money'); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:'Pay somebody'}).click({force:true,timeout:8000});
-await o.page.waitForTimeout(5000);
-await o.snap('pay-laptop');
-return [(await kit.pressable(o.page)).slice(0,1200)];
+await o.page.keyboard.press('Escape');
+await o.ask('pay an invoice'); await o.page.waitForTimeout(2000); await o.page.keyboard.press('Enter'); await o.page.waitForTimeout(5000);
+await o.snap('invoice-laptop');
+return [(await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), (await kit.pressable(o.page)).slice(-500), await o.page.locator('input,textarea').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))];
