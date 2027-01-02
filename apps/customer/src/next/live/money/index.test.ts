@@ -3465,7 +3465,8 @@ describe('whose money it is', () => {
     list.set(ok({ ...passage, behindSince }));
     const why = `Your wallet transfers on Base Sepolia since ${dayDate(behindSince)}, ${clockTime(behindSince)} are still loading`;
     for (const one of [all, moves]) expect(one.read()).toMatchObject({ is: 'known', value: { sums: null, coming: [why] } });
-    // what the trades come to is the exchange's alone
+    // what the trades come to is the exchange's alone, and so is the calendar
+    expect(money.days!('1M').read().is).toBe('known');
     expect(trades.read()).toMatchObject({ value: { sums: { earned: expect.any(String) } } });
 
     list.set(ok(passage));
