@@ -1,3 +1,5 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', shell: '/bin/bash', timeout: 20000 }); } catch (e) { return String(e.stdout ?? '') + String(e.message).slice(0, 200); } };
-print(sh('ls $RUNNER_TEMP/rooms $RUNNER_TEMP/rooms/*log* $LOCAL_STACK_STATE/logs 2>/dev/null | head -90; find $RUNNER_TEMP/rooms -maxdepth 4 -name "*.log" | head -40'));
+const R = '$RUNNER_TEMP/rooms/rooms';
+print(sh(`cat ${R}/../status.json | cut -c1-1500; tail -n 12 ${R}/money/service.log | cut -c1-500; echo ------; tail -n 12 ${R}/people-pay/service.log | cut -c1-500`));
+print((await kit.squash(guest.page.locator('body'))).slice(60, 420));
