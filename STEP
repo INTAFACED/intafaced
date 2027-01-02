@@ -1,3 +1,0 @@
-const k = globalThis.__ready; const v = await (await fetch(kit.here.exchange + '/venue')).json(); const account = { venueId: v.venue.id, owner: k.owner, subAccount: null };
-const post = async (at) => { const r = await fetch(kit.here.exchange + at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account }) }); return JSON.parse(await r.text()); };
-print('positions', JSON.stringify((await post('/positions')).value?.map((p) => [p.symbol, p.side, p.size]))); const f = await post('/fills'); print(JSON.stringify(f).slice(0,300)); print(JSON.stringify((f.value ?? []).filter((x) => x.symbol === 'ETH-PERP').slice(-14).map((x) => [x.side, x.amount, x.price, x.positionBefore, x.origin])));
