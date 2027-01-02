@@ -24,7 +24,7 @@ export default {
     'A drawing opens as it was after every update, and yesterday’s app can still read it.',
     'A drawing belongs to one person and one market.',
   ],
-  note: 'Each tool is one file in `tools/`, for desk and phone. A newer one is kept as an older shape, with its own name in `as`.',
+  note: 'Each tool is one file in `tools/`. Newer ones are kept as an older shape (`as`).',
   reads: ['selection'],
   changes: ['setup'],
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study-draw.tsx' },
