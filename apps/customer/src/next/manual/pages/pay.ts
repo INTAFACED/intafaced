@@ -61,7 +61,7 @@ export default {
         {
           ways: [
             ['One person', '**Request money**, or type `ask` and their name `for 20` in Search on Home.'],
-            ['Several', '**Split a bill**, or type `split 60` there. You see who has paid.'],
+            ['Several', '**Split a bill**, or **Split it** on receipts. You see who has paid.'],
           ],
         },
       ],

@@ -14748,6 +14748,7 @@ ui/rooms/card/more.tsx
   · # of → left
 ui/rooms/card/parts.tsx
   # on hold. → held
+  .amount → amount
   .height → max·7 | max#1:amount
   .name → target.value | target
   .perAuthorizationLimit → amount | most
@@ -15792,6 +15793,10 @@ ui/rooms/shop/staff.tsx
   GiveLimits() typed#0 → one
   key=<GiveLimits → one
   onChange=<input → target.value ×2 | target ×2
+ui/rooms/split-it.tsx
+  .amount → amount
+  .name → to ×2
+  pay .amount → amount
 ui/rooms/things.ts
   =goes → more.goes
   useThings() useLive#0 → protected.here
@@ -15827,7 +15832,7 @@ ui/rooms/till/fill.tsx
   .fee → fee
   onClick=<button → leaves
 ui/rooms/till/sale.tsx
-  .amount → amount ×8 | back ×2 | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .amount → amount ×9 | back ×2 | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .by → shared.by | shared
   .limit → upTo
   .owner → shared.by ×2 | shared ×2 | by ×2
@@ -15838,7 +15843,7 @@ ui/rooms/till/sale.tsx
   =came → amount
   =cents → plain#0:amount
   =confirmation → amount
-  =elseCame → value
+  =elseCame → value | wallet
   =fits → left
   =gone → value
   =isAbove → shared ×2 | shared.left | amount

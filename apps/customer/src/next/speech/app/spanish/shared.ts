@@ -623,6 +623,7 @@ export default {
   'Add money': 'Añadir dinero',
   Address: 'Dirección',
   'Split a bill': 'Dividir una cuenta',
+  'Split it': 'Dividir el pago',
   'Ask for money': 'Pedir dinero',
   Pay: 'Pagar',
   'Between you': 'Entre ustedes',

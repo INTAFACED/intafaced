@@ -1,7 +1,7 @@
 import { noBetter } from '../../../base/cents.ts';
 import { clockTime as clock } from '../../../../shared/time.ts';
 import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react';
-import { cmp, plain, sub } from '../../../base/dec.ts';
+import { cmp, isZero, plain, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
@@ -26,6 +26,7 @@ import {
   waitsSays,
 } from '../../../get-paid/words.ts';
 import { thereSays } from '../../../get-paid/there.ts';
+import { SplitIt } from '../split-it.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { BackByHand, CameLoose, InAnotherCoin, useCameElse } from '../loose.tsx';
@@ -808,6 +809,7 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
         <Receipt line={line} at={line.paidAt} buyer>
           {line.final ? <Left plug={plug} byCard={'how' in line && line.how === 'card'} /> : null}
           {line.final && theirs ? <ReceiptFile className="till-back" get={() => sales.receipt({ bought: theirs.id })} /> : null}
+          {isZero(line.back) && isZero(line.backComing) ? <SplitIt of={{ amount: line.amount, name: shop }} className="till-back" /> : null}
         </Receipt>
       ) : unread !== null && !payable ? null : short ? (
         <p role="status">
