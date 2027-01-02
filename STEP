@@ -1,0 +1,40 @@
+globalThis.measure = () => page.evaluate(() => {
+  const r = (e) => { const b = e?.getBoundingClientRect(); return b && b.height ? [Math.round(b.top), Math.round(b.bottom), Math.round(b.width)] : null; };
+  const q = (s) => r(document.querySelector('.money ' + s));
+  return JSON.stringify({ flow: q('.flow'), total: q('.m-total'), left: q('.f-left'), right: q('.f-right'), trading: q('.trading'), offers: q('.offers'), offersH: q('.offers h2'), rows: [...document.querySelectorAll('.money .offers .item')].map(r), lately: q('.lately'), latelyH: q('.lately h2'),
+    names: [...document.querySelectorAll('.money .trading .list .name')].map((e) => [e.textContent, e.scrollWidth, e.clientWidth, ...(r(e) ?? [])]),
+    lists: [...document.querySelectorAll('.money .trading .list')].map((e) => [e.className, e.scrollHeight, e.clientHeight, e.clientWidth]) });
+});
+// Two coins, two open trades and one waiting order, then Money at 1440 × 900.
+print(await t.long('SOL', 1500, { stop: 140 }));
+print(await t.short('BTC', 2000, { stop: 62000 }));
+for (const coin of ['Bitcoin', 'Solana']) {
+  await page.goto('/money');
+  await t.settle();
+  const close = page.getByRole('button', { name: 'Close', exact: true });
+  if (await close.first().isVisible().catch(() => false)) await close.first().click();
+  await page.getByRole('region', { name: 'Coins you can own' }).getByRole('button', { name: coin }).first().click();
+  await page.getByRole('button', { name: '$1,000', exact: true }).last().click();
+  const hold = page.getByRole('button', { name: /^Hold to buy/i }).last();
+  const review = page.getByRole('button', { name: /^Review/ }).last();
+  await review.or(hold).first().waitFor();
+  if (await review.isVisible().catch(() => false)) await review.click();
+  await hold.waitFor();
+  await hold.click({ delay: 1300 });
+  await page.getByRole('heading', { name: /^Bought\b/ }).waitFor();
+}
+print(await t.long('ETH', 500, { limit: 2500, stop: 2400 }));
+await page.goto('/money');
+await t.settle();
+for (const [width, height] of [[1440, 900], [1710, 980], [1280, 800], [1920, 1080]]) {
+  await page.setViewportSize({ width, height });
+  await wait(1500);
+  await t.snap(`money-${width}`);
+  print(width, height, await measure());
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+print(await t.close('SOL').catch((e) => e.message.slice(0, 200)));
+await page.goto('/money');
+await t.settle();
+await t.snap('money-one-trade');
+print('one trade', await measure());
