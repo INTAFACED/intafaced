@@ -1,8 +1,8 @@
-await page.getByRole('tab', { name: 'Activity' }).click();
-await page.waitForTimeout(3000);
-await t.snap('activity');
-await page.getByRole('button', { name: /ETH/ }).first().click({ timeout: 8000 }).catch(()=>{});
-await page.waitForTimeout(3000);
-await t.snap('activity-story2');
-const txt = await page.locator('body').innerText();
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), lines: txt.split('\n').filter(l=>/covers|No action|allow|Stop loss|Loss/i.test(l)).slice(0,30) };
+const lt = await home('laptop');
+await lt.go('/trade/futures').catch(()=>{});
+await lt.long('BTC', 500, { limit: 48000, stop: 45000, send: false });
+await lt.page.waitForTimeout(1500);
+await lt.snap('limit-review');
+const txt = await lt.page.locator('body').innerText();
+await lt.page.keyboard.press('Escape');
+return txt.split('\n').filter(l=>/Loss|fills|filled/i.test(l)).slice(0,20);
