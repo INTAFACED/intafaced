@@ -1,12 +1,2 @@
-const body = async()=>{const tx = await page.locator('body').innerText(); const a=tx.indexOf('Simulated money'); const b=tx.indexOf('Payment options'); return tx.slice(a<0?0:a, b<0?a+1500:b).replace(/\n+/g,' | ');};
-const holdIt = async(re)=>{ const h = page.getByRole('button', { name: re }).first(); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await page.mouse.move(x.x+x.width/2, x.y+x.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); };
-const pick = async(shop)=>{ if(!page.url().includes('/my/pay/shop')){ await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500);} 
-  const done = page.getByRole('button', { name: /^(Done|Cancel)$/ }); const all=page.getByRole('button', { name: /^Show all/ });
-  let b = page.getByRole('button', { name: new RegExp(shop) }).filter({ hasNotText: 'Show code' }).first();
-  if(!(await b.count()) && await all.count()) { await all.click(); await page.waitForTimeout(500);} 
-  await b.click(); await page.waitForTimeout(4000); };
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(6000);
-const bd = async()=>(await body()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,500);
-for (const shop of ['Kopitiam One', 'Kopi Satu · Rp 45,000']) { await pick(shop); await page.waitForTimeout(2500); print('BILL', await bd()); await holdIt(/^Hold to pay/); await page.waitForTimeout(20000); print('AFTER', await bd()); await page.getByRole('button', { name: 'Done', exact: true }).first().click(); await page.waitForTimeout(2000); }
-const act = async(name)=>{ await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(15000); const x = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').replace(/\n+/g,' | '); print(name, x.slice(x.indexOf('All activity'), x.indexOf('All activity')+900)); await t.snap(name); };
-await act('g-activity');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA+skR3pv8Hl+Lvq1YTOwi\nMKVVUNv7UrtL/++Rq9oR+9n7Todwt5nhJbsjAp1wz5QosnE1s3EPeDDJqraPN2SM\nCuVS1x8BaAxVa0f6shdcEPCcfluhtxliAoTKKC/G+Xtk1MtuxmcKsKUiHYSsicrD\nMU5LezA/uWp3v8KD4EUYYx15IMBBOUDomu45VLw17oRA6fuoB9p+09cvkMiqNbIR\nYO1dluyhS26f8BefpM6DWNAI/Ubn1MBLznFpLfn0idulU2UhlF0F4xvA8raaQayb\nM1XWyo6/4oEip+qttdlzD+yH9pWZVqlFfff89yxs9QAo2gZ47aqTYwb9dGJgY12g\nL8lj50gYmJPKkQxxcrUUJQTUG7QMXvHCq0E3Ko2aWbkRkoxIFEo5nSWyi91acPhP\nAO3eSQTrsFH28afuhgmzJ/CLOYtXH2myVAXLX+xQl7W+7x95210bXvxUSnH17umv\nVhCWn26N9B4sIckr87Zl4P9OOvQIB/5/g+m9usquQTgrIXUjIL6mLwKz8kSodaS+\nFTXe3iOPAKkf41A03dct9wNVGMh2TICz1w5k/LtnbuAonoZ4fICPpsnGZkHwxXgb\ng1iRAFPRpNE8W/BAcszOADfmXioy6rlxpcG8Vb69kcDMMLftxPPUfrKsvJuyrfDn\nnuCYrDxcfmLG0xaUW4bIDGMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
