@@ -1,21 +1,2 @@
-const phone = await home('phone');
-const watch = async (who, one) => {
-  const p = one.page;
-  await one.go('/money');
-  const read = () => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/You (can|could) spend.{0,110}/)?.[0] ?? 'none').catch(() => 'moving');
-  for (let i = 0; i < 40 && !/spend .*\$1,000/.test(await read()); i++) await p.waitForTimeout(500);
-  print(who + ' online: ' + (await read()));
-  const began = Date.now(); let was = '';
-  await p.context().setOffline(true);
-  while (Date.now() - began < 165000) {
-    const is = await read();
-    if (is !== was) print(who + ' ' + ((Date.now() - began) / 1000).toFixed(1) + ' s: ' + is);
-    was = is;
-    await p.waitForTimeout(500);
-  }
-  await one.snap('offline-long');
-  await p.context().setOffline(false);
-  await p.waitForTimeout(8000);
-  print(who + ' back: ' + (await read()));
-};
-await Promise.all([watch('laptop', t), watch('phone', phone)]);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars that leave twice"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA2+PX3DxITfeNE5zrkXLS\nElw2Q5wdMhDz7o4Hzjopg+RMgdaDnPr1h4pA5y3hMzGpf3HxSEXIgWmVw5lm8MMJ\nZcn6z8T4FJDwFEac1/+CEPRlROJ9MSulTzjIpbEYsh6YygyAWY2wIHXbCv5ODhK7\nPwgegktXchhJjkbaUcGQ+O034be0pG64+RECnzZhFyZBXDQYmAXM4GmCS1bAg8h/\nmeL5CQuD408wzxKbYH4xSw1JzNZZ7/NzzkACrzlEHxe7VpvmEQwih13ZuE20ZxeI\nzhiPI0grrtnevbd6uGq91nS3iwJUBtXxU+BQbd1KQYqrf1zYRc9+56FV+XvqVIwZ\nOI5fJJsO4g8ZEi/PFX4/heMizo6AyioLFpkul7VlRMf1HqlpPvb5DrBC0JV/RjOn\nBM8zyMA0PyBIfC7Zdj2ja4V5VxdIbgNRepsOnaxYdwgoQdidht3ut1qEmZ8P+RPc\nXjLnES2oT1ZOila7/va/xqPoGZi1/BoCeOfPfpHUeJ0DBmR9YYmmiQLsaLPcwbE9\nbM7jmrzcB7T/krAFLicIYYUohPV/RU8qwdBqs2Bn4uc/l7GNH5FDDWMt1KGgTj9b\nS3W4cMXIaqEjiVJPlwFwwvPWPr+32GfvUCRXWbWRQGcmRT3GL5FOlTO/4hiJXyPL\nfvBg2m1dZKtIm4RAfT357AkCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
