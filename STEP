@@ -1,6 +1,7 @@
-const open = () => page.evaluate(() => ([...document.querySelectorAll('dialog[open],:popover-open,[role=dialog],[role=menu]')].at(-1)?.innerText ?? '-').replace(/\s+/g, ' ').slice(0, 220));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const spots = await page.evaluate(() => { const c = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? [r.x + Math.min(60, r.width / 2), r.y + r.height / 2] : null; };
-  return { pos: c(document.querySelector('.openPositions tbody tr')), posSize: c(document.querySelector('.openPositions tbody tr td:nth-child(5)')), order: c(document.querySelector('.openOrders tbody tr')), watch: c([...document.querySelectorAll('.watchrow')][8]), book: c([...document.querySelectorAll('canvas')].at(-1)) }; });
-print(JSON.stringify(spots));
-for (const [n, at] of Object.entries(spots)) if (at) { await page.mouse.click(at[0], at[1], { button: 'right' }); await page.waitForTimeout(350); print('right', n, '|', await open()); await page.keyboard.press('Escape'); }
+const open = () => page.evaluate(() => ([...document.querySelectorAll('dialog[open],[popover]:popover-open')].at(-1)?.innerText ?? '-').replace(/\s+/g, ' ').slice(0, 260));
+for (const [n, l] of [['position', page.locator('.openPositions tbody tr').first()], ['order', page.locator('.openOrders tbody tr').first()], ['watchlist', page.locator('.watchrow').nth(8)]]) {
+  const b = await l.boundingBox({ timeout: 2000 }).catch(() => null);
+  if (!b) { print(n, 'not there'); continue; }
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' }); await page.waitForTimeout(300);
+  print('right-click', n, '|', await open()); await page.keyboard.press('Escape');
+}
