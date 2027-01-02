@@ -1,7 +1,12 @@
-await page.getByRole('textbox', { name: 'Stop loss' }).fill('45000');
-await page.getByRole('textbox', { name: 'Take profit' }).fill('49000'); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(3000); await t.snap('l-change');
-const a = (await page.locator('body').innerText()).match(/(Review ·)[\s\S]{0,500}/)?.[0];
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await t.ask('sell 0.02108 btc over 30 minutes reduce only'); await page.waitForTimeout(1500); await t.snap('l-twap-list');
-return a + '\n----\n' + (await page.locator('body').innerText()).match(/0\.02108[\s\S]{0,200}|reduce[\s\S]{0,300}/i)?.[0];
+await page.getByRole('button', { name: 'Edit exits' }).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('textbox', { name: 'Stop loss' }).fill('45500');
+await page.getByRole('textbox', { name: 'Take profit' }).fill('49500'); await page.waitForTimeout(800);
+await page.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(3000); await t.snap('l-change2');
+const size = await page.getByRole('button', { name: /Change BTC stop loss and take profit/ }).evaluate((b) => {
+  const r = b.getBoundingClientRect(); const kids = [...b.querySelectorAll('*')].map((k) => k.getBoundingClientRect());
+  const range = document.createRange(); range.selectNodeContents(b); const inner = range.getBoundingClientRect();
+  return { button: [r.left, r.right, r.width], content: [inner.left, inner.right, inner.width], scroll: b.scrollWidth, client: b.clientWidth };
+});
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+return JSON.stringify(size) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,2500);
