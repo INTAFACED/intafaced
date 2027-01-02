@@ -1,0 +1,95 @@
+/** Where a new panel could stand on this desk: the place it takes by itself first, then others that lie well apart. Plain arithmetic, like `layout.ts`. */
+import { type Box, type Desk, type Kinds, knows } from './desks.ts';
+import { add, freeId, groupOf, groups, type Id, type Node, type Rect, type Side, type Spot, stand } from './layout.ts';
+import { suited } from './store.ts';
+
+export interface Place {
+  spot: Spot;
+  /** The desk as it would stand, and the panel on it. */
+  tree: Node;
+  rect: Rect;
+  /** Everything that stands there then. */
+  rects: readonly Rect[];
+}
+/** What moves on this desk when the panel takes its place, each with where it stands now. */
+export interface Room {
+  id: Id;
+  was: Rect;
+  rect: Rect;
+}
+const SIDES: readonly Side[] = ['right', 'below', 'left', 'above'];
+const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** The desk with one more box on it, as `Store.add` makes it. */
+function withOne(d: Desk, kind: string, away: readonly Id[]): { id: Id; boxes: Record<Id, Box> } {
+  const id = freeId([...Object.keys(d.boxes), ...away], kind);
+  return { id, boxes: { ...d.boxes, [id]: { kind, link: kind === 'chart' ? 0 : 1, market: null, chosen: undefined } } };
+}
+/** `most`: so many, the best one included. None: there is no room. */
+export function places(d: Desk, kind: string, r: Rect, kinds: Kinds, away: readonly Id[], most: number): Place[] {
+  const { id, boxes } = withOne(d, kind, away),
+    know = knows(boxes, kinds),
+    best = suited(d, id, kind, r, know);
+  if (!best) return [];
+  const now = stand(d.tree, r, know),
+    spots: Spot[] = [
+      ...groups(d.tree).flatMap((g): Spot[] => [...SIDES.map((side) => ({ by: g.g, side })), { onto: g.g }]),
+      ...SIDES.map((desk) => ({ desk })),
+      ...now.edges.map((e) => ({ path: e.path, at: e.i + 1 })),
+    ],
+    likes = know(id).likes,
+    bar = know(id).tall !== undefined,
+    key = JSON.stringify(best);
+  const all = spots.flatMap((spot) => {
+    const tree = add(d.tree, id, spot, r, know);
+    if (!tree) return [];
+    const at = stand(tree, r, know).groups,
+      rect = at.get(groupOf(tree, id)!.g)!;
+    return [{ spot, tree, rect, at }];
+  });
+  const first = all.find((p) => JSON.stringify(p.tree) === key);
+  if (!first) return [];
+  // As for the place it takes by itself: never at the price of a chart nobody can read any more.
+  const good = all.filter((p) =>
+    groups(p.tree).every((g) => !g.tabs.some((t) => t === id || d.boxes[t]?.kind === 'chart') || bar || p.at.get(g.g)!.h >= 130),
+  );
+  const far = Math.hypot(r.w, r.h),
+    mid = (x: Rect): [number, number] => [x.x + x.w / 2, x.y + x.h / 2],
+    apart = (a: Rect, b: Rect): number => {
+      const [x, y] = mid(a),
+        [u, v] = mid(b);
+      return Math.hypot(x - u, y - v);
+    },
+    suits = (p: Pick<Place, 'spot' | 'rect'>): number =>
+      Math.min(1, p.rect.w / likes.w) * Math.min(1, p.rect.h / likes.h) * 0.2 - ('onto' in p.spot ? 0.06 : 0);
+  const out = [first];
+  while (out.length < most) {
+    let next: (typeof all)[number] | null = null,
+      score = -Infinity;
+    for (const p of good) {
+      const near = Math.min(...out.map((o) => apart(o.rect, p.rect)));
+      // Each has a number of its own in its middle, so two never lie on each other.
+      if (near < 44) continue;
+      const s = Math.min(near / far, 0.35) + suits(p);
+      if (s > score) [next, score] = [p, s];
+    }
+    if (!next) break;
+    out.push(next);
+  }
+  // The others count on from the left, as they are read.
+  return [first, ...out.slice(1).sort((a, b) => a.rect.x - b.rect.x || a.rect.y - b.rect.y)].map(({ at, ...p }) => ({
+    ...p,
+    rects: [...at.values()],
+  }));
+}
+/** The panels that give room, or all of them (`all`) when one fills the desk and hides the rest. */
+export function makesRoom(d: Desk, p: Place, kind: string, r: Rect, kinds: Kinds, away: readonly Id[], all = false): Room[] {
+  const know = knows(withOne(d, kind, away).boxes, kinds),
+    was = stand(d.tree, r, know).groups,
+    then = stand(p.tree, r, know).groups;
+  return groups(d.tree).flatMap((g) => {
+    const a = was.get(g.g),
+      b = then.get(g.g);
+    return a && b && !('onto' in p.spot && p.spot.onto === g.g) && (all || !same(a, b)) ? [{ id: g.on, was: a, rect: b }] : [];
+  });
+}

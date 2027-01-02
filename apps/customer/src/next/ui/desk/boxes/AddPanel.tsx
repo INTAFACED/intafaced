@@ -1,0 +1,252 @@
+/**
+ * One more panel on the desk. Every kind with a picture of what it looks like, and on the desk behind it the place where it would stand, with the others
+ * making room. Nothing there changes until the press. The places are drawn over the boxes, which are neither moved nor measured for it.
+ */
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { boxOf } from '../../../base/size';
+import { useShell } from '../core';
+import { useGuest } from '../parts/TakeOver';
+import { nameOf, partOf, useBench, useDesk } from './Boxes';
+import type { Kind } from './kinds';
+import { type Rect, type Side, stand } from './layout';
+import { Picture } from './Picture';
+import { place } from './place';
+import { makesRoom, places } from './places';
+import { WHY } from './why';
+
+const GROUPS: readonly (readonly [name: string, kinds: readonly Kind[]])[] = [
+  ['Charts', ['chart', 'strip', 'relative', 'pulse', 'turnover', 'profile']],
+  ['Order flow', ['book', 'trades', 'depth', 'flow', 'blocks']],
+  ['Trading', ['ticket', 'positions', 'orders', 'history', 'account', 'exposure', 'funding']],
+  ['Find', ['watchlist', 'scanner', 'alerts']],
+];
+const ORDER = GROUPS.flatMap(([, kinds]) => kinds);
+/** A hand on its way to a place on the desk crosses other pictures. Only the one it rests on is meant. */
+const RESTS_MS = 90;
+const BESIDE: Record<Side, (name: string) => string> = {
+  right: (name) => `Right of ${name}`,
+  left: (name) => `Left of ${name}`,
+  above: (name) => `Above ${name}`,
+  below: (name) => `Below ${name}`,
+};
+const ALONG: Record<Side, string> = {
+  right: 'Right edge of the desk',
+  left: 'Left edge of the desk',
+  above: 'Top of the desk',
+  below: 'Bottom of the desk',
+};
+
+export function AddPanel({ close }: { close: () => void }) {
+  const { store, hand } = useBench(),
+    now = useDesk(),
+    { market } = useShell(),
+    guest = useGuest(),
+    [kind, pick] = useState<string>(ORDER[0]!),
+    [nth, turn] = useState(0),
+    grid = useRef<HTMLDivElement>(null),
+    rests = useRef<ReturnType<typeof setTimeout>>(undefined),
+    /** A finger points at nothing before it presses, so its first touch only shows the place. */
+    shows = useRef(false);
+  const { desk, away, full } = now,
+    { w, h } = now.area,
+    most = now.width === 'ultra' ? 9 : 6;
+  const of = (k: string) => places(desk, k, store.rect, store.kinds, Object.keys(away), most);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `store.rect` is `area`
+  const all = useMemo(() => of(kind), [desk, away, kind, w, h, most]),
+    at = Math.min(nth, all.length - 1),
+    here = all[at];
+  const have = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const b of Object.values(desk.boxes)) n.set(b.kind, (n.get(b.kind) ?? 0) + 1);
+    return n;
+  }, [desk.boxes]);
+  const name = partOf(kind)?.name ?? '',
+    called = (id: string): string => nameOf(now, id, market, guest);
+  const choose = (k: string): void => {
+    clearTimeout(rests.current);
+    if (k === kind) return;
+    pick(k);
+    turn(0);
+  };
+  const put = (k: string, i: number, byKey: boolean): void => {
+    const id = store.add(k, {}, (k === kind ? all : of(k))[i]?.spot);
+    close();
+    if (id) hand.go(id, byKey);
+  };
+  // It may come after its window has opened, and by then that one has looked for where the keyboard begins.
+  useLayoutEffect(() => {
+    grid.current?.querySelector('button')?.focus();
+    return () => clearTimeout(rests.current);
+  }, []);
+  const where = (): string => {
+    if (!here) return 'Close a panel to make room.';
+    const { spot } = here,
+      front = (g: string): string => {
+        const id = stand1.get(g);
+        return id ? called(id) : '';
+      };
+    if ('onto' in spot) return `Tab beside ${front(spot.onto)}`;
+    if ('by' in spot) return BESIDE[spot.side](front(spot.by));
+    if ('desk' in spot) return ALONG[spot.desk];
+    const two = between(here.rect);
+    return two ? `Between ${called(two[0])} and ${called(two[1])}` : '';
+  };
+  const room = here ? makesRoom(desk, here, kind, store.rect, store.kinds, Object.keys(away), !!full) : [],
+    stand1 = useMemo(() => {
+      const on = new Map<string, string>();
+      const go = (n: typeof desk.tree): void => void ('tabs' in n ? on.set(n.g, n.on) : n.parts.forEach(go));
+      go(desk.tree);
+      return on;
+    }, [desk.tree]);
+  /** The two that a panel between them touches, by where they stand then. */
+  function between(r: Rect): [string, string] | null {
+    const a =
+        room.find(({ rect: x }) => x.x + x.w < r.x && x.y < r.y + r.h && r.y < x.y + x.h) ?? room.find(({ rect: x }) => x.y + x.h < r.y),
+      b = room.find(({ rect: x }) => x.x > r.x + r.w && x.y < r.y + r.h && r.y < x.y + x.h) ?? room.find(({ rect: x }) => x.y > r.y + r.h);
+    return a && b ? [a.id, b.id] : null;
+  }
+  const keyed = (e: KeyboardEvent): void => {
+    const n = Number(e.key);
+    if (!Number.isInteger(n) || n < 1 || n > all.length || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    turn(n - 1);
+  };
+  const words = where();
+  return (
+    <div className="addGrid" ref={grid} onKeyDown={keyed} onPointerLeave={() => clearTimeout(rests.current)}>
+      {GROUPS.map(([title, kinds]) => (
+        <div role="group" aria-label={title} key={title} style={{ '--many': Math.ceil(kinds.length / 2) } as CSSProperties}>
+          <small className="popName">{title}</small>
+          {kinds.map((k) => {
+            const p = partOf(k)!,
+              n = have.get(k) ?? 0;
+            return (
+              <button
+                key={k}
+                data-start={k === ORDER[0] ? '' : undefined}
+                data-on={k === kind ? '' : undefined}
+                onFocus={() => choose(k)}
+                onPointerEnter={(e: PointerEvent<HTMLElement>) => {
+                  clearTimeout(rests.current);
+                  const el = e.currentTarget;
+                  // Enter always means the one whose place is shown, so the keyboard goes along.
+                  if (e.pointerType === 'mouse') rests.current = setTimeout(() => el.focus({ preventScroll: true }), RESTS_MS);
+                }}
+                onPointerDown={(e) => {
+                  shows.current = e.pointerType === 'touch' && k !== kind;
+                  choose(k);
+                  hand.drag(e.nativeEvent, { kind: k, name: p.name }, close);
+                }}
+                onClick={(e) => {
+                  const only = shows.current;
+                  shows.current = false;
+                  if (!only) put(k, k === kind ? at : 0, e.detail === 0);
+                }}
+              >
+                <Picture kind={k} />
+                <b>{p.name}</b>
+                <small className="screenOnly">{WHY[k]}</small>
+                {n > 0 && (
+                  <i title="On the desk">
+                    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
+                      <path d="M1 4.2L3.2 6.4L7 1.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                    </svg>
+                    {n > 1 && n}
+                    <span className="screenOnly">On the desk</span>
+                  </i>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      <div className="addWhere">
+        <b>{name}</b>
+        <small>{WHY[kind]}</small>
+        {here && (
+          <svg viewBox={`0 0 ${w} ${h}`} aria-hidden>
+            {here.rects.map((r, i) => (
+              <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} data-new={r === here.rect ? '' : undefined} />
+            ))}
+          </svg>
+        )}
+        <span role="status">{words}</span>
+        {here && (
+          <small>
+            <kbd>Enter</kbd> Add
+            {all.length > 1 && (
+              <>
+                {' '}
+                <kbd>1–{all.length}</kbd> Place
+              </>
+            )}{' '}
+            or drag
+          </small>
+        )}
+      </div>
+      {here &&
+        hand.root &&
+        createPortal(
+          <div className="addPlaces" aria-hidden>
+            {room.map(({ id, was, rect }) => (
+              <div
+                className="gives"
+                key={id}
+                ref={(el) => void (el && place(el, rect))}
+                style={{ '--x': was.x + 'px', '--y': was.y + 'px', '--w': was.w + 'px', '--h': was.h + 'px' } as CSSProperties}
+              >
+                {called(id)}
+              </div>
+            ))}
+            <div
+              className="landing"
+              data-onto={'onto' in here.spot}
+              ref={(el) => {
+                if (!el) return;
+                place(el, here.rect);
+                el.style.paddingTop = under(here.rect, 60) + 'px';
+              }}
+              onClick={() => put(kind, at, false)}
+            >
+              <div>
+                <Picture kind={kind} />
+                <b>{name}</b>
+                <span>{'onto' in here.spot ? 'Tab' : `${here.rect.w} × ${here.rect.h}`}</span>
+              </div>
+            </div>
+            {all.length > 1 &&
+              all.map((p, i) => (
+                <i
+                  key={i}
+                  data-on={i === at ? '' : undefined}
+                  onPointerEnter={() => turn(i)}
+                  onClick={() => put(kind, i, false)}
+                  ref={(el) => {
+                    if (!el) return;
+                    const down = under(p.rect, 30);
+                    // The one that is shown has its name in the middle, so its number stands in the corner.
+                    el.style.left = (i === at ? p.rect.x + 16 : p.rect.x + p.rect.w / 2) + 'px';
+                    el.style.top = p.rect.y + down + (i === at ? 16 : (p.rect.h - down) / 2) + 'px';
+                  }}
+                >
+                  {i + 1}
+                </i>
+              ))}
+          </div>,
+          hand.root,
+        )}
+    </div>
+  );
+  /** How much of a place lies behind this window, from its top. Nothing when less than `least` would be left of it. */
+  function under(r: Rect, least: number): number {
+    const over = grid.current?.closest('[popover]');
+    if (!over || !hand.root) return 0;
+    const a = boxOf(over),
+      b = boxOf(hand.root),
+      x = a.x - b.x,
+      down = a.bottom - b.y - r.y;
+    return r.x + r.w / 2 > x && r.x + r.w / 2 < x + a.width && down > 0 && r.h - down >= least ? down : 0;
+  }
+}
