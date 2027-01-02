@@ -1,2 +1,15 @@
+const out = {};
 t = await home('phone');
-return Object.keys(t).join(',') + ' // open:' + typeof open + ' ' + open.toString().slice(0,200) + ' // page vw ' + JSON.stringify(page.viewportSize());
+const pg = t.page;
+const vis = () => pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut],[inert]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40))).then(x=>x.slice(0,20));
+await pg.getByRole('button',{name:/^Close half/}).click(); await pg.waitForTimeout(1500);
+await t.snap('p-half');
+out.btns = await vis();
+out.shut = await pg.locator('[data-shut]').count();
+// press behind the sheet: at the very top, where the page behind it shows
+await pg.touchscreen?.tap(60,20).catch(e=>out.tapErr=String(e).slice(0,80));
+await pg.waitForTimeout(1200);
+await t.snap('p-half-after-press-behind');
+out.afterBehind = await vis();
+out.shutAfter = await pg.locator('[data-shut]').count();
+return JSON.stringify(out);
