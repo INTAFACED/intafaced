@@ -7,9 +7,9 @@ export default {
   never: [
     'A key only opens a draft or a review.',
     'No key works while somebody types, under an open window or in a separate window.',
-    'No letter and no digit typed on a selected chart reaches the order.',
+    'Nothing typed on a selected chart reaches the order.',
   ],
-  note: 'Which of the two has the keyboard is framed: the selected chart, else the order. Escape on a chart gives it back. The keys to change stand in shortcuts.ts, the fixed layout keys in boxes/keys.ts. A button says its key when it is hovered, from key-of.ts.',
+  note: 'A price is pressed on the price scale. The keys to change stand in shortcuts.ts, the fixed layout keys in boxes/keys.ts. A button says its key when it is hovered, from key-of.ts.',
   reads: ['selection', 'ticket', 'position'],
   changes: ['setup', 'ticket'],
   keys: [
