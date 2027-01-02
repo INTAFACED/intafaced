@@ -650,14 +650,14 @@ const closureSecret = env.INTERNAL_SERVICE_SECRET;
 const bankClosureCheck = httpClosureChecker({
   url: env.IDENTITY_CLOSURE_BANK_URL,
   secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-bank' } } : {}),
+  s2s: outS2s && { ...outS2s, audience: 'svc-bank' },
 });
 const tradeClosureCheck = httpClosureChecker({
   url: env.IDENTITY_CLOSURE_TRADE_URL,
   secret: closureSecret,
   // It also asks the venues, which answer more slowly than a table of ours.
   timeoutMs: 10_000,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-trade' } } : {}),
+  s2s: outS2s && { ...outS2s, audience: 'svc-trade' },
 });
 const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));

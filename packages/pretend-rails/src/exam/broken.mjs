@@ -67,6 +67,10 @@ export const WAYS = {
     about: 'gives back again when the same refund comes again',
     breaks: (ask) => paysAgain(ask, 'refund'),
   },
+  second: {
+    about: 'signs the same refund of dollars under a second number while the first can still go',
+    breaks: (ask) => paysAgain(ask, 'dollars'),
+  },
   empty: {
     about: 'says that it has enough when it hasn’t',
     breaks: (ask) => async (q) => {

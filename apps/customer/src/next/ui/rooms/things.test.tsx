@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ALONE_TITLE } from '../../base/alone-of.ts';
-import { KEPT_TITLE } from '../../base/kept-of.ts';
+import { KEPT_TITLE } from '../../base/kept-title.ts';
 import { still } from '../../base/known.ts';
 import type { Plug } from '../../plug.ts';
 import type { MoreRoom } from '../../plug/more.ts';

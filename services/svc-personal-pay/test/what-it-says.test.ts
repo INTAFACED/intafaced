@@ -38,6 +38,38 @@ it('says of a repeat what holds for all of its payments, not for the first one',
   expect(await what()).toMatchObject({ what: 'repeat', answer: 'paid', final: false });
 });
 
+// Catches: money that came, and a request that waits, gone from the lists of whoever it is for, because others planned a lot for them.
+it('what came and what was asked for stay in the lists, whatever somebody else plans or leaves unsigned', async () => {
+  const [vic, pal, ned] = [await w.person('vic'), await w.person('pal', { dollars: 30 }), await w.person('ned')];
+  const [paid, ask] = [await w.send(pal, { to: 'vic', amount: '3' }), randomUUID()];
+  await w.ok(vic, call.ASKS_CREATE, { body: { id: ask, of: 'pal', amount: '7', note: '', payWithinDays: 7 } });
+  await until('it to arrive', () => w.payment(pal, paid), { good: (p) => p.state === 'arrived' });
+  for (let i = 0; i < 17; i++)
+    await w.ok(ned, call.REPEATS_CREATE, {
+      body: { id: randomUUID(), to: 'vic', amount: '1', note: '', every: 'day', times: 12, savingsFirst: true },
+    });
+  const { received, asked } = await w.ok(vic, call.OVERVIEW_READ);
+  expect([received.map((p) => p.amount), asked.map((p) => p.id)]).toEqual([['3'], [ask]]);
+});
+
+// Catches: a payment that is long there and still says "sending", because every round reads the later times of other people's repeats first.
+it('a payment is read however many later ones others have planned', async () => {
+  const [rex, sue, tim] = [await w.person('rex', { dollars: 30 }), await w.person('sue', { dollars: 30 }), await w.person('tim')];
+  const body = { id: randomUUID(), to: 'sue', amount: '1', note: '', every: 'month', times: 2 };
+  const { toSign } = await w.ok(rex, call.REPEATS_CREATE, { body });
+  await w.ok(rex, call.REPEAT_SIGN, { at: { id: body.id }, body: await w.sign(rex, toSign) });
+  // As if many people had such a repeat.
+  await w.app.sql`
+    INSERT INTO payments (id, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, valid_after, valid_before, nonce,
+      request_hash, signature, promised_at, signed_at, created_at)
+    SELECT gen_random_uuid(), 'send', creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, valid_after, valid_before,
+      '0x' || encode(sha256(convert_to('later ' || n, 'UTF8')), 'hex'), request_hash, signature, now(), now(), created_at - interval '1 hour'
+    FROM payments, generate_series(1, 5000) n WHERE from_user = ${rex.id} AND place = 2`;
+  const id = await w.send(sue, { to: 'tim', amount: '2' });
+  await until('it to be read', () => w.payment(sue, id), { good: (p) => p.state === 'arrived' });
+  expect(await w.balance(tim)).toBe(usd(2));
+});
+
 // Catches: "you collected it" to somebody who was too late, and whose wallet got nothing.
 it('shows a link as collected only to whoever has its money', async () => {
   const [cat, dan, eve] = [await w.person('cat', { dollars: 10 }), await w.person('dan'), await w.person('eve')];

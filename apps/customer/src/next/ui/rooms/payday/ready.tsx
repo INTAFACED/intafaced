@@ -9,9 +9,10 @@ import { useCovered } from '../../../base/veil.ts';
 import type { Dec } from '../../../plug.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
-import { booked } from '../../columns/cents.ts';
-import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
-import { dayOf, readyOf } from './first.ts';
+import { booked } from '../../columns/cents-of.ts';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
+import { canSpend, dayOf, readyOf } from './first.ts';
 import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
 import './history.css';
 import './ready.css';
@@ -148,7 +149,7 @@ function Press({
   }
   const said = useCovered(words);
   if (sent && follows.includes(sent)) return null;
-  const bills = goes ? afterBills(arrives, 'value' in can ? (can.value?.now ?? null) : null, plan.bills) : null;
+  const bills = goes ? afterBills(arrives, canSpend(can), plan.bills) : null;
   return (
     <div className="pd-check pd-ready pd-now">
       <b>

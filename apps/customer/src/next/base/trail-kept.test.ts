@@ -3,7 +3,8 @@ import type { Draft, Known, Live, Order, Plug, Position, Trail } from '../plug.t
 import { undoOf } from './command/did.ts';
 import { coverAll } from './cover.ts';
 import { plain } from './dec.ts';
-import { trailBehind, trailShown } from './trail.ts';
+import { trailBehind } from './trail.ts';
+import { trailShown } from './trail-same.ts';
 
 const live = <T>(value: T): Live<T> => ({
   read: (): Known<T> => ({ is: 'known', value, at: 0 }),
@@ -65,5 +66,14 @@ describe('a trailing distance in dollars while somebody types it', () => {
     for (const away of ['', 'h', '12,5168.3', '1e5']) expect(() => trailBehind({ by: 'price', away }, 'long', money)).not.toThrow();
     expect(trailShown({ by: 'price', away: '' }, money)).toBe('–');
     expect(trailShown({ by: 'price', away: '150.50' }, money)).toBe('$150.5');
+  });
+});
+
+// Catches: an emptied distance in percent reading "% below the highest price since", a sign without a number.
+describe('a trailing distance in percent while somebody types it', () => {
+  it('says that there is none yet when it is empty', () => {
+    expect(trailBehind({ by: 'percent', away: '' }, 'long')).toBe('– below the highest price since');
+    expect(trailBehind({ by: 'percent', away: '' }, 'short')).toBe('– above the lowest price since');
+    expect(trailShown(TWO)).toBe('2%');
   });
 });

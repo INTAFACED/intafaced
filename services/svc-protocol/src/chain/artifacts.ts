@@ -14,8 +14,6 @@ export type ArtifactName =
   | 'FailClosedOracle'
   | 'SovereignRouter'
   | 'SovereignVenue'
-  | 'SovereignEscrow'
-  | 'EscrowJudge'
   | 'MockERC20'
   | 'MockERC20Dec'
   | 'PqAccount'

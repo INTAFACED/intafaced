@@ -1566,7 +1566,7 @@ export default {
   'Fee {fee}.': 'Comisión {fee}.',
   'Realized PnL {cash} before fees.': 'PnL realizado {cash} antes de comisiones.',
   'All in your wallet.': 'Todo en tu billetera.',
-  'At least three, four recommended.': 'Tres como mínimo, cuatro recomendados.',
+  'At least three, five recommended.': 'Tres como mínimo, cinco recomendados.',
   'Key lost: {n} of {m} must sign.': 'Clave perdida: deben firmar {n} de {m}.',
   'Key stolen: {n} of {m}, so one can be unavailable.': 'Clave robada: {n} de {m}, así que uno puede no estar disponible.',
   'Yes.': 'Sí.',

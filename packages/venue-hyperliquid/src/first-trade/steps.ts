@@ -31,8 +31,11 @@ import { VenueSaidNo, type RunningVenue } from './venue.js';
 import type { Chain, OwnerWallet } from './wallet.js';
 
 export interface FirstTradePlan {
-  /** Names every order, deposit and withdrawal of this run. The same name again is the same orders again, never new ones. */
-  readonly run: string;
+  /**
+   * Names every order, deposit and withdrawal of this run. The same name again is the same orders again, never new ones. Null with real money:
+   * there the release names them, so that a second trade needs two new signatures.
+   */
+  readonly run: string | null;
   readonly symbol: string;
   /** What the order is worth, in dollars. Half of it is still above the least the exchange takes. */
   readonly usd: Amount;
@@ -71,6 +74,8 @@ const STOP_BPS = 300;
 const STOP_CROSSES_BPS = 1_000;
 /** External: the exchange takes no order under 10 dollars. */
 const LEAST_ORDER = parseAmount('10');
+/** An order says until when it may land, by this computer's clock, and the exchange judges by its own. */
+const CLOCK_MAY_BE_OFF_MS = 10_000;
 const show = (amount: Amount): string => formatAmount(amount);
 const down = (value: Amount, step: Amount): Amount => value - (value % step);
 const up = (value: Amount, step: Amount): Amount => down(value + step - 1n, step);
@@ -81,6 +86,23 @@ const lower = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * test network and on the real one: it speaks to the venue process that is running and knows of no other.
  */
 export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
+  const entry: Entry = { went: 'unknown' };
+  await steps(deps, entry).catch((error: unknown) => {
+    if (entry.went === 'never') deps.say('  ok  nothing was bought: the order never went out');
+    if (entry.went === 'refused') deps.say('  ok  nothing was bought: the exchange refused the order');
+    if (entry.went === 'out') deps.say(`      the order went out, and there is no second one. ${LOOK_AND_CLOSE}`);
+    throw error;
+  });
+}
+
+/** What is known of the one order that buys. Out: it may have bought, whatever its answer was. */
+interface Entry {
+  went: 'unknown' | 'never' | 'out' | 'refused' | 'closed';
+}
+const LOOK_AND_CLOSE =
+  'Look at Positions at the exchange now, and close there what is open. Then shut the lock: a new try is another day, with a new release signed by both';
+
+async function steps(deps: FirstTradeDeps, entry: Entry): Promise<void> {
   const { venue, owner, chain, plan, say } = deps;
   const now = deps.clock ?? (() => new Date());
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
@@ -136,21 +158,40 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     return prepared;
   };
   /** True: taken. False: no answer came. Nothing is sent again; the next look at the exchange says what became of it. */
-  const sent = async (prepared: PreparedVenueAction, signature: string, signedBy: string, words: string): Promise<boolean> => {
+  const sent = async (
+    prepared: PreparedVenueAction,
+    signature: string,
+    signedBy: string,
+    words: string,
+    refused: () => void = () => {},
+  ): Promise<boolean> => {
     const outcome = await venue.submit(prepared, { digest: prepared.digest, signature, signedBy });
     if (!outcome.definite) {
       say(`  ..  ${words}: no clear answer (${outcome.reason}), so we ask the exchange and send nothing again`);
       return false;
     }
-    if (!outcome.accepted) return stop(`${words}: refused: ${outcome.refusal.detail}`);
+    if (!outcome.accepted) {
+      refused();
+      return stop(`${words}: refused: ${outcome.refusal.detail}`);
+    }
     for (const leg of outcome.legs ?? [])
       if (leg.definite && !leg.accepted) say(`  !!  ${words}: a part of it was refused: ${leg.refusal.detail}`);
     return true;
   };
 
-  const entryId = venueClientOrderId(venue.venue.id, `order:first-trade:${plan.run}:entry`);
-  if ((await venue.orderByClientId(account, entryId)).value !== null)
-    stop(`the run "${plan.run}" already placed its order: choose another name for a new one`);
+  if (lock.real && plan.run !== null) return stop('--name is not taken here: the lock names its one trade');
+  const run = lock.real ? `${lock.commit.slice(0, 12)}-${Date.parse(lock.endsAt)}` : (plan.run ?? stop('--name is missing'));
+  const entryId = venueClientOrderId(venue.venue.id, `order:first-trade:${run}:entry`).toLowerCase();
+  /** Ends the run if its order went out before, or may have: the lock counts it before it goes, and keeps that on the disk. */
+  const neverBefore = async (): Promise<void> => {
+    entry.went = 'unknown';
+    const counted = await venue.realMoney(entryId);
+    if ((await venue.orderByClientId(account, entryId)).value !== null || (counted.real && counted.counted))
+      stop(`the order of ${lock.real ? 'this lock' : `the run "${run}"`} went out before, and there is no second one. ${LOOK_AND_CLOSE}`);
+    entry.went = 'never';
+  };
+  await neverBefore();
+  await clockIsRight();
 
   // 2. Money in.
   if (plan.deposit !== null) await deposit(plan.deposit);
@@ -185,14 +226,22 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     say(`  ok  at most ${show(await agreed())} bps, and the order asks for ${show(fee.bps)}`);
   } else say('no fee of ours is set, so the order carries none');
 
-  // 5. A key that can trade and never take money out.
+  // 5. A key that can trade and never take money out. The deposit took its time, and another window may have begun meanwhile.
+  await neverBefore();
   const trader = privateKeyToAccount(deps.tradingKey ?? generatePrivateKey());
   const traderAddress = trader.address.toLowerCase();
   let mayLandUntil: number | null = null;
-  const byTrader = async (intent: VenueIntent, words: string): Promise<void> => {
+  const byTrader = async (intent: VenueIntent, words: string, buys: Entry | null = null): Promise<void> => {
     const landBy = new Date(now().getTime() + ORDER_LANDS_MS);
     const prepared = await venue.prepare(account, { role: 'agent', address: traderAddress }, intent, landBy);
-    const answered = await sent(prepared, await trader.sign({ hash: `0x${prepared.digest.replace(/^0x/, '')}` }), traderAddress, words);
+    const signature = await trader.sign({ hash: `0x${prepared.digest.replace(/^0x/, '')}` });
+    if (buys !== null) {
+      buys.went = 'out';
+      say('the order goes out now');
+    }
+    const answered = await sent(prepared, signature, traderAddress, words, () => {
+      if (buys !== null) buys.went = 'refused';
+    });
     if (!answered) mayLandUntil = landBy.getTime();
   };
   const keyStands = async () => (await venue.agents(account, true)).value.some((a) => lower(a.address, traderAddress));
@@ -214,7 +263,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     await byTrader({ kind: 'update_leverage', symbol: plan.symbol, leverageBps: 50_000, marginMode: 'isolated' }, 'leverage of 5x');
 
   const names = ['entry', 'stop_loss', 'half', 'rest'] as const;
-  const keyOf = (name: (typeof names)[number]) => `order:first-trade:${plan.run}:${name}`;
+  const keyOf = (name: (typeof names)[number]) => `order:first-trade:${run}:${name}`;
   const ids = new Map(names.map((name) => [venueClientOrderId(venue.venue.id, keyOf(name)).toLowerCase(), name]));
   const fillsOf = async (name?: (typeof names)[number]): Promise<readonly UserVenueFill[]> =>
     (await venue.fills(account, new Date(began.getTime() - 60_000))).value.filter((f) => {
@@ -242,7 +291,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     await byTrader(order(name, { amount, price: worse(market, bid, CROSSES_BPS) }), words);
   };
   /** What the exchange lists for one of our orders, once it is all there. */
-  const filled = async (name: (typeof names)[number], amount: Amount, words: string): Promise<void> => {
+  const filled = async (name: (typeof names)[number], amount: Amount, words: string, done: string): Promise<void> => {
     const fills = await until(words, async () => {
       const seen = await fillsOf(name);
       if (
@@ -257,6 +306,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
         return stop(`${words}: the exchange filled ${show(at.filled)} of ${show(amount)} and ended it (${at.status})`);
       return null;
     });
+    say(done);
     same(
       `${words}, size`,
       amount,
@@ -287,7 +337,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     await byTrader(
       {
         kind: 'place_orders',
-        actionKey: `order:first-trade:${plan.run}`,
+        actionKey: `order:first-trade:${run}`,
         orders: [
           order('entry', { side: 'buy', reduceOnly: false, price: size.most }),
           order('stop_loss', {
@@ -298,9 +348,9 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
         ],
       },
       'the order',
+      entry,
     );
-    say(`bought, with a stop at ${show(size.stop)}`);
-    await filled('entry', size.whole, 'the order');
+    await filled('entry', size.whole, 'the order', `bought, with a stop at ${show(size.stop)}`);
     same('the position', size.whole, (await until('the position', position)).size);
     const guard = await until('the stop', async () => {
       const seen = await stands();
@@ -311,8 +361,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
 
     // 7. Half of it out.
     await close('half', size.half, 'half of it');
-    say('sold half');
-    await filled('half', size.half, 'half of it');
+    await filled('half', size.half, 'half of it', 'sold half');
     const left = sub(size.whole, size.half);
     same(
       'the position left',
@@ -324,10 +373,10 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
 
     // 8. The rest, and nothing stays behind.
     await close('rest', left, 'the rest');
-    say('sold the rest');
-    await filled('rest', left, 'the rest');
+    await filled('rest', left, 'the rest', 'sold the rest');
     await until('nothing open', async () => ((await position()) === null ? true : null));
     flat = true;
+    entry.went = 'closed';
     say('  ok  no position left');
   } finally {
     if (!flat) await wayOut();
@@ -359,6 +408,22 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   // 10. Money out, into the same wallet.
   if (plan.withdraw !== null) await withdraw(plan.withdraw);
   say('done: every amount above is what the exchange says');
+
+  /** Before anything is paid or sent. A clock that is off gets every order refused, or loses sight of a deposit that arrived. */
+  async function clockIsRight(): Promise<void> {
+    let off = Infinity;
+    for (let looks = 0; looks < 3 && Math.abs(off) > CLOCK_MAY_BE_OFF_MS; looks += 1) {
+      if (looks > 0) await wait(2_500);
+      const asked = now().getTime();
+      const there = (await venue.positions(account, { fresh: true })).asOf.getTime();
+      const answered = now().getTime();
+      off = there < asked ? asked - there : Math.min(answered - there, 0);
+    }
+    if (Math.abs(off) > CLOCK_MAY_BE_OFF_MS)
+      stop(
+        `this computer's clock is ${Math.round(Math.abs(off) / 1_000)} seconds ${off > 0 ? 'ahead of' : 'behind'} the exchange's. Nothing was sent. Put the clock right, then begin again`,
+      );
+  }
 
   async function noOrderLeft(): Promise<void> {
     const ours = (await resting()).filter((o) => ids.has(o.venueClientOrderId?.toLowerCase() ?? ''));
@@ -421,7 +486,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
       route,
       owner: account.owner,
       units: amount / 10n ** BigInt(18 - route.tokenDecimals),
-      key: `deposit:first-trade:${plan.run}`,
+      key: `deposit:first-trade:${run}`,
       validBeforeSec: nowSec + CIRCLE_PERMISSION_SECONDS,
     };
     const wallet = await chain.holds(route.token, account.owner);
@@ -445,7 +510,7 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
       'the deposit',
       async () =>
         (await venue.arrivals({ ...account, owner: to })).value.find(
-          (a) => a.amount === arrives && a.arrivedAt.getTime() >= began.getTime(),
+          (a) => a.amount === arrives && a.arrivedAt.getTime() >= began.getTime() - CLOCK_MAY_BE_OFF_MS,
         ) ?? null,
       600,
     );
@@ -469,12 +534,12 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
         asset: withdrawalAssetOf(venue.venue, held.asset),
         amount,
         destination: account.owner,
-        withdrawalKey: `withdraw:first-trade:${plan.run}`,
+        withdrawalKey: `withdraw:first-trade:${run}`,
         ...(fast === null ? {} : { route: { chainId: fast.chainId, networkFee: fast.networkFee, openingFee: fast.openingFee } }),
       },
       `Take ${show(amount)} USDC out to your own wallet`,
     );
-    say(`took ${show(amount)} USDC out to ${to.network}, ${show(networkFee)} of it is the network's`);
+    say(`asked for ${show(amount)} USDC out to ${to.network}, ${show(networkFee)} of it is the network's`);
     const units = 10n ** BigInt(18 - to.tokenDecimals);
     const got = await until(
       'the money in the wallet',

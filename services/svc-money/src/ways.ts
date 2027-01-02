@@ -1,7 +1,7 @@
 import { NOTIFY_WAY_GONE } from '@intafaced/contracts/notify-ways-procedures';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
-import { serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
-import type { ServiceSigner } from '@intafaced/contracts/service-keys';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 /** The devices, addresses and chats on which somebody hears of their money. svc-notify alone knows them. */
 export interface WaysReader {
@@ -11,7 +11,7 @@ export interface WaysReader {
 export function waysReader(at: {
   readonly url: string;
   readonly secret: string;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly s2s: CallerKey | undefined;
   readonly timeoutMs: number;
 }): WaysReader {
   const sign = serviceCallSigner({ service: 'svc-money', audience: NOTIFY_WAY_GONE.service, legacySecret: at.secret, s2s: at.s2s });

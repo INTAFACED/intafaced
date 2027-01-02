@@ -28,6 +28,14 @@ const steps = extract((state) => {
   const all = (s) => [...document.querySelectorAll(s)];
   const form = all('form[aria-label^="Order for"]').find((e) => e.checkVisibility());
   add('confirm', all('dialog.review[open] .confirmFoot button'));
+  // Money (ui/glass/money-form.tsx): its form, its review, a hold that sends, and a transfer that waits for the person.
+  const transfer = all('.m-form.review').find((e) => e.checkVisibility());
+  add('hold', all('.m-form.review button.hold:not([aria-disabled=true])'));
+  add(
+    'transfer',
+    all('.m-hand button.m-go:not([aria-disabled=true])').filter((e) => /^Review/.test(e.innerText)),
+  );
+  add('goes on', all('.m-wait .m-act:not([aria-disabled=true])'));
   add('tick', all('dialog.review[open] input[type=checkbox]'));
   add('review', all('form[aria-label^="Order for"] button[type=submit]'));
   add('side', all('form[aria-label^="Order for"] .side button, form[aria-label^="Order for"] .method button:not(.manualMark)'));
@@ -78,7 +86,10 @@ const steps = extract((state) => {
     typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
     form: !!form,
     small: !!inSheet('input[aria-label="Worth"]').length,
-    review: !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
+    money: window.location.pathname === '/money' && all('.m-hand').some((e) => e.checkVisibility()),
+    /** What a review of a transfer still wants: the last four of an address, or a yes to a risk. */
+    wants: !!transfer?.querySelector('input[type=checkbox]:not(:checked)') || transfer?.querySelector('label.four input')?.value === '',
+    review: !!transfer || !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
     second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
     // Something on the page has been waiting for a while (rules.ts writes down since when).
@@ -175,6 +186,77 @@ const thumbDraft = ownStep('write an order on the phone', async (document, windo
   if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
   write(stop, String(Number((price * (1 + (/falls/.test(words) ? away : -away) / 100)).toPrecision(5))));
 });
+/** Nobody's addresses (FRIENDS in world.mjs). */
+const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
+/** A transfer as a person fills it in: out of trading, into it, or to an address. Review is a real press, and so is the hold. */
+const transfer = ownStep('write a transfer', async (document, window, way, amount, to) => {
+  const pane = () => [...document.querySelectorAll('.m-hand')].find((e) => e.checkVisibility());
+  const frame = () => new Promise((ok) => window.setTimeout(ok, 80));
+  const find = (s, words) => [...(pane()?.querySelectorAll(s) ?? [])].find((e) => !words || words.test(e.ariaLabel || e.innerText.trim()));
+  const press = async (s, words) => {
+    const one = find(s, words);
+    if (one && one.ariaChecked !== 'true' && one.ariaSelected !== 'true') one.click();
+    await frame();
+    return !!one;
+  };
+  const write = async (s, value) => {
+    for (let i = 0; i < 15 && !find(s); i++) await frame();
+    const input = find(s);
+    if (!input) return false;
+    input.focus();
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await frame();
+    return true;
+  };
+  if (!pane() || find('.m-form.review')) return;
+  // A page beside the form can have tabs of its own, and a page before it to go back to.
+  const TABS = '.m-stays:not([hidden]) .m-form [role=tab]';
+  for (let i = 0; i < 20 && pane() && !find(TABS); i++) {
+    find('.m-back')?.click();
+    await frame();
+  }
+  if (!find(TABS)) return;
+  // Somebody who goes elsewhere in the middle of it leaves it unfinished.
+  const need = (is, what) => {
+    if (!is && find(TABS)) throw new Error(what);
+    return is;
+  };
+  if (way === 'pay') {
+    if (!need(await press(TABS, /^(People|Send)$/), 'no tab for people')) return;
+    // Paying by name comes first, and its button to an address only when it has been read.
+    const byAddress = '.m-people, .m-whom, .m-line input[placeholder^="0x"]';
+    for (let i = 0; i < 25 && find(TABS) && !find(byAddress); i++) await press('button', /^To an address$/);
+    const known = find(`.m-people button[title="${to}" i]`);
+    if (known) known.click();
+    else if (!find('.m-whom')?.textContent?.toLowerCase().includes(to)) {
+      // The last one is for a new address, and carries the one that was written before. Where nobody was ever paid it is a button beside that address.
+      const other = find('.m-people > button:last-child') ?? find('.m-whom button');
+      if (!find('.m-line input[placeholder^="0x"]')) other?.click();
+      await frame();
+      if (!need(await write('.m-line input[placeholder^="0x"]', to), 'no field for an address')) return;
+    }
+    await frame();
+  } else {
+    if (!need(await press(TABS, /^(Withdraw|Move)$/), 'no tab to move dollars')) return;
+    const [from, into] = way === 'out' ? ['Trading', 'Your wallet'] : ['Your wallet', 'Trading'];
+    // An account without the one place has nothing to choose there.
+    await press('[role=radiogroup][aria-label=From] [role=radio]', new RegExp(`^${from}$`));
+    await press('[role=radiogroup][aria-label=To] [role=radio]', new RegExp(`^${into}$`));
+  }
+  need(await write('.m-amount input', amount), 'no field for an amount');
+});
+/** What the review of a transfer asks before it can be held: the last four, read off the address above, and a yes to each risk. */
+const agree = ownStep('answer the review', async (document, window) => {
+  const review = [...document.querySelectorAll('.m-form.review')].find((e) => e.checkVisibility());
+  if (!review) return;
+  for (const box of review.querySelectorAll('input[type=checkbox]:not(:checked)')) box.click();
+  const four = review.querySelector('label.four input');
+  const address = /0x[0-9a-f]{40}/i.exec(review.querySelector('.m-address')?.textContent ?? '')?.[0];
+  if (!four || !address) return;
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(four, address.slice(-4));
+  four.dispatchEvent(new window.Event('input', { bubbles: true }));
+});
 /** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
 const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
 /** Each kind of weather under its own name, because Bombadil tells steps of ours apart by their name alone. */
@@ -196,7 +278,7 @@ const [lost, never, slow, down, half, cut, price, thin] = [
 ].map(sky);
 const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
 
-const [arrive, leave] = ['dollars arrive', 'dollars leave'].map(sky);
+const [arrive, leave, blocks] = ['dollars arrive', 'dollars leave', 'slow chain'].map(sky);
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
@@ -250,10 +332,32 @@ const others = offers(() =>
 );
 
 /** In the money rooms dollars come and go with odd cents, and the person walks from one room that shows them to the next. */
-const moneys = offers(() => (!mood('money') ? [] : [0.37, 12.345678, 250.005].flatMap((by) => [arrive('USDC', by), leave('USDC', by)])));
-const moneyStorms = offers(() => (!mood('money') || !rough() ? [] : [slow, down, half].map((storm) => storm('BTC', 1))));
+const moneys = offers(() =>
+  !mood('money')
+    ? []
+    : [...[0.37, 12.345678, 250.005].map((by) => arrive('USDC', by)), ...[0.37, 12.345678].map((by) => leave('USDC', by))],
+);
+const moneyStorms = offers(() =>
+  !mood('money') ? [] : [lost, lost, never, blocks, ...(rough() ? [slow, down, half, cut] : [])].map((storm) => storm('BTC', 1)),
+);
+/** What goes between two places is never so little that a cent of rounding could hide it. Less than the exchange takes, and more than there is, too. */
+const AMOUNTS = ['25', '60.37', '120.005', '250', '19.123456'];
+const transfers = offers(() =>
+  !steps.current.money || steps.current.review
+    ? []
+    : [
+        ...AMOUNTS.flatMap((much) => [transfer('out', much, ''), transfer('in', much, '')]),
+        ...FRIENDS.flatMap((to) => ['4.27', '12', '0.371'].map((much) => transfer('pay', much, to))),
+        transfer('out', '1', ''),
+        transfer('in', '99999', ''),
+      ],
+);
+const answers = offers(() => (steps.current.wants ? [agree()] : []));
+/** Somebody in the middle of a transfer mostly ends it, or a minute passes without a dollar on its way. */
 const rooms = offers(() =>
-  !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+  !mood('money') || (steps.current.found.some((one) => one.is === 'transfer') && steps.current.second % 4 > 1)
+    ? []
+    : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
 /** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
 const toDesk = offers(() =>
@@ -279,6 +383,10 @@ export const actions = weighted([
   [80, patience],
   [3, inReview],
   [30, press('tick')],
+  [80, answers],
+  [120, press('transfer')],
+  [40, press('goes on')],
+  [60, transfers],
   [30, press('review')],
   [30, press('window')],
   [30, drafts],

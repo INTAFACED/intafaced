@@ -1,7 +1,8 @@
 /** Get paid on the laptop: the same room in panes of glass, side by side. */
 import { useContext, type JSX } from 'react';
 import type { GetPaidPart } from '../../../plug/rooms/get-paid.ts';
-import { HouseIs, useKeepsSpending, useKnown, useSomeRead } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, useSomeRead } from '../../columns/kit.tsx';
+import { useKeepsSpending } from '../../columns/pieces.tsx';
 import { Hold as Held } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';

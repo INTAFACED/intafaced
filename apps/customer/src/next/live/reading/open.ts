@@ -4,7 +4,7 @@
  */
 import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import { coverOf } from '../../base/cover';
-import { currentStop } from '../../base/held';
+import { currentStop } from '../../base/held-now';
 import { isWithout } from '../../base/fired';
 import { ifMoved, type Coin } from '../../base/if-moved';
 import { stopAction, stopNoun } from '../../base/stop-words';

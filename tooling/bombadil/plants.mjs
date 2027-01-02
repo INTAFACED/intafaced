@@ -16,6 +16,9 @@ const WALLET = (halves) => (o) =>
   'error' in o && /^0x[0-9a-f]{64}$/i.test(o.result ?? '') && BigInt(o.result) > 10_000n
     ? { ...o, result: `0x${((BigInt(o.result) * BigInt(halves)) / 2n).toString(16).padStart(64, '0')}` }
     : o;
+/** "Everything you have" with what is on its way in it once more, or not at all. */
+const ONWAY = (times) =>
+  `setInterval(() => { const way = Number(window.__truth?.wallet?.way ?? 0); for (const e of document.querySelectorAll('.m-all strong, .hero-sum strong')) { const now = e.textContent; if (!/^\\$[\\d,.]+$/.test(now)) continue; if (e.__told !== now) e.__is = Number(now.replace(/[$,]/g, '')); const next = '$' + (e.__is + ${times} * way).toFixed(2); if (next !== now) { const [whole, cents] = next.split('.'); if (e.firstChild) e.firstChild.data = whole; if (e.children[0]) e.children[0].textContent = '.' + cents; } e.__told = e.textContent; } }, 50)`;
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -48,6 +51,17 @@ export const PLANTS = {
     ),
     money: true,
   },
+  'dollars that leave twice': { rule: 'leavesOnce', after: 'movesAgain', money: true },
+  'a transfer nobody said yes to': { rule: 'movesOnlyAfterYes', after: 'movesAnother', money: true },
+  'a transfer of another amount than its review': {
+    ...page(
+      'reviewedIsMoved',
+      `setInterval(() => { for (const review of document.querySelectorAll('.m-form.review')) { const all = document.createTreeWalker(review, 4); while (all.nextNode()) { const n = all.currentNode; if (/\\$\\d/.test(n.data) && n.__told !== n.data) n.__told = n.data = n.data.replace(/(\\$[\\d,.]*)(\\d)/g, (_, all, d) => all + ((Number(d) + 1) % 10)); } } }, 5)`,
+    ),
+    money: true,
+  },
+  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, blocks: 12 },
+  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 12 },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },

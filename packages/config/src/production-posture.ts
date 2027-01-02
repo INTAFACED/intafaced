@@ -151,6 +151,19 @@ function decoded(value: string): string {
 const KNOWN_DEV_KEYS_LOWER = KNOWN_DEV_PRIVATE_KEYS.flatMap((k) => [k, k.slice(2)]);
 const KNOWN_DEV_ADDRESSES_LOWER = KNOWN_DEV_ADDRESSES.map((a) => a.toLowerCase());
 const DB_URL = /^(?:postgres|postgresql|redis|rediss|nats|tls|amqp|amqps):\/\//i;
+const HERE = new Set(['localhost', '127.0.0.1', '[::1]', '']);
+/** packages/db's `overSafeLine` holds every pool to the same. This asks before anything is opened, so a service that forgets it is held to it too. */
+function openLineIssues(key: string, value: string, env: Env): string[] {
+  if (!/^postgres(?:ql)?:\/\//i.test(value)) return [];
+  const url = urlParts(value);
+  if (url === null || HERE.has(url.hostname.toLowerCase()) || url.searchParams.get('sslmode') === 'verify-full') return [];
+  const named =
+    typeof env.DATABASE_WITHOUT_ENCRYPTION === 'string' ? env.DATABASE_WITHOUT_ENCRYPTION.split(',').map((one) => one.trim()) : [];
+  return named.includes(url.hostname)
+    ? []
+    : [`${key} leads to another machine without sslmode=verify-full, so the line to the database is open or nobody checks who answers`];
+}
+
 const TEST_RUNNER_KEY = /^TEST_DATABASE_URL(?:_[A-Z0-9_]+)?$/;
 
 function credentialIssues(key: string, value: string, env: Env): string[] {
@@ -227,7 +240,9 @@ export function productionPostureIssues(env: Env = process.env): string[] {
         if (host !== undefined && isLocalChainHost(host)) issues.push(`${key} points at a local chain node (${host.toLowerCase()})`);
       }
     }
-    issues.push(...credentialIssues(key, value, env));
+    issues.push(...credentialIssues(key, value, env), ...openLineIssues(key, value, env));
+    if (key === 'PRACTICE_VENUE_LENDS' && env[BETA_POSTURE_ENV] !== BETA_POSTURE_VALUE)
+      issues.push(`${key} is for our practice exchange alone: with it a frozen wallet still signs what pays back a loan there`);
     if (/^PGPASSWORD$/i.test(key) && PUBLISHED_DATABASE_PASSWORDS.has(value.toLowerCase())) {
       issues.push(`${key} is a database password that is published in this repo`);
     }
@@ -244,6 +259,8 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
   const calls = typeof secret === 'string' && secret.trim() !== '';
   // A staging host may still run on the shared secret while its keys are handed out; production never does.
   const mayBeOff = !calls || env.APP_ENV === 'staging';
+  const doors =
+    mode === 'keypair' ? Object.keys(env).filter((key) => key.endsWith('_READ_SECRET') && env[key] && String(env[key]).trim() !== '') : [];
   const known = mode === 'keypair' || ((mode === undefined || mode === 'off') && mayBeOff);
   const modeIssues = known
     ? []
@@ -254,6 +271,10 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
           : `S2S_AUTH_MODE must be exactly "keypair" here: "${mode === 'dual' ? 'dual' : 'that value'}" is the migration setting ` +
             '(dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server',
       ];
+  for (const key of doors)
+    modeIssues.push(
+      `${key} opens a door by a shared secret, where every service has a key of its own: whoever holds it speaks for any of them`,
+    );
   if (!calls) return modeIssues;
   if (env.INTERNAL_SERVICE_BODY_BIND === 'require') return modeIssues;
   return [

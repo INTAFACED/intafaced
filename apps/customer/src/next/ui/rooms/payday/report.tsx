@@ -6,7 +6,9 @@ import type { replayPay } from '../../../base/payday.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import type { PastPay } from '../../../plug/payday.ts';
-import { cash, useAsset, useKnown, usePlug, waitsAt } from '../../columns/kit.tsx';
+import { useKnown, usePlug, waitsAt } from '../../columns/kit.tsx';
+import { useAsset } from '../../columns/pieces.tsx';
+import { cash } from '../../columns/figure.ts';
 
 type Replay = ReturnType<typeof replayPay>;
 const date = (at: Time) => dayDate(at, 'UTC');

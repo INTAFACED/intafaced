@@ -11,7 +11,8 @@ import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
-import { orderType, waitingSize } from '../distance.ts';
+import { orderType } from '../distance.ts';
+import { waitingSize } from '../waiting-size.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
@@ -55,22 +56,8 @@ import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ownSale, ownThing, plainSale } from './own-sale.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
-import {
-  BEGUN,
-  EXACT,
-  GAPPED,
-  INSIDE,
-  NEAR,
-  type Names,
-  type Tier,
-  WORDS,
-  fits,
-  inBoth,
-  namedOnce,
-  plain,
-  speaksOf,
-  typedOf,
-} from './match.ts';
+import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, inBoth, namedOnce, speaksOf, typedOf } from './match.ts';
+import { plain } from './plain.ts';
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, pricesMeant, unclearDollars } from './numbers.ts';
 import { alsoCalled, heard, inTheirWords } from './heard.ts';

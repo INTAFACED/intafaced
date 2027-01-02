@@ -16,12 +16,14 @@ import {
 } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone, WaitingDeed } from '../../../plug/protected.ts';
-import { many, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { many } from '../../columns/figure.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, ONE_MORE, proposed, soonerWords, soonest } from './ends.ts';
+import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
+import { Older } from './older.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
 import { TellOfIt } from './reach.tsx';
@@ -355,6 +357,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <Warnings account={account} phone={phone} go={go} />
       <Frozen account={account} />
       <Unwarned account={account} />
+      <Older account={account} offer={offer} />
       <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
@@ -580,7 +583,7 @@ function Change({
         {account.guardians.length ? <Tell account={account} who="each of them" /> : null}
         {people.length < 3 ? null : (
           <p className="y-say">
-            {friendsWords(people.length)} {people.length === 3 ? ONE_MORE : ''}
+            {friendsWords(people.length)} {twoAlone(need, offer.waits)}
           </p>
         )}
         <Friends all={people} set={setPeople} />

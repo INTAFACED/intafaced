@@ -59,7 +59,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   for (const [rule, { run, at, times, games: inGames }] of met) {
     const states = statesOf(run);
     const look0 = lookOf(states, at);
-    const own = { noUnhandledPromiseRejections: look0?.rejected, ourStepsWork: look0?.broken, waitingEnds: look0?.waiting };
+    const own = {
+      noUnhandledPromiseRejections: look0?.rejected,
+      ourStepsWork: look0?.broken,
+      waitingEnds: look0?.waiting,
+      unknownIsNoZero: look0?.falseZero,
+    };
     const error = own[rule] || thrown(states, at);
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
@@ -101,6 +106,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       positions: look.positions,
       orders: look.orders,
       free: look.free,
+      money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
       waiting: look.waiting,
       wrongFor: look.wrongFor,
       truth: look.truth,
@@ -128,14 +134,20 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     tested,
     untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
     orders: sum(games.map((one) => one.orders)),
+    transfers: sum(games.map((one) => one.transfers)),
     weather: sum(games.map((one) => one.weather)),
+    longest: games.reduce((most, one) => {
+      for (const [what, n] of Object.entries(one.longest)) most[what] = Math.max(most[what] ?? 0, n);
+      return most;
+    }, {}),
   };
   const report = [
     faults.length ? `${faults.length} broken` : 'Nothing broken',
-    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, weather ${JSON.stringify(facts.weather)}`,
+    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
+    `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>
       [

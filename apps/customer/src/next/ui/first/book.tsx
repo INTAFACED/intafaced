@@ -11,7 +11,8 @@ import {
   type ReactNode,
   type PointerEvent,
 } from 'react';
-import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
+import { percentAsked } from '../../base/asked-move.ts';
+import { against, byLoss, distanceAsked, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { metNoun, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { alsoNow } from '../../base/also.ts';
@@ -26,7 +27,8 @@ import type { Dec, Known, Live, Plug, Time } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
-import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { Face, HouseIs, hour, seenOf, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';

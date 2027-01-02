@@ -1,7 +1,8 @@
 //! The line to the database. Every pool, job and migration connects through [`connect`]. An address with `sslmode=verify-full`
 //! is encrypted, and whoever answers has to show a certificate for the name in the address, signed by the authority in the file
 //! that `DATABASE_CA_FILE` names, so nobody in between can play the database. There is no mode that encrypts and trusts anybody:
-//! `require` is held to the same. Without `sslmode` the line is open, as on a developer's machine.
+//! `require` is held to the same. Without `sslmode` the line is open, as on a developer's machine; where `APP_ENV` is neither dev nor
+//! test, only a database on the same machine, or one that `DATABASE_WITHOUT_ENCRYPTION` names, is reached that way.
 
 use std::sync::{Arc, OnceLock};
 
@@ -106,11 +107,32 @@ fn our_line() -> Result<MakeRustlsConnect, String> {
     .clone()
 }
 
+/// The same as packages/db's `overSafeLine`.
+fn may_be_open(url: &str, env: &std::collections::BTreeMap<String, String>) -> Result<(), String> {
+    if !crate::posture::is_production_posture(env) {
+        return Ok(());
+    }
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_lowercase))
+        .unwrap_or_default();
+    let named = env
+        .get("DATABASE_WITHOUT_ENCRYPTION")
+        .is_some_and(|names| names.split(',').any(|name| name.trim() == host));
+    if named || ["", "localhost", "127.0.0.1", "[::1]"].contains(&host.as_str()) {
+        return Ok(());
+    }
+    Err(format!(
+        "the database is on another machine, \"{host}\", and the line to it is not encrypted: put sslmode=verify-full into DATABASE_URL"
+    ))
+}
+
 pub fn connect(url: &str) -> Result<Client, LineError> {
     let (address, encrypted) = read_address(url).map_err(LineError::Unusable)?;
     if encrypted {
         Client::connect(&address, our_line().map_err(LineError::Unusable)?)
     } else {
+        may_be_open(url, &std::env::vars().collect()).map_err(LineError::Unusable)?;
         Client::connect(&address, NoTls)
     }
     .map_err(LineError::Database)
@@ -119,6 +141,24 @@ pub fn connect(url: &str) -> Result<Client, LineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Catches: a real server whose ledger talks to its database in the open because one setting is blank.
+    #[test]
+    fn a_real_server_reaches_no_other_machine_over_an_open_line() {
+        let on = |app_env: &str, url: &str, named: &str| {
+            let env = [("APP_ENV", app_env), ("DATABASE_WITHOUT_ENCRYPTION", named)];
+            may_be_open(url, &env.map(|(k, v)| (k.to_owned(), v.to_owned())).into()).is_ok()
+        };
+        let (away, here) = (
+            "postgres://a@postgres:5432/b",
+            "postgres://a@127.0.0.1:5432/b",
+        );
+        for real in ["prod", "staging"] {
+            assert!(!on(real, away, ""));
+            assert!(on(real, here, "") && on(real, away, "other, postgres"));
+        }
+        assert!(on("dev", away, ""));
+    }
 
     #[test]
     fn an_address_that_asks_for_encryption_never_ends_in_an_open_line() {
