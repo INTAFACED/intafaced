@@ -1,0 +1,25 @@
+const a = await kit.another('laptop', 'older', { older: true });
+const p = a.page;
+const { chooseWay } = await import(process.cwd() + '/apps/customer/tests/real-app/next-hl-money.mjs');
+const lines = async (x) => (await x.page.locator('main').first().innerText()).replace(/\s+/g, ' ').match(/(Dollars to spend|In Spending|Set aside|Dollars in your wallet) ?[^A-Za-z]{0,20}/g);
+const look = async (x, name) => {
+  await x.go('/');
+  await x.page.getByText(/Dollars to spend|In Spending/).first().waitFor({ timeout: 40000 }).catch(() => {});
+  await x.page.waitForTimeout(6000);
+  print(name, JSON.stringify(await lines(x)), await x.snap(name));
+};
+await a.go('/money');
+await chooseWay(p, 'Spending', 'Your wallet');
+const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
+await pane.getByRole('textbox', { name: /^Amount/ }).fill('894.490001');
+await pane.getByRole('button', { name: /^Review\b/, disabled: false }).click({ timeout: 30000 });
+const hold = p.getByRole('button', { name: /^Hold to/ }).first();
+await hold.waitFor({ timeout: 20000 });
+print('asks', (await hold.innerText()));
+const b = await hold.boundingBox();
+await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up();
+await p.getByText(/Arrived/).first().waitFor({ timeout: 60000 }).catch(() => print('no "Arrived" seen'));
+await look(a, 'home-no-reserve');
+const ph = await kit.sameAt('phone', a, a.who, { shotName: (x) => `older-phone-${x}.webp` });
+await look(ph, 'home-no-reserve');
