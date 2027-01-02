@@ -13658,7 +13658,7 @@ ui/replay/replay-plug.ts
   .entry → entryPrice
   .equity → startEquity ×3 | sub#0:startEquity | sub#1:fee
   .filled → preview.size
-  .free → free ×3 | sub#0:free ×2 | sub#1:setAside | add#0:margin | add#1:fee
+  .free → free ×3 | sub#0:free ×3 | sub#1:setAside | sub#1:margin | add#0:margin | add#1:fee
   .h → highPrice
   .ifStop → result
   .ifTarget → result
@@ -13668,7 +13668,7 @@ ui/replay/replay-plug.ts
   .leverage → leverage
   .liquidation → liquidationPrice
   .margin → margin ×2
-  .marginUsed → marginUsed ×3 | add#0:marginUsed ×2 | add#1:setAside | add#1:margin
+  .marginUsed → marginUsed ×3 | add#0:marginUsed ×3 | add#1:setAside | add#1:margin ×2
   .mark → markPrice ×2
   .most → free
   .net → sub#1:fee ×2 | sub#0:div·half-up | div#0:mul·half-up | mul#1:shrinks | div#1:size
@@ -13747,6 +13747,7 @@ ui/replay/replay-plug.ts
   =rawPnl → div·half-up | div#0:mul·half-up | mul#0:gross | mul#1:sz | div#1:size
   =remaining → size | sub#0:remaining | sub#1:take
   =removable → toStep·floor | toStep#0:raw
+  =rests → price ×3 | ask | bid
   =room → div·half-up | sub#0:markPrice | sub#1:liquidationPrice | div#1:markPrice
   =share → div·half-up | div#0:mul·half-up | mul#0:all | mul#1:part | div#1:size
   =shrinks → sub#0:size | sub#1:openingSize
