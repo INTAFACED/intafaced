@@ -1,7 +1,11 @@
-const { g } = globalThis; const p = g.page; const T = Date.now(); const u = globalThis.me; g.user = u;
-const eq = async () => String(await kit.venueMoney(u));
-const row = async () => (await kit.squash(p.locator('table.openPositions tbody tr').filter({ hasText: 'SOL' }))).slice(0, 200);
-print('row', await row());
-print('half:', await g.close('SOL', { half: true })); print('exchange', await book()); print('row', await row());
-print('rest:', await g.close('SOL')); print('exchange', await book(), 'free', await eq(), Date.now() - T); await g.snap('22-closed');
-await p.keyboard.press('Escape'); await p.locator('[role="tab"]:visible').filter({ hasText: 'History' }).click(); await kit.wait(1500); print('history', (await kit.squash(p.locator('section.ledger:visible').last())).slice(0, 900)); await g.snap('23-history');
+const { g } = globalThis; const p = g.page; const T = Date.now(); const r = p.locator('dialog.review');
+for (const [i, s] of ['long sol $5000 market stop 3%', 'long sol $2000 at 55 stop 53', 'long eth $3000 if it breaks above 1560 stop 1530'].entries()) {
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await kit.wait(300);
+  const said = await g.ask(s); print('>', s, '=>', said.slice(0, 300)); if (i === 2) await g.snap('24-say-breakout');
+  await p.keyboard.press('Enter'); await kit.wait(1800);
+  const allow = p.getByRole('button', { name: /^Allow stops/ }).filter({ visible: true }).last(); if (await kit.vis(allow)) { print('asks', await allow.innerText()); await allow.click(); await kit.wait(2500); }
+  print('review', (await kit.squash(r)).slice(0, 700)); const yes = r.getByRole('button', { name: /^(Confirm|Hold)/ }).last();
+  if (!(await kit.vis(yes))) { print('no confirm', JSON.stringify(await kit.pressable(p)).slice(-700)); await g.snap('24-stuck-' + i); continue; }
+  const a = await book(); await yes.click(); for (let k = 0; k < 40 && (await book()) === a; k++) await kit.wait(200); await kit.wait(1500); print('exchange', await book());
+}
+print('ms', Date.now() - T);
