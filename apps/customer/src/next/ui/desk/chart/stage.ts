@@ -36,7 +36,8 @@ import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';
-import { FineCandles, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
+import { FITS, type None, type Session, sessionsIn } from './city-sessions.ts';
+import { FineCandles, firstFrom, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
 import { type Word, drawShape, drawWord, makeRoom } from './shapes.ts';
 import { aged } from '../protection.ts';
 import { isWaking, onAwake } from '../waking.ts';
@@ -76,7 +77,7 @@ export interface Setup {
   /** Other markets laid over it in percent. */
   vs: readonly MarketId[];
   /** How much was traded at each price: of what is on the screen, or of each day on it. */
-  profile?: 'screen' | 'days' | undefined;
+  profile?: 'screen' | 'days' | 'sessions' | undefined;
 }
 /** What stands beside the pointer. */
 export type Card =
@@ -192,6 +193,12 @@ export class Stage implements Drawn {
   readonly picked = new Slot<string | null>(null);
   /** The newest profile that stands on the chart by itself, not one that was drawn. */
   readonly profiled = new Slot<Profile | null>(null);
+  /** Why no session is drawn, if that is asked for. */
+  readonly noSession = new Slot<None | null>(null);
+  /** Those on the screen that have a profile, the earliest first. */
+  private sessions: readonly Session[] = [];
+  /** The prices of every profile that stands by itself, and from where to where each line of them runs. */
+  private tradedAt: readonly { from: number; to: number; at: number }[] = [];
 
   protected readonly host: HTMLElement;
   protected readonly sheets: readonly HTMLCanvasElement[];
@@ -1236,7 +1243,7 @@ export class Stage implements Drawn {
       }
       this.studies(c, from, to);
       this.mineBefore(c, from);
-      this.said = [];
+      this.said = [...this.cities];
       const stands = this.setup.profile === 'screen' ? this.profiled.read() : null;
       if (stands) this.priced(c, stands);
       for (const d of this.drawings) if (d.id !== this.pencil?.now.id) this.shape(c, d, false, this.said);
@@ -1254,7 +1261,15 @@ export class Stage implements Drawn {
     if (!how && !drawn.size) this.fine.end();
     const first = list[Math.max(0, Math.ceil(this.placeOfX(0)))] ?? list[from],
       last = list[to];
-    let newest: Profile | null = null;
+    let newest: Profile | null = null,
+      why: None | null = null;
+    const until = this.ghost ? this.ghost.until + 1 : Number.POSITIVE_INFINITY,
+      shown: Session[] = [],
+      names: Word[] = [],
+      stands: { from: number; to: number; at: number }[] = [],
+      stand = (p: Profile, from: number, to: number): void => {
+        for (const at of Object.values(pricesOf(p))) stands.push({ from, to, at });
+      };
     this.clip(c, 0, this.bottom + 8, () => {
       // An old trade that plays stands before every candle there is, until its own have come.
       if (!first || !last) return;
@@ -1266,6 +1281,7 @@ export class Stage implements Drawn {
         if (newest) {
           const wide = this.profileWide;
           drawProfile(c, newest, { y: this.yAt, x: this.X, wide: -wide, line: [this.X - wide, this.X], color: ink.pale });
+          stand(newest, this.X - wide, this.X);
         }
       } else if (how === 'days') {
         const begins = Math.floor(start / DAY) * DAY;
@@ -1280,9 +1296,48 @@ export class Stage implements Drawn {
           if (!its) continue;
           newest = its;
           drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color: ink.pale });
+          stand(its, x, x + wide);
+        }
+      } else if (how === 'sessions') {
+        const own = { list, step: iv },
+          on = sessionsIn(start, Math.min(end, until)),
+          reach = on[0]?.from ?? start,
+          source = this.fine.within(FITS, reach, this.plug.replayAt ?? Date.now(), own),
+          reached = source.list[0]?.t ?? Number.POSITIVE_INFINITY;
+        why = on.length ? 'narrow' : null;
+        for (const one of on) {
+          const x = this.edge(one.from),
+            wide = this.edge(one.to) - x;
+          if (wide < 30) continue;
+          // One whose first candles are missing would say a busiest price that is none.
+          if (one.from < reached) {
+            why = this.fine.ends(source.step) ? 'short' : 'coming';
+            continue;
+          }
+          const id = 'session ' + one.id,
+            its = this.profile(id, one.from, one.to, reach, source);
+          drawn.add(id);
+          if (!its) continue;
+          newest = its;
+          shown.push(one);
+          const color = ink[one.of.ink];
+          drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color });
+          stand(its, x, x + wide);
+          c.font = face(560);
+          names.push({
+            text: one.of.name,
+            x: Math.max(x, PAD) + 1,
+            y: this.yAt(its.low + its.size * its.rows.length) - 9,
+            wide: c.measureText(one.of.name).width,
+            ink: color,
+          });
         }
       }
     });
+    this.sessions = shown;
+    this.tradedAt = stands;
+    this.cities = names;
+    this.noSession.set(shown.length ? null : why);
     for (const id of this.profiles.keys()) if (!drawn.has(id)) this.profiles.delete(id);
     this.profiled.set(newest);
   }
@@ -1308,15 +1363,26 @@ export class Stage implements Drawn {
     return Math.min(300, this.X * 0.26);
   }
   /** Worked out again only when the time or its candles changed. `reach`: how far back its candles have to go, so that all days on the screen share one source. */
-  private profile(id: string, from: Time, to: Time, reach = from): Profile | null {
+  private profile(
+    id: string,
+    from: Time,
+    to: Time,
+    reach = from,
+    source = this.fine.of(reach, this.plug.replayAt ?? Date.now(), { list: this.feed.list, step: this.setup.iv }),
+  ): Profile | null {
     const until = this.ghost ? Math.min(to, this.ghost.until + 1) : to,
-      { list, step } = this.fine.of(reach, this.plug.replayAt ?? Date.now(), { list: this.feed.list, step: this.setup.iv }),
-      tip = list.at(-1),
-      key = [from, until, step, list.length, list[0]?.t, tip?.t, tip?.v].join(),
+      { list, step } = source,
+      size = Number(this.market.priceStep(this.exact(list.at(-1)?.c || 1))),
+      a = firstFrom(list, from),
+      b = firstFrom(list, until);
+    // What was traded in it, so that a day that is over isn't added up again with every trade of today.
+    let all = 0;
+    for (let i = a; i < b; i++) all += list[i]!.v;
+    const tip = list[b - 1],
+      key = [from, until, step, size, a > 0, b - a, all, tip?.h, tip?.l].join(),
       was = this.profiles.get(id);
     if (was?.key === key) return was.is;
-    const size = Number(this.market.priceStep(this.exact(tip?.c || 1))),
-      is = profileOf(list, from, until, size, step);
+    const is = profileOf(list, from, until, size, step);
     this.profiles.set(id, { key, is });
     return is;
   }
@@ -1324,6 +1390,13 @@ export class Stage implements Drawn {
   profileAt(place: number): Profile | null {
     const t = this.feed.list[place]?.t;
     return (t !== undefined && this.profiles.get('day ' + Math.floor(t / DAY) * DAY)?.is) || this.profiled.read();
+  }
+  /** The session at a place, or else the last one before it, and its profile. `open`: it goes on, as far as anybody here may know. */
+  sessionAt(place: number): { of: Session; its: Profile; open: boolean } | null {
+    const t = this.feed.list[place]?.t ?? Number.POSITIVE_INFINITY,
+      of = this.sessions.findLast((s) => s.from <= t) ?? this.sessions[0],
+      its = of && this.profiles.get('session ' + of.id)?.is;
+    return of && its ? { of, its, open: of.to > (this.ghost?.until ?? this.plug.replayAt ?? Date.now()) } : null;
   }
   /** "5m candles", and from when on if they don't reach back to its beginning. */
   sourceOf = (p: Profile): string =>
@@ -1716,6 +1789,7 @@ export class Stage implements Drawn {
   private arrows: { x: number; y: number; i: number; side: 'buy' | 'sell' }[] = [];
   /** The words of the drawings: they stand over the lines of the prices, which are on the live sheet. */
   private said: Word[] = [];
+  private cities: readonly Word[] = [];
   private shape(c: CanvasRenderingContext2D, d: Drawing, busy = false, clear?: Word[]): void {
     drawShape(c, d, this.paper(), {
       ...(clear ? { clear } : {}),
@@ -1764,7 +1838,12 @@ export class Stage implements Drawn {
       const v = isAnchor(d) ? lineAt(d, this.paper(), x, y, near) : null;
       if (v !== null) return this.exact(v);
     }
-    return null;
+    let [best, far]: [number | null, number] = [null, near];
+    for (const { from, to, at } of this.tradedAt) {
+      const off = Math.abs(this.yAt(at) - y);
+      if (x >= from && x <= to && off < far) [best, far] = [at, off];
+    }
+    return best === null ? null : this.exact(best);
   }
 
   // ---------------------------------------------------------------- the live sheet

@@ -30,6 +30,16 @@ export function rowSize(tall: number, finest: number): number {
     p = 10 ** Math.floor(Math.log10(least) + 1e-9);
   return ([1, 2, 5, 10].find((n) => n * p >= least * (1 - 1e-9)) as number) * p;
 }
+/** The place of the first candle that opened at `t` or later. */
+export function firstFrom(list: readonly Candle[], t: Time): number {
+  let [lo, hi] = [0, list.length];
+  while (lo < hi) {
+    const at = (lo + hi) >> 1;
+    if (list[at]!.t < t) lo = at + 1;
+    else hi = at;
+  }
+  return lo;
+}
 /** Of the candles that opened at `from` or later and before `to`. Null: nothing was traded there. */
 export function profileOf(list: readonly Candle[], from: Time, to: Time, finest: number, step: Interval): Profile | null {
   const those = list.filter((c) => c.t >= from && c.t < to && c.v > 0 && !isHole(c)),
@@ -124,7 +134,8 @@ export function drawProfile(c: CanvasRenderingContext2D, p: Profile, { y, x, wid
 const STEPS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export type Fine = (typeof STEPS)[number];
 /** As many candles as are read for it: the newest and three pages before them. */
-const MOST = 2_400;
+const MOST = 2_400,
+  LISTED = 5_000;
 /** The finest candles that reach from now back to `from` without reading half the history. Null: none finer than the chart's own. */
 export const finest = (from: Time, now: Time, own: Interval): Fine | null =>
   STEPS.find((s) => lasts(s) < lasts(own) && (now - from) / lasts(s) <= MOST) ?? null;
@@ -172,6 +183,31 @@ export class FineCandles {
     }
     return own;
   }
+  /**
+   * The finest whose length fits into `fits`, for hours that begin within a longer candle. Those that reach back to `from`, else those that reach furthest.
+   * Nothing where there are none yet.
+   */
+  within(
+    fits: number,
+    from: Time,
+    now: Time,
+    own: { list: readonly Candle[]; step: Interval },
+  ): { list: readonly Candle[]; step: Interval } {
+    const some = STEPS.filter((s) => lasts(s) < lasts(own.step) && fits % lasts(s) === 0),
+      want = some.find((s) => (now - from) / lasts(s) <= MOST) ?? some.at(-1);
+    let best = fits % lasts(own.step) === 0 ? own : { list: [], step: own.step };
+    if (!want) return best;
+    // No exchange lists more than this many, and nobody asks for what can't come.
+    this.want(want, Math.max(from, now - LISTED * lasts(want)));
+    for (const s of some.slice(some.indexOf(want)).toReversed()) {
+      const one = this.open.get(s),
+        list = one ? this.list(one) : [];
+      if (!one || !list.length) continue;
+      one.used = performance.now();
+      if (list[0]!.t <= Math.max(from, best.list[0]?.t ?? Number.POSITIVE_INFINITY)) best = { list, step: s };
+    }
+    return best;
+  }
   /** Those of exactly this length, as far back as they are here by now. They go on coming until they reach `from`. */
   exactly(step: Fine, from: Time): readonly Candle[] {
     this.want(step, from);
@@ -181,8 +217,8 @@ export class FineCandles {
     return this.list(one);
   }
   /** Nothing older came. */
-  ends(step: Fine): boolean {
-    return !!this.open.get(step)?.begins;
+  ends(step: Interval): boolean {
+    return !!this.open.get(step as Fine)?.begins;
   }
   end(): void {
     window.clearTimeout(this.late);

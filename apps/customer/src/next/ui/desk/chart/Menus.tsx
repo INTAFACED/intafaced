@@ -25,7 +25,7 @@ function MySets(props: SetsProps) {
 }
 let made = 0;
 const VWAP = SHAPES.find((s) => s.shape === 'vwap')!;
-const TRADED = (['screen', 'days'] as const).map((how) => ({ how, name: PROFILES[how] }));
+const TRADED = (['screen', 'days', 'sessions'] as const).map((how) => ({ how, name: PROFILES[how] }));
 export interface ListProps {
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
@@ -45,7 +45,9 @@ export function IndicatorList({ chosen, set, m, since, find, type, lit, light }:
   const own = useOwnLines(word),
     put = (studies: ChartChoice['studies']) => set({ studies });
   const traded = TRADED.filter(({ name }) =>
-      (name + ' volume profile poc point of control value area vpvr vpsv session day').toLowerCase().includes(word),
+      (name + ' volume profile poc point of control value area vpvr vpsv session asia london new york tokyo day')
+        .toLowerCase()
+        .includes(word),
     ),
     profile = (how: (typeof TRADED)[number]['how']) => set({ profile: chosen.profile === how ? undefined : how });
   const starts = 'vwap from a candle anchored avwap volume weighted average price'.includes(word);
