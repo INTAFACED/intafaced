@@ -1,10 +1,6 @@
-const href = await page.locator('a[href*="/pay/"]').first().getAttribute('href');
 const o = await kit.another('laptop', 'cara');
 await o.go('/money'); await o.page.waitForTimeout(2000);
-await o.page.goto(href); await o.page.waitForTimeout(6000);
-const txt0 = await o.page.locator('body').innerText();
-const b1 = o.page.getByRole('button', { name: 'Pay with your INTAFACED account' });
-if (await b1.count()) { await b1.click(); await o.page.waitForTimeout(6000); }
+await o.go('/my/card'); await o.page.waitForTimeout(6000);
 const txt = await o.page.locator('body').innerText();
-await o.snap('buyer-account');
-return { txt: txt.slice(0,1200).replace(/\n+/g,' | '), btns: await o.page.locator('button').allInnerTexts() , url: o.page.url().replace(/^https?:\/\/[^/]+/,'').slice(0,60)};
+await o.snap('card-room');
+return { txt: txt.slice(0,900).replace(/\n+/g,' | '), btns: (await kit.pressable(o.page)).slice(200,1300) };
