@@ -833,7 +833,7 @@ it.each([
   ['Close the account', 'Cerrar la cuenta'],
 ])('%s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
 
-// Catches: the warning beside an order half in English, and "Leaves $20.00 too little" said as "$20.00 goes out" (project-state#6195).
+// Catches: the warning beside an order half in English, and "Leaves $20.00 too little" said as "$20.00 goes out".
 it('says whole what an order does to the other trades and the bills, with the button behind it', () => {
   const trade = (reason: string, more: object = {}) => ({
       ...{ market: 'BTC-PERP', side: 'long', reasons: [reason], liqAfter: null, roomAfter: null },
@@ -862,13 +862,11 @@ it('says whole what an order does to the other trades and the bills, with the bu
     ],
     lacks = [bill(), bill({ shortfallAfter: '0', availableAfter: null }), bill({ cumulativeNeeded: '150' })];
   const told = (trades: readonly object[], bills: readonly object[], more: object = {}): string => {
-    const line = impactLine(
-      {
-        ...{ status: 'danger', unknownReasons: [], tradesInDanger: trades, billsInDanger: bills, bills },
-        ...{ smallestCut: { is: 'cut', maxSafeSize: '0.01' }, ...more },
-      } as unknown as DraftImpact,
-      { base: 'BTC', price: '48000' },
-    )!;
+    const impact: object = {
+      ...{ status: 'danger', unknownReasons: [], tradesInDanger: trades, billsInDanger: bills, bills },
+      ...{ smallestCut: { is: 'cut', maxSafeSize: '0.01' }, ...more },
+    };
+    const line = impactLine(impact as DraftImpact, { base: 'BTC', price: '48000' })!;
     // As `DangerWords` draws it: what is red is an element, and the button that makes the order smaller stands behind.
     const words = [...line.parts.map(({ text, red }) => (red ? { text } : text)), ...(line.cutLabel ? [{ text: line.cutLabel }] : [])],
       spoken = childrenSaid(words, said);
@@ -888,7 +886,7 @@ it('says whole what an order does to the other trades and the bills, with the bu
         }
 });
 
-// Catches: what somebody meets between opening and paying a friend, in English on a Spanish page (project-state#6195).
+// Catches: what somebody meets between opening and paying a friend, in English on a Spanish page.
 it.each([
   // "left S" and "pending" are no words of this sentence.
   ['$100.00 left Spending', '$100.00 salió de Spending'],

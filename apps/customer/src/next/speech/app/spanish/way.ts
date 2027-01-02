@@ -1,4 +1,4 @@
-/** What somebody meets between opening the app and paying a friend: an order, its stop, closing, taking money out and paying (project-state#6195). */
+/** What somebody meets between opening the app and paying a friend: an order, its stop, closing, taking money out and paying. */
 export default {
   // ---------------------------------------------------------------- an order, and what the exchange said to it
   "The {guard} at {trigger} isn't confirmed yet: we are asking the exchange.":
@@ -154,6 +154,8 @@ export default {
   'New recipient, so it can leave from about {billTime}.': 'Destinatario nuevo, así que puede salir desde alrededor del {billTime}.',
   'Not you? Cancel it.': '¿No fuiste tú? Cancélalo.',
   'If you ask now, it counts from {day} at {time}.': 'Si lo pides ahora, cuenta desde {day} a las {time}.',
+  'This is paid from your INTAFACED wallet.': 'Esto se paga desde tu billetera de INTAFACED.',
+  'Open that one, then pay.': 'Abre esa y luego paga.',
   'You went back before it was signed.': 'Volviste atrás antes de firmarlo.',
   'Payment to {name} wasn’t made': 'El pago a {name} no se hizo',
   'Payment to {name} came back': 'El pago a {name} volvió',
