@@ -37,6 +37,8 @@ class Strip {
   why = '';
   /** So often in a row the exchange had no answer. */
   late = 0;
+  /** The moment goes on to here as soon as it is read. */
+  wanted: Time = 0;
   busy: Promise<void> | null = null;
   constructor(from: Time) {
     this.until = from;
@@ -117,16 +119,11 @@ export class Tape {
     if (!one.rows.length && !one.begins) {
       // One answer holds what came before, and enough of what follows to play on at once.
       const to = Math.min(one.until + AHEAD * closes(0, step), this.end(step));
-      if ((await this.take(market, step, one, to, false)) && one.rows.length) one.until = to;
-      if (to >= this.clock()) one.ended = true;
+      if ((await this.take(market, step, one, to, false)) && one.rows.length) this.readTo(step, one, to);
     }
     while (!one.why && !one.ended && this.behind(step, one)) {
       const from = one.until,
         to = Math.min(from + PAGE * closes(0, step), this.end(step));
-      if (to <= from) {
-        one.ended = true;
-        break;
-      }
       if (!(await this.take(market, step, one, to, true))) break;
     }
   }
@@ -134,8 +131,14 @@ export class Tape {
   private end(step: Step): Time {
     return closes(opens(this.clock(), step), step);
   }
+  /** Up to where the closed candles are here. What runs now is asked for again once it has closed. */
+  private readTo(step: Step, one: Strip, to: Time): void {
+    const now = opens(this.clock(), step);
+    one.ended = to >= now;
+    one.until = Math.min(to, now);
+  }
   private behind(step: Step, one: Strip): boolean {
-    return one.until < this.moment + (AHEAD / 2) * closes(0, step);
+    return one.until < Math.max(one.wanted, this.moment + (AHEAD / 2) * closes(0, step));
   }
   private asking = 0;
   private readonly waiting: (() => void)[] = [];
@@ -173,8 +176,7 @@ export class Tape {
       last = one.rows.at(-1)?.t ?? Number.NEGATIVE_INFINITY;
     if (on) {
       one.rows = [...one.rows, ...all.filter((c) => c.t > last)];
-      one.until = before;
-      if (before >= now || page.some((c) => closes(c.t, step) > now)) one.ended = true;
+      this.readTo(step, one, before);
     } else {
       const older = all.filter((c) => c.t < first);
       if (!older.length) one.begins = true;
@@ -277,7 +279,9 @@ export class Tape {
 
   /** The last price at the moment. Null: not read yet. */
   price(market: MarketId): Dec | null {
-    const rows = this.strip(market, this.finest).rows;
+    const { rows, until } = this.strip(market, this.finest);
+    // One that isn't read this far would say an old price for the one of this moment.
+    if (until < this.moment) return null;
     return rows[firstAfter(rows, this.moment) - 1]?.c ?? null;
   }
   /** What the last day did until the moment, in the market's own prices. A part that isn't read is null. */
@@ -315,17 +319,22 @@ export class Tape {
   }
   /**
    * Goes on to a later moment, candle by candle. Each one is handed to `meets` after it can be seen: that is when a practice order may fill. False: the
-   * next one isn't here yet, and nothing moved.
+   * next one isn't here yet, and nothing moved. `held`: where something is open or waits. They must be read as far, or a stop there would be passed over.
    */
-  on(to: Time, meets: (market: MarketId, candle: PastCandle) => void): boolean {
+  on(to: Time, meets: (market: MarketId, candle: PastCandle) => void, held: readonly MarketId[] = []): boolean {
     const until = Math.min(to, opens(this.clock(), this.finest));
     if (until <= this.moment) return false;
-    const mine = [...this.strips].filter(([key]) => key.endsWith(' ' + this.finest)),
-      ahead = this.strip(this.lead, this.finest);
-    if (!ahead.ended && ahead.until < until) {
-      void this.fill(this.lead, this.finest, ahead);
-      return false;
+    let here = true;
+    for (const market of new Set([this.lead, ...held])) {
+      const one = this.strip(market, this.finest);
+      if (one.until >= until) continue;
+      here = false;
+      one.ended = false;
+      one.wanted = until;
+      void this.fill(market, this.finest, one);
     }
+    if (!here) return false;
+    const mine = [...this.strips].filter(([key]) => key.endsWith(' ' + this.finest));
     const from = this.moment;
     this.moment = until;
     for (const [key, one] of mine) {
@@ -335,6 +344,7 @@ export class Tape {
     }
     for (const [key, one] of this.strips) {
       const step = key.slice(key.lastIndexOf(' ') + 1) as Step;
+      if (one.ended && closes(one.until, step) <= this.moment) one.ended = false;
       if (!one.ended && this.behind(step, one)) void this.fill(key.slice(0, key.lastIndexOf(' ')), step, one);
     }
     this.tell();

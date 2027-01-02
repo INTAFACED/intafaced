@@ -49,11 +49,11 @@
     color: var(--risk);
     font-style: normal;
   }
-  & .pastBar .practice {
+  & .pastBar .result {
     display: flex;
     gap: 6px;
   }
-  & .pastBar .practice i {
+  & .pastBar .result i {
     color: var(--soft);
     font-style: normal;
   }

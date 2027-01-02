@@ -4650,7 +4650,7 @@ it('the desk: what the chart offers at a price happens at that price, and its li
   if (!(taken[1]! > taken[0]! && taken[2]! < taken[0]!)) wrong.push(`the arrows of the chart take ${taken.join(', ')}`);
   // A closed trade that is played again stops where one goes, and Escape ends it.
   const again = (): HTMLElement | null => box.querySelector<HTMLElement>('.replay');
-  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Play back a trade"]')!);
+  await press(box.querySelector<HTMLElement>('.chart.panel button[aria-label="Replay"]')!);
   await press(document.querySelector<HTMLElement>('[data-open-popover] button')!);
   await settle();
   const moment = again()!.querySelector<HTMLInputElement>('input[type=range]')!;

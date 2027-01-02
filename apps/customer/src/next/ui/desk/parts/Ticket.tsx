@@ -703,7 +703,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           !m.open
             ? 'Market closed'
             : t.p.longAgo === undefined && t.p.replayAt !== undefined && t.p.replayUntil === undefined
-              ? 'Practice order'
+              ? 'Replay order'
               : 'Order'
         }
       >

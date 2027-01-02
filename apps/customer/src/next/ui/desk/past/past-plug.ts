@@ -20,6 +20,7 @@ import type {
   WhatIf,
 } from '../../../plug.ts';
 import { hundredths } from '../../../base/cents.ts';
+import { comesLate } from '../../../base/cover.ts';
 import { someRead } from '../../../base/known.ts';
 import type { PastPart } from '../../../plug/past.ts';
 import type { ReplayMarketInfo, ReplayScenarioPublic } from '../../../plug/replay.ts';
@@ -212,7 +213,7 @@ export function createPastDesk(
         turn,
         plug: createReplayPlug({
           scenario: scenario(),
-          says: () => 'Practice in a replay. It fills at the price of the candle; what the book held then isn’t known.',
+          says: () => 'In a replay, with money that isn’t real. It fills at the price of the candle; what the book held then isn’t known.',
           onDecision: async (decision) => {
             const words = decision && account.decide(decision, tape.at);
             if (words) return { ok: false, words };
@@ -402,9 +403,8 @@ export function createPastDesk(
     for (const one of someRead(inner().positions.read())) {
       const to = prices[one.market],
         stop = one.stop?.trigger,
-        past = (end: Dec | null): boolean => !!to && !!end && (one.side === 'long' ? cmp(to, end) <= 0 : cmp(to, end) >= 0),
-        first = !one.liquidation || !stop || (one.side === 'long' ? cmp(stop, one.liquidation) > 0 : cmp(stop, one.liquidation) < 0);
-      if (stop && !one.stop?.bare && past(stop) && first) ended.set(one.market, stop);
+        past = (end: Dec): boolean => !!to && (one.side === 'long' ? cmp(to, end) <= 0 : cmp(to, end) >= 0);
+      if (stop && !one.stop?.bare && past(stop) && !comesLate(one, stop)) ended.set(one.market, stop);
     }
     const is = inner().whatIf({ ...prices, ...Object.fromEntries(ended) });
     return ended.size
@@ -422,7 +422,11 @@ export function createPastDesk(
     tape,
     account,
     hold: null,
-    on: (size) => tape.on(closes(opens(tape.at, size), size), (id, candle) => account.meets(id, candle, candle.t)),
+    on: (size) =>
+      tape.on(closes(opens(tape.at, size), size), (id, candle) => account.meets(id, candle, candle.t), [
+        ...account.positions.map((one) => one.symbol),
+        ...account.orders.map((one) => one.symbol),
+      ]),
     watch(hear) {
       ears.add(hear);
       return () => void ears.delete(hear);

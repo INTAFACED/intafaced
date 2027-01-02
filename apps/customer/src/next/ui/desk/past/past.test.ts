@@ -91,6 +91,46 @@ describe('what may be seen', () => {
     expect(tape.over).toBe(true);
     expect(tape.on(T0 + 41 * H, () => {})).toBe(false);
   });
+  it('goes on in steps longer than what it read ahead', async () => {
+    // Catches: four hours at a time on a chart of minutes, where every press after the first did nothing.
+    const tape = new Tape(source(), 'BTC-PERP', '1m', T0 + 30 * H, () => NOW);
+    tape.price('BTC-PERP');
+    await soon();
+    for (let i = 1; i <= 10; i++) {
+      if (!tape.on(T0 + (30 + 4 * i) * H, () => {})) await soon();
+      tape.on(T0 + (30 + 4 * i) * H, () => {});
+      expect(tape.at).toBe(T0 + (30 + 4 * i) * H);
+    }
+  });
+  it('waits for a market that holds something, so that no candle passes its stop unseen', async () => {
+    // Catches: a stop in a second market that never fills because its candles came a moment later; and the old price of such a market as if of now.
+    let late = false;
+    const pages = source(),
+      tape = new Tape(
+        source({ page: (m, step, b) => (late && m === 'ETH-PERP' ? Promise.resolve(null) : pages.page(m, step, b)) }),
+        'BTC-PERP',
+        '1h',
+        T0 + 30 * H,
+        () => NOW,
+      ),
+      met: number[] = [],
+      on = (to: number, held: readonly string[]): boolean => tape.on(to, (m, c) => void (m === 'ETH-PERP' && met.push(c.t)), held);
+    tape.price('BTC-PERP');
+    tape.price('ETH-PERP');
+    await soon();
+    late = true;
+    expect(on(T0 + 400 * H, ['ETH-PERP'])).toBe(false);
+    await soon();
+    expect(on(T0 + 400 * H, ['ETH-PERP'])).toBe(false);
+    expect(on(T0 + 400 * H, [])).toBe(true);
+    expect(tape.price('ETH-PERP')).toBeNull();
+    const other = new Tape(pages, 'BTC-PERP', '1h', T0 + 30 * H, () => NOW);
+    other.price('ETH-PERP');
+    await soon();
+    for (let i = 0; i < 2; i++) if (!other.on(T0 + 400 * H, (m, c) => void (m === 'ETH-PERP' && met.push(c.t)), ['ETH-PERP'])) await soon();
+    other.on(T0 + 400 * H, (m, c) => void (m === 'ETH-PERP' && met.push(c.t)), ['ETH-PERP']);
+    expect(met.slice(-370)).toEqual(Array.from({ length: 370 }, (_, i) => T0 + (30 + i) * H));
+  });
   it('asks again when no answer came, and says when the exchange keeps nothing that old', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true });
     onTestFinished(() => void vi.useRealTimers());

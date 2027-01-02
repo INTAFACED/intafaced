@@ -135,8 +135,8 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
           ))}
         </select>
       </span>
-      <span className="practice">
-        Practice <b className={tone(account.result)}>{cash(account.result, true)}</b>
+      <span className="result">
+        Result <b className={tone(account.result)}>{cash(account.result, true)}</b>
         {desk.free && <i>before fees</i>}
       </span>
       <span className="muted grow" role="status">
