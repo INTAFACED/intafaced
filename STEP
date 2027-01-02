@@ -1,2 +1,4 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(3000);
-await page.getByRole('button', {name:/Protected money: daily limit/}).click(); await page.waitForTimeout(7000); await t.snap('pm-2'); print(page.url()); print((await page.locator('main').last().innerText()).slice(0,1500));
+t = await open('phone'); const p = t.page ?? page;
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
+await p.getByRole('button', {name:/Protect your money/}).click(); await p.waitForTimeout(6000); await t.snap('pm-ph');
+print((await kit.pressable(p)).slice(0,1500)); print((await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,1200));
