@@ -3,8 +3,13 @@ globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name 
 globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-await p.getByText('trader_b8458eed9ca2', { exact: true }).first().click(); await kit.wait(2500);
-say(await p.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label'), y.placeholder, y.value])), (await p.getByRole('button').allInnerTexts()).join('|').slice(0, 300)); await mm.t.snap('p2-form');
-await p.getByPlaceholder('0', { exact: true }).last().fill('2.50').catch((e) => say(kit.why(e))); await kit.wait(1500);
-await p.getByRole('button', { name: /^(Review|Next|Pay \$|Continue)/ }).last().click({ timeout: 6000 }).catch((e) => say(kit.why(e))); await kit.wait(3500);
-say((await kit.squash(p.getByRole('dialog').last())).slice(0, 500)); await mm.t.snap('p3-review');
+await hold(p, /Hold to pay/); await kit.wait(3000); say('ASKS', !!(await mm.asks())); say((await kit.squash(p.getByRole('dialog').last())).slice(0, 450)); await mm.t.snap('p4-asks');
+await p.keyboard.press('Escape'); await kit.wait(1500); say('after back', (await kit.squash(p.getByRole('dialog').last()).catch(() => '')).slice(0, 300)); await mm.t.snap('p5-back');
+if (await p.getByRole('button', { name: /^(Review|Next|Pay \$|Continue)/ }).count()) { await p.getByRole('button', { name: /^(Review|Next|Pay \$|Continue)/ }).last().click(); await kit.wait(3000); say('LINE', await p.locator('.wallet-asks').allInnerTexts()); await mm.t.snap('p6-line'); await p.keyboard.press('Escape'); await kit.wait(800); }
+say('LATE YES', !!(await mm.yes())); await kit.wait(12000); say('usdc', await usdc(addr));
+// a bill and a pass, at the laptop's size
+await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000);
+await p.getByRole('button', { name: /Pay an invoice/ }).click(); await kit.wait(2500);
+await p.getByRole('textbox').first().fill(['Invoice INV-2042', 'Supplier: Test House', 'IBAN: DE09 0000 0000 0000 0000 01', 'Total: EUR 18.00', 'Due date: 2027-01-10', 'Reference: INV-2042'].join('\n')); await kit.wait(1500);
+await p.getByRole('button', { name: /Check account/ }).click().catch((e) => say(kit.why(e))); await kit.wait(4000);
+say((await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(60, 1100)); await mm.t.snap('i1-bill'); say(await p.getByRole('checkbox').evaluateAll((x) => x.map((y) => y.labels?.[0]?.innerText)), await p.getByRole('radio').evaluateAll((x) => x.map((y) => [y.labels?.[0]?.innerText ?? y.innerText, y.checked ?? y.getAttribute('aria-checked')])));
