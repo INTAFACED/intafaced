@@ -1,7 +1,6 @@
-await t.page.goto('https://app.local-test.invalid/my/money'); await kit.wait(8000);
-await t.snap('b10-money');
+await t.page.getByRole('tab',{name:'Money',exact:true}).first().click(); await kit.wait(6000);
+await t.snap('b11-money');
 const x = await t.page.locator('body').innerText();
-print(x.match(/Everything you have\n[^\n]*/)?.[0], x.match(/Trading\nOnly you[\s\S]{0,60}/)?.[0], x.match(/Protected[\s\S]{0,120}/)?.[0]);
-print(JSON.stringify(await kit.pressable(t.page)).match(/button \\"[^\\]*(Protected|Transfer|Add money|Move)[^\\]*/g));
-print(JSON.stringify(await t.page.locator('select, [role=combobox]').allInnerTexts()).slice(0,300));
-print(x.match(/Add money\nFrom[\s\S]{0,300}/)?.[0]);
+print(x.match(/Everything you have\n[^\n]*/)?.[0], x.match(/Trading\nOnly you[\s\S]{0,60}/)?.[0], x.match(/Protected[^\n]*\n[^\n]*\n[^\n]*/)?.[0]);
+print(x.match(/Move\nPeople[\s\S]{0,400}/)?.[0]);
+print(JSON.stringify(await kit.pressable(t.page)).match(/button \\"[^\\]*(Protect|Transfer from|Add money|^Move)[^\\]*/g));
