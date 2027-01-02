@@ -29,14 +29,13 @@ const move = async (what = ['trade', 'identity', 'protocol', 'venue'], { onShut 
 const shape = (p) => p.evaluate(() => [...new Set(document.body.innerText.split('\n').map((x) => x.replace(/\d[\d.,]*/g, '#').trim()).filter((x) => x.length > 3))]).catch(() => null);
 const eye = (p, name, ms = 150) => { let was = null, on = true; const go = (async () => { while (on) { const now = await shape(p); if (now && was) { const a = now.filter((x) => !was.includes(x)).slice(0, 5), b = was.filter((x) => !now.includes(x)).slice(0, 4); if (a.length || b.length) say(name, a.length ? `+ ${a.join(' | ').slice(0, 240)}` : '', b.length ? `- ${b.join(' | ').slice(0, 160)}` : ''); } was = now ?? was; await new Promise((r) => setTimeout(r, ms)); } })(); return () => { on = false; return go; }; };
 const wires = (p, n) => { const posts = []; p.on('request', (r) => { if (r.method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) { posts.push(new URL(r.url()).pathname); say(n, 'sends', new URL(r.url()).pathname); } }); p.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) say(n, 'answer', r.status(), new URL(r.url()).pathname); else if (r.status() >= 500) say(n, r.status(), new URL(r.url()).pathname); }); p.on('framenavigated', (f) => f === p.mainFrame() && say(n, 'PAGE LOADED', new URL(f.url()).pathname)); return posts; };
-// Money from trading to the own wallet, its yes pressed while the door is shut. Then somebody new, whose first press falls into a second move.
-await frontLike(page.context()); wires(page, 'pays');
-const cash = async () => String(await kit.venueMoney(user));
-const before = await cash(); say('free at the exchange', before);
-say('review', String(await t.out(25, { send: false })).slice(0, 260));
-const yes = page.getByRole('button', { name: /^(Hold to|Confirm|Move)/i, disabled: false }).last();
-say('yes button', (await yes.innerText().catch(() => 'none')).replace(/\s+/g, ' '));
-const stop = eye(page, 'screen', 200);
-await move(['trade', 'protocol', 'venue'], { onShut: async () => { await yes.click({ delay: 1600 }).catch((e) => say('press failed', String(e.message).slice(0, 160))); say('held the yes with the door shut'); await t.snap('s4-shut'); } });
-await page.waitForTimeout(12000); await stop(); await t.snap('s4-after');
-say('free after', await cash(), '(before', before + ')', 'held', JSON.stringify(held).slice(0, 250));
+// Somebody new: everything they type and press for signing up, with a move that takes sign-in with it in the middle.
+const n = await kit.openTester({ size: 'laptop', invited: kit.freshTester() }); const p = n.page;
+await frontLike(p.context()); wires(p, 'new'); await p.goto(kit.PUBLIC + '/trade/futures', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3500);
+say('at', new URL(p.url()).pathname); const stop = eye(p, 'screen', 200);
+const size = p.getByRole('textbox', { name: /^(Size|Worth|Amount)/ }).first(); await size.fill('321').catch((e) => say('no size field', String(e.message).slice(0, 120)));
+const first = p.getByRole('button', { name: /^(Review|Sign in|Create|Log in|Start|Open)/i }).filter({ visible: true }).first(); say('first press will be', (await first.innerText().catch(() => 'none')).replace(/\s+/g, ' '));
+await move(['identity', 'trade'], { onShut: async () => { await first.click({ timeout: 2500 }).catch((e) => say('press failed', String(e.message).slice(0, 160))); say('pressed with the door shut'); await p.waitForTimeout(500); await p.screenshot({ path: '/tmp/s5-shut.png' }); } });
+await p.waitForTimeout(9000); await stop();
+say('at', new URL(p.url()).pathname, 'typed', await size.inputValue().catch(() => 'field gone'), 'held', JSON.stringify(held).slice(0, 250));
+await p.screenshot({ path: '/tmp/s5-after.png' }); await n.browser.close();
