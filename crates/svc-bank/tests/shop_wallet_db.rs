@@ -43,6 +43,8 @@ struct Book {
     slow: Option<u32>,
     /// The partner's word is there, and the network hasn't taken it yet: the payment stays as it was.
     waits_with_word: bool,
+    /// The network could still take back the block that a refund lies in.
+    unsure: bool,
 }
 /// What a wallet and the contract do, without either.
 #[derive(Clone, Default)]
@@ -103,7 +105,8 @@ impl Book {
             ("validBefore", "uint256"),
             ("nonce", "bytes32"),
         ];
-        let until = svc_bank::door::system_now().0 / 1000 + 600;
+        // One that gets lost runs out soon: the partner signs no other before.
+        let until = svc_bank::door::system_now().0 / 1000 + if self.unsure { 1 } else { 600 };
         // The partner signs for its own part alone. Ours comes out of what we kept, in the same share, as the contract has it.
         let before: i64 = (waits.back.iter().take(n))
             .filter(|one| one.2 != "missed")
@@ -145,7 +148,11 @@ impl Book {
             ("offered", waits.view(id)),
             (
                 "refund",
-                Json::obj([("id", Json::str(refund)), ("state", Json::str(*state))]),
+                Json::obj([
+                    ("id", Json::str(refund)),
+                    ("state", Json::str(*state)),
+                    ("final", Json::Bool(*state == "arrived" && !self.unsure)),
+                ]),
             ),
             ("toSign", Json::obj([("typedData", typed)])),
         ])
@@ -739,6 +746,47 @@ fn a_refund_that_takes_long_never_gets_a_second_number() {
     let sent = wallet.0.lock().unwrap().all.get(&id).unwrap().back.clone();
     assert_eq!(sent.len(), 1, "one refund, sent once: {sent:?}");
     assert_eq!(wallet.gone(&id), whole - whole / 3);
+}
+
+/// Catches: dollars written down as back in the wallet by a block that the network then takes away, and nobody ever looking again.
+#[test]
+fn a_refund_is_looked_at_until_no_block_can_take_it_away() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, one) = paid_45000(&k, &wallet);
+    wallet.0.lock().unwrap().unsure = true;
+    let part = uuid();
+    assert_eq!(text(&gives_back(&k, &one, &part, "15000"), "state"), "done");
+    let gone = wallet.gone(&id);
+    asks_again(&k);
+    let sent = || wallet.0.lock().unwrap().all.get(&id).unwrap().back.clone();
+    assert_eq!(sent().len(), 1, "one that is there isn't made again");
+
+    // Its block is gone, and its hour is over.
+    wallet
+        .0
+        .lock()
+        .unwrap()
+        .all
+        .get_mut(&id)
+        .unwrap()
+        .back
+        .first_mut()
+        .unwrap()
+        .2 = "missed";
+    assert_ne!(wallet.gone(&id), gone);
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    asks_again(&k);
+    assert_eq!(wallet.gone(&id), gone);
+    wallet.0.lock().unwrap().unsure = false;
+    for _ in 0..2 {
+        asks_again(&k);
+    }
+    assert_eq!((sent().len(), wallet.gone(&id)), (2, gone));
+    let open = "SELECT count(*) FROM bank.shop_refunds WHERE sure_ms IS NULL";
+    assert_eq!(count(&k, open), 0);
 }
 
 /// Catches: "given back" on the shop's side while the guest has nothing yet, and a guest who reads nothing of what is on its way.
