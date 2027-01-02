@@ -1,3 +1,4 @@
+const close = page.getByRole('button', {name:'Close the manual'}); if (await close.count()) await close.click();
 const box = page.getByRole('textbox', {name:/Your idea/});
 const ideas = {
  bail: 'Buy BTC when it falls 5% in a day, dump it at +4, bail at -5',
@@ -8,7 +9,8 @@ const ideas = {
  lines: 'Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below'
 };
 for (const [k, v] of Object.entries(ideas)) {
-  if (!(await box.count())) { const back = page.getByRole('tab', {name:'Home'}); await back.click(); await t.ask('test an idea'); await page.keyboard.press('Enter'); await t.draws(20); }
+  await page.goto(page.url().split('?')[0]); await page.waitForTimeout(2500);
+  if (await close.count()) await close.click();
   await box.fill(v); await t.draws(4);
   await page.getByRole('button', {name:'Review strategy'}).click(); await t.draws(60); await page.waitForTimeout(2500);
   await t.snap('idea-' + k);
