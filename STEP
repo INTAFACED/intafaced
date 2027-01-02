@@ -1,11 +1,24 @@
-await page.goto(`${kit.PUBLIC}/home`); await t.settle();
-print(since() + 'only Home opened: ' + page.url());
-let last = '';
-for (const end = Date.now() + 90000; Date.now() < end; await kit.wait(500)) {
-  const h = (await kit.squash(page.locator('body'))).match(/Refund of \$12\.50.{0,90}/)?.[0] ?? 'nothing of it', u = (await some(gp())).slice(0, 260);
-  const now = h + ' || ' + u;
-  if (now !== last) { print(since() + now); if (/not sent/.test(h) && !/not sent/.test(last)) await t.snap('3-home-again'); last = now; }
-  if (/back in your wallet/.test(u)) break;
-}
-function gp() { return globalThis.guest.page; }
-print(since() + page.url()); await t.snap('4-home-after'); await globalThis.guest.snap('5-guest-back');
+const g = globalThis.guest, gp = g.page, s = (globalThis.shopPhone ??= await home('phone')), sp = s.page;
+const text = (p) => kit.squash(p.locator('body'));
+await page.goto(`${kit.PUBLIC}/my/till`); await t.settle();
+await page.getByLabel('Amount in dollars').fill('9');
+await page.getByRole('button', { name: /^Show code for/ }).click();
+await page.getByText('Waiting for payment').waitFor();
+const code = page.url().split('/').pop(), six = /ends in ([0-9A-Fa-f]{6})/.exec(await text(page))?.[1];
+await gp.goto(`${kit.PUBLIC}/my/till/pay/${code}`); await g.settle();
+const ask = gp.getByRole('textbox').first(); if (await kit.vis(ask)) await ask.fill(six);
+await gp.locator('button.hold').last().click({ delay: 2500 });
+const back = page.getByRole('button', { name: /^Hold to refund/ });
+await back.waitFor({ timeout: 40000 }); await back.click({ delay: 2000 });
+await page.getByText(/leaves by itself/).first().waitFor({ timeout: 15000 });
+const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(0)} s `;
+await page.goto(`${kit.PUBLIC}/desk`); print(at() + 'shop is on ' + page.url());
+await sp.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await sp.goto(`${kit.PUBLIC}/home`); await s.settle();
+await sp.getByText(/Reembolso de/).first().waitFor({ timeout: 20000 }).catch(() => print('phone says nothing'));
+print(at() + 'PHONE ES: ' + JSON.stringify((await text(sp)).match(/.{0,40}Re(embolso|fund) .{0,130}/)?.[0]));
+await s.snap('6-home-waits-es');
+await s.ctx.close(); print(at() + 'phone shut');
+await gp.getByText(/Refund on the way|back in your wallet/).first().waitFor({ timeout: 150000 });
+print(at() + 'guest: ' + (await some(gp)).slice(0, 260));
+await t.snap('7-desk-sent'); print(at() + page.url());
