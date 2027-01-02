@@ -32,7 +32,8 @@ const rich = () => {
 };
 /** As if they had asked so many milliseconds ago. */
 const askedAgo = (me: string, ms: number) => s.running.app.sql`
-  UPDATE payers SET next_from = clock_timestamp() + interval '24 hours' - ${`${ms} milliseconds`}::interval WHERE user_id = ${me} AND next_from IS NOT NULL`;
+  UPDATE payers SET next_asked = clock_timestamp() - ${`${ms} milliseconds`}::interval,
+    next_from = clock_timestamp() - ${`${ms} milliseconds`}::interval + (next_from - next_asked) WHERE user_id = ${me} AND next_from IS NOT NULL`;
 const DAY = 86_400_000;
 
 it('a rent of $1,500 goes a day after the raise was asked for, and not a cent above $1,000 before', async () => {
@@ -137,7 +138,7 @@ it('a freeze ends a raise that waits, also one that was over before anybody look
   s.freeze(other.me, false);
   const { sql } = s.running.app;
   // Its day is over, and the freeze lay within it.
-  await sql`UPDATE payers SET next_from = clock_timestamp() WHERE user_id = ${other.me}`;
+  await sql`UPDATE payers SET next_from = clock_timestamp(), next_asked = NULL WHERE user_id = ${other.me}`;
   expect(await other.pays('1500')).toBe(false);
   expect(await other.ward()).toMatchObject({ day: '1000', next: null });
   expect(await pays('700.01')).toBe(false);
@@ -173,4 +174,49 @@ it('says how far somebody can raise it, and from when one counts', async () => {
   expect((await read()).raise).toEqual({ to: '5000', next: null });
   const { next } = await asks.day('2000');
   expect((await read()).raise).toEqual({ to: '5000', next });
+});
+
+// Catches: whoever has the phone takes the laptop and the mail address away first, and nobody hears of the raise.
+it('waits two days where a device or an address of theirs went just before, and as long where nobody can say', async () => {
+  const waits = async (asks: ReturnType<typeof rich>['asks']) => Date.parse(sure((await asks.day('5000')).next).from) - Date.now();
+  const two = (ms: number) => expect(Math.abs(ms - 2 * DAY)).toBeLessThan(20_000);
+  const [one, old, unknown] = [rich(), rich(), rich()];
+  s.ways.went(one.me, Date.now() - DAY + 60_000);
+  s.ways.went(old.me, Date.now() - DAY - 60_000);
+  two(await waits(one.asks));
+  expect(Math.abs((await waits(old.asks)) - DAY)).toBeLessThan(20_000);
+  s.ways.answers(false);
+  two(await waits(unknown.asks));
+  s.ways.answers(true);
+  await askedAgo(one.me, 2 * DAY - 30_000);
+  expect(await one.pays('1500')).toBe(false);
+  await askedAgo(one.me, 2 * DAY);
+  expect(await one.pays('1500')).toBe(true);
+});
+// Catches: the same a second after asking, while the notice is still on its way to that device.
+it('waits its second day also where one went right after it was asked for, and not for one that went later', async () => {
+  const [soon, later, unknown] = [rich(), rich(), rich()];
+  await Promise.all([soon, later, unknown].map(({ asks }) => asks.day('5000')));
+  const at = Date.now();
+  await Promise.all([soon, later, unknown].map(({ me }) => askedAgo(me, DAY)));
+  s.ways.went(soon.me, at - DAY + 2_000);
+  s.ways.went(later.me, at - DAY + 2 * 3_600_000);
+  expect([await soon.pays('1500'), await later.pays('1500')]).toEqual([false, true]);
+  expect(Math.abs(Date.parse(sure((await soon.ward()).next).from) - Date.now() - DAY)).toBeLessThan(20_000);
+  s.ways.answers(false);
+  expect(await unknown.pays('1500')).toBe(false);
+  expect(await unknown.ward()).toMatchObject({ day: '1000', next: { day: '5000' } });
+  s.ways.answers(true);
+  expect(await unknown.pays('1500')).toBe(true);
+  await askedAgo(soon.me, 2 * DAY);
+  expect(await soon.pays('1500')).toBe(true);
+});
+// Catches: a freeze within the second day that ends nothing, because the day it was asked on was reckoned from the end.
+it('a freeze at any time since it was asked for ends the longer wait too', async () => {
+  const { me, asks, ward } = rich();
+  s.ways.went(me, Date.now());
+  await asks.day('5000');
+  s.freeze(me, true);
+  s.freeze(me, false);
+  expect((await ward()).next).toBeNull();
 });

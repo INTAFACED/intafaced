@@ -5,6 +5,7 @@ import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/a
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { MOST_WATCHED_SCANS } from '@intafaced/contracts/notify-scan-procedures';
 import { createIdentityLiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { registerWaysGone } from './ways-gone.js';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -268,15 +269,16 @@ const opsApprovals = noticeApprovalConsumerFromProcessEnv(s2sKey);
 const channelSettings = new ChannelSettings(new PostgresChannelSettingsStore(sql), opsApprovals, commandLog, () => channels.status());
 const templates = new MessageTemplates(new PostgresTemplateStore(sql));
 const maxAttempts = publishedMaxDeliveryAttempts(env.NOTIFY_MAX_DELIVERY_ATTEMPTS);
+const liveSignIns = createIdentityLiveSignInsRead({
+  service: 'svc-notify',
+  baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
+  internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
+  s2s: s2sKey,
+});
 const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   maxAttempts,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
-  liveSignIns: createIdentityLiveSignInsRead({
-    service: 'svc-notify',
-    baseUrl: process.env.IDENTITY_URL?.trim() ?? '',
-    internalSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
-    s2s: s2sKey,
-  }),
+  liveSignIns,
   disabledChannels: () => channelSettings.disabled(),
   mutePrefsOf: (userId) => muteStore.get(userId),
   planOutOfApp: planOutOfApp(categories),
@@ -521,6 +523,12 @@ const ready = () => ({
 });
 registerPublicReadApi(app, { notices, health, ready });
 
+registerWaysGone(app, {
+  sql,
+  targets,
+  liveSignIns,
+  auth: { legacySecret: process.env.INTERNAL_SERVICE_SECRET, verifier: s2s.serviceVerifier, mode: s2s.s2sMode },
+});
 registerTestAgeDoor(app, {
   open: testAgeDoorOpen(process.env),
   internalSecret: process.env.INTERNAL_SERVICE_SECRET,
