@@ -1,13 +1,18 @@
 const needs = async () => { const s = await page.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-const line = async (l) => { const s = await needs(); print(l, s); return s; };
-await kit.price('CRV', 0.93); await page.waitForTimeout(14000); await line('0.93 (16%):');
-await kit.price('CRV', 0.87); await page.waitForTimeout(14000); const a = await line('0.87 (10.7%):');
-if (/CRV/.test(a)) { await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000); await line('after Later at 10.7%:'); }
-await kit.price('CRV', 0.8535); await page.waitForTimeout(14000); const b = await line('0.8535 (9%) again:');
-await t.snap('12-under-10-again');
-if (/CRV/.test(b)) {
-  await page.getByRole('button', { name: /Set stop loss/ }).first().click(); await page.waitForTimeout(4000);
-  await t.snap('13-set-stop-opened');
-  print((await page.locator('body').innerText()).split('\n').filter(l=>/stop|Stop|trigger|price|\$|0\.[78]/i.test(l)).slice(0,40).join(' ; '));
-  print('inputs', JSON.stringify(await page.locator('input:visible').evaluateAll(els => els.map(e => [e.getAttribute('aria-label'), e.value]))));
-}
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const x = page.getByRole('button', { name: 'Close', exact: true }); if (await x.count()) await x.first().click({timeout:4000}).catch(()=>{});
+await page.waitForTimeout(3000);
+print('after closing the stop form:', await needs());
+await t.go('/money'); await page.waitForTimeout(2000); await t.go('/'); await page.waitForTimeout(5000);
+print('after Money and back:', await needs());
+print('upcoming:', (await page.locator('body').innerText()).match(/Upcoming[\s\S]{0,120}/)?.[0].replace(/\n/g,' | '));
+// same steps as when the put-off sentence came back
+await page.getByRole('combobox').first().click(); await page.waitForTimeout(2500);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(6000);
+print('after search open and close:', await needs());
+await t.ask('am I safe'); await page.waitForTimeout(2500); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(6000);
+print('after am I safe:', await needs());
+await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(8000);
+print('after Later on under-10:', await needs());
+await t.go('/money'); await page.waitForTimeout(2000); await t.go('/'); await page.waitForTimeout(5000);
+print('after Money and back:', await needs());
