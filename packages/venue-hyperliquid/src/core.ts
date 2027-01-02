@@ -853,6 +853,22 @@ export abstract class HyperliquidCore {
     return last === undefined ? undefined : parseJson(last.text);
   }
 
+  /** Before a permission goes out: afterwards `is` leaves the answer as it must be by then, if nothing else went out for them meanwhile. */
+  protected beforeApproval(body: Record<string, Json>): { readonly said: Json | undefined; readonly is: (answer: Json) => void } {
+    const key = JSON.stringify(body);
+    const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
+    const type = String(body.type);
+    const last = this.kept.get(key);
+    const isNew = last !== undefined && this.clock().getTime() - last.atMs < READ_FRESH_MS.history;
+    const epoch = this.epochOf(user, type);
+    return {
+      said: isNew ? parseJson(last.text) : undefined,
+      is: (answer) => {
+        if (this.epochOf(user, type) === epoch + 1) this.keep(key, { text: JSON.stringify(answer), user, type });
+      },
+    };
+  }
+
   /** What stands about an account just before something is sent for it. */
   protected standsNow(user: string): StandsNow {
     const { standing } = this;

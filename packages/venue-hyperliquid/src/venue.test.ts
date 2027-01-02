@@ -715,6 +715,37 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect((longest.typedData as UserSignedTypedData).message.agentName).toMatch(/^x valid_until \d+$/);
   });
 
+  // Catches: somebody new who signed two permissions and then waits in a full minute for two long lists to hear that they did, a key that was
+  // replaced and still counts, and a permission that the exchange refused and that is shown as given.
+  it('knows what an accepted permission left without asking, and asks after one that was refused', async () => {
+    const fake = fakeVenue();
+    const other = { name: 'other', address: BUILDER, validUntil: NOW + 86_400_000 };
+    fake.info.extraAgents = () => [{ name: `session valid_until ${NOW + 1_000}`, address: NOBODY, validUntil: NOW + 1_000 }, other];
+    fake.info.maxBuilderFee = () => 0;
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), shareReads: true });
+    const sends = async (intent: VenueIntent) => {
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      const { definite } = await venue.submit(prepared, await sign(ownerKey, prepared));
+      expect(definite).toBe(true);
+    };
+    const knows = async () => ({
+      agents: (await venue.agents(account)).value.map((one) => one.address),
+      fee: (await venue.builderFeeApproval(account, BUILDER)).value,
+    });
+    expect(await knows()).toEqual({ agents: [NOBODY, BUILDER], fee: 0n });
+    const validUntil = new Date(NOW + 3_600_000);
+    await sends({ kind: 'approve_agent', agentAddress: AGENT, agentName: 'session', validUntil });
+    await sends({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
+    fake.infoTypes.length = 0;
+    expect(await knows()).toEqual({ agents: [BUILDER, AGENT], fee: a('1') });
+    expect(fake.infoTypes).toEqual([]);
+
+    fake.exchange.push({ status: 200, body: JSON.stringify({ status: 'err', response: 'Too many extra agents.' }) });
+    fake.info.extraAgents = () => [other];
+    await sends({ kind: 'approve_agent', agentAddress: NOBODY.replace('0x0', '0x1'), agentName: 'third', validUntil });
+    expect((await knows()).agents).toEqual([BUILDER]);
+  });
+
   // Hyperliquid's test network, 25 Dec 2026: the zero address under a name takes that one off the list at once, and another name has its
   // place some 7 seconds later. An address nobody holds, which was approved here before, kept the place for as long as it was valid.
   it("revoke_agent names the zero address under the agent's own name, which ends it and frees its place; one without a name is replaced", async () => {
