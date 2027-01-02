@@ -1,9 +1,8 @@
-page.setDefaultTimeout(7000);
-const says=async(p,n,s)=>{const k=p.getByRole('button',{name:/^Hold to/}).last(); await k.waitFor(); await s.snap(n); print(n,'=>',await k.innerText(),'//',await p.evaluate(()=>[...document.querySelectorAll('.r-title b,.s-head b')].map(e=>e.innerText).join('|'))); return k;};
-await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(700);
-await page.getByText('Half',{exact:true}).last().click(); await page.waitForTimeout(700); await page.getByRole('button',{name:/^Review/}).last().click(); await says(page,'half',t);
-await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(700);
-await page.getByRole('tab',{name:'Limit'}).last().click(); await page.waitForTimeout(700);
-await page.getByText('All of it',{exact:true}).last().click(); await page.waitForTimeout(700); await t.snap('limit-form');
-print((await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText)+'='+e.value).slice(-4).join(' | '))));
-await page.getByRole('button',{name:/^Review/}).last().click(); await says(page,'limit-all',t);
+const f=await home('phone'),p=f.page; p.setDefaultTimeout(7000);
+const btn=async()=>p.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\n/g,' ')).slice(-16).join(' | '));
+await f.go('/money'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/Bitcoin|BTC/}).first().click(); await p.waitForTimeout(1500); print(await btn());
+await p.getByRole('button',{name:/^Sell/}).last().click(); await p.waitForTimeout(1500); print(await btn()); await f.snap('p-form');
+await p.getByRole('button',{name:'All',exact:true}).last().click(); await p.waitForTimeout(800); await p.getByRole('button',{name:/^Review/}).last().click();
+const k=p.getByRole('button',{name:/^Hold to/}).last(); await k.waitFor(); await f.snap('p-review'); print('phone =>',await k.innerText(),'//',await p.evaluate(()=>document.querySelector('.s-head b')?.innerText));
+await k.click({delay:2500}); await p.waitForTimeout(4000); await f.snap('p-sent'); print(await p.evaluate(()=>document.body.innerText.replace(/\n/g,' ').slice(-500)));
