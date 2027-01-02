@@ -1,7 +1,6 @@
-const g = guest.page; 
-const seen = []; const f = async (r) => { if (/people-pay\/v1\/overview/.test(r.url()) && !seen.length) seen.push(await r.text()); };
+const g = guest.page;
+const seen = []; const f = async (r) => { if (/people-pay\/v1\/overview/.test(r.url())) seen.push(JSON.parse(await r.text())); };
 g.on('response', f);
-await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(2000); g.off('response', f);
-print(seen[0]?.slice(0, 2200));
-await g.goto(`${kit.PUBLIC}/home`); await guest.settle(); await kit.wait(1500);
-print((await kit.squash(g.locator('body'))).slice(60, 900));
+await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(1500); g.off('response', f);
+print(seen.map((s) => [s.standing.asOf, s.free, s.freeAt, s.standing.settlesIn].join(' ')).join('\n'));
+print((await kit.squash(g.locator('body'))).slice(0, 200));
