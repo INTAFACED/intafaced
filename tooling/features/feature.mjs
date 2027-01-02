@@ -739,12 +739,13 @@ function guess(world, { f, words, acted }, about, first) {
   const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/')[0]))
     .map((refs) => placeFor(world, refs, about))
     .filter(Boolean);
-  // Where the question acts on this thing, the test beside the decision says more than one whose titles share a word.
+  // Where the question acts on this thing, the test beside a decision says more than one whose titles share a word.
   const beside =
-    first &&
-    acted &&
-    start &&
-    f.proof?.find((ref) => ref === start.replace(/#.*$/, '').replace(/\.ts$/, '.test.ts') && !wrongRef(world, ref));
+    first && acted
+      ? [start, ...refs]
+          .map((ref) => ref?.replace(/#.*$/, '').replace(/\.ts$/, '.test.ts'))
+          .find((ref) => f.proof?.includes(ref) && !wrongRef(world, ref))
+      : undefined;
   const proof = beside || placeFor(world, tests, about);
   const lines = [
     `  ${f.name} (${words.join(', ')}): ${f.for}`,
