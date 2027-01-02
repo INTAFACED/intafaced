@@ -163,7 +163,10 @@ it('tells what lies in their other wallets, and never calls it all while one of 
     ...one,
     account: live(partial<Account>({ everything: '20', here: '8', equity: '8', free: '8' })),
     money: partial<Money>({
-      ...one.money,
+      people: live([]),
+      ways: live([]),
+      moves: live([]),
+      places: live([]),
       gaps: live([]),
       missing: live(missing),
       elsewhere: live([{ address: '0x9', ours: true, wallet, trading: '12' }]),

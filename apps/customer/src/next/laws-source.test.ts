@@ -11374,6 +11374,7 @@ ui/glass/stage-told.ts
   =of → profit ×2 | from | to
   =open → profit ×2
   =other → plain#0:words | fee
+  =others → money.elsewhere
   =out → value | from | to
   =over → max#0:from | max#1:from | to
   =own → sub#0:coins | sub#1:bought
@@ -11442,7 +11443,7 @@ ui/glass/stage-told.ts
   iHave() price#1 → a
   iHave() say#0 → many·5
   iHave() says#1 → many·5
-  iHave() usd#0 → value ×3 | amount ×2 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
+  iHave() usd#0 → value ×3 | amount ×3 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
   in at # → entry
   lastIn() gain#1 → result
   liquidation() pct#0 → room
