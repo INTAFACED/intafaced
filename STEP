@@ -1,6 +1,7 @@
-const { mm } = S; const p = mm.t.page;
-const text = async (x, n = 1100) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 60 + n);
-for (const at of ['/activity', '/you/alerts']) { await mm.t.go(at); await kit.wait(1800); await mm.t.snap('30' + at.replaceAll('/', '-')); print(at, p.url(), await text(p)); print('-----'); }
-await p.setViewportSize({ width: 393, height: 852 }); await mm.t.go('/my/get-paid/into'); await kit.wait(1500); await mm.t.snap('31-phone-into'); print('PHONE', await text(p, 500));
-await p.setViewportSize({ width: 1440, height: 900 });
-print(Object.keys(S.b.t ?? S.b), Object.keys(kit).join(' '));
+const fs = await import('node:fs'), path = await import('node:path');
+S.state = process.env.LOCAL_STACK_STATE ?? null; print('state', S.state, process.cwd());
+const { mm } = S, p = mm.t.page;
+await mm.t.go('/home'); await kit.wait(800);
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
+print((await p.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,50)).join(' | '))).slice(0,2500));
+if (S.state) { const f = path.join(S.state, 'email-outbox.log'); const l = fs.readFileSync(f, 'utf8').split('\n').filter(x => x.includes('purpose":"notification')); print(l.length, l.slice(-4).join('\n').slice(0, 2500)); }
