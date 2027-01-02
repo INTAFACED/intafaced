@@ -1,8 +1,3 @@
-const p=o.page;
-await p.evaluate(()=>{window.__c=null; navigator.clipboard.writeText=async s=>{window.__c=s}});
-await p.getByRole('button',{name:'Copy link'}).click(); await p.waitForTimeout(800);
-const link=await p.evaluate(()=>window.__c);
-globalThis.link=link;
-console.log(link&&link.replace(/[A-Za-z0-9_-]{12,}/g,'…'));
-if(link){ const u=new URL(link); await page.goto(new URL(u.pathname+u.search+u.hash,page.url()).href); await page.waitForTimeout(7000); await t.snap('l16-buyer-sale'); }
-return {url:page.url().replace(/[A-Za-z0-9_-]{12,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,1500), buttons: await page.getByRole('button').allInnerTexts()};
+await page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await page.waitForTimeout(8000);
+await t.snap('l17-till-pay');
+return {text:(await page.locator('body').innerText()).slice(0,1500), buttons: await page.getByRole('button').allInnerTexts()};
