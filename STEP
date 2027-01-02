@@ -1,13 +1,17 @@
-const p = t.page; const phone = t.size === 'phone';
-const press = async (l) => { await l.waitFor({ timeout: 8000 }); phone ? await l.tap() : await l.click(); };
+if (!globalThis.T) { globalThis.T = await home('phone'); await T.page.evaluate(() => localStorage.setItem('if.speech', 'es')); await T.page.goto('https://app.local-test.invalid/home'); await T.page.getByRole('button', { name: /Bitcoin/ }).first().waitFor({ timeout: 15000 }); }
+t = globalThis.T; const p = t.page; const phone = 'phone' === 'phone';
+const press = async (l) => { await l.waitFor({ timeout: 4000 }); phone ? await l.tap() : await l.click(); };
 const b = (name, exact = true) => p.getByRole('button', { name, exact }).filter({ visible: true }).last();
-const began = Date.now();
+const began = Date.now(); let bad = null;
+try {
 await press(b(/^Abrir Mercados/));
-await new Promise((r) => setTimeout(r, 1500));
+} catch (e) { bad = String(e.message).slice(0, 250); }
+await new Promise((r) => setTimeout(r, 1000));
 await t.snap('02-mercados');
 const top = p.getByRole('dialog').filter({ visible: true }).last();
-print('URL', new URL(p.url()).pathname + new URL(p.url()).search, 'ms', Date.now() - began);
+if (bad) print('NOT PRESSED', bad);
+print('URL', new URL(p.url()).pathname + new URL(p.url()).search, 'clock', new Date().toISOString().slice(11, 19));
 print('TEXT', ((await top.count()) ? 'DIALOG ' + await top.innerText() : await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | '));
 print('BUTTONS', JSON.stringify(await ((await top.count()) ? top : p.locator('body')).getByRole('button').filter({ visible: true }).evaluateAll((all) => all.map((x) => x.getAttribute('aria-label') ?? x.innerText.replace(/\s+/g, ' ')))));
 const was = globalThis.seenEnglish ??= new Set(); const now = await p.evaluate(() => [...(globalThis.stillEnglish ?? [])]);
-print('MISSED', JSON.stringify(now.filter((x) => !was.has(x)))); now.forEach((x) => was.add(x));
+print('MISSED', JSON.stringify(now.filter((x) => !was.has(x) && /[a-z]{2,} [a-z]{2,}/i.test(x)))); now.forEach((x) => was.add(x));
