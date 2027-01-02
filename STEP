@@ -1,1 +1,1 @@
-globalThis.mm=await kit.metamask(); globalThis.M=mm.t.page; TS.set(M,mm.t); await M.setViewportSize({width:390,height:844}); print('mm '+now()+' '+M.url());
+print('O form '+(await S(O,700)).slice(-260)); await GO(H,'/my/pay',/Pagar/,8); await H.waitForTimeout(1500); const l=H.getByRole('button',{name:/^(Que|Dejar que) otros/}); print('find '+await l.count()); if(await l.count()){await l.last().click(); await H.waitForTimeout(2000);} print(await SHARE(O,'Casa','90'));
