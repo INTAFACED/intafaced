@@ -1,6 +1,3 @@
-const p = globalThis.Hp.page;
-const ideas = { bail:'Buy BTC when it falls 5% in a day, dump it at +4, bail at -5', tonight:'Buy BTC tonight at 8, sell after 1 day', night:'Buy BTC every night at 2, sell after 3 hours, stop 4%', midnight:'Buy BTC on the daily chart when it closes above the 20 SMA, sell at midnight', lines:'Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below, stop 5%' };
-for (const [k,v] of Object.entries(ideas)) { await p.goto(new URL('/lab', H.page.url()).href); await p.waitForTimeout(3000); const c = p.getByRole('button', {name:'Close the manual'}); if (await c.count()) await c.click();
-  await p.getByRole('textbox', {name:/Your idea/}).fill(v); await p.waitForTimeout(700); await p.getByRole('button', {name:'Review strategy'}).click(); await p.waitForTimeout(3500);
-  await p.screenshot({path:'/tmp/beta-look/g/phone-idea-'+k+'.webp', timeout:20000}).catch(()=>{});
-  const x = await p.locator('body').innerText(); const i = x.indexOf('Your idea, in your own words'); print('== '+k); print(x.slice(i+35, i+420).replace(/\n+/g,' | ')); }
+const p = globalThis.Hp.page; await p.goto(new URL('/lab', H.page.url()).href); await p.waitForTimeout(3000); const c = p.getByRole('button', {name:'Close the manual'}); if (await c.count()) await c.click();
+await p.getByRole('textbox', {name:/Your idea/}).fill('Buy BTC when it closes above the 50 EMA and above the 20 SMA, sell when it closes below'); await p.waitForTimeout(700); await p.getByRole('button', {name:'Review strategy'}).click(); await p.waitForTimeout(4000);
+await p.screenshot({path:'/tmp/beta-look/g/phone-idea-nostop.webp', timeout:20000}).catch(()=>{}); const x = await p.locator('body').innerText(); const i = x.indexOf('Your idea, in your own words'); print(x.slice(i+35, i+700).replace(/\n+/g,' | '));
