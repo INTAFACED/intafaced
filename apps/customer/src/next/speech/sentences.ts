@@ -263,7 +263,7 @@ export const SENTENCES = {
     Currency: 'Moneda',
     '{coin}, on {network}': '{coin}, en {network}',
     'Network fee': 'Costo de red',
-    'Paid by your wallet, usually less than a cent': 'La paga tu billetera, en general menos de un centavo',
+    'Paid by your wallet, usually less than a cent': 'Lo paga tu billetera, en general menos de un centavo',
     Address: 'Dirección',
     'Signed by the seller’s wallet': 'Firmada por la billetera de quien vende',
     'Don’t pay here': 'No pagues acá',
