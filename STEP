@@ -1,15 +1,2 @@
-const out = {};
-const txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const cut = (s, from, n=400) => { const i = s.indexOf(from); return i < 0 ? '(no "'+from+'")' : s.slice(i, i+n); };
-const B = '@trader_369ea5aa6c97';
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(8000);
-await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(1500);
-out.list = cut(await txt(page), 'Between you and others', 300);
-await page.getByRole('textbox', { name: 'To', exact: true }).last().fill(B);
-await page.getByRole('textbox', { name: /They get/ }).fill('1.25'); await page.waitForTimeout(4000);
-out.form = cut(await txt(page), 'They get', 300);
-const r = page.getByRole('button', { name: /^Review/ }).last();
-if (await r.count()) { await r.click(); await page.waitForTimeout(4500); out.review = cut(await txt(page), 'Pay @', 420); await t.snap('a-review');
-  const h = page.getByRole('button', { name: 'Hold to pay' });
-  if (await h.count()) { await h.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000); out.sent = cut(await txt(page), 'To @', 200); await t.snap('a-sent'); } }
-return out;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars in the wallet that are not there, on the phone"],"from":8}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAs5tpSD5CVdLUGpmdQY3b\n8Ow4To75wK/JW3tlN5QuHsO9DUlWU9XT2uladjkE+zIkvZrXcZ+nAyQ1G82LN8+4\nTbxsHY6TKfP1Bja9l4XOTy2MGX+/HSSx+ogBUF5VF/Hfk4kbcKFb1NFeraT6ANRx\nHI8Cj9O7/FpVUIg0Lm6h+obeytSl+icrd57upnuiw9OhoiVDBicORNtHmADC2yPm\nEqo9iOSKt+FLExXdDTlJPM1KVi1SzaDjEYTCWmOO55d6mx2MOAPjhFfKSf/VRACH\njJhS9Mg+NiYsD+w4KKA/uIA1BhIRgJCC0uPmo1hdB55d0a8IV6tw+5VhyVbxCtdC\nCgG7YxUBxsjDoCd15RVDWknHmRSRlWWVVKH5Z9wT7k1Iffz1HolJRlbOBfuK7wQo\niRCSytUQW0f744x5jTirTK3nwrvl6l4L3g53mYPFXfcIDO+BFThdOtsv2hAaazwi\n+pRlzekRGEiqAg9pb7VTnXA28be7qd4comOxi0F6+kXcyK6HtuJC2cVfUPkUiQZn\n3akArpX1d/eZKCjC6TgcIjHmaNCNHIEcLH18gt5VNcEJQ7WoQXlmOwPAxVnJKcMr\n5CLaZ3ffrcEOqwxofBv05AG+mM9p8ugwD4gq7cKyaeGpd101l+9eLYRI9m2twXz1\ncPxC337QLV/g4esfjEA+A6UCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
