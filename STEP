@@ -1,17 +1,11 @@
-t = await home('laptop'); page = t.page; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(4000);
-const big = page.locator('canvas[aria-label^="BTC chart"]').first(), c = await big.boundingBox(), X = c.x + c.width * 0.45, Y = c.y + c.height * 0.45;
-await page.mouse.move(X, Y); for (let i = 0; i < 25; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(60); }
-for (let k = 0; k < 4; k++) { await page.mouse.move(c.x + 60, Y); await page.mouse.down(); await page.mouse.move(c.x + c.width * 0.8, Y, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(900); }
-const cdp = await page.context().newCDPSession(page); await cdp.send('Performance.enable');
-const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-const run = async (name, f) => { const a = await m(); await f(); const b = await m(); return `${name}: script ${((b.ScriptDuration - a.ScriptDuration) * 1000).toFixed(0)} task ${((b.TaskDuration - a.TaskDuration) * 1000).toFixed(0)} in ${((b.Timestamp - a.Timestamp) * 1000).toFixed(0)} ms`; };
-const out = [];
-for (let r = 0; r < 3; r++) {
-  await page.mouse.move(X, Y);
-  out.push(await run('hover', async () => { for (let i = 0; i < 120; i++) await page.mouse.move(c.x + 80 + i * 4, Y + (i % 20)); }));
-  await page.mouse.move(X, Y); await page.mouse.down();
-  out.push(await run('drag ', async () => { for (let i = 0; i < 120; i++) await page.mouse.move(X + Math.sin(i / 10) * 150, Y); })); await page.mouse.up();
-  out.push(await run('zoom ', async () => { for (let i = 0; i < 60; i++) await page.mouse.wheel(0, i % 20 < 10 ? 60 : -60); }));
-}
-print(out.join('\n')); print(await t.snap('speed'));
+globalThis.bar = async () => (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').replace(/1m ; 5m.*30× speed ; /, '');
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3000);
+const big = page.locator('canvas[aria-label^="BTC chart"]').first(), c = await big.boundingBox();
+await page.getByRole('button', { name: 'Replay', exact: true }).first().click(); await page.waitForTimeout(300); await page.getByText('From a candle…').first().click(); await page.waitForTimeout(300); await page.mouse.move(c.x + c.width * 0.45, c.y + c.height * 0.4); await page.screenshot({ path: '/tmp/hint.png' });
+const at = Date.now(); await page.mouse.click(c.x + c.width * 0.45, c.y + c.height * 0.4);
+const rev = page.getByRole('button', { name: /^Review/ }).first(); for (let i = 0; i < 80 && !(await page.locator('.pastBar').count() && await rev.isEnabled()); i++) await page.waitForTimeout(100); print('ready', Date.now() - at);
+await page.waitForTimeout(2500); print(await bar(), await t.snap('m-past'));
+await page.getByRole('button', { name: /^Sell/ }).first().click(); await page.waitForTimeout(300); print(await t.snap('m2'));
+await rev.click(); await page.waitForTimeout(600); await page.getByRole('button', { name: /^Confirm/ }).last().click(); await page.waitForTimeout(700); await page.keyboard.press('Escape');
+for (let i = 0; i < 4; i++) { await page.keyboard.press('Shift+ArrowRight'); await page.waitForTimeout(250); } print('open', await bar(), await t.snap('n-open'));
+await page.getByRole('button', { name: /Back to now/ }).click(); await page.waitForTimeout(600); await page.getByRole('button', { name: 'Replay', exact: true }).first().click(); await page.waitForTimeout(300); await page.getByText('Go on where you were').first().click(); await page.waitForTimeout(800); print('again', await bar());
