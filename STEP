@@ -1,9 +1,5 @@
 const s = Date.now();
-await me.page.mouse.click(356, 505);
+await me.page.getByRole('button', { name: 'Buy Bitcoin' }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('06');
-const a = Date.now() - s;
-await me.page.mouse.click(61, 805);
-await me.page.waitForTimeout(700);
-await me.snap('07');
-return [a, Date.now() - s];
+await me.snap('08');
+return Date.now() - s;
