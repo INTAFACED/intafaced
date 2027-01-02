@@ -15519,8 +15519,8 @@ ui/rooms/shop/arrivals.ts
   .read → value
   =before → here.size | here
 ui/rooms/shop/ask.tsx
-  .who → by ×2
   =waits → cash
+  Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
 ui/rooms/shop/book.tsx
@@ -15537,11 +15537,11 @@ ui/rooms/shop/book.tsx
   drawer=<DrawerLines → cash
 ui/rooms/shop/cash.tsx
   .amount → sub#0:minor | sub#1:given
-  .who → by
   =change → sub#0:given ×2 | sub#1:minor ×2
   =off → sub#0:amount | sub#1:has
   =write → last
   CashOf() signed#0 → sub#0:gross | sub#1:back
+  DrawerLines() named#1 → by
   DrawerLines() show#0 → gross
   DrawerLines() signed#0 → off | has
   EndShift() useState#0 → last
@@ -15575,10 +15575,10 @@ ui/rooms/shop/shop.tsx
   =sure → lost
   =unread → lost
   Today() many#0 → paid ×2 | inCash
-  Today() map#0 → by
   Today() show#0 → sub#1:cashBack
   ask=<Sale → sale
   disabled=<button → most
+  name=<Who → by
   onChange=<input → target.value ×3 | target ×3
   pick=<Chips → amount
   sell=<Form → sell
