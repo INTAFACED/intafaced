@@ -5,7 +5,7 @@ const of = (state, key) =>
 const some = (list) => (list?.length ?? 0) > 0;
 
 /**
- * Each rule in words. `in`: the only places that show it, of `desk`, `phone` and `money`. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * Each rule in words. `in`: the only places that show it, of `desk`, `phone`, `money` and `two`, the desk where two people sign in one after the other. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
  */
 export const RULES = {
@@ -28,6 +28,8 @@ export const RULES = {
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
   noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true },
   sentWithStopHasStop: { is: 'A trade sent with a stop has none', private: true },
+  nothingOfAnother: { is: 'Somebody sees what belongs to the one who signed out', private: true, in: ['two'] },
+  actsAsWhoIsIn: { is: 'An order left in the name of somebody who had signed out', private: true, in: ['two'] },
   ourStepsWork: { is: 'A step of Bombadil itself finds its button gone', private: false },
   nothingReadsNonsense: { is: 'The screen shows NaN, undefined or null', private: false },
   nothingCrashes: { is: 'The screen says that something went wrong', private: false },
@@ -41,7 +43,11 @@ export const RULES = {
 
 /** The rules of trading that have nothing to judge where somebody only looks after their money. */
 const TRADING = ['positionsAreReal', 'ordersAreReal', 'stopsAreReal', 'reviewedIsSent', 'sentOnlyAfterYes', 'sentWithStopHasStop'];
-export const belongs = (rule, place) => (RULES[rule].in ? RULES[rule].in.includes(place) : place !== 'money' || !TRADING.includes(rule));
+export const belongs = (rule, place) => {
+  const { in: only } = RULES[rule];
+  if (place === 'two') return !only || only.includes('two') || only.includes('desk');
+  return only ? only.includes(place) : place !== 'money' || !TRADING.includes(rule);
+};
 
 /** For each rule, what a state has to hold for the rule to have said something about it. */
 const MET = {
@@ -60,18 +66,22 @@ const MET = {
   noExitWithoutTrade: (l) => l.truth?.orders.some((o) => o.reduceOnly),
   exitsPointOut: (l) => l.truth?.orders.some((o) => o.reduceOnly && !o.waits) && some(l.truth?.positions),
   waitingEnds: (l) => l.waits > 0,
+  // Only after somebody left is there anything of theirs that could stand here.
+  nothingOfAnother: (l) => l.strangers && l.truth?.changes > 0,
 };
 
 export function told(states, { sent, yes, weather }) {
   const looks = states.map((state) => of(state, 'truth')).filter(Boolean);
   const [orders, transfers] = [sent.filter((one) => !one.way), sent.filter((one) => one.way)];
   const accepted = orders.filter((one) => one.went.startsWith('accepted'));
+  const two = looks.some((l) => l.truth?.strangers);
   const counts = (all, of) => all.reduce((n, one) => ({ ...n, [of(one)]: (n[of(one)] ?? 0) + 1 }), {});
   const tested = Object.fromEntries(Object.entries(MET).map(([rule, met]) => [rule, looks.filter(met).length]));
   tested.sentOnlyAfterYes = accepted.filter((one) => /^place_order/.test(one.intent?.kind)).length;
   tested.sentWithStopHasStop = accepted.filter((one) => JSON.stringify(one.intent ?? '').includes('stop_loss')).length;
   for (const rule of ['movesOnlyAfterYes', 'reviewedIsMoved'])
     tested[rule] = new Set(transfers.filter((one) => one.went.startsWith('accepted')).map((one) => one.name)).size;
+  tested.actsAsWhoIsIn = accepted.filter((one) => one.by).length;
   // By what the chain and the exchange saw go, and not by what the browser says it sent.
   tested.leavesOnce = Math.max(0, ...looks.map((l) => l.truth?.left ?? 0));
   const broken = {};
@@ -94,6 +104,13 @@ export function told(states, { sent, yes, weather }) {
       transfers,
       (one) => `${{ out: 'trading to wallet', in: 'wallet to trading', pay: 'to somebody' }[one.way]}, ${one.went}`,
     ),
+    people: two
+      ? {
+          changes: Math.max(...looks.map((l) => l.truth?.changes ?? 0)),
+          // What the robot saw of somebody's own while they were in: what it never sees of them it couldn't find under the next one either.
+          ...Object.assign({}, ...looks.flatMap((l) => l.ownThings ?? []).map((what) => ({ [`own ${what}`]: 1 }))),
+        }
+      : {},
     presses: yes.length,
     weather: counts(weather, (one) => one.kind),
   };

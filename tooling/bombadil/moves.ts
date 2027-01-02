@@ -80,8 +80,20 @@ const steps = extract((state) => {
     'room',
     all('button').filter((e) => /^(Home|Money)$/.test(e.innerText.trim())),
   );
+  // Two people at one browser: the app's own way out, and its own door.
+  const who = window.__truth?.who;
+  if (who !== undefined) {
+    const named = (words) => all('button, a').filter((e) => e.innerText.trim() === words);
+    if (who !== null && Date.now() - window.__truth.since > 8000) {
+      add('account', all('button[aria-label="Trading account"], button[aria-label="Your account"]'));
+      add('leaves', named('Sign out'));
+    }
+    if (who === null && !all('input[name=username]').some((e) => e.checkVisibility())) add('door', named('Sign in'));
+  }
   const box = document.activeElement;
   return {
+    who,
+    atDoor: who === null && all('input[name=username]').some((e) => e.checkVisibility()),
     found,
     typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
     form: !!form,
@@ -247,6 +259,32 @@ const agree = ownStep('answer the review', async (document, window) => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(four, address.slice(-4));
   four.dispatchEvent(new window.Event('input', { bubbles: true }));
 });
+/** Somebody signs in at the app's own door, with their password. The world knows both of them, and a step names only which one. */
+const signsIn = ownStep('signs in', async (document, window, i) => {
+  const seen = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
+  const button = (name) => seen('button').findLast((e) => e.innerText.trim() === name);
+  const frame = () => new Promise((ok) => window.setTimeout(ok, 80));
+  const write = (s, value) => {
+    const [input] = seen(s);
+    if (!input) return false;
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    return true;
+  };
+  if (!seen('input[name=username]').length) return;
+  if (!seen('input[type=password]').length) button('Password')?.click();
+  for (let n = 0; n < 15 && !seen('input[type=password]').length; n++) await frame();
+  const { identifier, password } = await (await window.fetch(`/__world/who?i=${i}`)).json();
+  // A robot that pressed elsewhere meanwhile is no longer at the door.
+  if (!write('input[name=username]', identifier) || !write('input[type=password]', password)) return;
+  await frame();
+  button('Sign in')?.click();
+});
+/** Their sign-in was ended from another device, and the page hears it when it is opened again. */
+const ended = ownStep('sign-in ends', async (_document, window) => {
+  await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'sign-in ends' }) });
+  window.location.reload();
+});
 /** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
 const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
 /** Each kind of weather under its own name, because Bombadil tells steps of ours apart by their name alone. */
@@ -268,6 +306,7 @@ const [lost, never, slow, down, half, cut, price, thin] = [
 ].map(sky);
 const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
 
+const late = sky('late');
 const [arrive, leave, blocks] = ['dollars arrive', 'dollars leave', 'slow chain'].map(sky);
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
@@ -284,12 +323,12 @@ const filling = offers(() =>
       ]
     : [],
 );
+/** Where two people share the browser each has an amount that only they type (play.mjs), so that it is known whose half-written order stands there. */
+const amounts = () => (mood('two people') ? [['1391.37', '1577.73'][steps.current.who ?? 0]] : ['250', '1000', '4000']);
 const drafts = offers(() =>
   writes()
     ? ['long', 'short'].flatMap((side) =>
-        ['market', 'limit'].flatMap((type) =>
-          ['250', '1000', '4000'].flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away))),
-        ),
+        ['market', 'limit'].flatMap((type) => amounts().flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away)))),
       )
     : [],
 );
@@ -329,7 +368,7 @@ const moneyStorms = offers(() =>
 /** What goes between two places is never so little that a cent of rounding could hide it. Less than the exchange takes, and more than there is, too. */
 const AMOUNTS = ['25', '60.37', '120.005', '250', '19.123456'];
 const transfers = offers(() =>
-  !steps.current.money || steps.current.review
+  !mood('money') || !steps.current.money || steps.current.review
     ? []
     : [
         ...AMOUNTS.flatMap((much) => [transfer('out', much, ''), transfer('in', much, '')]),
@@ -338,9 +377,18 @@ const transfers = offers(() =>
         transfer('in', '99999', ''),
       ],
 );
+const people = offers(() => {
+  const { who, atDoor } = steps.current;
+  if (atDoor) return [signsIn(1), signsIn(1), signsIn(1), signsIn(0)];
+  return who === null ? steps.current.found.filter((one) => one.is === 'door').map((one) => ({ Click: one.at })) : [];
+});
+const endings = offers(() => (mood('two people') && steps.current.who !== null ? [ended()] : []));
+const lates = offers(() =>
+  mood('two people') ? [late('BTC', 1), ...(rough() ? [slow, half, cut].map((storm) => storm('BTC', 1)) : [])] : [],
+);
 const answers = offers(() => (steps.current.wants ? [agree()] : []));
 const rooms = offers(() =>
-  !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+  !mood('money', 'two people') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
 /** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
 const toDesk = offers(() =>
@@ -366,6 +414,11 @@ export const actions = weighted([
   [80, patience],
   [3, inReview],
   [30, press('tick')],
+  [70, people],
+  [60, press('leaves')],
+  [10, press('account')],
+  [2, endings],
+  [8, lates],
   [80, answers],
   [50, press('transfer')],
   [40, press('goes on')],

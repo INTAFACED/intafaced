@@ -59,7 +59,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   for (const [rule, { run, at, times, games: inGames }] of met) {
     const states = statesOf(run);
     const look0 = lookOf(states, at);
-    const own = { noUnhandledPromiseRejections: look0?.rejected, ourStepsWork: look0?.broken, waitingEnds: look0?.waiting };
+    const own = {
+      noUnhandledPromiseRejections: look0?.rejected,
+      ourStepsWork: look0?.broken,
+      waitingEnds: look0?.waiting,
+      nothingOfAnother: look0?.strangers?.join(', '),
+    };
     const error = own[rule] || thrown(states, at);
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
@@ -98,6 +103,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       yes: upTo(log.yes),
       sent: upTo(log.sent),
       path: look.path,
+      strangers: look.strangers,
       positions: look.positions,
       orders: look.orders,
       free: look.free,
@@ -121,7 +127,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     });
   }
   const tested = sum(games.map((one) => one.tested));
-  const where = how.mood === 'money' ? 'money' : how.size?.[0] < 700 ? 'phone' : 'desk';
+  const where = how.mood === 'money' ? 'money' : how.mood === 'two people' ? 'two' : how.size?.[0] < 700 ? 'phone' : 'desk';
   const facts = {
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
@@ -129,11 +135,13 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
     orders: sum(games.map((one) => one.orders)),
     transfers: sum(games.map((one) => one.transfers)),
+    people: sum(games.map((one) => one.people)),
     weather: sum(games.map((one) => one.weather)),
   };
   const report = [
     faults.length ? `${faults.length} broken` : 'Nothing broken',
     `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
+    ...(how.mood === 'two people' ? [`People at this browser, in how many games: ${JSON.stringify(facts.people)}`] : []),
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
