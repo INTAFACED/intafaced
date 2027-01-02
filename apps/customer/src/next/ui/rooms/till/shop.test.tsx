@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import { HOLD } from '../../../base/use-hold.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
+import { keeper } from '../../../live/kept.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
@@ -93,6 +94,7 @@ async function draw(
   knows = '',
   came: readonly Came[] = [],
   giveBack: TillPart['sales']['giveBack'] = vi.fn(),
+  kept: Plug['kept'] = <T,>(name: string, first: T) => ({ ...live((name === 'till-shop' ? knows : first) as T), set: vi.fn() }),
 ) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -105,9 +107,7 @@ async function draw(
       day: async () => day,
       ...part,
     }),
-    plug = partial<Plug>({
-      kept: <T,>(name: string, first: T) => ({ ...live((name === 'till-shop' ? knows : first) as T), set: vi.fn() }),
-    }),
+    plug = partial<Plug>({ kept }),
     engine = partial<TillPart>({
       owner: shop.owner,
       shop,
@@ -132,7 +132,8 @@ async function draw(
         morning: live(partial<Morning>({ buys: [], came: [...came], more: 0, since: '2020-01-01T00:00:00.000Z' })),
       }),
     });
-  await act(async () => root.render(<Till plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
+  const go = (at: string) => act(async () => root.render(<Till plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
+  await go(at);
   const write = (text: string, nth = 0) =>
       act(async () => {
         const field = host.querySelectorAll('input')[nth]!;
@@ -141,7 +142,7 @@ async function draw(
       }),
     button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!,
     press = (words: string) => act(async () => button(words).click());
-  return { host, to, follow, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
+  return { host, to, go, follow, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
 }
 
 // Catches: cents that are read as dollars, change that is wrong, and cash added to what came into the wallet.
@@ -237,6 +238,33 @@ it('keeps what was sold before the shop was opened where the owner finds it, and
     expect(page.text()).not.toContain('Before you opened');
     await page.close();
   }
+});
+// Catches: "Today · 1 sale" beside the receipt of an earlier sale, on a page that was open when the shop was made, while the shop's book has none.
+it('knows beside a receipt of a shop that was opened a moment ago', async () => {
+  const came = partial<Came>({
+    id: id(70),
+    for: 'Flat white',
+    kind: 'sale',
+    code: 'CODE70',
+    amount: '12.4',
+    left: '12.4',
+    back: '0',
+    backComing: '0',
+    final: true,
+    wallet: '0x42',
+    at: new Date().toISOString(),
+    till: false,
+  });
+  let shop: ShopDay['shop'] = null;
+  const read = async () => ({ ...day, shop, staff: [], drawer: null }),
+    page = await draw('', { day: read }, '', [came], undefined, keeper({ read: () => 'alex', watch: () => () => {} }));
+  expect(page.text()).toContain('Today$12.401 sale');
+  shop = day.shop;
+  await page.go('cashiers');
+  await page.go('sale/CODE70');
+  expect(page.text()).toContain('Before you opened the shop$12.401 sale');
+  expect(page.text()).not.toContain('Today');
+  await page.close();
 });
 // Catches: a code that somebody is paying, shown as open, and one that can still be undone, shown as final.
 it('says what the network says of a code', async () => {

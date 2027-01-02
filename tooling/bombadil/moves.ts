@@ -10,7 +10,7 @@ const ENDS =
 const called = (f) => [f.accessibleName, f.textContent].filter(Boolean).join(' ');
 
 /** The buttons of a trade that can be pressed now, each with what it is. */
-const steps = extract((state) => {
+export const steps = extract((state) => {
   const { document, window } = state;
   const clear = (e) => {
     const r = e.getBoundingClientRect();
@@ -426,7 +426,7 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
   need(await write('.m-amount input', amount), 'no field for an amount');
 });
 /** What the review of a transfer asks before it can be held: the last four, read off the address above, and a yes to each risk. */
-const agree = ownStep('answer the review', async (document, window) => {
+export const agree = ownStep('answer the review', async (document, window) => {
   const review = [...document.querySelectorAll('.m-form.review, .sh.on[data-page=suremoney]')].findLast((e) => e.checkVisibility());
   if (!review) return;
   for (const box of review.querySelectorAll('input[type=checkbox]:not(:checked)')) box.click();
@@ -463,7 +463,7 @@ const ended = ownStep('sign-in ends', async (_document, window) => {
   window.location.reload();
 });
 /** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
-const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
+export const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
 /** Each kind of weather under its own name, because Bombadil tells steps of ours apart by their name alone. */
 const sky = (kind) =>
   ownStep(kind, async (_document, window, coin, by) => {

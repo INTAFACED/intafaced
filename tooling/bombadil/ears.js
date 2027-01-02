@@ -104,7 +104,10 @@
       if (waits) say('press', waits.innerText, null, waits.closest('.m-wait'));
       const goesOn = e.target?.closest?.('.sh.on[data-page=move] button.go:not([aria-disabled=true])');
       if (goesOn) say('press', goesOn.innerText, null, goesOn.closest('.sh'));
-      if (order) say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : order);
+      // The price, the stop and the target stand beside the key and not on it: over the ticket's, and under the one in the chart.
+      const beside = key?.closest('.oneClickHere') ?? key?.closest('form')?.querySelector('.oneClick:not(.book) > span');
+      if (order)
+        say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : `${order} · ${clean(beside?.innerText)}`);
     },
     true,
   );

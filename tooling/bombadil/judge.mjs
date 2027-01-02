@@ -10,6 +10,12 @@ export const units = (text) => {
   );
   return m ? BigInt(`${m[1]}${m[2]}${(m[3] ?? '').padEnd(18, '0')}`) : null;
 };
+/** The most of `amount` that an exchange takes in whole steps, as it is written. */
+export const inSteps = (amount, step) => {
+  const [all, one] = [units(amount), units(step)];
+  const most = String(all - (all % one)).padStart(19, '0');
+  return `${most.slice(0, -18)}.${most.slice(-18)}`.replace(/\.?0+$/, '');
+};
 const ordersOf = (intent) => (intent?.kind === 'place_order' ? [intent] : intent?.kind === 'place_orders' ? intent.orders : []);
 /** The order a person meant: the first that is no exit of another one. */
 const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
@@ -23,9 +29,11 @@ function allows({ words, label }) {
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   // The phone says "Hold to turn BTC around".
   if (/reverse|\bturn \w+ around/i.test(about)) return { in: 1, out: 1 };
-  if (/close|half|reduce|sell/i.test(about)) return { in: /sell/i.test(about) ? 1 : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
-  // A ladder is one yes for each of its rungs.
-  return { in: Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1), out: 0 };
+  // A ladder is one yes for each of its rungs, whichever way it goes.
+  const rungs = Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1);
+  if (/close|half|reduce|sell/i.test(about))
+    return { in: /sell/i.test(about) ? rungs : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
+  return { in: rungs, out: 0 };
 }
 /** The way a yes to a new order goes, where its words say so. */
 function wayOf({ words, review }) {
@@ -36,7 +44,8 @@ function wayOf({ words, review }) {
   return way ? (/buy|long/.test(way) ? 'buy' : 'sell') : null;
 }
 
-export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks = [] }) {
+/** `settles`: for how long something may be wrong before it counts. With 0 it says what is wrong at this moment already. */
+export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks = [], settles = SETTLES }) {
   const wrong = [];
   const say = (rule, what) => wrong.push({ rule, what });
   const meant = new Map();
@@ -139,7 +148,7 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
         ? ordersOf(intent).some((o) => o.reduceOnly || (o.side === 'buy') !== long)
         : /cancel|order|exit|protect|change/i.test(intent?.kind ?? name);
     const since = sent.some((one) => one.at > last?.at && !/^(refused|never arrived)/.test(one.went) && takes(one) && here(one.intent));
-    if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
+    if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > settles)
       say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }
   return wrong;
