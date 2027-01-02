@@ -2164,23 +2164,21 @@ const TRUE_NOW = `
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 154.33 | 7011.11 | 149.04 | 1.2
  @ desk market → 50,250 | 3,127.4
  @ desk ticket → 151.31
- @ glass add → 6,543.21 | 1.2
- @ glass alert → 52,000 | 45,225 | 1.2
+ @ glass add → 1.2
+ @ glass alert → 52,000
  @ glass answer → 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 −$2.29 | 14 −$64.53 | 15 +$80.05 | 16 −$2.90 | 13 | 15
  @ glass exit → 56,000 | 49,500 | 47,100 | 133.7 | 152.06 | 49,748 | 148.18
  @ glass margin → 16.59
  @ glass order → 2,911.6 | 2,971
- @ glass people → 6,543.21 | 1.2
- @ glass send → 0.01 | 6,543.21 | 1.2
- @ glass shift → 6,543.21 | 1.2
+ @ glass people → 1.2
+ @ glass send → 0.01 | 1.2
+ @ glass shift → 1.2
  @ glass swap → 0.01 | 1.5625
  @ glass taken → 123.45
- @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
- @ phone alert → 1.2
+ @ glass trade → 148.27 | 154.33 | 2,135.58 | 3,189.9 | 8,542.33 | 1.2 | 3189.9
  @ phone coin → $151.30 | $3,127.4 | $50,250
  @ phone exit → 152.06 | 148.18 | 158.76
  @ phone home → $14,168.73
- @ phone money → 1.2
  @ phone order → 2911.6
  @ phone own → $14,168.73
  @ phone people → 1.2
@@ -2205,11 +2203,12 @@ const TRUE_NOW = `
  · Size @ desk market → $25.0K | $100K | $500K | $1.00M | $5.00K | $250K
  · Size @ desk ticket → $1.00K | $5.00K | $10.0K | $25.0K
  · Size @ desk whole → $25.0K | $100K | $500K | $1.00M
-# → # SOL → $875.00 6.25
 # # won @ asked how → 2, 1 | 1, 0
 # # won @ asked my → 2, 1 | 1, 1
 # # won @ asked what → 2, 1 | 1, 1
+# # won @ desk answer → 2, 1
 # # won @ glass answer → 2, 1
+# BTC @ desk sure → 0.17
 # BTC @ desk whole → 0.0099 | 0.17 | +263.50
 # BTC @ glass coin → 0.085
 # BTC @ glass deal → 0.17 | 0.11
@@ -2219,10 +2218,9 @@ const TRUE_NOW = `
 # BTC @ phone deal → 0.17
 # BTC @ phone home → 0.17 | $8,542.50 | 0.085
 # BTC @ phone pro → 0.01791 | 0.01782 | 0.01756 | 0.01764
-# BTC @ phone sure → 0.085 | 0.0297 | 0.17
+# BTC @ phone sure → 0.0297 | 0.17
 # BTC at # @ glass activity → 0.11 47,010
 # BTC at # @ glass done → 0.085 50,250
-# BTC at # @ glass home → 0.17 48,700
 # BTC at # @ glass line → 0.11 47,010
 # BTC at # @ glass stories → 0.17 48,700
 # BTC at # @ phone activity → 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
@@ -2231,7 +2229,7 @@ const TRUE_NOW = `
 # BTC at # · fee # @ glass deal → 0.17 48,700 $3.73 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
 # BTC at # · fee # @ phone deal → 0.17 48,700 $3.73
 # BTC open, # → 0.17 5× | 50,250 | +2.53%
-# BTC · # → 0.0425 $2,135.58 | 0.17 $8,542.33 | 0.17 $8,713.35 | 0.00117 $59.97 | 0.00002 $1.03
+# BTC · # @ phone trade → 0.0425 $2,135.58 | 0.17 $8,542.33 | 0.17 $8,713.35 | 0.00117 $59.97 | 0.00002 $1.03
 # BTC, # @ glass coin → 0.17 $8,543 | +$263.50 | +15.9%
 # BTC, # @ glass deal → 0.17 $8,542.50
 # BTC, # @ glass exit → 0.17 $8,543 | +$263.50 | +15.9%
@@ -2243,12 +2241,12 @@ const TRUE_NOW = `
 # ETH @ desk shared → 1.0124
 # ETH @ desk whole → 1.0124
 # ETH @ glass deal → 1.4
-# ETH @ glass send → 0.0321 | 0.0221 | 0.01
-# ETH @ glass trade → 0.159 | 0.1598 | 0.0319 | 0.1567
+# ETH @ glass send → 0.0321
+# ETH @ glass trade → 0.159 | 0.1598 | 0.1567
 # ETH @ phone home → 0.0321 | $100.39 | +$1.97 | +2.00%
 # ETH @ phone own → 0.0321 | $100.39 | +$1.97 | +2.00%
 # ETH @ phone pro → 0.1639 | 0.1598 | 0.1567 | 0.1575
-# ETH @ phone send → 0.01 | 0.0321 | 0.0221 | 0.008025 | 0.024075 | 0
+# ETH @ phone send → 0.0321
 # ETH @ phone sure → 0.2227 | 0.3026 | 0.4
 # ETH already waiting → 0.83 | 1.0527 | 1.1326
 # ETH at → 2.25 | 3,126.5
@@ -2275,7 +2273,7 @@ const TRUE_NOW = `
 # SOL @ glass line → 6.25
 # SOL @ glass markets → 11.5
 # SOL @ glass swap → 0.6577039 | 0.014
-# SOL @ glass trade → 0.64 | 0.66 | 0.38
+# SOL @ glass trade → 0.38
 # SOL @ phone coin → 23 | $3,479.90 | 11.5
 # SOL @ phone deal → 23
 # SOL @ phone home → 6.25 | $945.00 | −$28.75 | −2.95% | 23 | $3,479.90 | 11.5
@@ -2287,11 +2285,12 @@ const TRUE_NOW = `
 # SOL at # @ glass stories → 23 149.20
 # SOL at # @ phone activity → 23 149.2 | 6.25 140
 # SOL at # @ phone done → 1.98 151.22
-# SOL at # @ phone home → 23 149.2 | 6.25 140 | 23 149.20
+# SOL at # @ phone home → 23 149.2 | 6.25 140
 # SOL at # · fee # → 23 149.20 $1.54
 # SOL held → 6.25 | +$94.50
 # SOL open, # → 23 7× | 151.30 | −3.07%
 # SOL you own @ glass exit → 6.25
+# SOL you own @ glass home → 6.25
 # SOL you own @ phone exit → 6.25 | 151.20 | −2.95%
 # SOL · # → 9.59 $1,467.27 | 14.79 $2,262.87 | 14.38 $2,200.14 | 0.28 $42.84
 # SOL, # @ glass coin → 23 $3,480 | −$48.30 | −9.9%
@@ -2323,25 +2322,29 @@ const TRUE_NOW = `
 # at # @ glass activity → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450 | −$1.97 | +$85.91 | −$2.29 | −$63.93
 # at # @ glass home → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # at # @ glass stories → 23 149.20 | −$1.54 | 0.17 48,700 | −$3.73 | 1.4 3,127.7 | −$1.97 | 1.4 3,190.5 | +$85.91
+# at entry # → −$10.59 151.29 | −$1,006.90 151.27 | −$902.38 151.27 | −$603.09 151.28 | −$12.00 151.29
+# at worst entry # @ desk a → −$12.70 3,143.1 | −$13.06 3,111.7
 # at worst, if it rises # → $465.42 10.9%
 # away @ asked how → 10.9% | 61.5%
 # away @ asked when → 10.9% | 61.5%
 # away @ asked where → 61.5%
-# away @ glass trade → 3.0% | −$15.47 | 2.6% | 6.3% | 10.4% | −$15.57 | −$3.11 | 98.1% | +$97.79 | 60.3% | 100.0% | +$99.66 | 99.2% | +$490.32 | +$499.54 | −$15.41
+# away @ glass trade → 3.0% | −$15.47 | 2.6% | 6.3% | 10.4% | −$15.57 | −$15.41 | 98.1% | +$490.32 | 100.0% | +$499.54
+# away. → 10.9%
 # below now @ glass coin → 11.6% | 6.3%
 # below now @ glass home → 6.3%
 # below now @ glass markets → 11.6%
 # below the mark price now → 1.5% | 6.3% | 1% | 2% | 3% | 5% | 8% | 1.0%
-# below the price now → 7.4% | 11.6% | 2% | 3% | 5% | 8% | 12% | 2.0%
+# below the price now @ glass exit → 7.4% | 11.6% | 2% | 3% | 5% | 8% | 12% | 2.0%
+# below the price now @ glass home → 11.6% | 2% | 3% | 5% | 8% | 12%
 # came in → $2,814.40
 # can come out → $16.59
 # can go @ glass add → $717.17 | $6,543.21
-# can go @ glass home → $817.55 | $717.17
-# can go @ glass money → $817.55 | $717.17
+# can go @ glass home → $717.17
+# can go @ glass money → $717.17
 # can go @ glass people → $717.17 | $6,543.21
 # can go @ glass send → $717.17 | $6,543.21
 # can go @ glass shift → $717.17 | $6,543.21
-# can leave now → $7,360.76
+# can leave your trading account → $6,543.21
 # each @ phone activity → +$83.94 | −$66.22
 # each @ phone home → +$83.94 | −$66.22
 # ended, # won @ phone coin → +$83.94 | −$66.22
@@ -2354,16 +2357,19 @@ const TRUE_NOW = `
 # fee @ phone home → $1.54 | $3.73 | $1.97 | $2.29
 # for one, or press on the chart → 151.20
 # free → $7,011.11 | 15% | 20% | 30% | 50%
-# from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10% | 10.0%
+# from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10%
+# half off, stop to entry → 1.2
 # if it only fills at # @ desk a → −$17.45 3,034.3 | −$18.14 3,221.7 | −$15.51 3,222.0
 # if it only fills at # @ desk ticket → −$18.15 155.87 | −$15.49 155.88 | −$1,716.59 155.87 | −$1,539.10 155.87 | −$1,029.99 155.87 | −$20.57 155.87
 # in fees in the last ~ → −$15.47
 # in funding in the last ~ → −$0.52
 # in funding this week → −$0.52
+# in your wallet. → $717.17
 # in ~ → $71.52
+# is on its way → $60.50
 # is on its way to your wallet → $60.50
 # levels → 400.0 | 300.0
-# lines → −$2.29 | +$12.62 | +$80.05 | −$64.53
+# lines → +$80.05 | −$64.53
 # losing trade, # together → 1 −$48.30
 # of # → 0 0.83
 # of # BTC → 0.085 0.17 | 0.0425 0.17
@@ -2374,32 +2380,37 @@ const TRUE_NOW = `
 # of # won @ glass home → 15 | +$80.05
 # of # won @ phone activity → +$83.94 | −$66.22
 # of # won @ phone home → +$83.94 | −$66.22
+# of available USDC as order value @ desk a → 10% | 25% | 50% | 3064.9 | 3189.9 | 3190.1 | 3002.3
+# of available USDC as order value @ desk ticket → 10% | 25% | 50% | 154.33 | 148.27 | 154.34 | 145.25
+# of available USDC as order value @ desk whole → 10% | 25% | 50%
 # of everything you have @ glass coin → 6.7% | $945.00 | −$28.75 | −2.95% | 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass home → 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass markets → 6.7% | $945.00 | −$28.75 | −2.95%
-# of it can leave now → $7,360.76
 # open → +$215.20
 # open trades, # together → 2 +$215.20
-# opened at # @ desk a → −$10.27 3,127.5 | −$10.56 3,127.3
-# opened at # @ desk ticket → −$10.59 151.29 | −$1,006.90 151.27 | +$1,600.69 150.54 | −$902.38 151.27 | −$603.09 151.28 | −$12.00 151.29
-# short @ phone money → $800 | $1,600 | $2,400
-# times → −$0.45
-# times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4 | 2.2 | 4.1
+# opened at # → +$1,600.69 150.54
+# short → $800 | $1,600 | $2,400
+# so far → +$10.33
+# stop # → 1.2 49245
+# times a usual day’s move @ glass exit → 1.6 | 4.0 | 2.6 | 4.4 | 2.2 | 4.1
+# times a usual day’s move @ glass home → 4.1
 # times as far → 1 | 3
 # to # → 46,852 51,807 | 2,915.9 3,224.3 | 141.07 155.99 | 19.91 22.01 | 13.63 15.07 | 138.64 153.31 | 5.711 6.315 | 75.90 83.92
 # to your wallet → $60.50
+# trades → +$17.72
 # usual @ phone coin → 1.1× | 0.7× | 0.9×
 # usual @ phone home → 0.9× | 1.1× | 0.7×
 # went into your SOL short. → $50.00
 # winning trade, # together → 1 +$263.50
 # · With each order → 2,800.0
+# → # SOL → $875.00 6.25
 #, # of # @ glass activity → 50% 1 2
 #, # of # @ glass home → 50% 1 2
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, risk → 0.5% | 1% | 2% | $61.72 | $123.45 | $246.91
-#, loss at the stop loss → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
+#, risk → $61.72 | $123.45 | $246.91
+#, risk amount → 0.5% | 1% | 2% | 3%
 #, worth → 25% | 50% | 75%
 #, you pay → 25% | 50% | 75%
 #, you sell → 25% | 50% | 75%
@@ -2419,9 +2430,24 @@ const TRUE_NOW = `
 #h volume @ desk market → $913M | $455M
 #h volume @ desk peek → $87.4M
 #h volume @ desk whole → $913M
+#h volume @ glass alert → $913M
+#h volume @ glass coin → $87M | $455M | $913M
+#h volume @ glass done → $913M | $87M | $455M
+#h volume @ glass exit → $87M | $913M
+#h volume @ glass home → $913M | $455M | $87M | $190K | $270K
+#h volume @ glass margin → $87M
+#h volume @ glass markets → $87M
+#h volume @ glass order → $455M
+#h volume @ glass share → $913M
+#h volume @ glass sure → $913M | $87M | $455M
+#h volume @ glass swap → $87M | $455M
+#h volume @ glass taken → $455M
+#h volume @ glass trade → $455M | $913M | $87M
+#h volume @ phone coin → $87.4M | $455M | $913M
+#h volume @ phone home → $913M | $87.4M | $455M
 #… SOL → 11.528809 | 46.116238 | 47.306902 | 46.829974
-% free → 10% | 25% | 50%
-%, one month would need at least @ phone money → $3,200
+% of available USDC as order value · Max with leverage → 10% | 25% | 50%
+%, one month would need at least → $3,200
 , # in fees @ glass home → $1.00
 , # in fees @ glass money → $1.00
 , # of equity from now if it fills at the stop loss. → 4.6%
@@ -2435,24 +2461,25 @@ const TRUE_NOW = `
 . From your entry: @ glass sure → −$140.30 | +$573.31 | −$206.01 | +$208.21 | +$1,146.63
 . From your entry: @ glass trade → −$210.44 | +$859.97
 . If the stop loss only fills at #: → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
-. If you get in at #: → 3,127.5 | −$26.92 | 50,251 | −$95.18
-. Only dollars can leave → $945.00
+. Loss at worst entry #: → 3,143.1 | −$30.40 | 50,502 | −$102.64
+. Only dollars can be withdrawn → $945.00
 . The whole trade: → −$383.22
 A calm day: none of # moves twice as far as usual @ glass home → 5
 A calm day: none of # moves twice as far as usual @ glass markets → 5 | 2
+A long of # gets → $1,000
 A long of # pays → $1,000
 A trade of # each way → $1,000, | $0.55
 AAVE @ glass home → 148.70 | +3.12% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 AAVE @ glass markets → 148.70 | +3.12% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
-AAVE, # a usual day → 1.1× | 148.70 | +3.81%
 AAVE, # traded @ phone home → $190K | 148.70 | +3.12%
 AAVE, # traded @ phone markets → $190K | 148.70 | +3.12% | +6.38% | +3.81%
+AAVE, # usual today → 1.1× | 148.70 | +3.81%
 AVAX @ glass home → 21.35 | +2.15% | 0.8 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 AVAX @ glass markets → 21.35 | +2.15% | 0.8 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
-AVAX, # a usual day → 0.8× | 21.35 | +3.81%
 AVAX, # traded @ phone home → $310K | 21.35 | +2.15%
 AVAX, # traded @ phone markets → $310K | 21.35 | +2.15% | +6.38% | +3.81%
-Aave # → +3.12%
+AVAX, # usual today → 0.8× | 21.35 | +3.81%
+Aave # in ~ → +3.12%
 Aave @ glass alert → +3.12%
 Aave @ glass coin → +3.12%
 Aave @ glass done → +3.12%
@@ -2471,121 +2498,60 @@ Aave @ glass trade → +3.12%
 Aave @ phone coin → 148.70 | +3.12%
 Aave @ phone home → 148.70 | +3.12%
 Aave, the coin itself → 148.70 | +3.12%
-Add # of margin to your SOL short. The exchange then closes it by forc → $50 169.98 167.86
+Add # of margin to your SOL short. Liquidation price after: #, now #. → $50 169.98 167.86
 After reserve → $7,011.11
 Alert → 52,000 | 46,900 | 160.00 | 2,900.0 | 130.00
-Alert not sure if saved: ETH → 3,400.0 | 8.7%
+Alert · ETH → 3,400.0 | 8.7%
 All it costs, fees included → $0.19 | $0.06 | $0.12 | $0.15 | $0.91 | $0.07 | $0.59 | $3.77 | $0.25 | $1.06 | $0.24 | $2.30 | $0.01 | $0.05
-Ask # # BTC @ phone pro → 50,254, 120 | 50,253, 90 | 50,252, 60 | 50,251, 30
-Ask #, # ETH @ phone pro → 3,127.8 120 | 3,127.7 90 | 3,127.6 60 | 3,127.5 30
-At stop loss, after fees @ phone pro → −$11.87 | −$342.17 | −$10.41 | −$10.56 | −$15.43 | −$15.45 | −$17.99
-At take profit @ phone pro → +$490.32 | +$499.59
-Available after @ phone pro → $6,830.60 | $6,831.50 | $7,011.11
-BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250 | 300 | 180
-Bid # # BTC @ phone pro → 50,249, 40 | 50,248, 80 | 50,247, 120 | 50,246, 160
-Bid #, # ETH @ phone pro → 3,127.3 40 | 3,127.2 80 | 3,127.1 120 | 3,127.0 160
-ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4 | 300 | 180
-Equity @ glass sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 All of it now → +$259.32 | −$49.91
 All of them, fees inside @ phone activity → +$17.72
 All of them, fees inside @ phone home → +$17.72
 All your places together → $14,168.73
-Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
+Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $50 | $200
 Amount @ glass home → $100 | $500 | $1,000 | $5,000
 Amount @ glass money → $100 | $500 | $1,000 | $5,000
 Amount @ glass people → $20 | $50 | $100 | $200 | $500 | $1,000 | $5,000
-Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
-Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
+Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $50 | $200
+Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $50 | $200
 Amount @ glass stories → $60.50 | $2,814.40
 Amount @ phone send → 25% | 50% | 75%
 Amount @ phone shift → 25% | 50% | 75%
 Amount: # @ phone send → 0.01
 Amount: # @ phone shift → 1.2
-Arrives @ glass add → $99.00 | $6,542.21
 Arrives @ glass home → $60.00 | $1.20
 Arrives @ glass if → $120.00 | $249.00
 Arrives @ glass money → $60.00 | $1.20
-Arrives @ glass people → $99.00 | $6,542.21
-Arrives @ glass send → $99.00 | $6,542.21
-Arrives @ glass shift → $100.00 | $99.00 | $6,542.21
-Arrives @ phone shift → $100.00 | $179.29 | $1,634.80 | $717.17 | $6,542.21 | $60.00 | $59.00 | $1.20 | $0.20
+Arrives @ glass shift → $100.00
+Arrives @ phone shift → $100.00 | $179.29 | $717.17 | $1,634.80 | $6,542.21 | $60.00 | $59.00 | $1.20 | $0.20
+Ask # # BTC → 50,254, 120 | 50,253, 90 | 50,252, 60 | 50,251, 30
+Ask #, # ETH → 3,127.8 120 | 3,127.7 90 | 3,127.6 60 | 3,127.5 30
 Ask @ desk a → 3,127.5
 Ask · Limit at # → 151.31 | 151.32 | 151.33 | 151.34 | 3127.5 | 3127.6 | 3127.7 | 3127.8
 Asks → 43%
 Asks for your OK: close half of BTC → 46,500 | 7.5%
 At @ column wide → −5% | −2% | −1% | +1% | +2% | +5%
+At @ phone money → 25
 At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
-At a price → 3,127.4 | 50,250 | 151.30
-At stop loss @ desk a → −$10.56 | −$10.41 | −$10.27
-At stop loss @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
-At stop loss from now · est. after fees → −$71.65 | −$259.22
-At stop loss → −$10.27
-At stop loss from entry → −$314.80
-At stop loss · after fees → −$123.00
 At market, at most # → 3,143.1
-At most # can come out: the exchange wants # kept in this trade. → $16.59 $497.13 | $16.59
-Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
-Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5% | +2.0% | +1.0% | −2.0% | −1% | −2% | −3% | −5% | −1.0%
-Limit price @ phone close → +5.8% | +1% | +2% | +3% | +5% | +2.0% | +1.0% | −2.0% | −1% | −2% | −3% | −5% | −1.0%
-Limit price @ phone trade → +1.1% | +2.0% | −2.0%
-Limit price, a price: # → 154.22 | 152.71
-Limit price @ glass order → 6.9%
-Limit price, a price: # @ phone close → 149.79 | 148.27 | 154.22 | 152.71
-Limit price, a price: # @ phone swap → 148.18 | 149.69 | 154.22 | 152.71
-Limit price, a price: # @ phone trade → 3064.9 | 154.22 | 152.71
-At take profit → +$1,829.34 | +$293.55
+At most # can come out: the exchange wants # kept in this trade. → $16.59 $497.13
+At stop loss @ desk a → −$10.27 | −$10.56 | −$10.41
+At stop loss @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
+At stop loss from entry → −$314.80
+At stop loss from now · est. after fees → −$71.65 | −$259.22
+At stop loss · after fees → −$123.00
+At stop loss, after fees → −$11.87 | −$342.17 | −$10.41 | −$10.56 | −$15.43 | −$15.45 | −$17.99
+At take profit @ desk ticket → +$1,829.34
+At take profit @ glass home → +$293.55
+At take profit @ glass taken → +$293.55
+At take profit @ phone home → +$293.55
+At take profit @ phone pro → +$490.32 | +$499.59
+At take profit @ phone taken → +$293.55
 At take profit from entry → +$1,195.53
 At the entry limit of # → 3,143.1 | +$56.41
 At this price → 3,400.0 | 8.7%
-Est. fee @ phone pro → $0.50 | $0.13 | $0.28 | $0.23
-Est. fill @ phone pro → 50,249 | 50,251 | 3,127.3
-From @ phone pro → +1.0% | 0.0%
-From, a price: # @ phone pro → 3158.7 | 3127.8
-How much of the most you can use · # @ phone pro → 3% | 10% | 7% | 0%
-Last price # @ phone pro → 50,250 | 3,127.4
-Leverage @ phone pro → 5 | 1×
-Limit # · # @ phone pro → 1 50,753 | 0.00592 | 2 51,256 | 0.00585 | 3 51,758 | 0.00579 | 1 3,158.7 | 0.0528 | 2 3,190.0 | 0.0522 | 3 3,221.2 | 0.0517 | 0.00887 | 2 51,758 | 0.00869 | 0.0791 | 2 3,221.2 | 0.0776 | 1 50,254 | 0.00597 | 2 51,006 | 0.00588 | 1 3,127.8 | 0.0533 | 2 3,174.5 | 0.0525
-Limit @ phone pro → −2.5% | −0.5% | −1% | −2% | −5% | 0.0% | +0.5% | +1% | +2% | +5%
-Limit price → 3,200.0
 At worst @ asked what → −$288.40
 At worst @ glass if → +$541
-Limit price: # @ phone pro → 3127.5
-Liq. price @ phone pro → 12,512 | 46,079 | 46,078 | 46,991 | 46,753
-Long # open @ phone pro → 0.17 | 50,250 | +2.53%
-Margin @ phone pro → $180.01 | $499.90 | $179.11 | $499.78 | $497.25 | $0.00 | $499.84 | $499.82 | $499.91
-Order value @ phone pro → $899.96 | $499.90 | $895.47 | $499.77 | $499.74 | $900.00 | $899.98 | $499.83 | $499.82 | $899.61 | $499.91
-Orders @ phone pro → 3 | 2
-Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1 | 240 | 400
-Stop loss # · from now → 158.00 | −$156.10 | 47,100 | −$269.96
-Stop loss @ desk a → 3,189.9 | 3,190.1 | −$10.41 | +1% | +2% | +3% | +5% | 3,064.9 | −$10.27 | −$10.56
-Stop loss @ glass trade → −$404.93
-Stop loss @ phone pro → +2.0% | −2.3% | −6.3% | +1% | +2% | +3% | +5% | +4.0% | +5.1% | +5.0%
-Stop loss @ phone trade → +2.6% | −2.0% | −2.2%
-Stop loss at #, estimated from now → 158.00 | −$156.10
-Stop loss covers → 3.3 | 312.19 | 279.91 | 187.32 | 3.74 | 0.17
-Stop loss price: # → 3,221.2 | 158.96 | 155.84 | 3221.2 | 3,033.6 | 47,100
-Stop loss, a price: # @ phone pro → 3190.1 | 3189.9 | 3285.6
-Stop loss, not set yet → −$156.10
-Stop loss # · about → 3,010.0 | 2,800.0 | −$53.28 | −$26.92
-Stop loss # · this order, about → 47,100 | −$95.18
-Stop loss # · what it covers → 47,100 | −$326.23
-Stop loss @ desk whole → 47,100 | −$280.59
-Stop loss @ glass coin → 133.70 | −$40.44 | 47,100 | −$539.91
-Stop loss @ glass home → 47,100 | −$539.91
-Stop loss @ glass markets → 133.70 | −$40.44
-Stop loss @ glass share → 47,100
-Stop loss @ glass sure → −$269.96 | −$53.28 | −$26.92 | −$95.18
-Stop loss @ phone coin → 133.70 | −$40.44 | 11.6% | −$539.91
-Stop loss @ phone home → −$539.91 | 133.70 | −$40.44 | 11.6%
-Stop loss @ phone share → 47,100
-Stop loss at # estimated → 47,100, | −$95.18
-Stop loss at # estimated from now @ glass if → 47,100, | −$269.96 | −$539.91
-Stop loss at # estimated from now @ phone sure → 47,100, | −$269.96
-Stop loss at #, estimated → 3,010.0 | 2,800.0 | −$53.28 | −$26.92
-Stop loss set at # → 47,100
-Stop loss, a price: # → 3064.9 | 3057.8 | 2996.7
-Stop loss, from now → 47,100 | −$539.91 | 6.3%
 Available @ desk a → $7,313.18
 Available @ desk account → $7,011.11
 Available @ desk holding → $7,011.11 | $0.00
@@ -2593,10 +2559,13 @@ Available @ desk market → $6,611.61
 Available @ desk sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
 Available @ desk ticket → $7,011.11
 Available @ desk whole → $7,011.11
+Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
+Available @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Available after @ desk ticket → $6,939.74 | $6,940.18 | $6,939.77 | $254.85 | $953.85 | $2,958.30 | $6,930.23
 Available after @ desk whole → $6,911.33
+Available after @ phone pro → $6,830.60 | $6,831.50 | $7,011.11
 Available now # → $7,011.11
-Avalanche # → +2.15%
+Avalanche # in ~ → +2.15%
 Avalanche @ glass alert → +2.15%
 Avalanche @ glass coin → +2.15%
 Avalanche @ glass done → +2.15%
@@ -2643,13 +2612,10 @@ BTC @ glass markets → 50,250 | +2.53% | 0.9 | +6.4% | +3.8% | −29% | 2.8% | 
 BTC @ phone close → 25% | 50% | 75%
 BTC @ phone home → 5
 BTC @ phone own → 5
-BTC stop loss → 47,100 | −$539.91 | 6.3%
-BTC stop loss @ desk whole → 0.17
+BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250 | 300 | 180
 BTC bought @ column room → −$63.93
 BTC bought @ column wide → −$63.93
-BTC bought @ glass home → $8,279.00
 BTC bought @ glass line → −$66.22
-BTC bought @ phone home → $8,279.00
 BTC closed: # at # @ desk moved → 0.17 50,249
 BTC closed: # at # @ glass done → 0.17 50,249 | +$258.51
 BTC closed: # at # @ phone done → 0.17 50,249 | +$258.51
@@ -2678,8 +2644,30 @@ BTC moved down at least # from the daily open on # of the last # compl @ desk ma
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 6.27% 0 89 6.27% 0 89
 BTC short #, ending not known → −$66.22
 BTC short, ~ → −$66.22
+BTC stop loss @ column wide → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ desk whole → 0.17
+BTC stop loss @ glass home → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ glass if → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ glass next → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ glass own → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ glass told → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ phone done → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ phone home → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ phone next → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ phone own → 47,100 | −$539.91 | 6.3%
+BTC stop loss @ phone told → 47,100 | −$539.91 | 6.3%
+BTC take profit @ column wide → 55,500 | +$887.31 | 10.4%
 BTC take profit @ desk whole → 0.17
-BTC target → 55,500 | +$887.31 | 10.4%
+BTC take profit @ glass home → 55,500 | +$887.31 | 10.4%
+BTC take profit @ glass if → 55,500 | +$887.31 | 10.4%
+BTC take profit @ glass next → 55,500 | +$887.31 | 10.4%
+BTC take profit @ glass own → 55,500 | +$887.31 | 10.4%
+BTC take profit @ glass told → 55,500 | +$887.31 | 10.4%
+BTC take profit @ phone done → 55,500 | +$887.31 | 10.4%
+BTC take profit @ phone home → 55,500 | +$887.31 | 10.4%
+BTC take profit @ phone next → 55,500 | +$887.31 | 10.4%
+BTC take profit @ phone own → 55,500 | +$887.31 | 10.4%
+BTC take profit @ phone told → 55,500 | +$887.31 | 10.4%
 BTC trades → −$70.40
 BTC with a line at # → 47,000
 BTC ±#, ETH ±# → 2.8% 2.8%
@@ -2703,29 +2691,29 @@ BTC · Margin @ desk a → $99.99
 BTC · Margin @ desk whole → $1,708.50
 BTC · Mark → 50,250
 BTC · Market → 5
-BTC · Unrealized PnL / ROE → +$263.50 | +15.9%
+BTC · PnL → −$66.22
 BTC · Price @ desk history → 48,700 | 47,010 | 46,450
 BTC · Price @ desk last → 47,100 | 55,500
 BTC · Price @ desk orders → 47,100 | 55,500
 BTC · Profit factor → 0.00
 BTC · Realized PnL → −$61.60
 BTC · Result → −$66.22
+BTC · SL / TP → 47,100 | 55,500
 BTC · Size @ desk a → 0.0099
 BTC · Size @ desk history → 0.17 | 0.11
 BTC · Size @ desk last → 0.17
 BTC · Size @ desk orders → 0.17
 BTC · Size @ desk whole → 0.17
 BTC · Stop → 49,245
-BTC · SL / TP → 47,100 | 55,500
 BTC · Trades → 1
+BTC · Unrealized PnL / ROE before fees → +$263.50 | +15.9%
 BTC · Value @ desk a → $497.48
 BTC · Value @ desk last → $8,542.50
 BTC · Value @ desk whole → $8,542.50
-BTC · PnL → −$66.22
 BTC · Win rate → 0.0%
-BTC, # a usual day → 0.9× | 50,250 | +3.81%
 BTC, # traded @ phone home → $913M | 50,250 | +2.53%
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53% | +6.38% | +3.81%
+BTC, # usual today → 0.9× | 50,250 | +3.81%
 BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45 | 133.7
 BTC-PERP → 5 | 0 | 2
 BTCBTC · Amount → −$0.14 | −$0.15 | −$0.16
@@ -2733,16 +2721,17 @@ BTCC · Price → 46,500
 BTCC · Side → −$189.18
 BTCC · Size → 0.085
 Bar: the middle # of past moves → 80%
-Margin in use → $2,173.92
 Behind your open positions → $2,173.92
 Best → +$83.94
 Best and worst @ phone coin → +$83.94 | −$66.22
 Best and worst @ phone home → −$66.22 | +$83.94
 Best day, to its high → +3.0%
+Bid # # BTC → 50,249, 40 | 50,248, 80 | 50,247, 120 | 50,246, 160
+Bid #, # ETH → 3,127.3 40 | 3,127.2 80 | 3,127.1 120 | 3,127.0 160
 Bid / ask → 50,249 | 50,251 | 3,127.3 | 3,127.5
-Bid @ desk a → 3,127.3 | −1% | 3,096.1 | +$4.43 | −2.5% | 3,049.2 | +$11.93 | +$4.62 | +$12.11 | −$5.42
+Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$5.42 | +$4.43 | −2.5% | 3,049.2 | +$11.93 | +$4.62 | +$12.11
 Bid · Limit at # → 151.29 | 151.28 | 151.27 | 151.26 | 3127.3 | 3127.2 | 3127.1
-Bitcoin # → +2.53%
+Bitcoin # in ~ → +2.53%
 Bitcoin @ glass coin → +2.53%
 Bitcoin @ glass done → +2.53%
 Bitcoin @ glass exit → +2.53%
@@ -2766,17 +2755,17 @@ Bitcoin is up # in ~. The reason isn’t known here → 2.53%
 Bitcoin long # → 5× | 50,250 | +2.53%
 Bitcoin stands # under its highest price → 29%
 Bitcoin, future → 50,250 | +2.53%
-Booked since ~ @ asked how → −$70.40 | −$1.61 | +$83.94
+Booked since ~ @ asked how → −$70.40
 Booked since ~ @ asked what → −$1.61 | +$83.94
 Bought → 6.25
 Bought # SOL → 1.98
 Bought at # → 140.00 | +$69.40
-PnL after fees and funding → +$83.94 | −$66.22
 Buy # @ glass coin → 0.83 | 2,911.6 | 6.9%
 Buy # @ glass home → 0.83 | 2,911.6 | 6.9%
 Buy # @ phone coin → 0.83 | 2,911.6 | 6.9%
-Buy # BTC at market, at no more than #. It brings no stop loss of its  → 0.0297 50,502 0.17 0.1997 $326.23 5×
-Buy # BTC at market, at no more than #. The added # BTC gets your auto → 0.0297 50,502 0.0297 47,100 $102.64 $95.18 50,251 46,629, $116.62 0.1997 5×
+Buy # @ phone home → 0.83 | 2,911.6 | 6.9%
+Buy # BTC at market, at no more than #. No stop loss on this order. Th → 0.0297 50,502 0.17 0.1997 $326.23 5×
+Buy # BTC at market, at no more than #. The added # BTC gets your stop → 0.0297 50,502 0.0297 47,100 $95.18 $102.64 50,502 46,629 $116.62 0.1997 5×
 Buy # ETH @ asked open → 0.83
 Buy # ETH @ column wide → 0.83 | 2,911.6 | 6.9%
 Buy # ETH @ glass home → 0.83 | 2,911.6 | 6.9%
@@ -2791,7 +2780,7 @@ Buy # ETH @ phone next → 0.83 | 2,911.6 | 6.9%
 Buy # ETH @ phone order → 0.83
 Buy # ETH @ phone own → 0.83 | 2,911.6 | 6.9%
 Buy # ETH @ phone told → 0.83 | 2,911.6 | 6.9%
-Buy # ETH at market, at no more than #. Stop loss at #: if it fires th → 0.2227 3,143.1 3,010 $30.40 $26.92 3,127.5 2,979.9 $37.10 3,400 4×
+Buy # ETH at market, at no more than #. Estimates include fees. A stop → 0.2227 3,143.1 3,400 4×
 Buy back if the mark price rises to → 0.5% | 1% | 2% | 3% | 5%
 Buy limit @ desk a → 2,911.6
 Buying a coin → 0.045% | 0.015%
@@ -2799,16 +2788,11 @@ Buys → 0.6957 | 0.8628 | 0.8387 | 0.0167
 By its price @ glass deal → +$87.92 | −$61.60
 C → 50,250 | +0.00
 Came in → +$2,814.40
-Can leave now @ column wide → $6,543.21
-Can leave now @ glass home → $6,543.21 | $13,290.67
-Can leave now @ glass money → $6,543.21 | $13,290.67
 Can leave now @ glass place → $817
-Can leave now @ phone home → $7,360.76 | $6,543.21
-Can leave now @ phone money → $7,360.76 | $6,543.21
-Can leave now @ phone place → $6,543.21 | $817.55
+Can leave now @ phone place → $817.55
 Cancel selected ( → 0
-Cancel your ETH order at #. → 2,911.6
-Chainlink # → −3.18%
+Cancel your order: buy # ETH at #. → 0.83 2,911.6
+Chainlink # in ~ → −3.18%
 Chainlink @ glass alert → −3.18%
 Chainlink @ glass coin → −3.18%
 Chainlink @ glass done → −3.18%
@@ -2829,20 +2813,33 @@ Chainlink @ phone home → 14.62 | −3.18%
 Chainlink, the coin itself → 14.62 | −3.18%
 Change stop at # → 157.00 | 3,057.8 | 2,996.7
 Changed what you have by → +$2,814.40
+Checking… → $13,290.67
 Close → −$539.91
-Close # of your # BTC long at market, at no less than #. At the price  → 0.085 0.17 49,747 $129.31
+Close # of # BTC long · Market → 0.085 0.17
+Close # of your # BTC long at market, at no less than #. At the curren → 0.085 0.17 49,747 $129.31
 Close # positions at market: BTC long # and SOL short #. At the prices → 2 0.17 23 $202.39 2,911.6
+Close PnL after fee @ glass activity → +$85.91 | −$63.93
+Close PnL after fee @ glass line → +$85.91 | −$63.93
+Close PnL after fee @ glass stories → +$85.91
+Close PnL after fee @ phone line → +$85.91 | −$63.93
 Close everything → +$202.39
 Close half of BTC @ desk waits → −$189.18
 Close half of BTC @ glass sure → +$129.31
 Close your BTC long at its entry and you’d still be down #. → $8.73
 Close: # → 1.2
 Closed → +$83.94
+Closed before fees @ glass activity → +$26.32
+Closed before fees @ glass home → +$26.32
 Closed, whole or in part @ asked how → +$26.32 | −$61.60
 Closed, whole or in part @ asked my → +$26.32 | +$87.92
 Closed, whole or in part @ asked what → +$26.32 | +$87.92
+Closed, whole or in part @ desk answer → +$26.32
 Closed, whole or in part @ glass answer → +$26.32
 Closes → 0.085
+Closing fee @ glass activity → $2.01 | $2.33
+Closing fee @ glass line → $2.01 | $2.33
+Closing fee @ glass stories → $2.01
+Closing fee @ phone line → $2.01 | $2.33
 Coins @ desk account → $945.00
 Coins @ desk whole → $945.00
 Coins @ glass home → $945.00 | 6.7%
@@ -2858,7 +2855,7 @@ Current exits @ desk whole → −$172.19
 Cut to # → $42,342.78
 Day @ glass coin → −3.1% | +2.0% | +2.5%
 Day @ glass exit → −3.1% | +2.5%
-Day @ glass home → +2.5% | +3.1% | −3.2% | +2.0% | −3.1%
+Day @ glass home → +2.5% | −3.1% | +3.1% | −3.2% | +2.0%
 Day @ glass markets → −3.1%
 Day @ glass swap → −3.1% | +2.0%
 Day @ glass trade → +2.0% | +2.5% | −3.1%
@@ -2866,9 +2863,10 @@ Day by day. Enter shows what happened on it · Monday ~, # → −$64.53
 Day by day. Enter shows what happened on it · Sunday ~, # → −$2.29
 Day by day. Enter shows what happened on it · Today, # → −$2.90
 Day by day. Enter shows what happened on it · Yesterday, # → +$80.05
-Day limit · # left → $381.60
+Day limit · # left until tomorrow ~ → $381.60
 Dec @ glass activity → 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29
 Dec @ glass home → 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29
+Deposit arrives → +$60.50
 Deposited → +$2,814.40
 Dollars @ asked how → $12,345.67 | $717.17
 Dollars @ asked what → $717.17
@@ -2891,20 +2889,20 @@ Dollars in trading @ glass if → $12,345.67 | $12,343.24
 Dollars in trading @ glass own → $12,345.67
 Dollars in trading @ phone home → $12,345.67
 Dollars in trading @ phone own → $12,345.67
-Dollars in trading @ phone shift → $12,345.67 | $12,445.67 | $12,524.96 | $10,709.87 | $13,062.84 | $5,802.46 | $12,405.67 | $12,285.67 | $12,346.87 | $12,344.47
+Dollars in trading @ phone shift → $12,345.67 | $12,445.67 | $12,524.96 | $13,062.84 | $10,709.87 | $5,802.46 | $12,405.67 | $12,285.67 | $12,346.87 | $12,344.47
 Dollars in trading then → $12,095.67
 Dollars in your wallet @ column room → $779.68
-Dollars in your wallet @ glass add → $717.17 | $816.17 | $7,259.38
+Dollars in your wallet @ glass add → $717.17
 Dollars in your wallet @ glass home → $717.17 | $657.17 | $715.97
 Dollars in your wallet @ glass if → $717.17
 Dollars in your wallet @ glass money → $717.17 | $657.17 | $715.97
 Dollars in your wallet @ glass own → $717.17
-Dollars in your wallet @ glass people → $717.17 | $816.17 | $7,259.38
-Dollars in your wallet @ glass send → $717.17 | $816.17 | $7,259.38
-Dollars in your wallet @ glass shift → $717.17 | $617.17 | $816.17 | $7,259.38
+Dollars in your wallet @ glass people → $717.17
+Dollars in your wallet @ glass send → $717.17
+Dollars in your wallet @ glass shift → $717.17 | $617.17
 Dollars in your wallet @ phone home → $717.17
 Dollars in your wallet @ phone own → $717.17
-Dollars in your wallet @ phone shift → $717.17 | $617.17 | $537.88 | $2,351.97 | $0.00 | $7,259.38 | $657.17 | $776.17 | $715.97 | $717.37
+Dollars in your wallet @ phone shift → $717.17 | $617.17 | $537.88 | $0.00 | $2,351.97 | $7,259.38 | $657.17 | $776.17 | $715.97 | $717.37
 Dollars in your wallet then → $597.17
 E → 3,400.0 | 8.7%
 ETH @ asked my → 3,400.0
@@ -2915,6 +2913,7 @@ ETH @ glass activity → 1
 ETH @ glass home → 1 | 3,127.4 | +2.00% | 0.7 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 ETH @ glass markets → 3,127.4 | +2.00% | 0.7 | +6.4% | +3.8% | −29% | 2.8% | 100 | −$0.41 | 2025
 ETH @ phone people → 0.0321
+ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4 | 300 | 180
 ETH @ phone send → 25% | 50% | 75%
 ETH @ phone swap → 25% | 50% | 75%
 ETH buy at # → 2,911.6
@@ -2940,6 +2939,7 @@ ETH · Filled @ desk orders → 0
 ETH · Margin @ desk a → $499.75
 ETH · Margin @ desk whole → $499.75
 ETH · Mark → 3,127.4
+ETH · PnL → +$83.94
 ETH · Price @ desk history → 3,190.5 | 3,127.7
 ETH · Price @ desk last → 2,911.6
 ETH · Price @ desk orders → 2,911.6
@@ -2954,11 +2954,10 @@ ETH · Stop → 3,064.9
 ETH · Trades → 1
 ETH · Value @ desk a → $497.27
 ETH · Value @ desk whole → $497.27
-ETH · PnL → +$83.94
 ETH · Win rate → 100.0%
-ETH, # a usual day → 0.7× | 3,127.4 | +3.81%
 ETH, # traded @ phone home → $455M | 3,127.4 | +2.00%
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00% | +6.38% | +3.81%
+ETH, # usual today → 0.7× | 3,127.4 | +3.81%
 ETH-PERP → 3 | 1 | 2 | 7 | 4
 Entry #. Arrows move it, Enter reviews. → 48,700
 Entry @ desk holding → 48,700 | 0.17 | 149.20 | 23
@@ -2967,22 +2966,53 @@ Entry @ desk ticket → 149.20 | −$3.50
 Entry @ desk whole → 48,700 | −$8.74
 Entry @ phone coin → 149.20 | 1.4% | 48,700 | 3.1%
 Entry @ phone home → 48,700 | 3.1% | 149.20 | 1.4%
+Entry price # @ glass coin → 149.20 | 48,700
+Entry price # @ glass home → 48,700 | 149.20
+Entry price # @ glass if → 48,700 | 149.20
+Entry price # @ glass markets → 149.20
+Entry price # @ glass own → 48,700 | 149.20
+Entry price # @ phone coin → 149.20 | 48,700
+Entry price # @ phone home → 48,700 | 149.20 | $151.30 | $3,127.4
+Entry price # @ phone own → 48,700 | 149.20
+Entry price @ glass coin → 149.20 | 48,700
+Entry price @ glass deal → 48,700 | 3,127.7 | 149.20 | 46,450
+Entry price @ glass exit → 149.20 | 48,700
+Entry price @ glass home → 48,700
+Entry price @ glass line → 3,127.7 | +2.0% | 46,450 | −1.2%
+Entry price @ glass margin → 149.20
+Entry price @ glass markets → 149.20
+Entry price @ glass stories → 149.20 | 48,700 | 3,127.7
+Entry price @ glass trade → 48,700 | 149.20
+Entry price @ phone line → 3,127.7 | 46,450
 Equity # @ desk ticket → $12,345.36
 Equity @ desk market → $11,946.17
 Equity @ desk sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
+Equity @ glass sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
+Equity @ phone sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
 Equity over ~, low #, high #, change # → $13,211.01 $13,323.32 +$71.52
-Est. fee → $6.62 | $0.32 | $0.23 | $2.35
+Est. PnL → −$144.66
+Est. PnL after close fee → +$129.31
+Est. PnL at stop loss # → 3,025.0 | −$123.45
+Est. PnL at take profit → +$186.63 | +$116.40
+Est. fee @ desk sure → $6.62 | $0.32 | $0.23
+Est. fee @ phone pro → $0.50 | $0.13 | $0.28 | $0.23
+Est. fee @ phone sure → $2.35
+Est. fill @ desk sure → 50,249
+Est. fill @ glass if → 2,973.8
+Est. fill @ glass sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
+Est. fill @ phone close → 50,249 | 151.31
+Est. fill @ phone pro → 50,249 | 50,251 | 3,127.3
+Est. fill @ phone sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
 Est. round trip @ desk a → $0.57 | $0.58
 Est. round trip @ desk ticket → $0.62 | $61.98 | $39.69 | $0.70
 Est. round trip @ desk whole → $0.57
-Est. PnL → −$144.66
 Estimated from now, including the exit fee. Not counted. # USDC in vau → 404.04
 Estimated gain from now, including the exit fee @ glass exit → +$972.26
 Estimated gain from now, including the exit fee @ phone exit → +$972.26 | +$422.27
 Estimated loss from now, including the exit fee @ glass exit → −$156.10 | −$132.13 | −$539.91 | −$19.41 | −$90.00
 Estimated loss from now, including the exit fee @ phone exit → −$156.10 | −$132.13 | −$19.41 | −$90.00
 Estimated loss from now, including the exit fee @ phone home → −$539.91
-Ethereum # → +2.00%
+Ethereum # in ~ → +2.00%
 Ethereum @ asked how → $100.39
 Ethereum @ asked what → $100.39 | +$1.97
 Ethereum @ asked why → +$1.97
@@ -3012,14 +3042,13 @@ Ethereum @ phone home → +$1.97 | +2.0% | 3,127.4 | +2.00% | 0.7%
 Ethereum @ phone markets → 3,127.4 | +2.00% | +6.38% | +2.0% | +3.81%
 Ethereum @ phone money → 0.7%
 Ethereum @ phone own → +$1.97 | +2.0%
-Ethereum @ phone place → 0.0321 | $100.39 | +2.00%
 Ethereum @ phone worth → 0.7%
+Ethereum is at #, up # in ~ → 3,127.4 2.00%
+Ethereum is up # in a month → 3.81%
 Ethereum never fell # or more from the daily open in the last ~. @ phone home → 3.3%
 Ethereum never fell # or more from the daily open in the last ~. @ phone taken → 3.3%
 Ethereum never fell # or more from the daily open in the last ~. @ phone there → 7.3%
 Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0% | 2.2%
-Ethereum is at #, up # in ~ → 3,127.4 2.00%
-Ethereum is up # in a month → 3.81%
 Ethereum sold → $62.51
 Ethereum, future → 3,127.4 | +2.00%
 Everything you have @ glass home → $14,168.73 | +$73.49 | +0.52%
@@ -3030,29 +3059,30 @@ Everything you have @ phone own → $14,168 | 73 | +$73.49 | +0.52%
 Everything you’d have → $14,466.23 | +$297.50 | $13,633.23 | −$535.50 | $14,023.63 | −$145.10 | $14,151.80 | −$16.93 | $14,549.25 | +$380.53
 Everything, before fees → −$373 | +$637
 Exchange fee → $0.32 | $0.20 | $0.68 | $0.14
-Falls to → 47,000
+Exit price @ glass deal → 3,190.5 | 47,010
+Exit price @ glass line → 3,190.5 | 47,010
+Exit price @ glass stories → 3,190.5
+Exit price @ phone line → 3,190.5 | 47,010
+Falls to # → 47,000
 Fee @ desk waits → $2.20
-Fee @ glass activity → $2.01 | $2.33
 Fee @ glass add → $1.00
-Fee @ glass home → $3.73
 Fee @ glass if → $2.35 | $0.48 | $2.17 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
-Fee @ glass line → $2.01 | $1.54 | $0.60 | $2.33
+Fee @ glass line → $1.54 | $0.60
 Fee @ glass lines → $1.00
 Fee @ glass people → $1.00
 Fee @ glass send → $1.00
 Fee @ glass shift → $1.00
-Fee @ glass stories → −$1.00 | $1.54 | $3.73 | $2.01
+Fee @ glass stories → −$1.00 | $1.54 | $3.73
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23 | $0.32
-Fee @ phone home → $1.54 | $3.73
-Fee @ phone line → $2.01 | $2.33
 Fee @ phone shift → $1.00
-Fee @ phone sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23 | $0.32
+Fee @ phone sure → $6.62 | $3.84 | $0.39 | $0.83 | $0.23 | $0.32
 Fee inside it @ column room → $0.03
 Fees @ asked how → $0.00 | −$13.18 | −$2.93 | −$15.47
 Fees @ asked my → −$15.47 | −$7.71 | −$2.29
 Fees @ asked what → −$13.18 | −$15.47 | −$7.71 | −$3.73 | $0.00
 Fees @ column wide → −$15.47
 Fees @ column worth → −$15.47
+Fees @ desk answer → −$15.47
 Fees @ glass activity → −$15.47
 Fees @ glass answer → −$13.18 | −$15.47
 Fees @ glass deal → −$3.73 | −$3.98 | −$1.54 | −$4.62
@@ -3061,24 +3091,29 @@ Fees @ glass money → −$15.47
 Fees @ glass read → −$13.18
 Fees @ glass worth → −$15.47 | −$6.27
 Fees @ phone deal → −$3.73 | −$1.54
+Fees @ phone home → −$15.47
+Fees @ phone money → −$15.47
 Fees @ phone worth → −$15.47
 Fees · Funding @ phone coin → −$1.61 | −$4.18
 Fees · Funding @ phone home → −$4.18 | −$1.61
+Fill price → 140.00
 Filter activity: # → 1.2
 For futures → $12,345.67
 Free → $6,543.21 | 46.2%
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70
-Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77 | $6,961.11
+Free to use @ glass sure → $7,011.11 | $6,961.11
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11 | $7,027.70 | $7,012.31
-Available @ phone sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use after → $7,862.92 | $7,437.01 | $8,714.74
+From → +1.0% | 0.0%
 From entry → −$140.30 | −$206.01
 From high → −29%
 From now, # of your # trades can lose about # at the stop loss → 1 2 $539.91
-From now: → −$70.00 | +$117.50 | −$109.38 | −$18.88
+From now, your BTC trade can lose about # at the stop loss → $539.91
+From now: @ glass exit → −$70.00 | +$117.50 | −$109.38 | −$18.88
+From now: @ glass home → −$109.38
 From the mark price now @ phone exit → +4.4% | +11.4% | −1.5% | +0.5% | +5.0% | −1.0%
 From the mark price now @ phone home → −6.3%
-From the price now @ phone alert → +3.5% | −10.0%
+From the price now @ phone alert → +3.5%
 From the price now @ phone exit → −7.4% | +12.4% | −2.0% | +5.0%
 From trading to your wallet → $60.50
 From your entry @ glass exit → 149.20 | −$206.01 | 48,700 | +$1,231.58 | +$127.19 | −$280.59 | −$69.32 | +$169.32
@@ -3086,6 +3121,7 @@ From your entry @ phone exit → −$206.01 | +$1,231.58 | +$127.19 | −$69.32 
 From your entry @ phone home → −$280.59
 From your entry @ phone sure → −$140.30 | +$573.31 | −$206.01 | +$208.21 | +$1,146.63
 From your wallet to trading → $717.17
+From, a price: # → 3158.7 | 3127.8
 Funding @ asked how → $0.00 | −$0.52
 Funding @ asked my → −$0.52 | −$0.16 | $0.00
 Funding @ asked what → −$0.52 | −$0.16 | −$0.45 | $0.00
@@ -3102,6 +3138,8 @@ Funding @ glass money → −$0.52
 Funding @ glass stories → −$0.07 | −$0.45
 Funding @ glass worth → −$0.52
 Funding @ phone deal → −$0.45 | −$0.07
+Funding @ phone home → −$0.52
+Funding @ phone money → −$0.52
 Funding @ phone worth → −$0.52
 Funding of # trades → 2
 Funding, past ~ @ desk holding → −$0.45 | −$0.07
@@ -3110,6 +3148,7 @@ Funding, past ~ @ desk whole → −$0.45
 Furthest in ~ → 1.2
 Futures → 0.055% | 0.025%
 H → 50,250
+Held back by the exchange → $3,628.54
 High @ desk book → 158.40 | 3,161.2
 High @ desk whole → 50,990
 Highest ever @ glass coin → 211.82 | 4,378.4 | 70,350
@@ -3120,7 +3159,8 @@ Hour closes below → 46,500 | 0.085
 Hourly · # bars @ desk book → −3.07% | +2.00%
 Hourly · # bars @ desk whole → +2.53%
 How many charts, now # → 50,250
-Risk: # → 1.2
+How much of the most you can use · # → 3% | 10% | 7% | 0%
+How much of the trade · # → 50% | 100% | 25% | 5%
 Hyperliquid @ column wide → $13,290.67
 Hyperliquid @ column worth → $13,290.67
 Hyperliquid @ glass worth → $13,290.67
@@ -3142,16 +3182,15 @@ If everything falls #, you lose # → 10% $372.51 | 25% $269.82
 If everything falls #, you’d lose about #. Of your trades, one would e → 10% $373
 If everything goes to zero, you make # → $318.01
 If it fires, your SOL makes @ glass exit → −$1.09 | −$40.44 | +$50.01
+If it fires, your SOL makes @ glass home → −$40.44
 If it fires, your SOL makes @ phone exit → −$1.09 | +$50.01
-Est. PnL at take profit → +$186.63 | +$116.40
 If it gets there, your SOL makes → +$186.63
-If the stop loss fires, # → +2.6% | −2.0% | −$10.50 | −2.2% | −$61.72 | −$60.93 | −$59.23 | −$1.18
+If the stop loss fires, # → −2.0% | −$10.50 | +2.6% | −2.2% | −$61.72 | −$60.93 | −$59.23 | −$1.18
 If the stop loss only fills at # → 159.58 | −$192.46 | 2,979.9 | −$37.10 | 46,629 | −$116.62 | 2,772.0 | −$61.74
-Est. PnL at stop loss # → 3,025.0 | −$123.45
-If you get in at # → 3,127.5 | −$26.92 | 50,251 | −$95.18
 In a day @ glass exit → −$98.17 | +$119.85 | −$294.20 | +$240.98 | −$32.55 | +$26.66
+In a day @ glass home → −$32.55 | +$26.66
 In a day @ glass swap → −$3.44 | +$2.82
-In a day @ glass trade → −$17.22 | +$14.11 | −$14.11 | +$17.22 | −$2.82 | +$3.44 | +$0.04 | +$2.07 | −$0.03 | −$1.69
+In a day @ glass trade → −$17.22 | +$14.11 | −$14.11 | +$17.22 | −$1.69 | +$2.07 | −$0.03 | +$0.04
 In a month @ asked btc → +3.81%
 In a month @ asked how → +3.81% | +3.80%
 In a month @ asked price → +3.81%
@@ -3165,26 +3204,9 @@ In a week @ asked should → +6.38%
 In a week @ asked why → +6.38%
 In a week @ asked will → +6.38%
 In a week @ glass exit → −$226.89 | −$11.21 | +$27.51 | +$556.97 | +$3.04 | +$61.61
+In a week @ glass home → +$3.04 | +$61.61
 In a week @ glass swap → +$0.32 | +$6.52
-In a week @ glass trade → +$1.61 | +$32.60 | −$32.60 | −$1.61 | −$6.52 | −$0.32 | $0.00 | −$0.08 | −$0.19 | −$3.91
-Entry price # @ glass coin → 149.20 | 48,700
-Entry price # @ glass home → 48,700 | 149.20
-Entry price # @ glass if → 48,700 | 149.20
-Entry price # @ glass markets → 149.20
-Entry price # @ glass own → 48,700 | 149.20
-Entry price # @ phone coin → 149.20 | 48,700
-Entry price # @ phone home → 48,700 | 149.20 | $151.30 | $3,127.4
-Entry price # @ phone own → 48,700 | 149.20
-Entry price @ glass coin → 149.20 | 48,700
-Entry price @ glass deal → 48,700 | 3,127.7 | 149.20 | 46,450
-Entry price @ glass exit → 149.20 | 48,700
-Entry price @ glass home → 48,700
-Entry price @ glass line → 3,127.7 | +2.0% | 46,450 | −1.2%
-Entry price @ glass margin → 149.20
-Entry price @ glass markets → 149.20
-Entry price @ glass stories → 149.20 | 48,700 | 3,127.7
-Entry price @ glass trade → 48,700 | 149.20
-Entry price @ phone line → 3,127.7 | 46,450
+In a week @ glass trade → +$1.61 | +$32.60 | −$32.60 | −$1.61 | −$3.91 | −$0.19 | −$0.08 | $0.00
 In coins. Only dollars can be withdrawn → $945.00
 In the last ~ → +$73.49
 In this trade @ glass margin → $513.72 | $563.72 | $503.72 | $497.13
@@ -3194,11 +3216,14 @@ In this trade now → $513.72
 In trading @ asked how → $12,345.67
 In trading @ phone coin → 6.25 | $945.00 | −2.95%
 In trading @ phone home → 6.25 | $945.00 | −2.95%
-In your account at Hyperliquid. Only you can take it out → +$71.52
 In your account at Hyperliquid. Only you can take it out @ column wide → $13,290.67 | +$71.52
+In your account at Hyperliquid. Only you can take it out @ glass home → +$71.52
+In your account at Hyperliquid. Only you can take it out @ glass money → +$71.52
 In your account at Hyperliquid. Only you can take it out @ phone place → $13,290.67 | +$71.52
 In your wallet @ asked how → $717.17
 In your wallet @ phone coin → 0.0321 | $100.39 | +2.00%
+In your wallet @ phone home → 0.0321 | $100.39 | +2.00%
+In your wallet, # is on its way → $60.50
 In your wallet, coins and dollars @ column wide → $817.56
 In your wallet, coins and dollars @ column worth → $817.56
 In your wallet, coins and dollars @ phone worth → $817.56
@@ -3211,8 +3236,8 @@ Index @ desk market → 50,250 | 3,127.4
 Index @ desk whole → 50,250
 Isolated · # → 7×
 It brings @ glass if → +$129.31 | −$12.62 | +$384.65
-It brings @ phone sure → +$129.31 | +$202.39
-It brings, fees included @ phone close → +$129.31 | −$52.06 | +$64.65 | −$12.62 | +$254.45 | −$2.64 | +$427.99 | +$18.92 | +$342.67 | −$16.05 | −$0.76
+It brings @ phone sure → +$202.39
+It brings, fees included @ phone close → +$129.31 | −$52.06 | +$64.65 | −$12.62 | +$254.45 | +$427.99 | +$18.92 | +$342.67 | −$16.05 | −$0.76
 It brings, fees included @ phone trade → +$64.65 | +$254.45 | +$427.99 | +$2.97 | +$0.05
 It brought → +$258.51
 It cost so far @ glass coin → −$1.61 | −$4.18
@@ -3223,7 +3248,7 @@ It cost so far @ glass markets → −$1.61
 It cost so far @ glass trade → −$4.18 | −$1.61
 It cost you # each. → 140.10
 It is → $14,168.73
-It is liquidated at → 46,078 | 218,539 | 167.93 | 167.84
+It is liquidated at → 46,078 | 46,992 | 167.88
 It is yours, kept in trading → 151.20 | −2.95%
 It made → +$83.94
 It was @ column wide → $10,855.56 | $10,745.63
@@ -3234,25 +3259,43 @@ Kept by: Only you → $817.56
 L → 50,250
 LINK @ glass home → 14.62 | −3.18% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 LINK @ glass markets → 14.62 | −3.18% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
-LINK, # a usual day → 1.1× | 14.62 | +3.81%
 LINK, # traded @ phone home → $270K | 14.62 | −3.18%
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18% | +6.41% | +3.81%
+LINK, # usual today → 1.1× | 14.62 | +3.81%
 LTC @ glass home → 81.40 | +1.62% | 0.6 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
 LTC @ glass markets → 81.40 | +1.62% | 0.6 | +6.4% | +3.8% | −29% | 2.8% | 100 | 2025
-LTC, # a usual day → 0.6× | 81.40 | +3.80%
 LTC, # traded @ phone home → $95.0K | 81.40 | +1.62%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62% | +6.38% | +3.80%
+LTC, # usual today → 0.6× | 81.40 | +3.80%
+Last price # → 50,250 | 3,127.4
 Leave the added # without a stop loss → 0.0297
 Leaves → $120.00 | $250.00
-Leverage → 4 | 8 | 5
+Leverage @ glass if → 4 | 8 | 5
+Leverage @ phone pro → 5 | 1×
+Limit # · # → 1 50,753 | 0.00592 | 2 51,256 | 0.00585 | 3 51,758 | 0.00579 | 1 3,158.7 | 0.0528 | 2 3,190.0 | 0.0522 | 3 3,221.2 | 0.0517 | 0.00887 | 2 51,758 | 0.00869 | 0.0791 | 2 3,221.2 | 0.0776 | 1 50,254 | 0.00597 | 2 51,006 | 0.00588 | 1 3,127.8 | 0.0533 | 2 3,174.5 | 0.0525
 Limit @ desk a → 3,127.5
 Limit @ desk sure → 3,200.0 | 8×
 Limit @ desk ticket → 151.31 | −$52.06
+Limit @ glass trade → 3,127.4 | 50,250 | 151.30
+Limit @ phone pro → −2.5% | −0.5% | −1% | −2% | −5% | 0.0% | +0.5% | +1% | +2% | +5%
 Limit orders → 3 | 4×
+Limit price @ glass order → 6.9%
+Limit price @ glass sure → 3,200.0
+Limit price @ glass trade → $1235 | 10 | 20 | 7 | 25 | 1
+Limit price @ phone close → +2.0% | +1% | +2% | +3% | +5% | −2.0% | −1% | −2% | −3% | −5% | +1.0% | −1.0%
+Limit price @ phone sure → 3,200.0
+Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5% | +2.0% | −2.0% | −1% | −2% | −3% | −5% | +1.0% | −1.0%
+Limit price @ phone trade → +1.1% | −2.0% | +2.0%
+Limit price, a price: # @ phone close → 148.27 | 149.79
+Limit price, a price: # @ phone swap → 154.22 | 148.18 | 152.71 | 149.69
+Limit price, a price: # @ phone trade → 3064.9
+Limit price: # → 3127.5
 Liq. → 61.5%
 Liq. # @ desk a → 46,078 | 46,079
 Liq. # @ desk ticket → 167.97 | 169.03 | 169.02 | 168.98 | 167.99
 Liq. # @ desk whole → 19,344 | 10,822
+Liq. price @ phone pro → 12,512 | 46,079 | 46,078 | 46,991 | 46,753
+Liq. price @ phone sure → 167.86 133.48 | 19,344 14,797 | 20,321
 Liquidation @ desk holding → 167.86 | 465.25
 Liquidation @ desk sure → 19,344 | 167.86 | 133.48 | 20,321 | 14,797 | 169.98
 Liquidation @ desk ticket → 167.86 | −$432.92
@@ -3268,14 +3311,14 @@ Liquidation @ glass trade → 19,344 | 167.86
 Liquidation @ phone coin → 19,344
 Liquidation @ phone home → 19,344
 Liquidation @ phone margin → 167.86
-Liquidation @ phone sure → 167.86 133.48 | 19,344 14,797 | 20,321
 Liquidation @ phone trade → 8,841 | 19,344
 Liquidation of all of it → 168.76 | 169.07 | 169.05 | 167.84
+Liquidation price → 167.86
 Liquidation then → 167.86 | 169.98 | 167.43 | 167.15 | 167.80
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7% | 10.5%
 Liquidation, from entry @ phone coin → 167.86 | −$432.92 | 10.9%
 Liquidation, from entry @ phone home → 167.86 | −$432.92 | 10.9%
-Litecoin # → +1.62%
+Litecoin # in ~ → +1.62%
 Litecoin @ glass alert → +1.62%
 Litecoin @ glass coin → +1.62%
 Litecoin @ glass done → +1.62%
@@ -3293,12 +3336,15 @@ Litecoin @ glass taken → +1.62%
 Litecoin @ glass trade → +1.62%
 Litecoin @ phone coin → 81.40 | +1.62%
 Litecoin @ phone home → 81.40 | +1.62%
+Loading chart → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Long # → $1,000
+Long # open → 0.17 | 50,250 | +2.53%
 Long @ glass activity → 1
 Long @ glass coin → 1.4
 Long @ glass home → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 1.4
 Long @ glass if → 5× | $8,543 | 47,100 | 55,500 | $4,271 | +$129.32
 Long @ glass own → 5 | $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
+Long @ phone activity → +$83.94
 Long @ phone coin → 1.4 | +$83.94 | 5 | +$263.50 | +15.9% | 47,100 | 55,500
 Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9% | 5 | 1.4 | +$83.94
 Long @ phone line → 1.4
@@ -3307,18 +3353,17 @@ Long BTC → $1,492.45
 Long ETH → $696.49
 Long ETH with # orders → $899.86
 Longs pay shorts → +0.0017% | 1
-Loss @ desk a → 10% | 25% | 50%
-Loss @ desk ticket → 10% | 25% | 50%
-Loss @ phone trade → 25% | 50% | 75% | 0.5% | 1% | 2% | $61.72 | $123.45 | $246.91
-Risk amount → 0.5% | 1% | 2% | 3%
+Loss → 25% | 50% | 75% | $61.72 | $123.45 | $246.91
+Loss at worst entry # → 3,143.1 | −$30.40 | 50,502 | −$102.64
 Low @ desk book → 149.90 | 3,021.9
 Low @ desk whole → 48,620
-Now #. → 55.23
 Made you in #h → +$1.97
-Margin → $513.72 | $7,524.83
 Margin + fee @ desk a → $488.76 | $0.27 | $497.25 | $0.28 | $499.78 | $0.13
 Margin + fee @ desk ticket → $71.09 | $0.28 | $70.65 | $6,730.28 | $25.98 | $6,033.97 | $23.29 | $4,037.22 | $15.59 | $80.56 | $0.32
 Margin + fee @ desk whole → $99.50 | $0.28
+Margin @ desk holding → $513.72 | $7,524.83
+Margin @ phone pro → $180.01 | $499.90 | $179.11 | $499.78 | $497.25 | $0.00 | $499.84 | $499.82 | $499.91
+Margin in use → $2,173.92
 Margin used @ desk account → 18.0%
 Margin used @ desk whole → 18.0% | $2,222.22
 Margin · fee on fill → $71.34 | $0.13
@@ -3326,9 +3371,16 @@ Mark @ desk a → +5% | 3,127.4
 Mark @ desk market → 50,250 | 3,127.4
 Mark @ desk ticket → +5% | 151.30 | −$51.83
 Mark @ desk whole → 50,250 | +5% | +$254.62
+Mark trigger → 47,100
 Market → 4×
+Market orders → 0.5%
+Max drawdown → −$66.22
 Max to add → $7,011.11
+Median daily move → 2.8%
 Median move → +6.4% | +3.8%
+Minimum margin @ glass margin → $497.13
+Minimum margin @ phone margin → $497.13 | $16.59
+Minimum sale # SOL now, about #. → 0.067 $10.13
 Mon # → −$64.53
 Monday ~ @ asked what → −$63.93
 Monday ~ @ glass activity → −$64.53
@@ -3337,7 +3389,6 @@ Monday ~ @ phone activity → −$64.53
 Monday ~ @ phone home → −$64.53
 Monday ~, #, # of # won @ glass activity → −$64.53 0 1
 Monday ~, #, # of # won @ glass home → −$64.53 0 1
-Deposit arrives → +$60.50
 Month @ glass alert → +3.8%
 Month @ glass coin → +3.8%
 Month @ glass done → +3.8%
@@ -3354,18 +3405,10 @@ Month @ glass trade → +3.8%
 Month @ phone coin → +3.8%
 Month @ phone home → 6 | +3.8%
 Month @ phone markets → 6 | 8
+Monthly cost in dollars: # → 1.2
 Move it from your wallet to trading → $717.17
 Moves the liquidation of your BTC long to → 48,675
-Take profit @ phone pro → −99.9% | −98.1% | −100.0%
-Take profit, a price: # @ phone pro → 1.2
-To @ phone pro → +3.0%
-To, a price: # @ phone pro → 3221.2
-Up to # @ phone pro → 25× | 3,127.4 | +2.00%
-Worst price → 49,747 | 152.82 | 3,143.1 | 50,502 | 50,502 0.5% | 152.82 1% | 49,747 1% | 3,143.1 0.5%
-No response, so it isn’t confirmed whether this was saved. @ glass alert → 8.7%
-No response, so it isn’t confirmed whether this was saved. @ glass coin → 3,400.0 | 8.7%
-No response, so it isn’t confirmed whether this was saved. @ glass home → 3,400.0 | 8.7%
-No response, so it isn’t confirmed whether this was saved. @ phone coin → 3,400.0 | 8.7%
+New liquidation price → 169.98 | 167.43 | 167.15
 No take profit @ glass home → −$48.30 | −9.9% | −$539.91
 No take profit @ glass if → −$48.30 | −9.9% | −$539.91
 No take profit @ glass own → −$48.30 | −9.9% | −$539.91
@@ -3376,6 +3419,8 @@ Not all of it is done → +$258.51
 Not known → 1
 Nov @ glass activity → 1
 Nov @ glass home → 1
+Now #, # away. → 167.86 10.9%
+Now #. → 55.23
 Now @ desk a → $7,011.11
 Now @ desk ticket → $7,011.11
 Now @ desk whole → $7,011.11
@@ -3383,7 +3428,7 @@ Now @ glass stories → 151.30 | 50,250
 Now · trade since entry @ desk shared → 3,127.4 | +0.03% | 50,250 | +0.12%
 Now · trade since entry @ desk whole → 3,127.4 | +0.03%
 O → 50,250
-Of everything you have → 6.7% | 0.7%
+Of everything you have → 6.7%
 On its way @ asked how → $60.50
 On its way @ glass home → $60.50 | 0.4%
 On its way @ glass money → $60.50 | 0.4%
@@ -3391,16 +3436,13 @@ Only you → $817.56
 Only you have the key @ glass home → $817.56 | $60.00 | $1.20
 Only you have the key @ glass money → $817.56 | $249.00
 Only you hold it → $817.56
-Unrealized PnL @ desk market → −$184.30
-Unrealized PnL @ desk ticket → −$48.30
-Unrealized PnL @ desk whole → +$215.20
 Open interest @ desk market → $754M | $46.9M
 Open interest @ desk whole → $754M
 Open on the desk @ glass alert → 48,620 50,990
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2 | 48,620 50,990
 Open on the desk @ glass done → 48,620 50,990 | 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass exit → 149.90 158.40 | 48,620 50,990
-Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 143.10 149.90 | 14.40 15.30 | 149.90 158.40
+Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2 | 149.90 158.40 | 143.10 149.90 | 14.40 15.30
 Open on the desk @ glass margin → 149.90 158.40
 Open on the desk @ glass markets → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2
@@ -3411,22 +3453,18 @@ Open on the desk @ glass taken → 3,021.9 3,161.2
 Open on the desk @ glass trade → 3,021.9 3,161.2 | 48,620 50,990 | 149.90 158.40
 Open orders → 4
 Open since ~, ~ → +$259.32 | −$49.91
-Open positions @ glass home → +$215.20
-Open positions @ glass if → +$215.20
-Open positions @ glass own → +$215.20
-Open positions @ phone home → +$215.20
-Open positions @ phone own → +$215.20
-Order value → $696.49 | $1,280.00 | $1,492.45 | $899.86
+Order value @ desk sure → $696.49 | $1,280.00 | $1,492.45 | $899.86
+Order value @ phone pro → $899.96 | $499.90 | $895.47 | $499.77 | $499.74 | $900.00 | $899.98 | $499.83 | $499.82 | $899.61 | $499.91
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
+Orders → 3 | 2
 Our fee → $0.07 | $0.12 | $0.15 | $0.09
-Exit price @ glass deal → 3,190.5 | 47,010
-Exit price @ glass line → 3,190.5 | 47,010
-Exit price @ glass stories → 3,190.5
-Exit price @ phone line → 3,190.5 | 47,010
+Pays network fees → 0.0321 | $100.39 | +2.00%
+PnL after fees and funding → +$83.94 | −$66.22
 Position at price → −5%
 Positions → 2
-Price → 140.00
+Price alert → 3,400.0 | 8.7%
 Price change · # at # estimated # → −5% 47,738, −$308.49
-Price change · # at #, estimated # @ desk a → −5% 2,971.0 +$24.44 | −5% 2,971.0 +$24.62 | −5% 2,971.0 −$10.27
+Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$10.27 | −5% 2,971.0 +$24.44 | −5% 2,971.0 +$24.62
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$122.15
 Price now @ asked btc → 50,250
 Price now @ asked how → 50,250 | 151.30 | 3,127.4
@@ -3434,39 +3472,40 @@ Price now @ asked price → 3,127.4
 Price now @ asked should → 50,250
 Price now @ asked will → 151.30
 Price now @ glass answer → 50,250 | +2.53% | 151.30 | −3.07% | 3,127.4 | +2.00%
-Price now @ glass if → 50,249 | 151.31 | 3,127.5 | 50,251 | 151.21 | 2,973.8
+Price now @ glass if → 50,249 | 151.31 | 3,127.5 | 50,251 | 151.21
 Price of one → 160.00 | 154.22 | 148.18 | 152.71 | 149.69
 Price of one, on average → 151.19 | 151.21
-Est. fill @ glass sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
-Est. fill @ phone close → 50,249 | 151.31
-Est. fill @ phone sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
 Profit factor @ desk history → 1.27
 Profit factor @ glass activity → 1.27
 Profit factor @ glass home → 1.27
 Profit factor @ phone activity → 1.27
 Profit factor @ phone home → 1.27
 Put into this trade → 15% | 20% | 30% | 50%
-Result → −$146.70
+Remove the stop loss at # from your BTC long. Your position then has n → 47,100
 Result @ desk history → +$17.72
+Result @ desk waits → −$146.70
+Reverse SOL → $6,960.26
 Review · Close # → 25%
+Risk amount → 0.5% | 1% | 2% | 3%
+Risk: # → 1.2
 S @ glass activity → −$48.30 | +$12.62
 S @ glass home → −$48.30 | +$12.62
+SL / TP → 3,025.0 | 3,420.0
 SOL #, ETH # → −3.1% +2.0% | +6.4% +6.4% | +3.8% +3.8%
 SOL @ column wide → $945.00
-SOL @ desk ticket → 10% | 25% | 50%
 SOL @ desk whole → 151.30 | −3.07%
 SOL @ glass home → 151.30 | −3.07% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | +$0.50 | 2025
 SOL @ glass markets → 151.30 | −3.07% | 1.1 | +6.4% | +3.8% | −29% | 2.8% | 100 | +$0.50 | 2025
 SOL @ glass place → $945.00
 SOL @ phone close → 25% | 50% | 75%
-SOL @ phone home → 7 | 151.20 | −2.95%
+SOL @ phone home → 7
 SOL @ phone own → 7
 SOL @ phone place → $945.00
 SOL @ phone swap → 25% | 50% | 75%
 SOL bought # at # ~, ~ → 6.25 140,
 SOL funding → −$0.07
 SOL has no stop loss. # higher · Liquidation: → 10.9% | −$380.88
-SOL has no stop loss. # higher · Liquidation: about # by its price, a → 10.9% −$380.88 −$465.42 3.8%
+SOL has no stop loss. # higher · Liquidation: about # by its price, at → 10.9% −$380.88 −$465.42 3.8%
 SOL is nearest, # away → 10.9%
 SOL is nearest: its price has to rise # → 10.9%
 SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89 | 2.02% 0 89 2.02% 0 89
@@ -3493,26 +3532,28 @@ SOL · Margin @ desk a → $0.00
 SOL · Margin @ desk whole → $513.72
 SOL · Mark → 151.30
 SOL · Market → 7
-SOL · Unrealized PnL / ROE → −$48.30 | −9.9%
 SOL · Price → 149.20 | 140.00 | 162.50
 SOL · Size @ desk a → 3.28
 SOL · Size @ desk history → 23 | 6.25 | 11
 SOL · Size @ desk last → 23
 SOL · Size @ desk whole → 23
 SOL · Stop → 148.27
+SOL · Unrealized PnL / ROE before fees → −$48.30 | −9.9%
 SOL · Value @ desk a → $496.30
 SOL · Value @ desk last → $3,479.90
 SOL · Value @ desk whole → $3,479.90
-SOL, # a usual day → 1.1× | 151.30 | +3.80%
 SOL, # traded @ phone home → $87.4M | 151.30 | −3.07%
 SOL, # traded @ phone markets → $87.4M | 151.30 | −3.07% | +6.38% | +3.80%
+SOL, # usual today → 1.1× | 151.30 | +3.80%
 SOL, BTC → −$0.36
 SOL-PERP → 151.30 | −3.07%
 SOL-PERP · #h → 50,250
 SOLSOL · Amount → −$0.07
-Saturday ~ @ phone home → $50,250 | $3,127.4
+Saturday ~ → $50,250 | $3,127.4
 Select limit ETH #: on → 2911.6
-Sell # ETH at # or better. It has no stop loss. → 0.4 3,200
+Sell # ETH at # or better. No stop loss. ETH leverage stays at #, cros → 0.4 3,200 8×
+Sell ETH futures · Limit order → $1,280.00
+Sell at # or higher. → 3,200.0
 Sell if it falls to → 2% | 3% | 5% | 8% | 12%
 Sell if the mark price falls to → 1% | 2% | 3% | 5% | 8%
 Sell when it reaches → 5% | 10% | 15% | 25%
@@ -3520,12 +3561,13 @@ Sell when the mark price reaches → 5% | 10% | 15% | 25%
 Selling a coin → 0.055% | 0.025%
 Sells → 9.59 | 14.79 | 14.38 | 0.28
 Sending from trading costs # and takes ~ → $1.00
-Set the stop loss of your SOL short at a mark price of # for all of i → 158, 140,
-Set the stop and the target → 158.00
-Set your leverage in ETH to #, cross margin. Your resting ETH order th @ desk sure → 4× 0.3026 3 2,900 3,050 2,800 | 1 | 3,050.0 | 0.0984
-Set your leverage in ETH to #, cross margin. Your resting ETH order th @ glass sure → 4× 0.3026 3 2,900 3,050 2,800
-Set your leverage in ETH to #, cross margin. Your resting ETH order th @ phone sure → 4× 0.3026 3 2,900 3,050 2,800
+Set ETH leverage to #, cross margin. Margin held for your open ETH ord @ desk sure → 4× 0.3026 3 2,900 3,050 2,800 | 1 | 3,050.0 | 0.0984
+Set ETH leverage to #, cross margin. Margin held for your open ETH ord @ glass sure → 4× 0.3026 3 2,900 3,050 2,800
+Set ETH leverage to #, cross margin. Margin held for your open ETH ord @ phone sure → 4× 0.3026 3 2,900 3,050 2,800
+Set stop loss and take profit → 158.00
+Set the stop loss of your SOL short at a mark price of # for all of it → 158, 140,
 Share → 47,100 | 55,500
+Shared entry → 3,126.5 | 0.0%
 Shared with you → 3,127.4 | +2.00%
 Short @ glass activity → 0
 Short @ glass coin → 0.11
@@ -3533,11 +3575,11 @@ Short @ glass home → 7 | $3,480 | 0.11
 Short @ glass if → 7 | $3,480
 Short @ glass own → 7 | $3,480
 Short @ glass read → −$347.99
+Short @ phone activity → −$66.22
 Short @ phone coin → 7 | −$48.30 | −9.9% | 0.11 | −$66.22
 Short @ phone home → $3,480 | 0.11 | −$66.22 | 7 | −$48.30 | −9.9%
 Short @ phone line → 0.11
 Short @ phone own → $3,480
-Short ETH → $1,280.00
 Since then → +$69.40
 Size @ desk holding → 0.17 | 23
 Size @ glass if → 0.085 | 5.75 | 0.17 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
@@ -3545,12 +3587,7 @@ Size @ glass sure → 0.085 | 46 | 0.2227 | 0.0297 | 0.3026 | 0.4
 Size step @ desk a → $486.33 | $499.74 | $499.77
 Size step @ desk ticket → $499.26 | $496.30 | $499.32 | $47,231.23
 Size step @ desk whole → $497.48
-Unrealized PnL @ phone coin → −$48.30 | −9.9% | +$263.50 | +15.9%
-Unrealized PnL @ phone home → +$263.50 | +15.9% | −$48.30 | −9.9%
-Worst price @ phone pro → 49,998 | 50,502 | 3,111.7 | 50,502 0.5% | 49,998 0.5% | 3,111.7 0.5%
-You can use # @ phone pro → $4,896.56 | $7,011.11 | $7,313.18
-Your size # ETH, # → 1.0161 $3,177.85 | 0.5% | 1% | 2% | 3%
-Solana # → −3.07%
+Solana # in ~ → −3.07%
 Solana @ asked how → $945.00
 Solana @ asked what → −$28.75
 Solana @ asked why → −$28.75
@@ -3590,6 +3627,7 @@ Solana short # → 7× | 151.30 | −3.07%
 Solana, future → 151.30 | −3.07%
 Spread # @ desk book → 0.02 | 151.29 | 40.00 | 151.28 | 80.00 | 120.00 | 151.27 | 240.00 | 151.26 | 160.00 | 400.00 | 0.2 | 3,127.3 | 40.0000 | 40.000 | 3,127.2 | 80.0000 | 120.000 | 3,127.1 | 120.0000 | 240.000 | 3,127.0 | 160.0000 | 400.000
 Spread # @ desk whole → 50,249 | 40.00000 | 40.000 | 50,248 | 80.00000 | 120.000 | 50,247 | 120.00000 | 240.000 | 50,246 | 160.00000 | 400.000
+Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1 | 240 | 400
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53 | $0.03 $0.00 $0.55
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55 | $5.60 $9.79 $46.59 | $3.75 $4.77 $31.18 | $0.07 $0.00 $0.62
 Spread # · Slippage # · Both fees # @ desk whole → $0.02 $0.00 $0.55
@@ -3600,8 +3638,37 @@ Still open, counts on the day it ends @ glass activity → +$215.20
 Still open, counts on the day it ends @ glass home → +$215.20 | 2 | +$12.62
 Stop → 47,100
 Stop #. Arrows move it, Enter reviews. → 47,100
-SL / TP → 3,025.0 | 3,420.0
 Stop here → −$314.57 | −$252.04
+Stop loss # · about → 3,010.0 | −$26.92 | 2,800.0 | −$53.28
+Stop loss # · from now → 47,100 | −$269.96 | 158.00 | −$156.10
+Stop loss # · this order, about → 47,100 | −$95.18
+Stop loss # · what it covers → 47,100 | −$326.23
+Stop loss @ desk a → 3,064.9 | −$10.27 | 3,189.9 | −$10.56 | 3,190.1 | −$10.41 | +1% | +2% | +3% | +5%
+Stop loss @ desk whole → 47,100 | −$280.59
+Stop loss @ glass coin → 133.70 | −$40.44 | 47,100 | −$539.91
+Stop loss @ glass home → 47,100 | −$539.91
+Stop loss @ glass markets → 133.70 | −$40.44
+Stop loss @ glass share → 47,100
+Stop loss @ glass sure → −$269.96 | −$26.92 | −$95.18 | −$53.28
+Stop loss @ glass trade → −$404.93
+Stop loss @ phone coin → 133.70 | −$40.44 | 11.6% | −$539.91
+Stop loss @ phone home → −$539.91 | 133.70 | −$40.44 | 11.6%
+Stop loss @ phone pro → +2.0% | −2.3% | −6.3% | +1% | +2% | +3% | +5% | +4.0% | +5.1% | +5.0%
+Stop loss @ phone share → 47,100
+Stop loss @ phone trade → −2.0% | +2.6% | −2.2%
+Stop loss at # estimated → 47,100, | −$95.18
+Stop loss at # estimated from now @ glass if → 47,100, | −$269.96 | −$539.91
+Stop loss at # estimated from now @ phone sure → 47,100, | −$269.96
+Stop loss at #, estimated → 3,010.0 | −$26.92 | 2,800.0 | −$53.28
+Stop loss at #, estimated from now → 158.00 | −$156.10
+Stop loss covers @ desk sure → 0.17
+Stop loss covers @ desk ticket → 3.3 | 312.19 | 279.91 | 187.32 | 3.74
+Stop loss price: # → 3,033.6 | 47,100 | 3,221.2 | 158.96 | 155.84 | 3,285.6 | 3285.6
+Stop loss set at # → 47,100
+Stop loss, a price: # @ phone pro → 3190.1 | 3189.9 | 3285.6
+Stop loss, a price: # @ phone trade → 3064.9 | 3057.8 | 2996.7
+Stop loss, from now → 47,100 | −$539.91 | 6.3%
+Stop loss, not set yet → −$156.10
 Stop · Active → 0.17
 Sunday ~ @ asked what → −$2.29
 Sunday ~ @ glass activity → −$2.29
@@ -3612,8 +3679,6 @@ Sunday ~, #, no closed trades → −$2.29
 TEST words # → 2,900 | 2,975 | 3,050
 Take half → +$277.30 | +$219.62
 Take out of this trade: # → 16.59 | 1.2
-Take profit → +$551.95 | +$438.34
-Take the stop loss at # off your BTC long. Your position then has no a → 47,100
 Take profit # → 3,400.0 | +$59.88
 Take profit # · est. → 3,400.0 | +$59.88
 Take profit # · from now → 55,500 | +$443.65 | 140.00 | +$258.12
@@ -3622,39 +3687,36 @@ Take profit @ desk a → 3,002.3
 Take profit @ desk whole → 55,500 | +$1,146.63
 Take profit @ glass coin → 55,500 | +$887.31
 Take profit @ glass home → 55,500 | +$887.31
-Take profit @ glass markets → 55,500 | +$887.31
 Take profit @ glass share → 55,500
 Take profit @ glass sure → +$443.65 | +$59.88 | +$887.31
 Take profit @ glass trade → +$665.48
 Take profit @ phone coin → +$887.31
 Take profit @ phone home → +$887.31
+Take profit @ phone pro → −99.9% | −98.1% | −100.0%
 Take profit @ phone share → 55,500
+Take profit @ phone there → +$551.95 | +$438.34
 Take profit @ phone trade → 3% | 5% | 8% | 12% | −1% | −2% | −3% | −5% | +1% | +2% | +3% | +5%
 Take profit at # → 3,400.0 | +$59.88
 Take profit at # estimated from now @ glass if → 55,500, | +$443.65 | +$887.31
 Take profit at # estimated from now @ phone sure → 55,500, | +$443.65 | +$887.31
 Take profit at #, estimated from now → 140.00 | +$258.12
+Take profit now → 55,500
 Take profit price: # → 55,500 | 1.2
 Take profit set at # → 55,500
 Take profit · Active → 0.17
+Take profit, a price: # → 1.2
 Take profit, from now → 55,500 | +$887.31 | 10.4%
 Take profit, not set yet → +$258.12
-Price alert → 3,400.0 | 8.7%
-Alert · ETH → 3,400.0 | 8.7%
-That is # away. → 10.9%
 That is worth less than the smallest order, #. Close all of it at the  → $10
-Liquidation price → 167.86
-Held back by the exchange → $3,628.54
-Liquidation price after: → 169.98 | 167.43 | 167.15
-Minimum margin @ glass margin → $497.13
-Minimum margin @ phone margin → $497.13 | $16.59
+The ETH you own has no stop loss → $100.39
 The last ~, side by side → −2%
+The order: # → 1.2
 The price has to go → 6.9%
 The price since then → −$48.30 | +$263.50
 The smallest order here is # SOL, worth at least #. @ glass swap → 0.063 $10
+The smallest order here is # SOL, worth at least #. @ glass trade → 0.07 $10
 The smallest order here is # SOL, worth at least #. @ phone swap → 0.067 $10
-The smallest sale is # SOL now, about #. → 0.067 $10.13
-The stop would fire at once: the price is # now. → 151.3
+The stop loss would fire at once: the price is # now. → 151.3
 The week → 30
 The week from ~ was your worst week, # → −$2.29
 The whole trade @ glass activity → +$83.94 | −$66.22
@@ -3662,44 +3724,23 @@ The whole trade @ glass stories → +$83.94
 The whole trade at its stop losses → −$383.22
 Their stop loss, # → −3.2% | 3,025.0
 Their take profit, # → +9.4% | 3,420.0
-Shared entry → 3,126.5 | 0.0%
-Close PnL after fee @ glass activity → +$85.91 | −$63.93
-Close PnL after fee @ glass line → +$85.91 | −$63.93
-Close PnL after fee @ glass stories → +$85.91
-Close PnL after fee @ phone line → +$85.91 | −$63.93
 This closes your long → 50,250 | +2.53%
 Time @ desk book → 151.30 | 0.37 | 3,127.4 | 0.3700
 Time @ desk whole → 50,250 | 0.37000
+To → +3.0%
 To liquidation from there → 62.8% | 4.9% | 29.1%
+To, a price: # → 3221.2
 Today @ glass activity → −$2.90
 Today @ glass home → −$2.90
 Today @ phone activity → −$2.90 | −$0.36
-Today @ phone home → −$2.90
 Today, #, no closed trades → −$2.90
 Together → −$253.49 | −$372.51
 Total @ desk book → 151.31 | 30.00 | 151.32 | 60.00 | 90.00 | 151.33 | 180.00 | 151.34 | 120.00 | 300.00 | 151.30 | 3,127.5 | 30.0000 | 30.000 | 3,127.6 | 60.0000 | 90.000 | 3,127.7 | 90.0000 | 180.000 | 3,127.8 | 120.0000 | 300.000 | 3,127.4
 Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 | 50,253 | 90.00000 | 180.000 | 50,254 | 120.00000 | 300.000 | 50,250
-#h volume @ phone coin → $87.4M | $455M | $913M
-#h volume @ phone home → $913M | $87.4M | $455M
-#h volume @ glass alert → $913M
-#h volume @ glass coin → $87M | $455M | $913M
-#h volume @ glass done → $913M | $87M | $455M
-#h volume @ glass exit → $87M | $913M
-#h volume @ glass home → $913M | $455M | $190K | $270K | $87M
-#h volume @ glass margin → $87M
-#h volume @ glass markets → $87M
-#h volume @ glass order → $455M
-#h volume @ glass share → $913M
-#h volume @ glass sure → $913M | $87M | $455M
-#h volume @ glass swap → $87M | $455M
-#h volume @ glass taken → $455M
-#h volume @ glass trade → $455M | $913M | $87M
 Traded in ~ → $48,000.00
 Trades @ glass home → $2,173.92 | 15.3%
 Trades @ glass money → $2,173.92 | 15.3%
 Trades and fees, ~ to today → +$10.33
-Trades closed @ glass activity → +$26.32
-Trades closed @ glass home → +$26.32
 Trades in steps of # BTC. Size rounds down. → 0.00001
 Trades in steps of # ETH. Size rounds down. → 0.0001
 Trades in steps of # SOL. Size rounds down. → 0.01
@@ -3715,13 +3756,13 @@ Trading @ glass people → $13,290.67
 Trading @ glass read → −$12.18
 Trading @ glass send → $13,290.67
 Trading @ glass shift → $13,290.67
-Trading account @ desk whole → $13,290.67
-Equity @ phone sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
+Trading account → $13,290.67
+Trading to somebody → $1.00
+Trading to your wallet → $1.00
 Trading to your wallet costs # and takes ~ → $1.00
-Trading, can leave now → $6,543.21
 Trading: # → $13,290.67
-Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9 | 3189.9 | 3190.1 | 3002.3
-Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33 | 148.27 | 154.34 | 47232.73 | 145.25 | 279.91 | 1.2
+Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3
+Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 47232.73 | 279.91 | 1.2
 Try #k, # or =#/# · Drag to adjust @ desk whole → 2 0.5% 1000 3
 Try BTC long at # → 1×
 Try ETH long at # → 1×
@@ -3730,49 +3771,50 @@ Try exit · net → +5% | 3,283.8 | +$23.75 | +2.5% | 3,205.6 | +$11.60
 Tue # → +$80.05
 Tuesday ~ @ asked what → −$3.89
 Tuesday ~ was your best day, # → +$80.05
-Turn SOL around → $6,960.26
 Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06 7×
 UNI @ glass home → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
 UNI @ glass markets → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
-UNI, # a usual day → 1.0× | 6.125 | +3.80%
 UNI, # traded @ phone home → $120K | 6.125 | −2.93%
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93% | +6.34% | +3.80%
-USDC @ desk a → 10% | 25% | 50%
-USDC @ desk holding → $2 | $10 | $50 | 25%
-USDC @ desk ticket → 10% | 25% | 50%
-USDC @ desk whole → 10% | 25% | 50%
-USDC deposited @ column room → +$2,814.40
-USDC deposited @ column wide → +$2,814.40
-USDC deposited @ glass activity → +$2,814.40
-USDC deposited @ glass home → +$2,814.40
-USDC deposited @ glass lines → +$2,814.40
-USDC deposited @ phone activity → +$2,814.40
-USDC deposited @ phone home → +$2,814.40 | $14,169 | +0.52%
+UNI, # usual today → 1.0× | 6.125 | +3.80%
+USDC → $2 | $10 | $50 | 25%
+USDC deposited → +$2,814.40
 USDC withdrawn @ column room → $60.50
 USDC withdrawn @ column wide → $60.50
 USDC withdrawn @ glass away → −$61.50
 USDC withdrawn @ glass lines → +$60.50
 USDC · Amount → −$61.50 | +$2,814.40
 Under its highest price → −29%
-Uniswap # → −2.93%
+Uniswap # in ~ → −2.93%
 Uniswap @ glass home → −2.93% | 1.0× | −2.9%
 Uniswap @ glass if → −2.93% | 1.0×
 Uniswap @ glass markets → −2.9% | −2.93%
 Uniswap @ glass own → −2.93% | 1.0×
+Unrealized PnL @ desk market → −$184.30
+Unrealized PnL @ desk ticket → −$48.30
+Unrealized PnL @ desk whole → +$215.20
+Unrealized PnL @ phone coin → −$48.30 | −9.9% | +$263.50 | +15.9%
+Unrealized PnL @ phone home → +$263.50 | +15.9% | −$48.30 | −9.9%
+Unrealized PnL before fees → +$215.20
 Until now # → 55,500 | 5% | 10% | 15% | 25% | 50% | 47,100 | 1% | 2% | 3% | 8% | 133.70 | 12%
-Until now #, # away. → 167.86 10.9%
-Median daily move → 2.8%
-Valid for → 25 | 18 | 20 | 19
+Up to # → 25× | 3,127.4 | +2.00%
+Valid for → 25 | 20 | 19 | 18
+Value @ glass activity → $4,466.70 | $5,171.10
+Value @ glass done → $4,271.25
+Value @ glass line → $4,466.70 | $875.00 | $5,171.10
+Value @ glass stories → $4,466.70
+Value @ phone line → $4,466.70 | $5,171.10
 Vol → 12.00
-Loading chart → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000
 Waits for its price → 3,127.4 | +2.00%
+Waits until BTC closes the hour below # then asks you. → 46,500,
 Wed # → −$2.90
 Wednesday ~ @ asked what → −$0.29
 Week → +6.4%
 What # could do @ glass exit → $3,480 | $8,543 | $945
+What # could do @ glass home → $945
 What # could do @ glass swap → $100
-What # could do @ glass trade → $500 | $100 | $1.20 | $60
+What # could do @ glass trade → $500 | $60 | $1.20
 What a long of # pays, or gets, for one day → $1,000
 What came out @ glass deal → +$83.94 | −$66.22
 What fits · → $7,011.11 | $500.00 | 1
@@ -3780,37 +3822,32 @@ What happened, newest first @ column room → +$10.33 | +$11.85 | −$1.00 | −
 What happened, newest first @ column wide → +$11.85 | −$1.00 | −$0.52
 What is left, at its stop # from now → 47,100, | −$269.96 | −$404.93
 What it changed in all you have → −$1.00 | +$2,814.40
-Your balance at the first hour of December is unknown, so it begins w → 1.2
 When BTC closes the hour below # close half of BTC → 46,500,
-When Bitcoin reaches → −10% | −5% | −2% | +2% | +5% | +10%
 When it reaches → −10% | −5% | −2% | +2% | +5% | +10%
 Whole position → −$383.22
 Whole trade, stopped → −$383.22
 Win rate → 50.0% | 1
 Win rate, # of # @ phone activity → 50.0%
 Win rate, # of # @ phone home → 50.0%
-With this order @ desk a → −5% | +$24.44 | +$24.62 | −$10.27
+With this order @ desk a → −$10.27 | −5% | +$24.44 | +$24.62
 With this order @ desk whole → −$308.49 | −5%
 With this trade: BTC # lower: → 6.3% | −$571.35
 Withdrawable → $6,543.21
 Withdrawals → −$1.00
 Withdrawing to your wallet → $1.00
-Without a stop loss you can lose about # if it rises #. An auto-clos → $465.42 10.9%
+Without a stop loss you can lose about # if it rises #. A stop loss st → $465.42 10.9%
 Worst → −$66.22
 Worst day, to its low → −3.7%
-Worst price @ desk a → 3,143.1 | 3,111.7 | 0.5% | 3,143.1 0.5% | 3,111.7 0.5%
-Worst price @ desk ticket → 150.54 | 152.06 | 0.5%
-Worst price @ desk whole → 50,502 | 0.5% | 50,502 0.5%
-Worst price · Est. fee → 49,747 | $2.35 | 152.82 | $3.84 | 3,143.1 | $0.39 | 50,502 | $0.83 | 3,143.1 0.5% | 50,502 0.5% | 49,747 1% | 152.82 1%
-Worth @ glass activity → $4,466.70 | $5,171.10
-Worth @ glass done → $4,271.25
+Worst price @ desk a → 3,143.1 | 0.5% | 3,111.7
+Worst price @ desk ticket → 150.54 | 0.5% | 152.06
+Worst price @ desk whole → 50,502 | 0.5%
+Worst price @ glass sure → 49,747 1% | 152.82 1% | 3,143.1 0.5% | 50,502 0.5%
+Worst price @ phone pro → 49,998 0.5% | 50,502 0.5% | 3,111.7 0.5%
+Worst price @ phone sure → 49,747 1% | 152.82 1% | 3,143.1 0.5% | 50,502 0.5%
+Worst price · Est. fee → 49,747 1% | $2.35 | 152.82 1% | $3.84 | 3,143.1 0.5% | $0.39 | 50,502 0.5% | $0.83
 Worth @ glass if → $4,271.17 | $870.03 | $8,670.00 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
-Worth @ glass line → $4,466.70 | $875.00 | $5,171.10
-Worth @ glass stories → $4,466.70
 Worth @ glass sure → $4,271.17 | $12,022.46
-Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $181.57 | $8,713.35 | $3,410.21 | $8,628.01 | $3,445.17 | $179.75
-Worth @ phone line → $4,466.70 | $5,171.10
-Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
+Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $8,713.35 | $3,410.21 | $8,628.01 | $3,445.17 | $179.75
 Worth: # → 1.2
 XRP @ glass home → +2.67% | 2.115
 XRP @ glass if → +2.67%
@@ -3833,6 +3870,7 @@ You can spend → $717.17
 You can spend # → $717.17
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
 You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
+You can use # @ phone pro → $4,896.56 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
 You can use # @ phone trade → $4,896.56 | $7,011.11
 You can use # in trading → $7,011.11
@@ -3840,17 +3878,17 @@ You earn when it rises → 3,127.4 | +2.00%
 You get @ glass swap → $479.88 | $249.85
 You get @ phone swap → $479.88 | $249.86 | $999.75 | $963.63 | $954.20 | $9,160.31 | $183.21
 You get about @ glass exit → $874.52 | $1,062.23 | $835.17 | $925.62
+You get about @ glass home → $835.17
 You get about @ glass swap → $302.21 | $236.02
 You get about @ phone swap → $302.21 | $236.03 | $944.42
 You get about, after fees → $874.52 | $1,062.23 | $925.62 | $992.00
-Minimum received → $300.71 | $479.88 | $234.85 | $249.85 | $939.73 | $999.75 | $963.63 | $954.19 | $9,160.30 | $183.20
+You get at least → $300.71 | $479.88 | $234.85 | $249.85 | $939.73 | $999.75 | $963.63 | $954.19 | $9,160.30 | $183.20
 You get dollars in trading → 151.20 | −2.95%
 You got → $62.51
-Your entry → 48,700
 You have # → $14,168.73
 You have # ETH → 0
 You have # SOL → 6.25
-Available to sell: # SOL. → 6.25
+You have # SOL free to sell. → 6.25
 You have # in dollars → $13,123.34
 You have now → $14,168.73
 You made # since ~ → $608.70
@@ -3874,7 +3912,7 @@ Your # ETH, in ~ → 0.0321 | +$1.97
 Your # SOL → 6.25 | +$189.00
 Your # SOL, from now → 6.25 | +$55.00 | −$109.38
 Your # SOL, since ~ → 6.25 | +$69.40
-Your # SOL, sold at your stop at # → 6.25 133.70 | −$109.38
+Your # SOL, sold at your stop loss at # → 6.25 133.70 | −$109.38
 Your BTC limit filled at # → 48,700
 Your BTC long has cost you # so far → $4.18
 Your BTC trades lost # this month, costs inside → $70.40
@@ -3883,8 +3921,7 @@ Your ETH trades made # in all → $83.94
 Your ETH trades made # this week, costs inside → $83.94
 Your SOL short has no stop loss. A # rise costs about #. → 5% $174
 Your SOL trades lost # in all → $49.91
-Your stop loss until now @ phone exit → 47,100 | 133.70
-Your stop loss until now @ phone home → 47,100
+Your balance at the first hour of December is unknown, so it begins wi → 1.2
 Your best trade this month: ETH long, # → +$83.94
 Your best trade: ETH long, # → +$83.94
 Your coins @ asked what → +$78.03 | −$104.54 | −$209.76 | −$134.47
@@ -3895,26 +3932,35 @@ Your coins @ glass if → −$105 | +$125
 Your coins @ glass money → +$76.02
 Your coins @ glass read → −$104.54
 Your coins @ glass worth → +$69.10 | −$26.78 | +$74.95 | +$78.03
+Your coins @ phone home → +$76.02
+Your coins @ phone money → +$76.02
 Your coins @ phone worth → +$74.95
+Your entry → 48,700
 Your last trade: ETH long, # → +$83.94
 Your long # → 5× | +$427.13
-Your long #, ends at its stop → 5× | −$535.50
+Your long #, hits its stop loss → 5× | −$535.50
 Your long #, worth # → 5× $8,543 | +$263.50
 Your long gets smaller → 50,250 | +2.53%
 Your long, still open → +$263.50
+Your loss at the stop loss, fees included. You can use #. → $4,896.56 | $7,011.11
 Your open trades → +$520.34
 Your order filled → $469.13
 Your other coins have no stop loss, worth → $100.39
+Your own words: # → 1.2
+Your position is only # BTC → 0.17
+Your position is only # SOL → 23
 Your price → 51,000 | 3,200.0
 Your short # → 7× | +$489.90 | +$695.98
-Your short #, closed by force → 7× | −$380.88
 Your short #, worth # → 7× $3,480 | −$48.30
+Your short #, would be liquidated → 7× | −$380.88
 Your short #, ~ → 7×
 Your short, still open → −$48.30
+Your size # ETH, # → 1.0161 $3,177.85 | 0.5% | 1% | 2% | 3%
 Your stop at # comes first and closes it. → 47,100
-Your stop at # sells your SOL on the way. → 133.70
-Your stop closes it on the way, at #. → 47,100
-Take profit now → 55,500
+Your stop loss at # sells your SOL on the way. → 133.70
+Your stop loss closes it on the way, at #. → 47,100
+Your stop loss until now @ phone exit → 47,100 | 133.70
+Your stop loss until now @ phone home → 47,100
 Your trades @ asked what → −$267.97 | +$527.77 | −$135.35
 Your trades @ column wide → +$445.66 | +$546.66
 Your trades @ column worth → +$491.66 | +$445.66 | +$546.66
@@ -3923,6 +3969,8 @@ Your trades @ glass if → −$268 | +$512
 Your trades @ glass money → +$491.66
 Your trades @ glass read → −$267.97
 Your trades @ glass worth → +$445.66 | +$107.06 | +$491.66 | +$546.66
+Your trades @ phone home → +$491.66
+Your trades @ phone money → +$491.66
 Your trades @ phone worth → +$491.66
 Your trades and fees since ~ → +$10.33 | 1
 Your trades and other fees → +$100.27
@@ -3938,12 +3986,9 @@ Your trades made # yesterday, costs inside → $80.05
 Your trading account, in ~ → +$71.52
 Your wallet @ asked how → $817.56
 Your wallet @ asked my → $817.56
-Your wallet @ glass add → $817.56
 Your wallet @ glass home → $817.56 | 5.8%
 Your wallet @ glass money → $817.56 | 5.8%
-Your wallet @ glass people → $817.56
-Your wallet @ glass send → $817.56
-Your wallet @ glass shift → $817.56
+Your wallet on Base Sepolia is listed from ~ on. → $14,169 | +0.52%
 Your wallet, can leave now → $817.55
 Your wallet: # → $817.56
 Your worst trade: BTC short, # → −$66.22
@@ -3952,15 +3997,18 @@ a day @ glass home → −$0.41
 a day @ glass markets → +$0.50
 a day ago → +2%
 all # BTC → 0.17
+all # BTC, at # → 0.17 47,100
 all # SOL → 23
 all fees inside → +$80.05 | −$64.53
-all of it, at # → 47,100 | 55,500
+all of it, at # → 55,500
 all prices → +20%
 at # @ asked my → 140.00
 at # @ asked open → 2,911.6
 at # @ asked what → 45,225 | 181.56 | 47,000 | 6,254.8 | 52,763 | 130.00 | 2,900.0 | 121.04 | 20,100
-at # @ desk whole → 47,100 | 55,500 | 2,911.6
 at # @ glass sure → 3,400.0
+at # · o-lim → 2,911.6
+at # · o-stop → 47,100
+at # · o-target → 55,500
 at @ column room → 3,127.3
 at @ desk holding → 47,100 | 55,500 | 48,700 | 149.20
 at @ desk market → 47,900
@@ -3975,16 +4023,14 @@ at one stop loss, one stays open → +$887.31
 at the end → $14,168.73 | $10,802.64
 at worst, if it rises # @ glass done → 10.9% | $465.42
 at worst, if it rises # @ phone done → 10.9% | −$465.42
-long @ phone pro → 0.17
-stop loss @ phone coin → 61.5%
-stop loss @ phone home → 61.5%
-stop loss @ phone trade → 157.00 | 3,057.8 | 2,996.7
-behind your trades → $3,628.54
+before fees @ glass home → +$215.20
+before fees @ glass if → +$215.20
+before fees @ glass own → +$215.20
+before fees @ phone home → +$215.20
+before fees @ phone own → +$215.20
 bought at → 140.00 | +$69.40
 by its price, at worst → −$465.42
-can leave now → $6,543
 close it → $1,708.50 | $465.42
-coins in trading → $2,173.92
 cross @ desk holding → 5
 cross @ phone trade → 1× | 2× | 3× | 5× | 10× | 20×
 ending not known @ glass activity → +$83.94 | −$66.22
@@ -3997,7 +4043,7 @@ fell in ~. Median move @ glass markets → +1.8% | $1.46B | +2.0%
 for a loss of about → $39.56 | $61.72 | $61.01 | $60.93 | $59.23 | $59.32 | $1.18 | $1.16
 from now, at # @ glass sure → 47,100 | 55,500 | 158.00 | 140.00
 from now, at # @ glass trade → 47,100 | 55,500
-gained @ phone money → $17.72
+gained → $17.72
 held ~ → +$83.94 | −$66.22
 in #h @ glass coin → 6.25 | 0.0321
 in #h @ glass home → +$498.77 | +3.65% | 0.0321 | $60.00 | $13,290.67 | $1.20
@@ -4005,15 +4051,12 @@ in #h @ glass markets → 6.25
 in #h @ glass money → $250.00 | $13,290.67
 in #h @ glass own → +$550.62 | +4.04% | +$498.77 | +3.65% | +$608.70 | +4.49%
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2 | 48,620 | 50,990
-in #h @ phone home → +$499 | 48,620 | 50,990 | 149.90 | 158.40 | +$609 | 3,021.9 | 3,161.2
+in #h @ phone home → +$499 | +$609 | 48,620 | 50,990 | 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone own → +$551 | +$499 | +$609
 in at # @ asked my → 149.20
-in trading → $817.56
-in wallet → $945.00
 in your wallet → 0.02
 isolated @ desk holding → 7
 isolated @ phone trade → 1× | 2× | 3× | 5× | 7× | 10× | 20×
-less → $0.01
 long @ column wide → 5 | +$263.50 | +15.9% | 19,344 | 61.5% | 47,100 | −$539.91 | 6.3% | 55,500 | +$887.31 | 10.4% | +$83.94
 long @ desk market → 0.17 | 5 | +$263.50
 long @ desk whole → 0.17 | 5 | +$263.50
@@ -4027,12 +4070,14 @@ long @ glass trades → 5 | +$263.50 | +15.9% | 47,100 | −$539.91 | 6.3% | 55,
 long @ phone coin → 5
 long @ phone home → 5
 long @ phone place → +$83.94
+long @ phone pro → 0.17
 long btc # stop # target # → $500 1% 2%
 network fee → $1.00 | $60.50
 no closed trades @ glass activity → 14 | −$64.53
 no closed trades @ glass home → 14 | −$64.53 | 15 | +$80.05 | 16 | −$2.90
 now → $14,168.73
 of @ desk a → 89
+of @ desk history → 2
 of @ desk market → 89
 of @ desk sure → 0.1997
 of @ desk ticket → 26.3 | 89 | 335.19 | 302.91 | 210.32 | 26.74
@@ -4078,35 +4123,34 @@ short @ glass trades → 7 | −$48.30 | −9.9% | 167.86 | 10.9%
 short @ phone coin → 7
 short @ phone home → 7
 short @ phone place → −$66.22
-somebody → $1.00
+stop loss @ phone coin → 61.5%
+stop loss @ phone home → 61.5%
+stop loss @ phone trade → 157.00 | 3,057.8 | 2,996.7
 the coin itself → 2.115 | +2.67% | 6.125 | −2.93% | 81.40 | +1.62%
 times → −$0.36
 to → 157.00 | 3,057.8 | 2,996.7
 trades → +$215.20
+trades and fees @ glass activity → −$2.90 | −$2.29 | +$12.62
+trades and fees @ glass home → −$2.90
+trades and fees @ phone activity → −$2.90
+trades and fees @ phone home → −$2.90
 won → 1
 worth @ glass trade → $8,542.50 | $3,410.21
 worth @ phone trade → $8,542.50 | $8,713.35
 you can lose about # if it rises # → $465.42 10.9%
-your wallet → $1.00
 ~ was your best month, # → +$10.33
 ~, ~ UTC → $10,802.64
 ~, ~ to ~, held ~ → +$83.94
 ~, ~ to ~, ~, held ~ @ glass deal → −$66.22
 ~, ~ · Net PnL → +$83.94 | −$66.22
-· # stop → 2%
+· # stop example → 2%
 · #d @ desk funding → −$0.52
 · #d @ desk history → $15.47
+· Market closes → 1%
 ▲ Bids → 57%
-# at worst entry # @ desk a → −$12.70 3,143.1 | −$13.06 3,111.7
-. Loss at worst entry #: → 3,143.1 | −$30.40 | 50,502 | −$102.64
-Loss at worst entry # → 3,143.1 | −$30.40 | 50,502 | −$102.64
-Stop loss price: # @ glass trade → 3,221.2 | 158.96 | 155.84 | 3221.2 | 3,033.6 | 47,100 | 3,285.6 | 3285.6
-It is liquidated at @ glass trade → 46,078 | 218,539 | 167.93 | 167.84 | 167.88 | 46,992
-The smallest order here is # SOL, worth at least #. @ glass trade → 0.07 $10
 `;
 const TRUE_IF = `
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 154.33
- @ glass alert → 52,000
  @ glass exit → 56,000 | 49,500
  @ glass order → 2,911.6
  @ glass send → 0.01
@@ -4114,11 +4158,11 @@ const TRUE_IF = `
  @ phone coin → $151.30 | $3,127.4
 # BTC @ desk whole → 0.0099
 # BTC @ phone pro → 0.01791
+# BTC @ phone sure → 0.0297
 # ETH @ desk a → 0.1555
 # ETH @ glass trade → 0.159
 # ETH @ phone own → 0.0321 | 2,814.7 | $90.35 | −$10.04 | 3,565.2 | $114.44 | +$14.05
 # ETH @ phone pro → 0.1639
-# ETH @ phone send → 0.01 | 0.0321 | 0.0221
 # ETH @ phone sure → 0.2227 | 0.3026
 # ETH · # @ phone trade → 0.159 $497.27
 # SOL @ desk ticket → 3.3
@@ -4126,28 +4170,32 @@ const TRUE_IF = `
 # SOL @ phone home → 6.25 | $945.00 | −$28.75 | −2.95%
 # SOL @ phone own → 6.25 | 136.08 | $850.50 | −$94.50 | 172.37 | $1,077.30 | +$132.30
 # SOL @ phone swap → 0.6577039
-# SOL at # @ phone home → 23 149.2 | 6.25 140
 # SOL · # → 9.59 $1,467.27
 # at # @ glass activity → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
+# at entry # → −$10.59 151.29
+# at worst entry # @ desk a → −$12.70 3,143.1
 # away @ glass trade → 3.0% | −$15.47 | 2.6%
 # below now @ glass coin → 11.6%
 # below the mark price now → 1.5%
-# below the price now → 7.4%
+# below the price now @ glass exit → 7.4%
 # can go @ glass shift → $717.17
 # ended, # won @ phone coin → +$83.94
 # ended, ~ @ glass coin → +$83.94
 # ended, ~ @ glass home → −$66.22
 # free → $7,011.11
-# from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10%
 # if it only fills at # @ desk a → −$17.45 3,034.3
 # if it only fills at # @ desk ticket → −$18.15 155.87
 # of # BTC → 0.085 0.17
-# opened at # @ desk a → −$10.27 3,127.5
-# opened at # @ desk ticket → −$10.59 151.29
-# times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4
+# of available USDC as order value @ desk a → 10% | 25% | 50% | 3064.9
+# of available USDC as order value @ desk ticket → 10% | 25% | 50% | 154.33
+# times a usual day’s move @ glass exit → 1.6 | 4.0 | 2.6 | 4.4
 # usual @ phone coin → 1.1× | 0.7×
 #h high @ desk a → 3,161.2 | +1% | 3,158.7 | +$4.31
 #h low @ desk a → 3,021.9
+#h volume @ glass coin → $87M | $455M
+#h volume @ glass done → $913M
+#h volume @ glass home → $913M | $455M
+#h volume @ phone coin → $87.4M | $455M
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 25
 . From your entry: @ glass sure → −$140.30 | +$573.31 | −$206.01 | +$208.21
 A calm day: none of # moves twice as far as usual @ glass markets → 5
@@ -4156,49 +4204,34 @@ AVAX, # traded @ phone markets → $310K | 21.35 | +2.15%
 Aave @ glass home → +3.12% | 1.1×
 All it costs, fees included → $0.19 | $0.06 | $0.12
 Amount @ glass people → $20 | $50 | $100 | $200 | $500
-Arrives @ glass shift → $100.00
+Amount @ glass shift → $100 | $500 | $1,000 | $5,000
 Arrives @ phone shift → $100.00
-At a price → 3,127.4 | 50,250
+At stop loss @ desk a → −$10.27
 At stop loss @ desk ticket → −$13.07
-Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5%
-Limit price @ phone close → +5.8% | +1% | +2% | +3% | +5%
-Limit price @ phone trade → +1.1%
-At stop loss, after fees @ phone pro → −$11.87
-Available after @ phone pro → $6,830.60
-BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
-ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
-Est. fee @ phone pro → $0.50 | $0.13
-Est. fill @ phone pro → 50,249
-How much of the most you can use · # @ phone pro → 3% | 10%
-Limit @ phone pro → −2.5% | −0.5% | −1% | −2% | −5%
-Margin @ phone pro → $180.01 | $499.90
-Order value @ phone pro → $899.96 | $499.90
-Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
-Stop loss @ phone pro → +2.0% | −2.3%
-Stop loss covers → 3.3
-Stop loss @ glass coin → 133.70 | −$40.44
-Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
-Stop loss @ phone trade → +2.6% | −2.0%
-Stop loss hit → −$535.50
-Stop loss price: # → 3,033.6
-Stop loss price: # @ glass trade → 3,033.6
-Stop loss, a price: # → 3064.9
+At stop loss from now · est. after fees → −$71.65
+At stop loss, after fees → −$11.87
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
+Available after @ phone pro → $6,830.60
 Avalanche @ glass home → +2.15% | 0.8×
 BTC @ glass home → 0
+BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 BTC funding @ phone activity → −$0.16
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53%
+BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45
 Back to now → $13,796 | 22 | −$372.51 | $14,826 | 70 | +$657.97
 Best and worst @ phone coin → +$83.94
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$5.42
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
-PnL after fees and funding → +$83.94
 Chainlink @ glass home → −3.18% | 1.1×
 Change by trade → −$267.97 | +$511.62
 Change from now → −$535.50 | +$347.99 | +$892.50 | −$380.88
 Change stop at # → 157.00
+Close PnL after fee @ glass line → +$85.91
+Close PnL after fee @ phone line → +$85.91
+Closing fee @ glass line → $2.01
+Closing fee @ phone line → $2.01
 Coins @ glass if → −$104.54 | +$146.35
 Coins @ glass own → −$104.54 | +$146.35
 Coins @ phone own → −$104.54 | +$146.35
@@ -4210,13 +4243,21 @@ Dollars in trading @ phone own → $12,077.70 | $12,857.29
 Dollars in trading @ phone shift → $12,345.67 | $12,445.67
 Dollars in your wallet @ glass home → $717.17
 Dollars in your wallet @ glass money → $717.17
-Dollars in your wallet @ glass people → $717.17
-Dollars in your wallet @ glass shift → $717.17 | $617.17
 Dollars in your wallet @ phone shift → $717.17 | $617.17
 ETH @ glass home → 1
+ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
 Entry @ phone coin → 149.20 | 1.4%
+Entry price # @ glass coin → 149.20
+Entry price # @ phone coin → 149.20
+Entry price # @ phone home → 48,700 | 149.20
+Entry price @ glass coin → 149.20
+Entry price @ glass line → 3,127.7 | +2.0%
+Entry price @ phone line → 3,127.7
 Esc → −10% $13,796 | +14% $14,827
+Est. PnL at take profit → +$186.63
+Est. fee @ phone pro → $0.50 | $0.13
+Est. fill @ phone pro → 50,249
 Est. round trip @ desk a → $0.57
 Est. round trip @ desk ticket → $0.62
 Estimated gain from now, including the exit fee @ phone exit → +$972.26
@@ -4226,40 +4267,33 @@ Ethereum @ glass if → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,814.7 | −
 Ethereum @ glass own → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,814.7 | −$10.04 | $90.35 | 3,565.2 | +$14.05 | $114.44
 Ethereum @ phone markets → 3,127.4 | +2.00%
 Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
-Fee @ glass line → $2.01 | $1.54 | $0.60
+Exit price @ glass line → 3,190.5
+Exit price @ phone line → 3,190.5
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
-Fee @ phone line → $2.01
-Fee @ phone sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
+Fee @ phone sure → $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fees @ glass worth → −$15.47
 Fees · Funding @ phone coin → −$1.61
 Fills → −$80.46
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
-Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use after → $7,862.92
-From now: → −$70.00 | +$117.50
+From now: @ glass exit → −$70.00 | +$117.50
 From the mark price now @ phone exit → +4.4% | +11.4% | −1.5%
-From the price now @ phone alert → +3.5%
 From the price now @ phone exit → −7.4% | +12.4%
 From your entry @ glass exit → 149.20 | −$206.01 | 48,700 | +$1,231.58 | +$127.19
 From your entry @ phone exit → −$206.01 | +$1,231.58 | +$127.19
 From your entry @ phone sure → −$140.30 | +$573.31 | −$206.01 | +$208.21
 Highest ever @ glass coin → 211.82 | 4,378.4
 Highest ever @ glass home → 70,350
+How much of the most you can use · # → 3% | 10%
+How much of the trade · # → 50% | 100%
 If every price falls # → 10%
 If every price rises # → 14%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
-Est. PnL at take profit → +$186.63
-If the stop loss fires, # → +2.6% | −2.0% | −$10.50
+If the stop loss fires, # → −2.0% | −$10.50 | +2.6%
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
-Entry price # @ glass coin → 149.20
-Entry price # @ phone coin → 149.20
-Entry price # @ phone home → 48,700 | 149.20
-Entry price @ glass coin → 149.20
-Entry price @ glass line → 3,127.7 | +2.0%
-Entry price @ phone line → 3,127.7
 In this trade @ glass margin → $513.72 | $563.72 | $503.72
 In this trade @ phone margin → $513.72 | $563.72 | $503.72
 It brings, fees included @ phone close → +$129.31 | −$52.06
@@ -4267,12 +4301,17 @@ It cost so far @ glass coin → −$1.61
 It was @ column worth → $10,803.71
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62%
+Limit @ glass trade → 3,127.4 | 50,250
+Limit @ phone pro → −2.5% | −0.5% | −1% | −2% | −5%
+Limit price @ glass trade → $1235 | 10 | 20 | 7
+Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5%
+Limit price @ phone trade → +1.1%
 Liq. # @ desk ticket → 167.97
+Liq. price @ phone sure → 167.86 133.48 | 19,344 14,797
 Liquidated → −$380.88
 Liquidation @ desk holding → 167.86
 Liquidation @ glass coin → 167.86
 Liquidation @ glass sure → 167.86 133.48 | 19,344 14,797
-Liquidation @ phone sure → 167.86 133.48 | 19,344 14,797
 Liquidation of all of it → 168.76
 Liquidation then → 167.86 | 169.98 | 167.43
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7%
@@ -4283,12 +4322,14 @@ Long @ glass own → 5 | 47,100 | 55,500 | −$272.00 | +$1,156.00
 Long @ phone coin → 1.4 | +$83.94
 Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ phone own → 47,100 | 55,500 | −$272.00 | +$1,156.00
-Margin → $513.72
 Margin + fee @ desk a → $488.76 | $0.27
 Margin + fee @ desk ticket → $71.09 | $0.28
+Margin @ desk holding → $513.72
+Margin @ phone pro → $180.01 | $499.90
 Margin used @ desk whole → 18.0%
 Month @ phone home → 6
 Month @ phone markets → 6
+New liquidation price → 169.98 | 167.43
 No take profit @ glass if → +$299.69 | −$429.18
 No take profit @ glass own → +$299.69 | −$429.18
 No take profit @ phone own → +$299.69 | −$429.18
@@ -4297,15 +4338,12 @@ Open → +$347.99
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2
-Open positions @ glass if → +$27.69 | +$726.82
-Open positions @ glass own → +$27.69 | +$726.82
-Open positions @ phone own → +$27.69 | +$726.82
-Exit price @ glass line → 3,190.5
-Exit price @ phone line → 3,190.5
+Order value @ phone pro → $899.96 | $499.90
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+PnL after fees and funding → +$83.94
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$10.27
 Price of one → 160.00
 Projected account value → $13,796 | 22 | −$372.51 | $14,826 | 70 | +$657.97
-SOL @ phone home → 7
 SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89
 SOL · Price → 149.20 | 140.00
 SOL · Size @ desk history → 23 | 6.25
@@ -4319,46 +4357,46 @@ Short @ phone own → 136.17 | 167.86
 Size @ glass sure → 0.085 | 46 | 0.2227 | 0.0297 | 0.3026
 Size step @ desk a → $486.33
 Size step @ desk ticket → $499.26
-Unrealized PnL @ phone coin → −$48.30 | −9.9%
 Solana @ glass home → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95%
 Solana @ glass if → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 136.08 | −$94.50 | $850.50 | 172.37 | +$132.30 | $1,077.30
 Solana @ glass own → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 136.08 | −$94.50 | $850.50 | 172.37 | +$132.30 | $1,077.30
 Solana @ phone markets → 151.30 | −3.07%
+Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
+Stop loss @ desk a → 3,064.9 | −$10.27
+Stop loss @ glass coin → 133.70 | −$40.44
+Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
+Stop loss @ phone pro → +2.0% | −2.3%
+Stop loss @ phone trade → −2.0% | +2.6%
+Stop loss covers @ desk ticket → 3.3
+Stop loss hit → −$535.50
+Stop loss price: # → 3,033.6
+Stop loss, a price: # @ phone trade → 3064.9
 Take profit @ glass sure → +$443.65 | +$59.88
 Take profit @ phone trade → 3% | 5% | 8% | 12%
 Take profit at # estimated from now @ phone sure → 55,500, | +$443.65
 Take profit hit → +$892.50
-Liquidation price after: → 169.98 | 167.43
 The time, or a move of every price · If everything falls # → 10%
 The time, or a move of every price · If everything rises # → 14%
-Close PnL after fee @ glass line → +$85.91
-Close PnL after fee @ phone line → +$85.91
-Today @ phone activity → −$2.90
-#h volume @ phone coin → $87.4M | $455M
-#h volume @ glass coin → $87M | $455M
-#h volume @ glass done → $913M
-#h volume @ glass home → $913M | $455M
 Trades @ glass if → −$267.97 | +$511.62
 Trades @ glass own → −$267.97 | +$511.62
 Trades @ phone own → −$267.97 | +$511.62
-Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
-Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
+Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
+Unrealized PnL @ phone coin → −$48.30 | −9.9%
 Valid for → 24 | 23
+Value @ glass line → $4,466.70 | $875.00
+Value @ phone line → $4,466.70
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
-With this order @ desk a → −5% | −$10.27
-Worst price @ desk a → 3,143.1 | 0.5% | 3,143.1 0.5%
+With this order @ desk a → −$10.27 | −5%
+Worst price @ desk a → 3,143.1 | 0.5%
 Worst price @ desk ticket → 150.54 | 0.5%
-Worst price @ phone pro → 49,998 | 49,998 0.5%
-Worth @ glass line → $4,466.70 | $875.00
+Worst price @ phone pro → 49,998 0.5%
 Worth @ phone close → $4,271.17 | $3,480.13
-Worth @ phone line → $4,466.70
-Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -4370,13 +4408,16 @@ You get about @ glass exit → $874.52 | $1,062.23
 You get about @ glass swap → $302.21
 You get about @ phone swap → $302.21
 You get about, after fees → $874.52 | $1,062.23
-Minimum received → $300.71 | $479.88
+You get at least → $300.71 | $479.88
 You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
 Your coins @ glass worth → +$69.10
 Your trades @ column worth → +$491.66
 Your trades @ glass worth → +$445.66
+before fees @ glass if → +$27.69 | +$726.82
+before fees @ glass own → +$27.69 | +$726.82
+before fees @ phone own → +$27.69 | +$726.82
 buy at # → 2,911.6 | −$80.46
 fell in ~. Median move @ glass markets → +1.8% | $1.46B
 for a loss of about → $39.56
@@ -4388,21 +4429,20 @@ of @ desk ticket → 26.3 | 89
 of @ glass activity → 1 | +$83.94 | −$66.22
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass done → 50,250 | +2.53%
+perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00%
 perpetual @ phone coin → $151 | 30 | −3.07% | $3,127.4 | +2.00%
 rose @ phone markets → 3
 rose and @ glass markets → 3
+stop loss @ phone trade → 157.00
 to → 157.00
+trades and fees @ glass activity → −$2.90
 worth @ glass trade → $8,542.50
 worth @ phone trade → $8,542.50
 ~, ~ · Net PnL → +$83.94
 · Worst change # → +$561.46
-At stop loss @ desk a → −$10.27
-Stop loss @ desk a → 3,064.9 | −$10.27
-# at worst entry # @ desk a → −$12.70 3,143.1
 `;
 const TRUE_THEN = `
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 154.33
- @ glass alert → 52,000
  @ glass exit → 56,000 | 49,500
  @ glass order → 2,911.6
  @ glass send → 0.01
@@ -4410,11 +4450,11 @@ const TRUE_THEN = `
  @ phone coin → $151.30 | $3,127.4
 # BTC @ desk whole → 0.0099
 # BTC @ phone pro → 0.01791
+# BTC @ phone sure → 0.0297
 # ETH @ desk a → 0.1555
 # ETH @ glass trade → 0.159
 # ETH @ phone own → 0.0321 | $90 | +11.98%
 # ETH @ phone pro → 0.1639
-# ETH @ phone send → 0.01 | 0.0321 | 0.0221
 # ETH @ phone sure → 0.2227 | 0.3026
 # ETH · # @ phone trade → 0.159 $497.27
 # SOL @ desk ticket → 3.3
@@ -4422,28 +4462,32 @@ const TRUE_THEN = `
 # SOL @ phone home → 6.25 | $945.00 | −$28.75 | −2.95%
 # SOL @ phone own → 6.25 | $844 | +11.98%
 # SOL @ phone swap → 0.6577039
-# SOL at # @ phone home → 23 149.2 | 6.25 140
 # SOL · # → 9.59 $1,467.27
 # at # @ glass activity → 23 149.2 | 0.17 48,700 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 0.11 47,010 | −$66.22 | 0.11 46,450
+# at entry # → −$10.59 151.29
+# at worst entry # @ desk a → −$12.70 3,143.1
 # away @ glass trade → 3.0% | −$15.47 | 2.6%
 # below now @ glass coin → 11.6%
 # below the mark price now → 1.5%
-# below the price now → 7.4%
+# below the price now @ glass exit → 7.4%
 # can go @ glass shift → $717.17
 # ended, # won @ phone coin → +$83.94
 # ended, ~ @ glass coin → +$83.94
 # ended, ~ @ glass home → −$66.22
 # free → $7,011.11
-# from here → 3.5% | −10% | −5% | −2% | +2% | +5% | +10%
 # if it only fills at # @ desk a → −$17.45 3,034.3
 # if it only fills at # @ desk ticket → −$18.15 155.87
 # of # BTC → 0.085 0.17
-# opened at # @ desk a → −$10.27 3,127.5
-# opened at # @ desk ticket → −$10.59 151.29
-# times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4
+# of available USDC as order value @ desk a → 10% | 25% | 50% | 3064.9
+# of available USDC as order value @ desk ticket → 10% | 25% | 50% | 154.33
+# times a usual day’s move @ glass exit → 1.6 | 4.0 | 2.6 | 4.4
 # usual @ phone coin → 1.1× | 0.7×
 #h high @ desk a → 3,161.2 | +1% | 3,158.7 | +$4.31
 #h low @ desk a → 3,021.9
+#h volume @ glass coin → $87M | $455M
+#h volume @ glass done → $913M
+#h volume @ glass home → $913M | $455M
+#h volume @ phone coin → $87.4M | $455M
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 25
 . From your entry: @ glass sure → −$140.30 | +$573.31 | −$206.01 | +$208.21
 A calm day: none of # moves twice as far as usual @ glass markets → 5
@@ -4452,45 +4496,31 @@ AVAX, # traded @ phone markets → $310K | 21.35 | +2.15%
 Aave @ glass home → +3.12% | 1.1×
 All it costs, fees included → $0.19 | $0.06 | $0.12
 Amount @ glass people → $20 | $50 | $100 | $200 | $500
-Arrives @ glass shift → $100.00
+Amount @ glass shift → $100 | $500 | $1,000 | $5,000
 Arrives @ phone shift → $100.00
-At a price → 3,127.4 | 50,250
+At stop loss @ desk a → −$10.27
 At stop loss @ desk ticket → −$13.07
-Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5%
-Limit price @ phone close → +5.8% | +1% | +2% | +3% | +5%
-Limit price @ phone trade → +1.1%
-At stop loss, after fees @ phone pro → −$11.87
-Available after @ phone pro → $6,830.60
-BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
-ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
-Est. fee @ phone pro → $0.50 | $0.13
-Est. fill @ phone pro → 50,249
-How much of the most you can use · # @ phone pro → 3% | 10%
-Limit @ phone pro → −2.5% | −0.5% | −1% | −2% | −5%
-Margin @ phone pro → $180.01 | $499.90
-Order value @ phone pro → $899.96 | $499.90
-Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
-Stop loss @ phone pro → +2.0% | −2.3%
-Stop loss covers → 3.3
-Stop loss @ glass coin → 133.70 | −$40.44
-Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
-Stop loss @ phone trade → +2.6% | −2.0%
-Stop loss price: # → 3,033.6
-Stop loss price: # @ glass trade → 3,033.6
-Stop loss, a price: # → 3064.9
+At stop loss from now · est. after fees → −$71.65
+At stop loss, after fees → −$11.87
 Available @ desk holding → $7,011.11
 Available after @ desk ticket → $6,939.74
+Available after @ phone pro → $6,830.60
 Avalanche @ glass home → +2.15% | 0.8×
 BTC @ glass home → 0
+BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 BTC funding @ phone activity → −$0.16
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53%
+BTC, SOL: # so far. Show them · BTC, SOL: # so far. Show them → +$215.20 +$215.20 | 123.45
 Best and worst @ phone coin → +$83.94
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | −$5.42
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +2.53%
-PnL after fees and funding → +$83.94
 Chainlink @ glass home → −3.18% | 1.1×
 Change stop at # → 157.00
+Close PnL after fee @ glass line → +$85.91
+Close PnL after fee @ phone line → +$85.91
+Closing fee @ glass line → $2.01
+Closing fee @ phone line → $2.01
 Day @ glass coin → −3.1% | +2.0%
 Day @ glass home → +2.5%
 Dollars in trading @ phone shift → $12,345.67 | $12,445.67
@@ -4498,13 +4528,21 @@ Dollars in your wallet @ glass home → $717.17
 Dollars in your wallet @ glass if → $778
 Dollars in your wallet @ glass money → $717.17
 Dollars in your wallet @ glass own → $778
-Dollars in your wallet @ glass people → $717.17
-Dollars in your wallet @ glass shift → $717.17 | $617.17
 Dollars in your wallet @ phone own → $778
 Dollars in your wallet @ phone shift → $717.17 | $617.17
 ETH @ glass home → 1
+ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00%
 Entry @ phone coin → 149.20 | 1.4%
+Entry price # @ glass coin → 149.20
+Entry price # @ phone coin → 149.20
+Entry price # @ phone home → 48,700 | 149.20
+Entry price @ glass coin → 149.20
+Entry price @ glass line → 3,127.7 | +2.0%
+Entry price @ phone line → 3,127.7
+Est. PnL at take profit → +$186.63
+Est. fee @ phone pro → $0.50 | $0.13
+Est. fill @ phone pro → 50,249
 Est. round trip @ desk a → $0.57
 Est. round trip @ desk ticket → $0.62
 Estimated gain from now, including the exit fee @ phone exit → +$972.26
@@ -4514,37 +4552,30 @@ Ethereum @ glass if → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,792.8 | $90
 Ethereum @ glass own → +$1.97 | +2.0% | +2.00% | 0.7× | 0.0321 | 2,792.8 | $90 | +11.98%
 Ethereum @ phone markets → 3,127.4 | +2.00%
 Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
-Fee @ glass line → $2.01 | $1.54 | $0.60
+Exit price @ glass line → 3,190.5
+Exit price @ phone line → 3,190.5
 Fee @ glass sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
-Fee @ phone line → $2.01
-Fee @ phone sure → $2.35 | $6.62 | $3.84 | $0.39 | $0.83 | $0.23
+Fee @ phone sure → $6.62 | $3.84 | $0.39 | $0.83 | $0.23
 Fees @ glass worth → −$15.47
 Fees · Funding @ phone coin → −$1.61
 Free to use @ glass margin → $7,011.11 | $6,961.11 | $7,021.11
-Available @ glass sure → $7,011.11 | $7,862.92 | $6,977.02 | $6,711.77
 Free to use @ phone margin → $7,011.11 | $6,961.11 | $7,021.11
 Free to use after → $7,862.92
-From now: → −$70.00 | +$117.50
+From now: @ glass exit → −$70.00 | +$117.50
 From the mark price now @ phone exit → +4.4% | +11.4% | −1.5%
-From the price now @ phone alert → +3.5%
 From the price now @ phone exit → −7.4% | +12.4%
 From your entry @ glass exit → 149.20 | −$206.01 | 48,700 | +$1,231.58 | +$127.19
 From your entry @ phone exit → −$206.01 | +$1,231.58 | +$127.19
 From your entry @ phone sure → −$140.30 | +$573.31 | −$206.01 | +$208.21
 Highest ever @ glass coin → 211.82 | 4,378.4
 Highest ever @ glass home → 70,350
+How much of the most you can use · # → 3% | 10%
+How much of the trade · # → 50% | 100%
 If it fires, your SOL makes @ glass exit → −$1.09
 If it fires, your SOL makes @ phone exit → −$1.09
-Est. PnL at take profit → +$186.63
-If the stop loss fires, # → +2.6% | −2.0% | −$10.50
+If the stop loss fires, # → −2.0% | −$10.50 | +2.6%
 In a day @ glass trade → −$17.22 | +$14.11
 In a week @ glass trade → +$1.61 | +$32.60
-Entry price # @ glass coin → 149.20
-Entry price # @ phone coin → 149.20
-Entry price # @ phone home → 48,700 | 149.20
-Entry price @ glass coin → 149.20
-Entry price @ glass line → 3,127.7 | +2.0%
-Entry price @ phone line → 3,127.7
 In this trade @ glass margin → $513.72 | $563.72 | $503.72
 In this trade @ phone margin → $513.72 | $563.72 | $503.72
 In your wallet, coins and dollars @ column worth → $867
@@ -4554,11 +4585,16 @@ It was @ column worth → $10,803.71
 It was then → $14,168.73
 LINK, # traded @ phone markets → $270K | 14.62 | −3.18%
 LTC, # traded @ phone markets → $95.0K | 81.40 | +1.62%
+Limit @ glass trade → 3,127.4 | 50,250
+Limit @ phone pro → −2.5% | −0.5% | −1% | −2% | −5%
+Limit price @ glass trade → $1235 | 10 | 20 | 7
+Limit price @ phone swap → +5.8% | +1% | +2% | +3% | +5%
+Limit price @ phone trade → +1.1%
 Liq. # @ desk ticket → 167.97
+Liq. price @ phone sure → 167.86 133.48 | 19,344 14,797
 Liquidation @ desk holding → 167.86
 Liquidation @ glass coin → 167.86
 Liquidation @ glass sure → 167.86 133.48 | 19,344 14,797
-Liquidation @ phone sure → 167.86 133.48 | 19,344 14,797
 Liquidation of all of it → 168.76
 Liquidation then → 167.86 | 169.98 | 167.43
 Liquidation then # away → 12.3% | 15% | 20% | 30% | 50% | 10.7%
@@ -4568,21 +4604,23 @@ Long @ glass own → 5 | $8,543 | 47,100 | 55,500
 Long @ phone coin → 1.4 | +$83.94
 Long @ phone home → $8,543 | 47,100 | 55,500 | +$263.50 | +15.9%
 Long @ phone own → $8,543 | 47,100 | 55,500
-Margin → $513.72
 Margin + fee @ desk a → $488.76 | $0.27
 Margin + fee @ desk ticket → $71.09 | $0.28
+Margin @ desk holding → $513.72
+Margin @ phone pro → $180.01 | $499.90
 Margin used @ desk whole → 18.0%
 Month @ phone home → 6
 Month @ phone markets → 6
+New liquidation price → 169.98 | 167.43
 Only you have the key @ glass home → $817.56
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990 | 3,021.9 3,161.2
-Exit price @ glass line → 3,190.5
-Exit price @ phone line → 3,190.5
+Order value @ phone pro → $899.96 | $499.90
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+PnL after fees and funding → +$83.94
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$10.27
 Price of one → 160.00
-SOL @ phone home → 7
 SOL moved up at least # from the daily open on # of the last # complet → 2.01% 0 89 2.01% 0 89
 SOL · Price → 149.20 | 140.00
 SOL · Size @ desk history → 23 | 6.25
@@ -4593,40 +4631,39 @@ Short @ phone home → $3,480
 Size @ glass sure → 0.085 | 46 | 0.2227 | 0.0297 | 0.3026
 Size step @ desk a → $486.33
 Size step @ desk ticket → $499.26
-Unrealized PnL @ phone coin → −$48.30 | −9.9%
 Solana @ glass home → 6.7% | −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 151.20 | $945.00 | −2.95%
 Solana @ glass if → −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 135.02 | $844 | +11.98%
 Solana @ glass own → −$28.75 | −3.0% | −3.07% | 1.1× | 6.25 | 135.02 | $844 | +11.98%
 Solana @ phone markets → 151.30 | −3.07%
+Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
 Spread # · Slippage # · Both fees # @ desk a → $0.03 $0.00 $0.53
 Spread # · Slippage # · Both fees # @ desk ticket → $0.07 $0.00 $0.55
+Stop loss @ desk a → 3,064.9 | −$10.27
+Stop loss @ glass coin → 133.70 | −$40.44
+Stop loss @ phone coin → 133.70 | −$40.44 | 11.6%
+Stop loss @ phone pro → +2.0% | −2.3%
+Stop loss @ phone trade → −2.0% | +2.6%
+Stop loss covers @ desk ticket → 3.3
+Stop loss price: # → 3,033.6
+Stop loss, a price: # @ phone trade → 3064.9
 Take profit @ glass sure → +$443.65 | +$59.88
 Take profit @ phone trade → 3% | 5% | 8% | 12%
 Take profit at # estimated from now @ phone sure → 55,500, | +$443.65
-Liquidation price after: → 169.98 | 167.43
-Close PnL after fee @ glass line → +$85.91
-Close PnL after fee @ phone line → +$85.91
-Today @ phone activity → −$2.90
-#h volume @ phone coin → $87.4M | $455M
-#h volume @ glass coin → $87M | $455M
-#h volume @ glass done → $913M
-#h volume @ glass home → $913M | $455M
-Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3064.9
-Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 154.33
+Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3
 UNI, # traded @ phone markets → $120K | 6.125 | −2.93%
 Uniswap @ glass home → −2.93% | 1.0×
+Unrealized PnL @ phone coin → −$48.30 | −9.9%
 Valid for → 22
+Value @ glass line → $4,466.70 | $875.00
+Value @ phone line → $4,466.70
 What # could do @ glass trade → $500
 What happened, newest first @ column room → +$10.33
 What is left, at its stop # from now → 47,100, | −$269.96
-With this order @ desk a → −5% | −$10.27
-Worst price @ desk a → 3,143.1 | 0.5% | 3,143.1 0.5%
+With this order @ desk a → −$10.27 | −5%
+Worst price @ desk a → 3,143.1 | 0.5%
 Worst price @ desk ticket → 150.54 | 0.5%
-Worst price @ phone pro → 49,998 | 49,998 0.5%
-Worth @ glass line → $4,466.70 | $875.00
+Worst price @ phone pro → 49,998 0.5%
 Worth @ phone close → $4,271.17 | $3,480.13
-Worth @ phone line → $4,466.70
-Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -4638,7 +4675,7 @@ You get about @ glass exit → $874.52 | $1,062.23
 You get about @ glass swap → $302.21
 You get about @ phone swap → $302.21
 You get about, after fees → $874.52 | $1,062.23
-Minimum received → $300.71 | $479.88
+You get at least → $300.71 | $479.88
 You pay at most → $99.99
 You sell: # → 0.01
 Your coins @ column worth → +$74.95
@@ -4655,23 +4692,23 @@ of @ desk ticket → 26.3 | 89
 of @ glass activity → 1 | +$83.94 | −$66.22
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass done → 50,250 | +2.53%
+perpetual @ glass home → 50,250 | +2.53% | 3,127.4 | +2.00%
 perpetual @ phone coin → $151 | 30 | −3.07% | $3,127.4 | +2.00%
 rose @ phone markets → 3
 rose and @ glass markets → 3
+stop loss @ phone trade → 157.00
 to → 157.00
+trades and fees @ glass activity → −$2.90
 worth @ glass trade → $8,542.50
 worth @ phone trade → $8,542.50
 ~, ~ · Net PnL → +$83.94
-At stop loss @ desk a → −$10.27
-Stop loss @ desk a → 3,064.9 | −$10.27
-# at worst entry # @ desk a → −$12.70 3,143.1
 `;
 const TRUE_LATER = `
  @ desk holding → $2.00 | $10.00 | $50.00 | $1,752.77 | $7,011.11 | 144.2
- @ glass alert → 45,225 | 1.2
  @ glass exit → 152.06 | 148.18
- @ glass send → 6,543.21 | 1.2
+ @ glass send → 1.2
  @ glass swap → 1.5625
+ @ glass trade → 3189.9 | 154.33
  @ phone coin → $151.30 | $3,127.4
  @ phone home → $13,894.30
  @ phone own → $13,894.30
@@ -4683,9 +4720,9 @@ const TRUE_LATER = `
 # # won @ asked how → 1, 0 | 4, 1 | 26, 15
 # # won @ asked my → 26, 15 | 1, 1 | 4, 1 | 21, 14
 # # won @ asked what → 4, 1 | 1, 1 | 26, 15
+# # won @ desk answer → 26, 15
 # AAVE → 0.31 | $46.10 | +$1.39 | +3.12%
 # AVAX → 4.2 | $89.67 | +$1.89 | +2.15%
-# BTC at # @ phone activity → 0.17 47,100 | −$279.64 | 0.17 48,700 | 0.11 47,010 | −$66.22 | 0.11 46,450
 # BTC at # @ phone home → 0.17 47,100 | −$279.64 | 0.17 48,700
 # BTC at # · fee # @ glass deal → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60 | 0.11 46,450 $2.29 | 0.11 47,010 $2.33 | −$63.93
 # BTC at # · fee # @ phone deal → 0.17 48,700 $3.73 | 0.17 47,100 $3.60 | −$275.60
@@ -4696,9 +4733,7 @@ const TRUE_LATER = `
 # ETH @ glass coin → 0.95
 # ETH @ phone coin → 1.9 | $5,942.06 | 0.95
 # ETH @ phone home → 0.0321 | $100.39 | +$1.97 | +2.00% | 1.9 | $5,942.06 | 0.95
-# ETH @ phone send → 0.0321 | 0
 # ETH at # @ glass stories → 1.9 3,301.5
-# ETH at # @ phone activity → 1.9 3,301.5 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7 | 1.5 2,366 | −$53.20 | 1.5 2,400 | 3.5 2,439 | +$74.80 | 3.5 2,417 | 1.5 2,457 | +$32.30 | 1.5 2,434 | 1.5 2,411 | −$62.20 | 1.5 2,451 | 3.5 2,493 | +$85.30 | 3.5 2,468 | 1.5 2,511 | +$36.80 | 1.5 2,485 | 1.5 2,456 | −$71.20 | 1.5 2,502 | 3.5 2,547 | +$95.80 | 3.5 2,519 | 1.5 2,565 | +$41.30 | 1.5 2,536 | 1.5 2,501 | −$80.20 | 1.5 2,553 | 3.5 2,601 | +$106.30 | 3.5 2,570 | 1.5 2,619 | +$45.80 | 1.5 2,587 | 1.5 2,546 | −$89.20 | 1.5 2,604 | 3.5 2,655 | +$116.80 | 3.5 2,621 | 1.5 2,673 | +$50.30
 # ETH at # @ phone home → 1.9 3,301.5 | 1.4 3,190.5 | +$83.94 | 1.4 3,127.7
 # ETH · # @ phone trade → 0.159 $497.27
 # ETH, # → 1.9 $5,942 | −$330.79 | −42.2%
@@ -4712,7 +4747,6 @@ const TRUE_LATER = `
 # SOL @ phone deal → 30
 # SOL @ phone home → 6.25 | $945.00 | −$28.75 | −2.95%
 # SOL at # @ glass stories → 30 140.25 | 23 151.30
-# SOL at # @ phone activity → 30 140.25 | 23 151.3 | −$51.48 | 23 149.2 | 6.25 140
 # SOL at # @ phone home → 30 140.25 | 23 151.3 | −$51.48 | 23 149.2
 # SOL at # · fee # → 30 140.25 $1.89
 # SOL open, # → 30 5× | 151.30 | −3.07%
@@ -4746,12 +4780,12 @@ const TRUE_LATER = `
 # below now @ glass coin → 11.6% | 4.7%
 # below now @ glass home → 11.6% | 4.7%
 # below now @ glass markets → 11.6% | 4.7%
-# below the price now → 2.0%
+# below the price now @ glass exit → 2.0%
 # can go @ glass add → $7,000.55
 # can go @ glass people → $7,000.55
 # can go @ glass send → $7,000.55
 # can go @ glass shift → $7,000.55
-# can leave now → $7,818.10
+# can leave your trading account → $7,000.55
 # didn’t leave trading → $88.80
 # done → 0.4 | 3,310.0 | 5.8%
 # each @ phone activity → +$20.48 | −$172.93 | −$51.48 | +$83.94
@@ -4764,7 +4798,6 @@ const TRUE_LATER = `
 # ended, ~ @ glass home → −$51.48
 # ended, ~ @ glass markets → −$51.48
 # fee @ glass home → $1.89 | $2.82 | $1.54 | $3.73 | $1.97 | $2.29 | $1.10
-# fee @ phone activity → $1.89 | $2.82 | $1.54 | $3.73 | $1.97 | $2.29 | $1.10
 # fee @ phone home → $1.89 | $2.82 | $1.54 | $3.73 | $1.97
 # in fees in the last ~ → −$26.35
 # is on its way to somebody → $146.25 | 1.2
@@ -4778,14 +4811,16 @@ const TRUE_LATER = `
 # of # won @ glass activity → 15 | +$80.05 | 13 | +$137.80 | 14 | −$107.20 | +$54.80 | 16 | +$127.30 | 17 | −$98.20 | 18 | +$50.30 | +$224.10 | 19 | +$116.80 | 20 | −$88.10 | 21 | +$45.80 | 22 | +$106.30 | 23 | −$80.20 | 24 | +$41.30 | 25 | +$95.80 | +$237.70 | 26 | −$71.20 | 27 | +$36.80 | 28 | +$85.30 | 29 | −$62.20 | 30 | +$32.30 | 31 | +$74.80 | 1 | +$42.60 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | $0.00
 # of # won @ phone activity → +$471.04 | −$345.86 | −$51.48 | +$83.94
 # of # won @ phone home → −$345.86 | +$83.94 | −$51.48
+# of available USDC as order value @ desk a → 10% | 25% | 50% | 3189.9
+# of available USDC as order value @ desk ticket → 10% | 25% | 50% | 154.33
 # of everything you have @ glass coin → 6.8% | $945.00 | −$28.75 | −2.95% | 0.7% | $100.39 | +$1.97 | +2.00%
 # of everything you have @ glass home → 6.8% | $945.00 | −$28.75 | −2.95%
 # of everything you have @ glass markets → 6.8% | $945.00 | −$28.75 | −2.95%
-# of it can leave now → $7,818.10
 # open → +$0.71
 # open trades, # together → 2 +$0.71
-# short @ phone money → $800 | $1,516.70 | $2,303.23
+# short → $800 | $1,516.70 | $2,303.23
 # smaller size → $4,302,
+# so far → +$66.25
 # to trading → $73.40
 # to ~ → $146.25
 # usual @ phone coin → 1.1× | 0.7×
@@ -4799,6 +4834,11 @@ const TRUE_LATER = `
 #h low @ desk a → 3,021.9 | −$537.22
 #h low @ desk ticket → 149.90 | +$285.13
 #h low @ desk whole → 48,620
+#h volume @ glass coin → $87M | $455M
+#h volume @ glass done → $913M
+#h volume @ glass home → $87M
+#h volume @ phone coin → $87.4M | $455M
+#h volume @ phone home → $455M
 , # in fees @ glass home → $2.00 | $1.00
 , # in fees @ glass money → $2.00
 , # of equity, if that stop loss fills. → 7%
@@ -4807,10 +4847,10 @@ const TRUE_LATER = `
 , # went out → $146.25
 , for → 40%
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 20 | 40
-, paydays would have added @ phone money → $0
+, paydays would have added → $0
 , since you got in → +$592.50 | −$793.63 | −$137.10
-. Another @ phone money → $96.78
-. Only dollars can leave → $1,202.34
+. Another → $96.78
+. Only dollars can be withdrawn → $1,202.34
 A calm day: none of # moves twice as far as usual @ glass markets → 5
 AAVE @ glass place → $46.10
 AAVE @ phone place → $46.10
@@ -4829,56 +4869,25 @@ Aave @ phone home → 0.3% | 148.70 | +3.12%
 Aave @ phone money → 0.3%
 Aave @ phone place → 0.31 | $46.10 | +3.12%
 Aave @ phone worth → 0.3%
-Add # of margin to your SOL long. The exchange then closes it by force → $50 169.98 167.86
-Alert · SOL rose to # → 149.50
+Add # of margin to your SOL long. Liquidation price after: #, now #. → $50 169.98 167.86
+Alert · SOL rose to # · Sound starts after a click on this page → 149.50
 All it costs, fees included → $0.05
 All of it now → +$329.61
 All of them, fees inside @ phone activity → +$73.70 | −$313.40
 All of them, fees inside @ phone home → −$313.40
 All your places together → $13,894.30
-Amount @ glass people → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
+Amount @ glass add → $20 | $50 | $100 | $200 | $500
+Amount @ glass people → $20 | $50 | $100 | $200 | $500
+Amount @ glass send → $20 | $50 | $100 | $200 | $500
+Amount @ glass shift → $20 | $50 | $100 | $200 | $500
 Amount @ glass stories → $73.40 | −$147.25
-Arrives @ glass add → $6,542.21
 Arrives @ glass money → $1.20
-Arrives @ glass people → $6,542.21
-Arrives @ glass send → $6,542.21
-Arrives @ glass shift → $6,542.21
 Arrives @ phone shift → $1.20
 Ask @ desk whole → 50,251
 At market, at least # → 49,998
-Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
-Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
-Limit price @ phone trade → +1.1%
-Limit price, a price: # → 152.71
-Limit price, a price: # @ phone close → 149.79 | 152.71
-Limit price, a price: # @ phone swap → 149.69 | 152.71
 At take profit, # → −4.5% | +$39.31
 At worst @ asked what → −$1,375.79 | −$4,666.80 | −$846.41 | −$2,247.64
 At worst @ glass if → −$1,376
-BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
-Bitcoin never rose # or more from the daily open in the last ~. @ phone there → 3.5%
-Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%
-ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
-Est. fill @ phone pro → 50,249 | 3,127.3
-How much of the most you can use · # @ phone pro → 0%
-Leverage @ phone pro → 1× | 8
-Liquidation @ phone trade → 459,447
-Long # open @ phone pro → 1.9 | 3,127.4 | +2.00%
-Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
-Stop loss @ desk a → +1% | +2% | +3% | +5%
-Stop loss @ phone pro → +2.0%
-Stop loss @ phone trade → −2.0% | +1.9%
-Stop loss price: # → 51,758
-Stop loss price: # @ glass trade → 51,758
-Stop loss # · from now → 150.00 | −$31.11
-Stop loss @ glass coin → 133.70 | −$40.44 | 144.20
-Stop loss @ glass home → 133.70 | −$40.44 | 144.20
-Stop loss @ glass markets → 133.70 | −$40.44 | 144.20
-Stop loss @ phone coin → 144.20 | 133.70 | −$40.44 | 11.6%
-Stop loss at #, estimated → 144.20 | 3,010.0 | 2,800.0 | −$53.28 | −$26.92
-Stop loss at #, estimated from now → 150.00 | −$31.11
-Stop loss for a part → 144.20 | 4.7%
-Stop loss, a price: # → 3064.9
 Available @ desk account → $7,432.10
 Available @ desk holding → $7,011.11
 Available @ desk market → $7,209.04
@@ -4910,6 +4919,7 @@ Average trade @ phone home → −$78.35
 Average win @ glass activity → +$83.94 | +$76.05
 Average win @ phone activity → +$76.58 | +$83.94
 BTC @ glass home → 0
+BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 BTC cost you most: # → −$346.00
 BTC long #, ending not known → −$279.64
 BTC long, ~ → −$279.64
@@ -4925,7 +4935,6 @@ BTC · Size @ desk last → 0.05
 BTC · Size @ desk orders → 0.05
 BTC · Size @ desk whole → 0.0099
 BTC · Value @ desk whole → $497.48
-Margin in use → $1,982.06
 Behind your open positions → $1,982.06
 Best and worst @ phone coin → −$51.48 | +$137.80 | −$116
 Best and worst @ phone home → +$137.80 | −$116
@@ -4934,9 +4943,10 @@ Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
 Bitcoin never fell # or more from the daily open in the last ~. → 6.7%
-Booked since ~ @ asked how → −$346.00 | −$53.37 | +$468.22
+Bitcoin never rose # or more from the daily open in the last ~. @ phone there → 3.5%
+Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%
+Booked since ~ @ asked how → −$346.00
 Booked since ~ @ asked what → −$53.37 | −$346.00 | +$468.22
-PnL after fees and funding → +$83.94
 Buy # @ glass coin → 2.35 | 141.70 | 6.3% | 0.6 | 2,951.3 | 5.6%
 Buy # @ glass home → 2.35 | 141.70 | 6.3%
 Buy # @ glass markets → 2.35 | 141.70 | 6.3%
@@ -4980,11 +4990,6 @@ Buy limit @ desk a → 2,951.3 | −$672.71
 Buy limit @ desk whole → 47,800
 By its price @ glass deal → −$272.00 | +$87.92 | −$61.60
 By its price @ phone deal → −$272.00
-Can leave now @ glass home → $7,000.55 | $13,003.34
-Can leave now @ glass place → $7,000 | $817
-Can leave now @ phone home → $7,818.10 | $7,000.55
-Can leave now @ phone money → $7,818.10 | $7,000.55
-Can leave now @ phone place → $7,000.55 | $817.55
 Chainlink @ asked how → $51.17
 Chainlink @ column room → 0.4%
 Chainlink @ column worth → 0.4%
@@ -4999,13 +5004,30 @@ Chainlink @ phone money → 0.4%
 Chainlink @ phone place → 3.5 | $51.17 | −3.18%
 Chainlink @ phone worth → 0.4%
 Changed what you have by → $0.00 | −$147.25
-Close # of ETH → 25% | −$83.57
-Close # of your # SOL long at market, at no less than #. At the price  → 7.5 30 149.78 $82.17 150, 144.2
+Checking… → $13,003.34
+Close # of ETH @ desk waits → 25% | −$83.57
+Close # of ETH @ glass coin → 25%
+Close # of ETH @ glass home → 25%
+Close # of ETH @ glass if → 25%
+Close # of ETH @ glass own → 25%
+Close # of ETH @ phone coin → 25%
+Close # of ETH @ phone home → 25%
+Close # of ETH @ phone own → 25%
+Close # of your # SOL long at market, at no less than #. At the curren → 7.5 30 149.78 $82.17 150, 144.2
 Close # positions at market: ETH long # and SOL long #. At the prices  → 2 1.9 30 $10.26 1 1.5 3,310 47,800
+Close PnL after fee @ glass line → +$85.91
+Close PnL after fee @ glass stories → −$49.87
+Close PnL after fee @ phone line → +$85.91
 Closed → −$51.48
+Closed before fees @ glass activity → −$293.98 | +$549.50
+Closed before fees @ glass home → −$293.98
 Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$141.52
 Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
 Closed, whole or in part @ asked what → −$293.98 | +$87.92 | +$141.52
+Closed, whole or in part @ desk answer → +$141.52
+Closing fee @ glass line → $2.01
+Closing fee @ glass stories → $1.57
+Closing fee @ phone line → $2.01
 Coins @ desk account → $1,202.34
 Coins @ desk whole → $1,202.34
 Coins @ glass home → $1,202.34 | 8.6%
@@ -5044,20 +5066,18 @@ Dollars in trading @ phone home → $11,801.00
 Dollars in trading @ phone own → $11,801.00
 Dollars in trading @ phone shift → $11,801.00 | $11,802.20
 Dollars in trading then → $11,551.00
-Dollars in your wallet @ glass add → $717.17 | $7,259.38
 Dollars in your wallet @ glass home → $717.17
 Dollars in your wallet @ glass money → $717.17 | $715.97
-Dollars in your wallet @ glass people → $717.17 | $7,259.38
-Dollars in your wallet @ glass send → $717.17 | $7,259.38
-Dollars in your wallet @ glass shift → $717.17 | $7,259.38
 Dollars in your wallet @ phone shift → $717.17 | $715.97
 E → −$330.79 | −$318.56
 ETH @ glass home → 1
 ETH @ phone home → 8
 ETH @ phone own → 8
+ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
 ETH buy at #, BTC buy at # SOL coin, buy at # → 2,951.3 47,800, 141.70
-ETH buy at #, BTC buy at # SOL coin, buy at #, SOL coin, stop at # → 2,951.3 47,800, 141.70 133.70
+ETH buy at #, BTC buy at # SOL coin, buy at #, SOL coin, stop loss at  → 2,951.3 47,800, 141.70 133.70
 ETH fell to # → 3,150
+ETH fell to # at ~. → 3,150
 ETH has no stop loss. # lower · Liquidation: → 10.8% | −$640.02
 ETH has no stop loss: # at worst, if it falls #. → $746.06 10.8%
 ETH has no stop loss: # at worst, if it falls #.,Everything # lower: a → $746.06 10.8% 20% $1,376, 12% 25% 18 30 $828.78 21.7%
@@ -5083,14 +5103,15 @@ ETH · Liquidation → 2,790.6 | 10.8%
 ETH · Margin @ desk a → $62.47
 ETH · Margin @ desk whole → $742.76
 ETH · Market → 8
-ETH · Unrealized PnL / ROE → −$330.79 | −42.2%
 ETH · Price @ desk last → 2,951.3 | 3,310.0
 ETH · Price @ desk orders → 2,951.3 | 3,310.0
 ETH · Size @ desk last → 1.9 | 0.6
 ETH · Size @ desk orders → 0.6 | 1.9
 ETH · Size @ desk whole → 1.9
+ETH · Unrealized PnL / ROE before fees → −$330.79 | −42.2%
 ETH · Value @ desk last → $5,942.06
 ETH · Value @ desk whole → $5,942.06
+ETH: your order is ready. Close # of ETH. → 25%
 ETHC · Price → 3,149.2
 ETHC · Side → 25% | −$83.57
 ETHC · Size → 0.475
@@ -5099,93 +5120,6 @@ Entry @ desk holding → 140.25 | 30
 Entry @ desk ticket → 140.25 | +$43.16
 Entry @ phone coin → 140.25 | 7.3% | 3,301.5 | 5.6%
 Entry @ phone home → 3,301.5 | 5.6%
-Equity # @ desk a → $11,766.22
-Equity # @ desk ticket → $11,800.70
-Equity @ desk market → $11,577.94
-Equity @ desk sure → $11,801.00 | $11,800.30 | $11,794.75
-Est. fee → $5.77
-Est. PnL → −$559.82
-Ethereum @ asked what → $100.39
-Ethereum @ glass home → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
-Ethereum @ glass if → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
-Ethereum @ glass own → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
-Ethereum @ phone home → 3,127.4 | +2.00% | 0.7%
-Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
-Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
-Everything # lower: at worst → 20% | −$1,376
-Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
-Everything you have @ glass home → $13,894.30
-Everything you have @ glass if → $13,894.30
-Everything you have @ glass money → $13,894.30
-Everything you have @ glass own → $13,894.30
-Everything you have @ phone home → $13,894 | 30
-Everything you have @ phone own → $13,894 | 30
-Everything you’d have → $13,849.30 | −$45.00 | $14,210.30 | +$316.00 | $13,424.16 | −$470.14 | $13,288.83 | −$605.47
-Everything, before fees → −$1,234 | +$1,125
-Fee @ glass if → $0.63 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
-Fee @ glass line → $2.01 | $1.54 | $0.60
-Fee @ glass stories → −$1.00 | $1.89 | $1.57 | $2.82
-Fee @ phone line → $2.01
-Fee inside it @ glass lines → $1.00
-Fees @ asked how → −$2.20 | −$24.06 | −$2.93 | −$74.75
-Fees @ asked my → −$74.75 | −$2.20 | −$24.06 | −$46.20
-Fees @ asked what → −$24.06 | −$26.35 | −$7.71 | $0.00 | −$74.75
-Fees @ glass activity → −$26.35 | −$45.10
-Fees @ glass deal → −$7.33 | −$3.98 | −$1.89 | −$4.62
-Fees @ glass home → −$26.35
-Fees @ phone deal → −$7.33 | −$1.89
-Fees · Funding @ phone coin → −$1.89 | −$2.82
-Fees · Funding @ phone home → −$2.82
-For futures → $11,801.00
-Free → $7,000.55 | 50.4%
-Free to use @ glass margin → $7,011.11 | $7,027.70
-Free to use @ phone margin → $7,011.11 | $7,012.31
-Friday ~ @ glass home → +$32.30
-Friday ~ @ phone activity → +$32.30 | −$80.20
-Friday ~, #, # of # won → +$127.30 1 1 | −$80.20 0 1 | +$32.30 1 1
-Friday ~, #, no closed trades → $0.00
-From entry → +$216.10
-From now: → −$18.88
-From the mark price now @ phone exit → +0.5%
-From the price now @ phone alert → −10.0%
-From the price now @ phone exit → −2.0% | +5.0%
-From trading → $60.50
-Funding @ asked my → −$0.52 | $0.00
-Funding @ asked what → −$0.52 | −$0.16 | $0.00
-Funding @ glass activity → −$0.52 | $0.00
-Funding @ glass deal → −$0.31 | $0.00
-Funding @ phone deal → −$0.31 | $0.00
-Funding, past ~ @ desk holding → −$0.07
-Funding, past ~ @ desk market → $0.00
-Furthest in ~ → $3,127.4
-Highest ever @ glass coin → 211.82 | 4,378.4
-Highest ever @ glass home → 211.82
-How much of the trade · # @ phone close → 4%
-Hyperliquid @ column worth → $13,003.34
-Hyperliquid @ glass worth → $13,003.34
-Hyperliquid @ phone home → $13,003.34
-Hyperliquid @ phone money → $13,003.34
-Hyperliquid @ phone worth → $13,003.34
-If Bitcoin falls #, nothing changes for you → 10% | 6.5% | 60%
-If Bitcoin rises #, nothing changes for you → 5.0%
-If ETH falls #, your ETH and your long cost about # together. → 10% $614
-If Ethereum falls #, you lose # → 7.3% $470.14
-If Ethereum goes to zero, you lose # → $704.23
-If Ethereum rises #, you make # → 100% $1,625.25
-If Solana falls #, you lose # → 14% $605.47 | 20% $787.99
-If Solana rises #, you make # → 20% $1,096.80
-If everything falls #, you lose # → 10% $1,233.61 | 25% $2,052.18
-If everything goes to zero, you lose # → $4,471.34
-If it fires, your SOL makes @ glass exit → +$50.01
-If it fires, your SOL makes @ phone exit → +$50.01
-Est. PnL at take profit → +$116.40
-If the stop loss fires, # → −2.0% | +1.9% | −$18.04
-If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
-If you get in at # → 3,127.5 | −$26.92
-If your buy of # SOL at # fills → 2.35 141.70 | −$27.50 | −$48.74
-If you’re wrong there, → 1%
-In a day @ glass exit → −$156.32 | +$128.05 | −$32.55 | +$26.66
-In a week @ glass exit → +$14.62 | +$295.94 | +$3.04 | +$61.61
 Entry price # @ glass coin → 140.25 | 3,301.5
 Entry price # @ glass home → 3,301.5 | 140.25
 Entry price # @ glass if → 3,301.5 | 140.25
@@ -5204,13 +5138,103 @@ Entry price @ glass markets → 140.25
 Entry price @ glass stories → 140.25 | 149.20 | 3,301.5
 Entry price @ glass trade → 3,301.5 | 140.25
 Entry price @ phone line → 3,127.7
+Equity # @ desk a → $11,766.22
+Equity # @ desk ticket → $11,800.70
+Equity @ desk market → $11,577.94
+Equity @ desk sure → $11,801.00 | $11,800.30 | $11,794.75
+Est. PnL → −$559.82
+Est. PnL at take profit → +$116.40
+Est. fee @ desk sure → $5.77
+Est. fill @ phone pro → 50,249 | 3,127.3
+Ethereum @ asked what → $100.39
+Ethereum @ glass home → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
+Ethereum @ glass if → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
+Ethereum @ glass own → +2.00% | 0.7× | 0.0321 | 3,127.4 | +$1.97 | $100.39
+Ethereum @ phone home → 3,127.4 | +2.00% | 0.7%
+Ethereum @ phone markets → 3,127.4 | +3.81% | +2.0%
+Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
+Everything # lower: at worst → 20% | −$1,376
+Everything # lower: at worst about −⁠# # of equity. That liquidates yo → 20% $1,376, 12%
+Everything you have @ glass home → $13,894.30
+Everything you have @ glass if → $13,894.30
+Everything you have @ glass money → $13,894.30
+Everything you have @ glass own → $13,894.30
+Everything you have @ phone home → $13,894 | 30
+Everything you have @ phone own → $13,894 | 30
+Everything you’d have → $13,849.30 | −$45.00 | $14,210.30 | +$316.00 | $13,424.16 | −$470.14 | $13,288.83 | −$605.47
+Everything, before fees → −$1,234 | +$1,125
+Exit price @ glass deal → 47,100 | 3,190.5 | 47,010
+Exit price @ glass line → 3,190.5 | 151.30
+Exit price @ glass stories → 151.30
+Exit price @ phone line → 3,190.5
+Fee @ glass if → $0.63 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
+Fee @ glass stories → −$1.00 | $1.89 | $2.82
+Fee inside it @ glass lines → $1.00
+Fees @ asked how → −$2.20 | −$24.06 | −$2.93 | −$74.75
+Fees @ asked my → −$74.75 | −$2.20 | −$24.06 | −$46.20
+Fees @ asked what → −$24.06 | −$26.35 | −$7.71 | $0.00 | −$74.75
+Fees @ desk answer → −$74.75
+Fees @ glass activity → −$26.35 | −$45.10
+Fees @ glass deal → −$7.33 | −$3.98 | −$1.89 | −$4.62
+Fees @ glass home → −$26.35
+Fees @ phone deal → −$7.33 | −$1.89
+Fees · Funding @ phone coin → −$1.89 | −$2.82
+Fees · Funding @ phone home → −$2.82
+For futures → $11,801.00
+Free → $7,000.55 | 50.4%
+Free to use @ glass margin → $7,011.11 | $7,027.70
+Free to use @ phone margin → $7,011.11 | $7,012.31
+Friday ~ → +$32.30
+Friday ~, #, # of # won → +$127.30 1 1 | −$80.20 0 1 | +$32.30 1 1
+Friday ~, #, no closed trades → $0.00
+From entry → +$216.10
+From now: @ glass exit → −$18.88
+From the mark price now @ phone exit → +0.5%
+From the price now @ phone exit → −2.0% | +5.0%
+From trading → $60.50
+Funding @ asked my → −$0.52 | $0.00
+Funding @ asked what → −$0.52 | −$0.16 | $0.00
+Funding @ glass activity → −$0.52 | $0.00
+Funding @ glass deal → −$0.31 | $0.00
+Funding @ glass stories → −$0.07
+Funding @ phone deal → −$0.31 | $0.00
+Funding, past ~ @ desk holding → −$0.07
+Funding, past ~ @ desk market → $0.00
+Furthest in ~ → $3,127.4
+Held back by the exchange → $2,818.39
+Highest ever @ glass coin → 211.82 | 4,378.4
+Highest ever @ glass home → 211.82
+How much of the most you can use · # → 0%
+How much of the trade · # → 4%
+Hyperliquid @ column worth → $13,003.34
+Hyperliquid @ glass worth → $13,003.34
+Hyperliquid @ phone home → $13,003.34
+Hyperliquid @ phone money → $13,003.34
+Hyperliquid @ phone worth → $13,003.34
+If Bitcoin falls #, nothing changes for you → 10% | 6.5% | 60%
+If Bitcoin rises #, nothing changes for you → 5.0%
+If ETH falls #, your ETH and your long cost about # together. → 10% $614
+If Ethereum falls #, you lose # → 7.3% $470.14
+If Ethereum goes to zero, you lose # → $704.23
+If Ethereum rises #, you make # → 100% $1,625.25
+If Solana falls #, you lose # → 14% $605.47 | 20% $787.99
+If Solana rises #, you make # → 20% $1,096.80
+If everything falls #, you lose # → 10% $1,233.61 | 25% $2,052.18
+If everything goes to zero, you lose # → $4,471.34
+If it fires, your SOL makes @ glass exit → +$50.01
+If it fires, your SOL makes @ phone exit → +$50.01
+If the stop loss fires, # → −2.0% | +1.9% | −$18.04
+If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
+If your buy of # SOL at # fills → 2.35 141.70 | −$27.50 | −$48.74
+If you’re wrong there, → 1%
+In a day @ glass exit → −$156.32 | +$128.05 | −$32.55 | +$26.66
+In a week @ glass exit → +$14.62 | +$295.94 | +$3.04 | +$61.61
 In coins. Only dollars can be withdrawn → $1,202.34
 In this trade @ glass margin → $513.72 | $497.13
 In this trade @ phone margin → $513.72 | $512.52
 In trading @ asked how → $11,801.00
 In your account at Hyperliquid. Only you can take it out @ glass money → $1.20 | $13,003.34 | $250.00
 In your account at Hyperliquid. Only you can take it out @ phone place → $13,003.34
-In your wallet @ phone home → 0.0321 | $100.39 | +2.00%
 Isolated · # → 5×
 It brings @ glass if → +$82.17
 It brings, fees included @ phone close → +$13.14
@@ -5236,7 +5260,14 @@ LTC @ glass worth → $21.98 | 0.2%
 LTC @ phone place → $21.98 | 0.27 | +1.62%
 LTC @ phone worth → 0.2%
 LTC, XRP → $34.88 | +$0.69
-Leverage → 4 | 8
+Leverage @ glass if → 4 | 8
+Leverage @ phone pro → 1× | 8
+Limit @ glass trade → 50,250
+Limit price @ phone close → −1.0% | +1% | +2% | +3% | +5%
+Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone trade → +1.1%
+Limit price, a price: # @ phone close → 149.79
+Limit price, a price: # @ phone swap → 152.71 | 149.69
 Liq. → 10.8%
 Liquidation @ desk a → 2,790.6 | −$941.81
 Liquidation @ desk holding → 167.86
@@ -5248,35 +5279,42 @@ Liquidation @ glass home → 118.40
 Liquidation @ glass margin → 118.40
 Liquidation @ glass markets → 118.40
 Liquidation @ glass trade → 2,790.6 | 118.40
+Liquidation @ phone trade → 459,447
 Liquidation then → 167.86 | 167.80
 Liquidation then # away → 10.5%
 Liquidation, from entry @ phone coin → 118.40 | −$349.92 | 21.7% | 2,790.6 | −$941.81 | 10.8%
 Liquidation, from entry @ phone home → 2,790.6 | −$941.81 | 10.8%
 Litecoin @ glass home → +1.62% | 0.6×
+Loading chart → 50,250
+Long # open → 1.9 | 3,127.4 | +2.00%
 Long #, ~: # → 1.5 −$116.20 | 1.5 +$59.30 | 3.5 +$137.80 | 1.5 −$107.20 | 1.5 +$54.80 | 3.5 +$127.30 | 1.5 −$98.20 | 1.5 +$50.30 | 3.5 +$116.80 | 1.5 −$89.20 | 1.5 +$45.80 | 3.5 +$106.30 | 1.5 −$80.20 | 1.5 +$41.30 | 3.5 +$95.80 | 1.5 −$71.20 | 1.5 +$36.80 | 3.5 +$85.30 | 1.5 −$62.20 | 1.5 +$32.30 | 3.5 +$74.80 | 1.5 −$53.20 | 1.4 +$83.94
 Long @ glass coin → 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20
 Long @ glass home → 8 | $5,942 | 5 | $4,539
 Long @ glass if → 8 | $5,942 | 5 | $4,539
 Long @ glass own → 8 | $5,942 | 5 | $4,539
+Long @ phone activity → −$279.64 | +$83.94 | −$53.20 | +$74.80 | +$32.30
 Long @ phone coin → 5 | +$331.50 | +39.4% | 8 | −$330.79 | −42.2% | 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80
 Long @ phone home → $5,942 | $4,539 | 8 | −$330.79 | −42.2% | 1.4 | +$83.94 | 1.5 | −$53.20 | 3.5 | +$74.80 | +$32.30 | −$62.20 | +$85.30 | +$36.80 | −$71.20 | +$95.80 | +$41.30 | −$80.20 | +$106.30 | +$45.80 | −$89.20 | +$116.80 | +$50.30 | −$98.20 | +$127.30 | +$54.80
 Long @ phone own → $5,942 | $4,539
+Loss → 25% | 50% | 75%
+Loss at worst entry # → 3,143.1 | −$30.40
 Lost # since ~, past the # limit you set. No new trades until midnight → $544.67 $500
-Margin → $513.72
 Margin + fee @ desk a → $6,693.08 | $32.71
 Margin + fee @ desk ticket → $96.90 | $0.27
+Margin @ desk holding → $513.72
+Margin in use → $1,982.06
 Margin used @ desk account → 14.0%
 Margin used @ desk whole → $1,650.56
 Mark @ desk a → +5% | 3,127.4 | −$336.88
 Mark @ desk ticket → +5% | 151.30 | +$327.11
 Mark @ desk whole → 50,250
 Median move → +3.8%
+Minimum margin @ phone margin → $497.13
 Monday ~ @ glass activity → −$64.53 | $0.00
-Monday ~ @ phone activity → −$64.53 | −$71.20 | +$116.80
 Monday ~, #, # of # won @ glass activity → −$64.53 0 1 | +$59.30 1 1 | +$116.80 1 1 | −$71.20 0 1
 Monday ~, #, no closed trades → $0.00
-Transfer arrives → +$73.40
 Month @ phone markets → 8
+New liquidation price → 167.15
 No take profit @ glass home → −$330.79 | −42.2% | +$331.50 | +39.4%
 No take profit @ glass if → −$330.79 | −42.2% | +$331.50 | +39.4%
 No take profit @ glass own → −$330.79 | −42.2% | +$331.50 | +39.4%
@@ -5294,49 +5332,35 @@ Now @ glass stories → 151.30 | 3,127.4
 Now it brings → −$83.57
 Oct → +$59.30
 October # was your best month, # → 2026 +$440.30
-Of everything you have → 6.8% | 0.7%
+Of everything you have → 6.8%
 On its way @ asked how → $73.40
 On its way @ glass home → $73.40 | 0.5% | +$73.40
 On its way @ glass money → $73.40 | 0.5%
 Only # of your # SOL long have a stop loss, at #. → 12 30 144.2
 Only you have the key @ glass home → $817.56
 Only you have the key @ glass money → $1.20 | $817.56 | $249.00
-Stop loss, a price: # @ phone pro → 3189.9
-Unrealized PnL @ desk account → +$0.71
-Unrealized PnL @ desk market → −$222.35
-Unrealized PnL @ desk whole → +$0.71
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
 Open orders → 6
 Open since ~, ~ → +$329.61
-Open positions @ glass home → +$0.71
-Open positions @ glass if → +$0.71
-Open positions @ glass own → +$0.71
-Open positions @ phone home → +$0.71
-Open positions @ phone own → +$0.71
 Order → 4.9%
-Exit price @ glass deal → 47,100 | 3,190.5 | 47,010
-Exit price @ glass line → 3,190.5 | 151.30
-Exit price @ glass stories → 151.30
-Exit price @ phone line → 3,190.5
+PnL after fees and funding → +$83.94
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 −$633.88
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$105.95
-Price now @ glass if → 151.29 | 3,127.5 | 50,251 | 151.21 | 2,973.8
+Price now @ glass if → 151.29 | 3,127.5 | 50,251 | 151.21
 Price of one → 152.71
-Est. fill @ phone close → 151.29
 Profit factor @ glass activity → 0.21 | 1.90
 Profit factor @ glass home → 0.21
 Profit factor @ phone activity → 1.07 | 0.21
 Profit factor @ phone home → 0.21
 Ready → 3,149.2 | 0.475
+Review again → $13,894
 S @ glass activity → +$331.50
 S @ glass alert → 149.50
 SOL @ glass home → 0
 SOL @ phone home → 5
 SOL @ phone own → 5
-SOL stop loss only covers #. Its worst day this year would cost you #  → 40% $102
-SOL stop loss, # of it → 40% | 144.20 | 4.7%
 SOL bought → −$49.87
 SOL bought # at #, ~ → 30 140.25
 SOL long → +$331.50 | $1,239.30
@@ -5351,6 +5375,8 @@ SOL long, # so far · SOL long, # so far → +$331.50 +$331.50
 SOL long, stop loss at # → $144.2
 SOL short #, ending not known → −$51.48
 SOL short, ~ → −$51.48
+SOL stop loss only covers #. Its worst day this year would cost you #  → 40% $102
+SOL stop loss, # of it → 40% | 144.20 | 4.7%
 SOL trades → −$53.37
 SOL · Amount → −$1.89 | −$49.87 | −$0.07 | −$1.54
 SOL · Distance → 24.2%
@@ -5361,17 +5387,17 @@ SOL · Liquidation @ desk whole → 118.40 | 21.7%
 SOL · Margin @ desk a → $99.75
 SOL · Margin @ desk whole → $907.80
 SOL · Market → 5
-SOL · Unrealized PnL / ROE → +$331.50 | +39.4%
 SOL · Price → 144.20 | 141.70
+SOL · SL / TP → 30
 SOL · Size @ desk last → 30 | 12 | 2.35
 SOL · Size @ desk orders → 12 | 2.35
 SOL · Size @ desk whole → 30
+SOL · Unrealized PnL / ROE before fees → +$331.50 | +39.4%
 SOL · Value @ desk last → $4,539.00
 SOL · Value @ desk whole → $4,539.00
 SOL, ETH: # so far. Show them · SOL, ETH: # so far. Show them → +$0.71 +$0.71
 SOL: # of # has no stop loss: # at worst, if it falls #. → 18 30 $828.78 21.7%
-Saturday ~ @ glass home → +$74.80
-Saturday ~ @ phone activity → +$74.80 | +$41.30
+Saturday ~ → +$74.80
 Saturday ~, #, # of # won → −$98.20 0 1 | +$41.30 1 1 | +$74.80 1 1
 Saturday ~, #, no closed trades → $0.00
 Sell # → 1.9
@@ -5393,11 +5419,8 @@ Short @ glass markets → 23
 Short @ phone coin → 23 | −$51.48
 Short @ phone there → 0.05733
 Show → 4
-Show older → $13,894
 Size @ desk holding → 30
 Size @ glass if → 7.5 | 0.2227 | 0.4 | 0.0297 | 1.974 | 0.3026
-Unrealized PnL @ phone coin → +$331.50 | +39.4% | −$330.79 | −42.2%
-Unrealized PnL @ phone home → −$330.79 | −42.2%
 Solana @ column room → 6.8%
 Solana @ column worth → 6.8%
 Solana @ glass home → 6.8% | 7 | −3.07% | 1.1× | 6.25 | 151.20 | −$28.75 | $945.00 | −2.95%
@@ -5409,73 +5432,70 @@ Solana @ phone markets → 151.30 | +3.80% | −3.1%
 Solana @ phone money → 6.8%
 Solana @ phone worth → 6.8%
 Solana long # → 5× | 151.30 | −3.07%
+Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
 Still open, at the price of now → +$331.50
 Still open, counts on the day it ends @ glass activity → +$0.71
 Still open, counts on the day it ends @ glass home → +$0.71 | 2 | −$318.56
 Stop → 144.20
 Stop here → −$768.71 | −$311.54
+Stop loss # · from now → 150.00 | −$31.11
+Stop loss @ desk a → +1% | +2% | +3% | +5%
+Stop loss @ glass coin → 133.70 | −$40.44 | 144.20
+Stop loss @ glass home → 133.70 | −$40.44 | 144.20
+Stop loss @ glass markets → 133.70 | −$40.44 | 144.20
+Stop loss @ phone coin → 144.20 | 133.70 | −$40.44 | 11.6%
+Stop loss @ phone pro → +2.0%
+Stop loss @ phone trade → −2.0% | +1.9%
+Stop loss at #, estimated → 144.20 | 3,010.0 | −$26.92 | 2,800.0 | −$53.28
+Stop loss at #, estimated from now → 150.00 | −$31.11
+Stop loss for a part → 144.20 | 4.7%
+Stop loss price: # → 51,758
+Stop loss, a price: # @ phone pro → 3189.9
+Stop loss, a price: # @ phone trade → 3064.9
 Stop · Active → 12
 Sunday @ glass activity → 16 | 12
 Sunday @ glass home → 16
 Sunday ~ @ glass home → −$2.29 | −$53.20
-Sunday ~ @ phone activity → −$2.29 | −$53.20 | +$95.80 | +$50.30
 Sunday ~, #, # of # won → +$50.30 1 1 | +$95.80 1 1 | −$53.20 0 1
 Sunday ~, #, no closed trades → $0.00 | −$2.29
 Take half → +$294.70
-Take profit → +$587.97
+Take out of this trade: # → 1.2
+Take profit @ phone there → +$587.97
 Take profit @ phone trade → 3% | 5% | 8% | 12% | −4.5%
-The stop loss on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
-The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
-Held back by the exchange → $2,818.39
-Liquidation price after: → 167.15
-Minimum margin @ phone margin → $497.13
-The exchange would then close this trade near #, before your stop at # @ glass margin → 167.15 144.2
-The exchange would then close this trade near #, before your stop at # @ phone margin → 167.8 144.2 | $16.59
 The new short can't be opened, so nothing would be closed either: You  → $544.67 $500
 The price since then → +$331.50 | −$330.79
+The stop loss on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | −$677.40
+The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
 The week from ~ was your worst week, # → −$318.56
 The whole trade @ glass stories → −$51.48
 This also closes your ETH long # now. → 1.9
-Close PnL after fee @ glass line → +$85.91
-Close PnL after fee @ glass stories → −$49.87
-Close PnL after fee @ phone line → +$85.91
-Thursday ~ @ glass home → −$62.20
-Thursday ~ @ phone activity → −$62.20 | +$106.30
+This trade would then be liquidated near #, before your stop loss at # @ glass margin → 167.15 144.2
+This trade would then be liquidated near #, before your stop loss at # @ phone margin → 167.8 144.2 | $16.59
+Thursday ~ → −$62.20
 Thursday ~, #, # of # won → +$54.80 1 1 | +$106.30 1 1 | −$62.20 0 1
 Thursday ~, #, no closed trades → $0.00
 To liquidation from there → 26.0% | 3.8% | 8.9%
 To trading → +$73.40
 To ~ → −$147.25
 Today @ glass activity → −$334.08
-Today @ glass home → −$334.08
-Today @ phone activity → −$0.36 | −$334.08
-Today @ phone home → −$334.08
+Today @ phone activity → −$0.36
 Today, #, # of # won → −$334.08 0 2
-#h volume @ phone coin → $87.4M | $455M
-#h volume @ phone home → $455M
-#h volume @ glass coin → $87M | $455M
-#h volume @ glass done → $913M
-#h volume @ glass home → $87M
 Trades @ glass home → $1,982.06 | 14.3%
 Trades @ glass money → $1,982.06 | 14.3%
 Trades and fees, ~ to today → −$320.85
 Trades and fees, ~ to ~ → +$504.40
-Trades closed @ glass activity → −$293.98 | +$549.50
-Trades closed @ glass home → −$293.98
 Trading @ asked how → $13,003.34
 Trading @ asked my → $13,003.34
 Trading @ desk account → $13,003.34
 Trading @ desk answer → −$24.35 | −$22.06
 Trading @ glass home → $13,003.34
 Trading @ glass money → $13,003.34
-Trading account @ desk whole → $13,003.34
-Trading, can leave now → $7,000.55
+Trading account → $13,003.34
 Trading: # → $13,003.34
-Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
-Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
+Transfer arrives → +$73.40
+Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2
 Tuesday ~ @ asked what → +$83.94 | −$3.89
 Tuesday ~ @ glass home → +$36.80
-Tuesday ~ @ phone activity → +$36.80 | −$88.10
 Tuesday ~ was your best day, # → +$137.80
 Tuesday ~, #, # of # won → +$137.80 1 1 | −$88.10 0 1 | +$36.80 1 1
 Tuesday ~, #, no closed trades → $0.00
@@ -5499,13 +5519,20 @@ USDC withdrawn @ glass away → −$147.25 | −$88.80 | −$61.50
 USDC withdrawn @ glass lines → −$147.25
 USDC · Amount → −$147.25 | −$88.80 | −$61.50 | +$2,814.40
 Uniswap @ glass home → −2.93% | 1.0×
+Unrealized PnL @ desk account → +$0.71
+Unrealized PnL @ desk market → −$222.35
+Unrealized PnL @ desk whole → +$0.71
+Unrealized PnL @ phone coin → +$331.50 | +39.4% | −$330.79 | −42.2%
+Unrealized PnL @ phone home → −$330.79 | −42.2%
+Unrealized PnL before fees → +$0.71
 Until now # → 144.20 | 1% | 2% | 3% | 5% | 8% | 133.70 | 12%
-Up to # @ phone pro → 40× | 50,250 | +2.53%
+Up to # → 40× | 50,250 | +2.53%
 Valid for → 24
-Loading chart → 50,250
+Value @ glass line → $4,466.70 | $875.00
+Value @ glass stories → $3,479.90
+Value @ phone line → $4,466.70
 Wednesday ~ @ asked what → −$2.82 | −$275.89
 Wednesday ~ @ glass home → +$85.30
-Wednesday ~ @ phone activity → +$85.30 | +$45.80
 Wednesday ~, #, # of # won → −$107.20 0 1 | +$45.80 1 1 | +$85.30 1 1
 Wednesday ~, #, no closed trades → $0.00
 What # could do @ glass exit → $4,539 | $945
@@ -5513,21 +5540,18 @@ What came out @ glass deal → −$279.64 | +$83.94 | −$66.22
 What came out @ phone deal → −$279.64
 What fits · → $7,432.10 | $500.00 | 1
 What happened, newest first @ column room → −$0.52 | +$66.25 | +$68.77 | −$2.00
-What is left, at its stop # → 144.20
 What it changed in all you have → −$147.25
 When ETH falls to # close # of ETH → 3,150, 25%
 Win rate, # of # @ phone activity → 57.7% | 25.0%
 Win rate, # of # @ phone home → 25.0%
+Withdrawable → $7,000.55
 Withdrawals → −$2.00
 Without a stop loss → 18
-Worst price @ desk a → 3,111.7 | 0.5% | 3,111.7 0.5%
+Worst price @ desk a → 3,111.7 | 0.5%
 Worst price @ desk ticket → 150.54 | 0.5%
-Worst price · Est. fee → 149.78 | $0.63 | 149.78 1%
+Worst price · Est. fee → 149.78 1% | $0.63
 Worth @ glass if → $1,134.68 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
-Worth @ glass line → $4,466.70 | $875.00
-Worth @ glass stories → $3,479.90
 Worth @ phone close → $181.55
-Worth @ phone line → $4,466.70
 XRP @ column room → 0.1%
 XRP @ column worth → 0.1%
 XRP @ glass home → +2.67% | 6.1 | 2.115 | +$0.34 | $12.90
@@ -5540,6 +5564,7 @@ XRP @ phone place → $12.90 | 6.1 | +2.67%
 XRP @ phone worth → 0.1%
 Year @ glass place → $13,003.34
 Year @ glass worth → $13,894.30
+Yesterday @ phone activity → −$0.16
 You add to your long → 3,127.4 | +2.00%
 You can use # @ glass trade → $7,653.44 | $7,910.10 | $100 | $500 | $1,000 | $5,000 | $7,432.10
 You can use # @ phone pro → $7,910.10 | $7,432.10
@@ -5552,13 +5577,13 @@ You get @ phone swap → $183.21
 You get about @ glass exit → $925.62
 You get about @ glass swap → $236.02
 You get about, after fees → $925.62 | $992.00
-Minimum received → $183.20
+You get at least → $183.20
 You have # → $13,894.30
 You have # in dollars → $12,591.57
 You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
 You sell: # → 1.2
 You took out #. → $208.75
-Your # SOL, after your stop at # sells # → 6.25 133.70 6.25 | −$109.38
+Your # SOL, after your stop loss at # sells # → 6.25 133.70 6.25 | −$109.38
 Your # SOL, from now → 6.25 | +$55.00 | −$136.87
 Your BTC trades lost # in all → $346.00
 Your BTC trades lost # this month, costs inside → $346.00
@@ -5566,7 +5591,6 @@ Your ETH long has no stop loss. A # fall costs about #. → 5% $297
 Your ETH trades made # in all → $137.43
 Your ETH trades made # this week, costs inside → $81.12
 Your SOL trades made # in all → $278.13
-Your stop loss until now @ phone exit → 144.20 | 133.70
 Your best trade: ETH long, # → +$137.80
 Your buy at # fills on the way. → 2,951.3
 Your buy of # SOL at # fills on the way. → 2.35 141.70
@@ -5585,7 +5609,8 @@ Your long gets smaller → 151.30 | −3.07%
 Your long, still open → −$330.79 | +$331.50
 Your other coins have no stop loss, worth → $357.73
 Your price → 3,200.0
-Your stop at # sells # SOL on the way. → 133.70 6.25
+Your stop loss at # sells # SOL on the way. → 133.70 6.25
+Your stop loss until now @ phone exit → 144.20 | 133.70
 Your trades @ asked what → −$1,090.13 | −$3,671.24 | −$1,786.87
 Your trades @ glass if → −$1,090 | +$969
 Your trades and fees since ~ → −$320.85 | 1
@@ -5598,6 +5623,7 @@ Your trades made # this year, costs inside → $66.25
 Your usual → $4,379
 Your wallet @ glass home → $817.56 | 5.9%
 Your wallet @ glass money → $817.56 | 5.9%
+Your wallet on Base Sepolia is listed from ~ on. → $13,894
 Your worst trade last month: ETH long, # → −$53.20
 Your worst trade: BTC long, # → −$279.64
 a day @ glass home → +$0.50
@@ -5608,24 +5634,26 @@ at @ desk holding → 144.20 | 140.25
 at @ desk market → 3,010.0
 at worst, if it falls # @ glass done → 21.7% | $828.78 | 10.8% | $746.06
 at worst, if it falls # @ phone done → 21.7% | −$828.78 | 10.8% | −$746.06
-behind your trades → $2,818.39
+before fees @ glass home → +$0.71
+before fees @ glass if → +$0.71
+before fees @ glass own → +$0.71
+before fees @ phone home → +$0.71
+before fees @ phone own → +$0.71
 best → +$138
 by its price, at worst → −$828.78 | −$746.06
 close # → 25%
 close it → $1,239.30 | $742.76
-coins in trading → $1,982.06
 cross @ phone trade → 1× | 2× | 3× | 5× | 8× | 10× | 20× | 40×
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
 fell in ~. Median move @ glass markets → +1.8% | $1.46B
-gained @ phone money → $404.82
+gained → $404.82
 held ~ → +$83.94 | −$51.48
 in #h @ glass home → 6.25
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
 in #h @ phone home → 3,021.9 | 3,161.2
 in at # @ asked how → 3,301.5
 in at # @ asked my → 140.25
-in wallet → $1,202.34
 is now → $4,302
 isolated @ desk holding → 5
 long @ desk market → 1.9 | 8 | −$330.79
@@ -5664,58 +5692,47 @@ rose and @ glass markets → 3
 short @ glass place → −$51.48 | −$66.22
 short @ phone place → −$51.48 | −$66.22
 trades → +$0.71
+trades and fees @ glass home → −$334.08
+trades and fees @ phone home → −$334.08
 up to # → $5,942.06
-what if everything falls # → 10%
 won → 3
 worst → −$116
-worth @ glass trade → $5,942.06 | $4,539.00 | $4,629.90 | $6,060.81
+worth @ glass trade → $6,060.81 | $4,629.90
 worth @ phone trade → $4,590.00
-would have been @ phone money → $800
+would have been → $800
 ~ should receive → $146.25
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
 ~, ~ · Net PnL → +$83.94
-Withdrawable @ desk whole → $7,000.55
-Loss at worst entry # → 3,143.1 | −$30.40
- @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
-Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass shift → 6,543.21 | 1.2
-Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass add → 6,543.21 | 1.2
-Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass people → 6,543.21 | 1.2
 `;
 // No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
 // to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
 const TRUE_CALM = `
- @ glass alert → 45,225 | 1.2
  @ glass exit → 49,748 | 148.18
  @ glass order → 49,050
- @ glass send → 6,543.21 | 1.2
  @ glass swap → 1.5625
+ @ glass trade → 3189.9 | 154.33
  @ phone coin → $151.30 | $3,127.4
  @ phone exit → 148.18 | 158.76
  @ phone home → $5,648.23
  @ phone own → $5,648.23
  @ phone pin → $5,648
  @ phone there → +$35.00 | $5,683.23 | −$110.00 | $5,538.23 | +$7.92 | $5,656.15 | −$19.08 | $5,629.15
-# BTC @ phone pro → 0.00845
-# BTC · # @ phone trade → 0.01791 $899.96
-# → # SOL → $71.60 0.5 | $139.40 1
 # # won @ asked how → 1, 1 | 2, 1
 # # won @ asked my → 2, 1 | 1, 1 | 1, 0
 # # won @ asked what → 1, 0 | 2, 1
 # BTC @ desk whole → 0.00841
 # BTC @ glass deal → 0.02
 # BTC @ phone deal → 0.02
+# BTC @ phone pro → 0.00845
 # BTC already waiting → 0.02 | 0.0697
 # BTC at # @ glass stories → 0.01 49,050 | 0.01 50,550
-# BTC at # @ phone activity → 0.01 49,050 | 0.01 50,550
 # BTC at # @ phone home → 0.01 49,050 | 0.01 50,550
 # BTC at # or better → 0.03 49,050
 # BTC at # · fee # @ glass deal → 0.01 50,550 $0.23 | 0.01 49,050 $0.22
 # BTC at # · fee # @ phone deal → 0.01 50,550 $0.23 | 0.01 49,050 $0.22
 # BTC open, # → 0.02 1× | 50,250 | +2.53%
+# BTC · # @ phone trade → 0.01791 $899.96
 # BTC, # @ glass deal → 0.02 $1,005.00
 # BTC, # @ glass exit → 0.02 $1,005 | +$9.00 | +0.9%
 # BTC, # @ glass trade → 0.02 $1,005 | +$9.00 | +0.9%
@@ -5723,25 +5740,24 @@ const TRUE_CALM = `
 # ETH @ desk shared → 0.428
 # ETH @ glass deal → 0.5
 # ETH @ phone pro → 0.1358
-# ETH at # @ phone activity → 0.5 3,088 | +$17.62 | 0.5 3,050
 # ETH at # @ phone home → 0.5 3,088 | +$17.62 | 0.5 3,050
 # ETH at # or better · nothing filled → 0.8 3,050.0
 # ETH at # · fee # → 0.5 3,050.0 $0.69 | 0.5 3,088.0 $0.69 | +$18.31
 # ETH · # @ phone there → 0.2134 $667.41
 # ETH · # @ phone trade → 0.159 $497.27
 # ETH, # → 0.2134 −$52.61
-# SOL → # → 0.6 $90.17
 # SOL @ asked how → 0.9
 # SOL @ desk ticket → 0.33 | $49.93
 # SOL @ glass deal → 12
 # SOL @ phone home → 0.9 | $136.08 | −$0.39 | −2.95%
 # SOL @ phone own → 0.9 | $136.08 | −$0.39 | −2.95%
 # SOL at # @ glass stories → 0.6 150.40
-# SOL at # @ phone activity → 0.6 150.4 | 0.5 143.2 | 1 139.4 | 12 152.4 | −$42.42 | 12 149
 # SOL at # @ phone home → 0.6 150.4 | 0.5 143.2 | 1 139.4 | 12 152.4 | −$42.42 | 12 149
 # SOL at # · fee # → 12 149.00 $0.80 | 12 152.40 $0.82 | −$41.62
 # SOL you own @ glass exit → 0.9
 # SOL you own @ phone exit → 0.9 | 151.20 | −2.95%
+# SOL · # → 9.59 $1,467.27
+# SOL → # → 0.6 $90.17
 # SOL, # @ phone there → 5.46 −$52.61 | 2.36 −$52.61
 # SOL, ~ → 0.9
 # USDC @ asked what → 41.5
@@ -5750,16 +5766,19 @@ const TRUE_CALM = `
 # USDC available in your wallet → $250.75
 # at # @ glass home → 0.01 49,050 | 0.01 50,550 | 12 152.4 | −$42.42 | 0.5 3,088 | +$17.62 | 0.5 3,050
 # at # @ glass stories → 0.01 50,550 | −$0.23 | 0.01 49,050 | −$0.22
-# away @ glass trade → 3.0% | 100.0% | 99.2%
+# at entry # → −$8.93 50,251
+# at worst entry # @ desk a → −$110.53 3,111.7
+# at worst entry # @ desk ticket → −$1.31 150.54
+# away @ glass trade → 3.0% | 100.0%
 # below the mark price now → 1.0% | 2% | 3% | 5% | 8% | 12%
-# below the price now → 2.0% | 2% | 3% | 5% | 8% | 12%
+# below the price now @ glass exit → 2.0% | 2% | 3% | 5% | 8% | 12%
 # can go @ glass add → $4,256.40
 # can go @ glass home → $250.75
 # can go @ glass money → $250.75
 # can go @ glass people → $4,256.40
 # can go @ glass send → $4,256.40
 # can go @ glass shift → $4,256.40
-# can leave now → $4,256.40
+# can leave your trading account → $4,256.40
 # each @ phone activity → −$42.42 | +$17.62
 # each @ phone home → −$42.42 | +$17.62
 # ended, # won @ phone coin → −$42.42 | +$17.62
@@ -5767,8 +5786,7 @@ const TRUE_CALM = `
 # ended, ~ @ glass home → +$5.71
 # ended, ~ @ glass markets → +$5.71
 # fee @ glass home → $0.22 | $0.23 | $0.80 | $0.69
-# fee @ phone activity → $0.22 | $0.23 | $0.80 | $0.69
-# fee @ phone home → $0.22 | $0.23 | $0.80 | $0.69 | $5,648
+# fee @ phone home → $0.22 | $0.23 | $0.80 | $0.69
 # if it falls # → $100.50 10%
 # if it only fills at # @ desk a → −$153.59 3,221.7
 # if it only fills at # @ desk ticket → −$1.82 155.87
@@ -5776,90 +5794,65 @@ const TRUE_CALM = `
 # in fees in the last ~ → −$3.29
 # in funding in the last ~ → $0.00
 # in funding this week → $0.00
+# in your wallet waits for the network’s fee → $250.75
 # of # filled @ desk orders → 0.01 0.03
 # of # filled @ glass order → 0.01 0.03 | −5% | −2% | −1% | +1% | +2% | +5%
 # of # won @ glass activity → 21 | 22 | +$17.62 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 11 | 12 | 13 | −$42.42 | 14 | −$1.10 | 15 | −$0.28
 # of # won @ glass home → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 14 | −$1.10 | 15 | −$0.28 | 16 | +$5.55
 # of # won @ phone activity → −$42.42 | +$17.62
 # of # won @ phone home → −$42.42 | +$17.62
+# of available USDC as order value @ desk a → 10% | 25% | 50% | 3189.9
+# of available USDC as order value @ desk ticket → 10% | 25% | 50% | 154.33
 # of everything you have @ glass coin → 2.4% | $136.08 | −$0.39 | −0.29%
 # of everything you have @ glass home → 2.4% | $136.08 | −$0.39 | −0.29%
 # of everything you have @ glass markets → 2.4% | $136.08 | −$0.39 | −0.29%
-# of it can leave now → $4,256.40
 # open → +$9.00
 # open trade, # together → 1 +$9.00
-# opened at # @ desk a → −$89.43 3,127.3
-# opened at # @ desk ticket → −$1.06 151.29
-# opened at # @ desk whole → −$8.93 50,251
-# short @ phone money → $800 | $1,600 | $2,395.60
+# short → $800 | $1,600 | $2,395.60
+# so far → −$20.63
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 # went out → $41.50
 # winning trade, # together → 1 +$9.00
-#.~ leave trading now. → $4,256
+# → # SOL → $71.60 0.5 | $139.40 1
+#, loss at the stop loss → 0.5% | 1% | 2% | 3%
 #h high @ desk a → 3,161.2 | +1% | 3,158.7 | −$47.18
 #h high @ desk ticket → 158.40
 #h high @ desk whole → 50,990 | +$22.78
 #h low @ desk a → 3,021.9 | −5% | 2,971.0 | +$206.99
 #h low @ desk ticket → 149.90 | −1% | 149.79 | +$0.44 | −2.5% | 147.52 | +$1.18 | −5% | 143.74 | +$2.43
 #h low @ desk whole → 48,620 | −$33.97
+#h volume @ glass coin → $87M | $455M
+#h volume @ glass done → $913M
+#h volume @ glass home → $87M
+#h volume @ glass order → $455M | $913M
+#h volume @ phone coin → $87.4M | $455M
 , # of equity. Its liquidation price isn’t known right now. → 1.9%
-, or press on the chart → 1 | 2 | 3 | 5 | 10 | 25 | 20
-, paydays would have added @ phone money → $0
+, paydays would have added → $0
 , since you got in → +$44.00 | −$101.00
-. Another @ phone money → $4.41
-. Only dollars can leave → $136.08
+. Another → $4.41
+. Only dollars can be withdrawn → $136.08
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 Aave @ glass home → +3.12% | 1.1×
 Aave @ glass markets → +3.12%
-Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
 All of it now → +$8.55
 All of them, fees inside @ phone activity → −$24.80
 All of them, fees inside @ phone home → −$24.80
 All your places together → $5,648.23
-Amount @ glass people → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
+Amount @ glass add → $20 | $50 | $100 | $200 | $500
+Amount @ glass people → $20 | $50 | $100 | $200 | $500
+Amount @ glass send → $20 | $50 | $100 | $200 | $500
+Amount @ glass shift → $20 | $50 | $100 | $200 | $500
 Amount @ glass stories → −$42.50
-Arrives @ glass add → $6,542.21
 Arrives @ glass if → $249.00
-Arrives @ glass people → $6,542.21
-Arrives @ glass send → $6,542.21
-Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
-Limit price @ phone trade → +1.1%
 At stop loss @ desk a → −$89.43
 At stop loss @ desk ticket → −$1.06
-At stop loss → −$11.04
+At stop loss @ desk whole → −$11.04
 At stop loss from now · est. after fees → −$20.65
 At stop loss · after fees → −$52.00
-Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
-Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
-Limit price, a price: # → 152.71
-Limit price @ glass order → 2.4%
-Limit price, a price: # @ phone swap → 149.69 | 152.71
-At stop loss, after fees @ phone pro → −$8.98
-Available after @ phone pro → $3,831.45
-BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
-ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
-Est. fee @ phone pro → $0.24
-Est. fill @ phone pro → 50,249 | 3,127.3
-How much of the most you can use · # @ phone pro → 0% | 10%
-It brings, fees included @ phone trade → +$7.54
-Leverage @ phone pro → 1 | 1×
-Liq. price @ phone pro → 33,793
-Liquidation @ phone trade → 302.18
-Long # open @ phone pro → 0.02 | 50,250 | +2.53%
-Margin @ phone pro → $0.00 | $424.71
-Order value @ phone pro → $424.60 | $424.69
-Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
-Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9 | −$89.43
-Stop loss @ desk ticket → 154.33 | −$1.06 | +1% | 152.81 | −$0.56
-Stop loss @ phone pro → +2.0%
-Stop loss price: # → 3,221.2 | 155.84
-Stop loss set at # → 152.20
-Stop loss @ phone trade → −2.0% | +2.6%
-Stop loss covers → 0.00841
-Stop loss, a price: # → 3064.9
+At stop loss, after fees → −$8.98
 Available @ desk account → $4,256.40
 Available @ desk market → $4,186.40
 Available @ desk sure → $4,256.40 | $4,758.61 | $4,081.87 | $4,096.40 | $2,763.12 | $4,031.43
@@ -5867,7 +5860,9 @@ Available @ desk whole → $4,256.40
 Available after @ desk a → $21.31
 Available after @ desk ticket → $4,206.46
 Available after @ desk whole → $3,833.55
+Available after @ phone pro → $3,831.45
 Available now # → $4,256.40
+Available to sell: # SOL. → 0.9
 Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
 Average loss @ glass activity → −$42.42
@@ -5887,6 +5882,7 @@ B @ glass home → +$9 | +$4.17
 BTC @ glass door → 50,250 | +2.53% | 1
 BTC @ phone home → 1
 BTC @ phone own → 1
+BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 BTC buy at # → 49,050
 BTC has no stop loss. # lower: → 10% | −$100.50
 BTC long → +$9.00 | $1,005.00
@@ -5907,16 +5903,15 @@ BTC · Interval → 1
 BTC · Margin @ desk a → $499.97
 BTC · Margin @ desk whole → $1,005.00
 BTC · Market → 1
-BTC · Unrealized PnL / ROE → +$9.00 | +0.9%
 BTC · Price @ desk last → 49,050
 BTC · Price @ desk orders → 49,050
 BTC · Rate → +0.0017%
 BTC · Size @ desk last → 0.02 | 0.03
 BTC · Size @ desk orders → 0.03
 BTC · Size @ desk whole → 0.02
+BTC · Unrealized PnL / ROE before fees → +$9.00 | +0.9%
 BTC · Value @ desk last → $1,005.00
 BTC · Value @ desk whole → $1,005.00
-Margin in use → $1,005.00
 Behind your open positions → $1,005.00
 Best and worst @ phone coin → −$42.42 | +$17.62
 Bid @ desk a → 3,127.3 | −1% | 3,096.1 | +$37.59 | −2.5% | 3,049.2 | +$101.10
@@ -5924,7 +5919,7 @@ Bid @ desk ticket → 151.29
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin long # → 1× | 50,250 | +2.53%
-Booked since ~ @ asked how → −$0.45 | −$36.71 | +$17.62
+Booked since ~ @ asked how → −$0.45
 Booked since ~ @ asked what → −$36.71 | +$17.62
 Bought → 0.5 | 1
 Bought at # → 140.67 | +$9.39
@@ -5940,28 +5935,27 @@ Buy # BTC @ phone home → 0.02 | 49,050 | 2.4%
 Buy # BTC @ phone next → 0.02 | 49,050 | 2.4%
 Buy # BTC @ phone own → 0.02 | 49,050 | 2.4%
 Buy # BTC @ phone told → 0.02 | 49,050 | 2.4%
-Buy # BTC at market, at no more than #. It has no stop loss. → 0.0297 50,502
+Buy # BTC at market, at no more than #. No stop loss. BTC leverage sta → 0.0297 50,502 1×
 Buy #. Arrows move it, Enter reviews. → 49,050
 Buy limit @ desk whole → 49,050 | −$16.78
 By its price @ glass deal → −$40.80 | +$19.00
 By its price @ phone deal → −$40.80
-Can leave now @ glass home → $4,256.40 | $5,397.48
-Can leave now @ glass money → $4,256.40 | $5,397.48
-Can leave now @ glass place → $4,256 | $0
-Can leave now @ phone home → $4,256.40
-Can leave now @ phone money → $4,256.40
-Can leave now @ phone place → $4,256.40 | $0.00
+Can leave now @ glass place → $0
+Can leave now @ phone place → $0.00
+Can lose → 25% | 50% | 75% | 0.5% | 1% | 2% | 3%
 Chainlink @ glass home → −3.18% | 1.1×
 Chainlink @ glass markets → −3.18%
 Changed what you have by → −$42.50
-Close # of your # BTC long at market, at no less than #. At the price  → 0.01 0.02 49,747 $4.21 1
+Checking… → $5,397.48
+Close # of your # BTC long at market, at no less than #. At the curren → 0.01 0.02 49,747 $4.21 1
 Close # position at market: BTC long #. At the prices now that makes a → 1 0.02 $7.97 1
 Close all of your BTC long, # BTC, at # or better. Nothing closes unti → 0.02 51,000 $23.29 1
 Closed → −$42.42
-Closed and sold → −$15.96
+Closed and sold before fees → −$15.96
 Closed, whole or in part @ asked how → +$19.00 | −$21.80
 Closed, whole or in part @ asked my → −$21.80 | +$19.00 | −$40.80
 Closed, whole or in part @ asked what → −$40.80 | −$21.80
+Closed, whole or in part @ desk answer → −$21.80
 Closes → 0.01
 Coins @ desk account → $136.08
 Coins @ desk whole → $136.08
@@ -5997,35 +5991,41 @@ Dollars in trading @ glass own → $5,261.40
 Dollars in trading @ phone home → $5,261.40
 Dollars in trading @ phone own → $5,261.40
 Dollars in trading then → $5,011.40
-Dollars in your wallet @ glass add → $250.75 | $6,792.96
 Dollars in your wallet @ glass home → $250.75
 Dollars in your wallet @ glass if → $250.75
 Dollars in your wallet @ glass money → $250.75
 Dollars in your wallet @ glass own → $250.75
-Dollars in your wallet @ glass people → $250.75 | $6,792.96
-Dollars in your wallet @ glass send → $250.75 | $6,792.96
-Dollars in your wallet @ glass shift → $250.75 | $6,792.96
 Dollars in your wallet @ phone home → $250.75
 Dollars in your wallet @ phone own → $250.75
 ETH @ glass home → 1
+ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
 ETH long #, ending not known @ glass activity → +$17.62
 ETH long #, ending not known @ glass home → +$17.62
 ETH long, ~ → +$17.62
 ETH · Amount → +$18.31 | −$0.69
-ETH · Distance → 67.3%
 ETH · Interval → 1
-ETH · Liquidation → 1,023.1
-ETH · Margin @ desk whole → $499.75
 ETH · Rate → +0.0017%
 Entry #. Arrows move it, Enter reviews. → 49,800
 Entry @ desk holding → 49,800 | 0.02
 Entry @ desk whole → 49,800 | −$1.00
+Entry price # @ glass home → 49,800
+Entry price # @ glass if → 49,800
+Entry price # @ glass own → 49,800
+Entry price # @ phone home → 49,800
+Entry price # @ phone own → 49,800
+Entry price @ glass deal → 49,800 | 149.00 | 3,050.0
+Entry price @ glass exit → 49,800
+Entry price @ glass stories → 49,800
+Entry price @ glass trade → 49,800
 Equity @ desk market → $5,191.40
 Equity @ desk sure → $5,261.40 | $5,261.11 | $5,260.83 | $5,260.99 | $5,260.55
-Est. fee → $0.26 | $0.56 | $0.32 | $0.23
+Est. PnL → −$62.75
+Est. PnL at take profit → +$16.15
+Est. fee @ desk sure → $0.26 | $0.56 | $0.32 | $0.23
+Est. fee @ phone pro → $0.24
+Est. fill @ phone pro → 50,249 | 3,127.3
 Est. round trip @ desk a → $4.93
 Est. round trip @ desk ticket → $0.06
-Est. PnL → −$62.75
 Estimated gain from now, including the exit fee @ phone exit → +$49.67
 Estimated loss from now, including the exit fee @ glass exit → −$10.59
 Estimated loss from now, including the exit fee @ phone exit → −$10.59
@@ -6041,9 +6041,11 @@ Everything you have @ glass home → $5,648.23
 Everything you have @ glass money → $5,648.23
 Everything you have @ glass own → $5,648.23
 Everything you have @ phone home → $5,648 | 23 | $5,648.23
+Everything you have @ phone money → $5,648.23
 Everything you have @ phone own → $5,648 | 23
 Everything you’d have → $5,683.23 | +$35.00 | $5,538.23 | −$110.00 | $5,656.15 | +$7.92 | $5,629.15 | −$19.08
 Everything, before fees → −$191 | +$137
+Exit price @ glass deal → 152.40 | 3,088.0
 Fee @ desk waits → $0.26
 Fee @ glass if → $0.28 | $0.26 | $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
 Fee @ glass stories → −$1.00 | $0.07 | $0.22 | $0.23
@@ -6051,21 +6053,19 @@ Fee inside it @ glass lines → $1.00
 Fees @ asked how → −$1.38 | −$1.67 | −$1.10 | −$4.67
 Fees @ asked my → −$4.67 | −$0.69 | −$1.62 | −$1.38
 Fees @ asked what → −$1.67 | −$3.29 | −$0.28 | −$0.45 | $0.00 | −$4.67
+Fees @ desk answer → −$4.67
 Fees @ glass activity → −$4.67
 Fees @ glass deal → −$0.45 | −$1.62 | −$1.38
 Fees @ glass home → −$4.67
 Fees @ phone deal → −$0.45 | −$1.62
 For futures → $5,261.40
 Free → $4,256.40 | 75.4%
-Free to use after → $5,260.82
-Friday ~ @ glass home → +$18.31
-Friday ~ @ phone home → +$18.31
+Friday ~ → +$18.31
 Friday ~ was your best day, # → +$18.31
 Friday ~, #, # of # won → +$18.31 1 1
 Friday ~, #, no closed trades → $0.00
-From now: → −$2.72
+From now: @ glass exit → −$2.72
 From the mark price now @ phone exit → +5.0% | −1.0%
-From the price now @ phone alert → −10.0%
 From the price now @ phone exit → −2.0% | +5.0%
 From your entry @ glass exit → 49,800 | −$2.04
 From your entry @ phone exit → +$58.22 | −$2.04
@@ -6083,6 +6083,8 @@ Funding, past ~ @ desk market → $0.00
 Funding, past ~ @ desk whole → $0.00
 Highest ever @ glass coin → 211.82 | 4,378.4
 Highest ever @ glass home → 211.82
+How much of the most you can use · # → 0% | 10%
+How much of the trade · # → 100%
 Hyperliquid @ column worth → $5,397.48
 Hyperliquid @ glass worth → $5,397.48 | 96%
 Hyperliquid @ phone home → $5,397.48 | 96%
@@ -6098,22 +6100,11 @@ If everything falls #, you lose # → 10% $190.61 | 25% $512.52
 If everything goes to zero, you lose # → $2,122.08
 If it fires, your SOL makes @ glass exit → +$6.59
 If it fires, your SOL makes @ phone exit → +$6.59
-Est. PnL at take profit → +$16.15
 If the stop loss fires, # → −2.0% | −$10.50 | +2.6% | −$39.56
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
-If you get in at # → 3,127.5 | −$26.92
 If you’re wrong there, → 1%
 In a day @ glass exit → −$34.61 | +$28.35 | −$4.69 | +$3.84
 In a week @ glass exit → +$3.24 | +$65.53 | +$0.44 | +$8.87
-Entry price # @ glass home → 49,800
-Entry price # @ glass if → 49,800
-Entry price # @ glass own → 49,800
-Entry price # @ phone home → 49,800
-Entry price # @ phone own → 49,800
-Entry price @ glass deal → 49,800 | 149.00 | 3,050.0
-Entry price @ glass exit → 49,800
-Entry price @ glass stories → 49,800
-Entry price @ glass trade → 49,800
 In coins. Only dollars can be withdrawn → $136.08
 In trading @ asked how → $5,261.40
 In trading @ phone coin → 0.9 | $136.08 | −2.95%
@@ -6124,43 +6115,57 @@ In your wallet, coins and dollars @ phone worth → $250.75
 In ~ @ asked how → −$0.39 | +2.53% | −3.07% | +2.00%
 Isolated · # → 1×
 It brings @ glass if → +$4.21 | +$23.29
-It brings, fees included @ phone close → +$7.97 | +$18.35
+It brings, fees included @ phone close → +$18.35
+It brings, fees included @ phone trade → +$7.54
 It cost so far @ glass exit → −$0.45
 It cost so far @ glass trade → −$0.45
 It cost you # each. → 140.77
 It made → −$42.42
 Kept by: Only you → $250.75
 Leaves → $250.00
-Leverage → 4 | 8 | 1
+Leverage @ glass if → 4 | 8 | 1
+Leverage @ phone pro → 1 | 1×
 Limit @ desk sure → 51,000 | 3,200.0 | 8×
+Limit @ glass trade → 50,250
+Limit price @ glass order → 2.4%
+Limit price @ glass trade → $1235 | 10 | 25 | 1 | 20
+Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5%
+Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone trade → +1.1%
+Limit price, a price: # @ phone swap → 152.71 | 149.69
 Liq. # @ desk a → 6,147.5
 Liq. # @ desk ticket → 298.80
+Liq. price @ phone pro → 33,793
 Liquidation @ desk sure → 13,569
+Liquidation @ phone trade → 302.18
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
+Loading chart → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Long # open → 0.02 | 50,250 | +2.53%
 Long @ glass coin → 0.5
 Long @ glass home → 1 | $1,005
 Long @ glass if → 1× | $1,005
 Long @ glass own → 1 | $1,005
+Long @ phone activity → +$17.62
 Long @ phone coin → 0.5 | +$17.62
 Long @ phone home → $1,005
 Long @ phone own → $1,005
 Long @ phone there → 0.2134
-Lost # since ~, past the # limit you set. Closing still works. → $31.45 $25
+Loss at worst entry # → 3,143.1 | −$30.40
 Margin + fee @ desk a → $4,232.76 | $2.33
 Margin + fee @ desk ticket → $49.91 | $0.03
 Margin + fee @ desk whole → $422.61 | $0.24
+Margin @ phone pro → $0.00 | $424.71
+Margin in use → $1,005.00
 Margin used @ desk account → 19.1%
 Margin used @ desk whole → $1,005.00
 Mark @ desk ticket → +5% | 151.30
 Mark @ desk whole → 50,250 | +5% | +$7.99
 Median move → +3.8%
-Monday ~ @ glass home → −$1.10
-Monday ~ @ phone activity → −$1.10
-Monday ~ @ phone home → −$1.10
 Monday ~, #, no closed trades → $0.00 | −$1.10
 Month @ phone home → 6
 Month @ phone markets → 8
+Needs ETH on Base Sepolia for the network fee → $250.75
 No take profit @ glass home → +$9.00 | +0.9%
 No take profit @ glass if → $503 | +$4.21
 No take profit @ glass own → +$9.00 | +0.9%
@@ -6177,34 +6182,25 @@ Only you → $250.75 | 4%
 Only you have the key @ glass home → $250.75
 Only you have the key @ glass money → $250.75
 Only you hold it → $250.75
-Stop loss, a price: # @ phone pro → 3189.9
-Unrealized PnL @ desk account → +$9.00
-Unrealized PnL @ desk market → −$61.00
-Unrealized PnL @ desk whole → +$9.00
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 149.90 158.40
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 1
 Open since ~, ~ → +$8.55
-Open positions @ glass home → +$9.00
-Open positions @ glass if → +$9.00
-Open positions @ glass own → +$9.00
-Open positions @ phone home → +$9.00
-Open positions @ phone own → +$9.00
-Exit price @ glass deal → 152.40 | 3,088.0
+Order value @ phone pro → $424.60 | $424.69
 Positions → 1
 Price change · # at # estimated # → −5% 47,738, −$69.23
 Price change · # at #, estimated # @ desk a → −5% 2,971.0 +$206.99
 Price change · # at #, estimated # @ desk ticket → −5% 143.74 +$2.43
-Price now @ glass if → 50,249 | 3,127.5 | 50,251 | 151.21 | 2,973.8
+Price now @ glass if → 50,249 | 3,127.5 | 50,251 | 151.21
 Price of one → 152.71
-Est. fill @ phone close → 50,249
 Profit factor @ glass activity → 0.42
 Profit factor @ glass home → 0.42
 Profit factor @ phone activity → 0.42
 Profit factor @ phone home → 0.42
-Result → −$28.26
+Result @ desk waits → −$28.26
+Review again → $5,648
 SOL @ glass home → 0
 SOL @ glass place → $136.08
 SOL @ phone place → $136.08
@@ -6228,7 +6224,7 @@ SOL · Value @ desk whole → $496.30
 Saturday ~, #, no closed trades → $0.00
 Sell if the mark price falls to → 2% | 3% | 5% | 8% | 12%
 Sending from trading costs # and takes ~ → $1.00 | 1.2
-Set your leverage in ETH to #, cross margin. Buy # ETH with # orders b → 4× 0.3026 3 2,900 3,050 2,800 | 1 | 3,050.0 | 0.0984
+Set ETH leverage to #, cross margin. Buy # ETH with # orders between # → 4× 0.3026 3 2,900 3,050 2,800 | 1 | 3,050.0 | 0.0984
 Short @ glass coin → 12
 Short @ glass home → 12
 Short @ glass markets → 12
@@ -6254,36 +6250,41 @@ Solana @ phone worth → 2.4%
 Solana never fell # or more from the daily open in the last ~. → 14.1%
 Solana never rose # or more from the daily open in the last ~. @ phone there → 5.8%
 Sold → 0.6
+Spot PnL after fees → +$5.71
+Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
 Spread # · Slippage # · Both fees # @ desk a → $0.27 $0.00 $4.66
 Spread # · Slippage # · Both fees # @ desk ticket → $0.01 $0.00 $0.05
 Still open, at the price of now → +$9.00
 Still open, counts on the day it ends @ glass activity → +$9.00
 Still open, counts on the day it ends @ glass home → +$9.00
 Stop here → −$58.97
+Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9 | −$89.43
+Stop loss @ desk ticket → 154.33 | −$1.06 | +1% | 152.81 | −$0.56
+Stop loss @ phone pro → +2.0%
+Stop loss @ phone trade → −2.0% | +2.6%
+Stop loss covers @ desk whole → 0.00841
+Stop loss price: # → 3,285.6 | 158.96
+Stop loss set at # → 152.20
+Stop loss, a price: # @ phone pro → 3189.9
+Stop loss, a price: # @ phone trade → 3064.9
 Sunday ~, #, no closed trades → $0.00
 Take half → +$21.64
-Take profit → +$42.97
+Take profit @ phone there → +$42.97
 Take profit @ phone trade → 3% | 5% | 8% | 12%
 Take profit price: # → 1.2
+The SOL you own has no stop loss → $136.08
 The price since then → +$9.00
 The week → 16
 The week from ~ was your worst week, # → −$42.42
 This also closes your BTC long # now. → 0.02
-Thursday ~ @ glass home → −$42.42 | −$0.69
-Thursday ~ @ phone home → −$42.42 | −$0.69
+Thursday ~ → −$42.42 | −$0.69
 Thursday ~, #, # of # won → −$42.42 0 1
 Thursday ~, #, no closed trades → −$0.69 | $0.00
 To ~ → −$42.50
 Today @ glass activity → +$5.55
 Today @ glass home → +$5.55
-Today @ phone activity → +$5.55
 Today @ phone home → +$5.55
 Today, #, no closed trades → +$5.55
-#h volume @ phone coin → $87.4M | $455M
-#h volume @ glass coin → $87M | $455M
-#h volume @ glass done → $913M
-#h volume @ glass home → $87M
-#h volume @ glass order → $455M | $913M
 Trades @ glass home → $1,005.00 | 17.8%
 Trades @ glass money → $1,005.00 | 17.8%
 Trades and fees, ~ to today → −$20.63
@@ -6293,17 +6294,19 @@ Trading @ desk account → $5,397.48
 Trading @ desk answer → −$2.29 | −$0.67
 Trading @ glass home → $5,397.48
 Trading @ glass money → $5,397.48
-Trading, can leave now → $4,256.40
+Trading account → $5,397.48
 Trading: # → $5,397.48
-Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
-Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
+Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2
 Tuesday ~ @ asked what → −$0.23
 Tuesday ~, #, no closed trades → $0.00
 USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
 Uniswap @ glass home → −2.93% | 1.0×
+Unrealized PnL @ desk account → +$9.00
+Unrealized PnL @ desk market → −$61.00
+Unrealized PnL @ desk whole → +$9.00
+Unrealized PnL before fees → +$9.00
 Valid for → 25
-Loading chart → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
 Wednesday ~, #, no closed trades → $0.00
@@ -6314,31 +6317,29 @@ What fits · → $4,256.40 | $500.00 | 1
 What happened, newest first @ column room → $0.00
 What it changed in all you have → −$42.50
 What its price made you, after this fee → +$5.77
-Spot PnL after fees → +$5.71
 With this order @ desk a → +$206.99 | −5%
 With this order @ desk ticket → +$2.43 | −5%
+Withdrawable → $4,256.40
 Withdrawn → −$42.50
-Without a stop loss you can lose about # if it falls #. A stop loss  → $100.50 10%
-Without a stop loss you can lose all of it: #. We watch the price for → $136.08
-Worst price @ desk a → 3,111.7 | 0.5% | 3,111.7 0.5%
+Without a stop loss you can lose about # if it falls #. A stop loss st → $100.50 10%
+Without a stop loss you can lose all of it: #. We watch the price for  → $136.08
+Worst price @ desk a → 3,111.7 | 0.5%
 Worst price @ desk ticket → 150.54 | 0.5%
-Worst price @ phone pro → 49,998 | 3,111.7 | 49,998 0.5% | 3,111.7 0.5%
-Worst price · Est. fee → 49,747 | $0.28 | 3,143.1 | $0.39 | 50,502 | $0.83 | 3,143.1 0.5% | 50,502 0.5% | 49,747 1%
+Worst price @ phone pro → 49,998 0.5% | 3,111.7 0.5%
+Worst price · Est. fee → 49,747 1% | $0.28 | 3,143.1 0.5% | $0.39 | 50,502 0.5% | $0.83
 Worth @ glass if → $502.49 | $1,020.00 | $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
-Worth @ phone close → $1,004.98 | $1,015.06
+Worth @ phone close → $1,015.06
 XRP @ glass home → +2.67%
 Year @ glass place → $5,397.48
 Year @ glass worth → $5,648.23
 Yesterday @ glass home → −$0.28
-Yesterday @ phone activity → −$0.28
 Yesterday @ phone home → −$0.28
 Yesterday, #, no closed trades → −$0.28
+You can spend # → $0.00
 You can use # @ glass trade → $4,256.40 | $100 | $500 | $1,000 | $5,000 | $4,550.70
 You can use # @ phone pro → $4,256.40
 You can use # @ phone swap → $4,256.40
 You can use # @ phone trade → $4,256.40 | $4,550.70
-You can spend → $0.00
-You can spend # → $0.00
 You can use # in trading → $4,256.40
 You earn when it falls → 151.30 | −3.07%
 You get @ glass swap → $249.85
@@ -6346,17 +6347,13 @@ You get @ phone swap → $183.21
 You get about @ glass exit → $133.29
 You get about @ glass swap → $236.02
 You get about, after fees → $133.29 | $142.85
-Minimum received → $183.20
-You lost # today. Your own limit is #. @ phone pro → $31.45 $25
-Your entry → 49,800
+You get at least → $183.20
 You got, after the fee → $90.17
 You have # → $5,648.23
 You have # SOL → 0.9
-Available to sell: # SOL. → 0.9
+You have # SOL free to sell. → 0.9
 You have # in dollars → $5,512.15
 You lost # today. Your own limit is #. → $31.45 $25
-You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
-Needs ETH on Base Sepolia for the network fee → $250.75
 You own # SOL, worth # → 0.9 $136.08
 You own @ asked will → $136.08
 You sell: # → 1.2
@@ -6377,11 +6374,13 @@ Your buy at # fills on the way. → 49,050
 Your coins @ asked what → −$13.61 | −$136.08 | −$34.02
 Your coins @ glass if → −$14 | +$16
 Your coins have no stop loss, worth → $136.08
+Your entry → 49,800
 Your last trade: SOL short, # → −$42.42
 Your long # → 1× | +$50.25
 Your long #, after your buy at # → 1× 49,050 | −$177.00 | −$106.00 | −$1,182.00
 Your long #, worth # → 1× $1,005 | +$9.00
 Your long, still open → +$9.00
+Your position is only # BTC → 0.02
 Your trades @ asked what → −$177.00 | −$1,986.00 | −$478.50
 Your trades @ glass if → −$177 | +$121
 Your trades and fees since ~ → −$20.63 | 1
@@ -6395,12 +6394,8 @@ Your trades made # last month, costs inside → $17.62
 Your trades made # this week, costs inside → $4.17
 Your wallet @ asked how → $250.75
 Your wallet @ asked my → $250.75
-Your wallet @ glass add → $250.75
 Your wallet @ glass home → $250.75 | 4.4%
 Your wallet @ glass money → $250.75 | 4.4%
-Your wallet @ glass people → $250.75
-Your wallet @ glass send → $250.75
-Your wallet @ glass shift → $250.75
 Your wallet, can leave now → $0.00
 Your wallet: # → $250.75
 Your worst trade last month: ETH long, # → +$17.62
@@ -6414,11 +6409,14 @@ at # @ asked my → 140.67
 at # @ asked open → 49,050
 at @ desk holding → 49,800
 at @ glass home → 150.4 | +$5.88 | 143.2 | $71.60 | 139.4 | $139.40
-behind your trades → $250.75
+before fees @ glass home → +$9.00
+before fees @ glass if → +$9.00
+before fees @ glass own → +$9.00
+before fees @ phone home → +$9.00
+before fees @ phone own → +$9.00
 bought at → 140.67 | +$9.39
 close it → $1,005.00
 closed → $1.00
-coins in trading → $1,005.00
 coins, open trades, fees → +$4.17
 cross @ desk holding → 1
 ending not known @ glass activity → +$17.62 | −$42.42
@@ -6430,7 +6428,6 @@ in #h @ glass coin → 0.9
 in #h @ glass home → 0.9
 in #h @ glass markets → 0.9
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
-in trading → $136.08
 isolated @ phone trade → 1× | 2× | 3× | 5× | 10× | 20×
 long @ desk market → 0.02 | 1 | +$9.00
 long @ desk whole → 0.02 | 1 | +$9.00
@@ -6440,7 +6437,7 @@ long @ glass trade → 1
 long @ glass trades → 1 | +$9.00 | +0.9%
 long @ phone place → +$17.62
 long @ phone pro → 0.02
-lost @ phone money → $24.80
+lost → $24.80
 no closed trades @ glass activity → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42
 no closed trades @ glass home → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42 | 11 | 12 | 13
 now → $5,648.23
@@ -6462,36 +6459,23 @@ short @ glass place → −$42.42
 short @ phone place → −$42.42
 sold → +$5.71
 trade → +$9.00
+trades and fees @ glass home → −$1.10
+trades and fees @ phone home → −$1.10
 up to # → $1,005.00
 worth @ glass trade → $1,005.00
 worth @ phone trade → $1,005.00
-would have been @ phone money → $800
+would have been → $800
 you can lose about # if it falls # → $100.50 10%
 ~ received # → $41.50
 ~ was your best month, # → +$17.62
 ~, ~ to ~, held ~ → −$42.42
 ~, ~ to ~, ~, held ~ @ glass deal → +$17.62
-Trading account @ desk whole → $5,397.48
-Withdrawable @ desk whole → $4,256.40
-# at worst entry # @ desk a → −$110.53 3,111.7
-# at worst entry # @ desk ticket → −$1.31 150.54
-Loss at worst entry # → 3,143.1 | −$30.40
- @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
-Stop loss price: # @ glass trade → 3,221.2 | 155.84 | 158.96 | 3,285.6
-Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
-Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
-Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
-Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass shift → 6,543.21 | 1.2
- @ glass add → 6,543.21 | 1.2
- @ glass people → 6,543.21 | 1.2
 `;
 const TRUE_EMPTY = `
-Available in trading now: #. → $0
- @ glass alert → 45,225 | 1.2
  @ glass money → 1.2
- @ glass send → 6,543.21 | 1.2
+ @ glass send → 1.2
  @ glass swap → 1.5625
+ @ glass trade → 3189.9 | 154.33
  @ phone coin → $151.30 | $3,127.4
  @ phone home → $0.00
  @ phone own → $0.00
@@ -6504,24 +6488,23 @@ Available in trading now: #. → $0
 # BTC · # @ phone trade → 0.01791 $899.96
 # ETH @ phone pro → 0.0038
 # ETH · # @ phone trade → 0.159 $497.27
+# SOL · # → 9.59 $1,467.27
 # USDC available in your wallet → $0.00
-# away @ glass trade → 3.0% | 100.0% | 99.2% | 2.0%
-# can go @ glass add → $0.00
+# at worst entry # @ desk whole → −$0.31 50,502
+# away @ glass trade → 2.0% | 100.0%
 # can go @ glass money → $0.00
-# can go @ glass people → $0.00
-# can go @ glass send → $0.00
-# can go @ glass shift → $0.00
 # can leave now → $0.00
 # for # of Bitcoin → $0.05 $100
 # free → $0.00
 # if it only fills at # @ desk whole → −$0.42 48,753
 # in funding in the last ~ → $0.00
 # in funding this week → $0.00
-# of it can leave now → $0.00
+# of available USDC as order value @ desk a → 10% | 25% | 50% | 3189.9
+# of available USDC as order value @ desk ticket → 10% | 25% | 50% | 154.33
 # open → $0.00
-# opened at # @ desk whole → −$0.25 50,251
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
+#, loss at the stop loss → 0.5% | 1% | 2% | 3%
 #d @ desk funding → $0.00
 #d @ desk history → $0.00
 #h high @ desk a → 3,161.2
@@ -6530,62 +6513,46 @@ Available in trading now: #. → $0
 #h low @ desk a → 3,021.9
 #h low @ desk ticket → 149.90
 #h low @ desk whole → 48,620
-, or press on the chart → 1 | 2 | 3 | 5 | 10 | 25 | 20 | 40
+#h volume @ glass coin → $87M | $455M
+#h volume @ glass done → $913M
+#h volume @ glass home → $913M
+#h volume @ glass order → $455M | $913M
+#h volume @ phone coin → $87.4M | $455M
+, or press on the chart → 1 | 2 | 3 | 5 | 10 | 20 | 40
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 Aave @ glass home → +3.12% | 1.1×
 Aave @ glass markets → +3.12%
 After reserve → $0.00
-Alert · SOL rose to # → 149.50
 All it costs, fees included → $0.05
 All your places together → $0.00
-Amount @ glass people → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
-Arrives @ glass add → $6,542.21
+Amount @ glass add → $20 | $50 | $100 | $200 | $500
+Amount @ glass people → $20 | $50 | $100 | $200 | $500
+Amount @ glass send → $20 | $50 | $100 | $200 | $500
+Amount @ glass shift → $20 | $50 | $100 | $200 | $500
 Arrives @ glass if → $249.00
-Arrives @ glass people → $6,542.21
-Arrives @ glass send → $6,542.21
-Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 Ask @ desk whole → 50,251
-Limit price @ phone trade → +1.1%
-At stop loss → −$0.25
 At market, at least # → 49,998
-Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
-Limit price @ phone close → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
-Limit price, a price: # → 152.71
-Limit price, a price: # @ phone swap → 149.69 | 152.71
-At stop loss, after fees @ phone pro → −$0.25 | −$0.26
+At stop loss @ desk whole → −$0.25
+At stop loss, after fees → −$0.25 | −$0.26
 At take profit, # → −4.5% | +$39.31
-Available after @ phone pro → −$11.57 | −$11.90
-B @ glass home → 50,250
-BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
-Bitcoin never rose # or more from the daily open in the last ~. @ phone there → 3.5%
-Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%
-ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
-Est. fee @ phone pro → $0.01
-Est. fill @ phone pro → 50,249 | 3,127.3
-Ethereum never fell # or more from the daily open in the last ~. @ phone trade → 2.0%
-How much of the most you can use · # @ phone pro → 0%
-Leverage @ phone pro → 1×
-Margin @ phone pro → $11.56 | $11.89
-Order value @ phone pro → $11.56 | $11.88
-Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
-Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9
-Stop loss @ desk ticket → 154.33
-Stop loss @ phone pro → +2.0%
-Stop loss @ phone trade → −0.2% | +1.9% | +2.6%
-Stop loss price: # → 3,221.2 | 51,758 | 155.84
-Stop loss # away → 1% | 2% | 5% | 10%
-Stop loss @ desk whole → 49,245 | −$0.25
-Stop loss, a price: # → 3122.7
 Available @ desk a → $0.00
 Available @ desk account → $0.00
 Available @ desk ticket → $0.00
 Available @ desk whole → $0.00
 Available after @ desk whole → −$11.57
+Available after @ phone pro → −$11.57 | −$11.90
+Available in trading now: #. → $0
 Available now # → $0.00
 Avalanche @ glass home → +2.15% | 0.8×
 Avalanche @ glass markets → +2.15%
+B @ glass home → 50,250
+B @ glass if → 50,250
+B @ glass own → 50,250
+B @ phone home → 50,250
+B @ phone own → 50,250
 BTC @ glass door → 50,250 | +2.53%
+BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 BTC · Change → +2.53%
 BTC · Interval → 1
 BTC · Rate → +0.0017%
@@ -6596,26 +6563,29 @@ Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
 Bitcoin never fell # or more from the daily open in the last ~. → 6.7%
+Bitcoin never rose # or more from the daily open in the last ~. @ phone there → 3.5%
+Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%
+Buy Bitcoin from #. If the price falls #, it sells by itself. You see  → $100 2%
 Can leave now @ glass place → $0
-Can leave now @ phone home → $0.00
-Can leave now @ phone money → $0.00
 Can leave now @ phone place → $0.00
+Can lose → 25% | 50% | 75% | 0.5% | 1% | 2% | 3%
 Chainlink @ glass home → −3.18% | 1.1×
 Chainlink @ glass markets → −3.18%
+Closed before fees @ glass activity → $0.00
+Closed before fees @ glass home → $0.00
 Cross · # @ desk whole → 1×
 Day @ glass coin → −3.1% | +2.0%
 Day @ glass home → +2.5%
 Dec @ glass activity → 15
 Dec @ glass home → 15 | 16 | 17 | 18 | 19 | 20 | $0.00
-Dollars in your wallet @ glass add → $0.00 | $6,542.21
 Dollars in your wallet @ glass money → $0.00
-Dollars in your wallet @ glass people → $0.00 | $6,542.21
-Dollars in your wallet @ glass send → $0.00 | $6,542.21
-Dollars in your wallet @ glass shift → $0.00 | $6,542.21
+ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
 ETH · Change → +2.00%
 ETH · Interval → 1
 ETH · Rate → +0.0017%
 Equity # @ desk whole → −$0.01
+Est. fee @ phone pro → $0.01
+Est. fill @ phone pro → 50,249 | 3,127.3
 Estimated loss on # of Bitcoin → $100
 Ethereum @ glass home → +2.00% | 0.7×
 Ethereum @ glass if → +2.00% | 0.7×
@@ -6640,7 +6610,6 @@ Fees @ desk answer → $0.00
 Fees @ glass activity → $0.00
 Fees @ glass home → $0.00
 Fees @ phone worth → $0.00
-From the price now @ phone alert → −10.0%
 From your wallet to trading → $0.00
 Funding @ asked how → $0.00
 Funding @ asked my → $0.00
@@ -6652,6 +6621,7 @@ Funding @ glass home → $0.00
 Funding @ phone worth → $0.00
 Highest ever @ glass coin → 211.82 | 4,378.4
 Highest ever @ glass home → 70,350
+How much of the most you can use · # → 0%
 Hyperliquid @ column worth → $0.00
 Hyperliquid @ glass worth → $0.00 | 0%
 Hyperliquid @ phone home → $0.00 | 0%
@@ -6667,7 +6637,6 @@ If everything falls #, you make # → 10% $0.00 | 25% $0.00
 If everything goes to zero, you make # → $0.00
 If the stop loss fires, # → −0.2% | −$1.31 | +1.9% | −$18.04 | +2.6% | −$39.56
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
-If you get in at # → 3,127.5 | −$26.92
 In the last ~ → $0.00
 In your account at Hyperliquid. Only you can take it out @ glass home → $0.00
 In your account at Hyperliquid. Only you can take it out @ glass money → $0.00
@@ -6682,17 +6651,19 @@ It was @ phone worth → $0.00
 Jan → 2 | 3
 Kept by: Only you → $0.00
 Leaves → $250.00
-Leverage → 4 | 8
+Leverage @ glass if → 4 | 8
+Leverage @ phone pro → 1×
+Limit @ glass trade → 50,250
+Limit price @ glass trade → $1235 | 10 | 25 | 1 | 20
+Limit price @ phone swap → +1.0% | +1% | +2% | +3% | +5% | −1.0% | −1% | −2% | −3% | −5%
+Limit price @ phone trade → +1.1%
+Limit price, a price: # @ phone swap → 152.71 | 149.69
 Litecoin @ glass home → +1.62% | 0.6×
 Litecoin @ glass markets → +1.62%
-Stop loss, a price: # @ phone pro → 3189.9
-Up to # @ phone pro → 40× | 50,250 | +2.53% | 25× | 3,127.4 | +2.00%
-Worst price @ phone pro → 49,998 | 3,111.7 | 49,998 0.5% | 3,111.7 0.5%
-You can spend → $0.00
-You need # more in your trading account for this size. @ phone pro → $11.51 | $11.84
-You can spend # → $0.00
-Your trades and fees since ~ → $0.00
+Loading chart → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loss at worst entry # → 3,143.1 | −$30.40
 Margin + fee @ desk whole → $11.56 | $0.01
+Margin @ phone pro → $11.56 | $11.89
 Margin used @ desk account → $0.00
 Margin used @ desk whole → $0.00
 Mark @ desk a → 3,127.4
@@ -6706,23 +6677,20 @@ Only you → $0.00 | 0%
 Only you have the key @ glass home → $0.00
 Only you have the key @ glass money → $0.00
 Only you hold it → $0.00
-Unrealized PnL @ desk account → $0.00
-Unrealized PnL @ desk whole → $0.00
 Open on the desk @ glass coin → 149.90 158.40 | 3,021.9 3,161.2
 Open on the desk @ glass done → 48,620 50,990
 Open on the desk @ glass home → 48,620 50,990
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 0
+Order value @ phone pro → $11.56 | $11.88
 Positions → 0
 Price change · # at # estimated # → −5% 47,738, −$0.25
-Price now @ glass if → 3,127.5 | 50,251 | 151.21 | 2,973.8
+Price now @ glass if → 3,127.5 | 50,251 | 151.21
 Price of one → 152.71
 SOL @ glass home → 151.20 | −3.07%
 SOL @ glass if → 151.20 | −3.07%
 SOL @ glass money → 151.20 | −3.07%
 SOL @ glass own → 151.20 | −3.07%
-SOL @ phone home → 151.30 | −3.07%
-SOL @ phone own → 151.30 | −3.07%
 SOL · Change → −3.07%
 SOL · Interval → 1
 SOL · Rate → −0.0021%
@@ -6738,54 +6706,64 @@ Solana @ phone markets → 151.30 | +3.80% | −3.1%
 Solana @ phone own → 151.30 | −3.07%
 Solana never fell # or more from the daily open in the last ~. → 14.1%
 Solana never rose # or more from the daily open in the last ~. @ phone there → 5.8%
+Spread # @ phone pro → 50,249 | 40 | 50,248 | 80 | 50,247 | 120 | 50,246 | 160 | 1 | 0.2 | 3,127.3 | 3,127.2 | 3,127.1 | 3,127.0 | 0.1
+Stop loss # away → 1% | 2% | 5% | 10%
+Stop loss #. It closes the trade by itself there. → 3,253.7 | 51,255 | 157.42
+Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9
+Stop loss @ desk ticket → 154.33
+Stop loss @ desk whole → 49,245 | −$0.25
+Stop loss @ phone pro → +2.0%
+Stop loss @ phone trade → −0.2% | +1.9% | +2.6%
+Stop loss price: # → 3,253.7 | 51,255 | 157.42
+Stop loss, a price: # @ phone pro → 3189.9
+Stop loss, a price: # @ phone trade → 3122.7
 Take profit @ phone trade → 0.15% | −4.5% | 3% | 5% | 8% | 12%
 Take profit price: # → 1.2
 The week → 14
 Today @ glass activity → 17 | 18 | 19 | 20 | $0.00
 Today, #, no closed trades → $0.00
-#h volume @ phone coin → $87.4M | $455M
-#h volume @ glass coin → $87M | $455M
-#h volume @ glass done → $913M
-#h volume @ glass home → $913M
-#h volume @ glass order → $455M | $913M
-Trades closed @ glass activity → $0.00
-Trades closed @ glass home → $0.00
+Trades and fees today → $0.00
 Trading @ asked how → $0.00
 Trading @ asked my → $0.00
 Trading @ desk account → $0.00
 Trading @ glass money → $0.00
-Trades and fees today → $0.00
+Trading account → $0.00
 Trading, can leave now → $0.00
 Trading: # → $0.00
-Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
-Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
+Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2
 Try exit · net → +5% | 52,763 | +$0.56 | +2.5% | 51,506 | +$0.27
 Uniswap @ glass home → −2.93% | 1.0×
-Loading chart → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Unrealized PnL @ desk account → $0.00
+Unrealized PnL @ desk whole → $0.00
+Unrealized PnL before fees → $0.00
+Up to # → 40× | 50,250 | +2.53% | 25× | 3,127.4 | +2.00%
 What happened, newest first @ column room → $0.00
-What you do shows up here. → $0
 With this order @ desk whole → −$0.25 | −5%
 Withdrawable → $0.00
+Worst price @ phone pro → 49,998 0.5% | 3,111.7 0.5%
 Worth @ glass if → $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass place → $0.00
 Year @ glass worth → $0.00
+You can spend → $0.00
+You can spend # → $0.00
 You can use # @ glass trade → $0.00 | $100 | $500 | $1,000 | $5,000
 You can use # @ phone swap → $0.00
 You can use # in trading → $0.00
 You earn when it falls → 50,250 | +2.53% | 151.30 | −3.07%
 You get @ glass swap → $249.85
 You get @ phone swap → $183.21
-Minimum received → $183.20
+You get at least → $183.20
 You have # → $0.00
 You have # SOL → 0
-Available to sell: # SOL. → 0
+You have # SOL free to sell. → 0
 You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
-You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19 | $1,500.74
+You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $1,500.74 | $225.19
 You need # more in your trading account for this size. @ desk whole → $11.63
-You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19 | $1,500.74
+You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $1,500.74 | $225.19
+You need # more in your trading account for this size. @ phone pro → $11.51 | $11.84
 You need # more in your trading account for this size. @ phone trade → $500.03 | $179.59 | $1,467.64
 You paid in ~ → $0.00
 You sell: # → 1.2
@@ -6798,6 +6776,7 @@ Your price → 3,200.0
 Your trades @ column worth → $0.00
 Your trades @ glass if → $0
 Your trades @ phone worth → $0.00
+Your trades and fees since ~ → $0.00
 Your trades made # in the last ~, costs inside → $0.00
 Your trades made # on Monday, costs inside → $0.00
 Your trades made # this month, costs inside → $0.00
@@ -6807,13 +6786,9 @@ Your trades made # yesterday, costs inside → $0.00
 Your trading account, in ~ → $0.00
 Your wallet @ asked how → $0.00
 Your wallet @ asked my → $0.00
-Your wallet @ glass add → $0.00
-Your wallet @ glass people → $0.00
-Your wallet @ glass send → $0.00
-Your wallet @ glass shift → $0.00
+Your wallet on Base Sepolia is listed from ~ on. → $0
 Your wallet, can leave now → $0.00
 Your wallet: # → $0.00
-Your wallet on Base Sepolia is listed from ~ on. → $0
 at the end → $0.00
 can leave now → $0
 cross @ phone trade → 1× | 2× | 3× | 5× | 10× | 20× | 40×
@@ -6838,22 +6813,6 @@ rose and @ glass markets → 1
 ~, ~ UTC → $0.00
 · #d @ desk funding → $0.00
 · #d @ desk history → $0.00
-Trading account @ desk whole → $0.00
-# at worst entry # @ desk whole → −$0.31 50,502
-Loss at worst entry # → 3,143.1 | −$30.40
-Closed before fees @ glass activity → $0.00
-Closed before fees @ glass home → $0.00
-Unrealized PnL before fees → $0.00
- @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
-Stop loss #. It closes the trade by itself there. @ glass trade → 3,253.7 | 51,255 | 157.42
-Stop loss price: # @ glass trade → 3,221.2 | 51,758 | 155.84 | 158.96 | 3,285.6 | 3,253.7 | 51,255 | 157.42
-Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
-Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass shift → 6,543.21 | 1.2
-Amount @ glass shift → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass add → 6,543.21 | 1.2
-Amount @ glass add → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
- @ glass people → 6,543.21 | 1.2
 `;
 const TRUE_PART = `
  @ phone home → $13,793.91
@@ -6862,44 +6821,32 @@ const TRUE_PART = `
  · High @ desk ticket → 152.36 | 147.82 | 141.77 | 134.20 | 151.30
  · Low @ desk ticket → 147.67 | 145.10 | 143.58 | 140.56 | 132.99 | 125.43 | 136.02 | 128.45 | 120.89 | 151.30
 # BTC @ glass deal → 0
-# BTC at # @ phone activity → −$275.60 | −$63.93
-# ETH at # @ phone activity → +$85.91 | −$52.10 | +$75.90 | +$33.40 | −$61.10 | +$86.40 | +$37.90 | −$70.10 | +$96.90 | +$42.40 | −$79.10 | +$107.40 | +$46.90 | −$88.10 | +$117.90 | +$51.40 | +$18.31
-# SOL at # @ phone activity → −$49.87 | −$41.62
 # above the mark price now → 10% | 15% | 25% | 50% | 1% | 2% | 3% | 5% | 8%
-# away @ glass trade → 1.9% | 4.5%
+# away @ glass trade → 1.9% | 4.5% | 3.0%
+# away. → 21.7%
 # below now @ glass markets → 6.3%
 # below the mark price now → 1% | 2% | 3% | 5% | 8%
-# below the price now → 2% | 3% | 5% | 8% | 12%
-# ended, # won @ glass coin → −$51.48 | +$471.04 | +$5.71 | +$17.62 | +$83.94
-# ended, # won @ glass markets → −$51.48 | +$5.71
-# ended, # won @ phone coin → −$51.48 | +$471.04 | −$42.42 | +$17.62
+# below the price now @ glass exit → 2% | 3% | 5% | 8% | 12%
 # of everything you have @ glass coin → 6.25 | 0.0321
 # of everything you have @ glass markets → 6.25
-#d @ desk history → $6.27
+#, risk → 0.5% | 1% | 2%
+#h volume @ glass markets → $913M
 , # of equity from now if it fills at the stop loss. From its entry it → 4.4% $280.59
-, or press on the chart → 40
 , since you got in → −$306.00 | −$272.00 | −$762.85 | −$307.50 | −$58.00
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 After reserve → $7,432.10
 Alert → 8.7%
-Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%
-Equity @ glass sure → $11,801.00
 All your places together → $13,793.91
-At a price → 1 | 5
 At stop loss from entry → −$293.58
 At stop loss from now · est. after fees → −$539.91
-Limit price @ glass trade → $11 | 1
 At take profit, # → −4.5% | −6.4%
 At worst @ asked what → −$11,533.23 | −$3,325.49
-Stop loss @ phone trade → +1.9% | −0.1% | −2.0%
-Stop loss price: # → 51,200 | 51,758
-Stop loss @ desk whole → 49,245
-Stop loss @ glass markets → 47,100 | −$539.91
 Available @ desk a → $7,432.10
 Available @ desk ticket → $7,432.10
+Available @ glass sure → $7,432.10
 BTC moved down at least # from the daily open on # of the last # compl @ desk whole → 2.00% 0 89 2.00% 0 89
 Back to now → $13,557 | 93 | −$610.80
-Best and worst @ phone coin → −$51.48 | +$137.80 | −$116 | −$42.42 | +$17.62
+Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%
 Can leave now @ glass place → $717
 Can leave now @ phone place → $717.17
 Change by trade → −$506.26
@@ -6917,65 +6864,57 @@ Dollars in trading @ glass own → $11,839.41
 Dollars in trading @ phone own → $11,839.41
 ETH sold @ column room → $62.51
 ETH sold @ glass line → +$85.91
+Entry price # @ glass markets → 48,700
+Entry price @ glass markets → 48,700
 Equity # @ desk ticket → $12,345.32
 Equity # @ desk whole → $12,345.39
+Equity @ glass sure → $11,801.00
 Esc → −10% $13,558
 Ethereum @ phone own → 3,127.4 | +2.00%
 Everything you’d have → −$569.50 | −$7.30 | $13,599.23 | $14,161.43 | $14,526.13 | +$357.40 | −$200.10 | −$9.63 | +$489.90 | +$261.00 | −$432.06 | −$639.00 | −$462.84 | −$67.00
 Everything, before fees → −$611 | +$770 | −$1,296 | +$1,113
 Fees @ glass deal → $0.00
-Available @ glass sure → $7,432.10
-Free to use after → $7,011.11 | $7,432.10
+Free to use after → $7,011.11
 Friday ~, #, checking… → $0.00
 Highest ever @ glass markets → 70,350
-If BTC falls #, your long costs about #. That the exchange closes a tr → 5% $427
-If Bitcoin falls #, you lose # → 6.5% $552.50 | 60% $5,125.50
-If Bitcoin falls #, you lose # on what could be read → 10% $854.25
+If BTC falls #, your long costs about #. Liquidation on the way can’t  → 5% $427
 If Ethereum goes to zero, you lose # on what could be read → $7,712.84 | $100.39
 If SOL falls #, your SOL and your long cost about # together. → 10% $465
-If Solana falls #, you make # → 14% $357.40 | 20% $506.98
 If everything falls #, you lose # on what could be read → 25% $1,400.12 | 25% $3,272.21
+If everything falls #, you’d lose about #. Liquidation on the way can’ → 10% $611
 If everything falls #, you’d lose about #. Of your trades, one would b → 10% $1,234
-If everything falls #, you’d lose about #. That the exchange closes a  → 10% $611
 If everything goes to zero, you lose # on what could be read → $1,983.84 | $11,479.95
 If the stop loss fires, # → +1.9% | −0.1% | −2.0%
 In a day @ glass trade → −$25.39 | +$31.00
 In a week @ glass trade → −$58.68 | −$2.90
-Entry price # @ glass markets → 48,700
-Entry price @ glass markets → 48,700
 In your wallet, coins and dollars @ column worth → $717.17
 In your wallet, coins and dollars @ phone worth → $717.17
 Isolated · # → 1×
 It cost so far @ glass markets → −$4.18
-It is → $14,108.23
-It was @ column wide → $10,685.13
-It was @ column worth → $10,685.13
 Kept by: Only you → $717.17
-Leverage → 1× | 2× | 3× | 5× | 10× | 20× | 40× | 7× | 8×
+Leverage @ phone trade → 40× | 1× | 2× | 3× | 5× | 10× | 20× | 7× | 8×
+Limit @ glass trade → 1 | 5
+Limit price @ glass trade → $11
 Liquidation @ glass markets → 19,344
 Liquidation @ phone coin → 167.86 | 10.9% | 61.5% | 118.40 | 21.7% | 2,790.6 | 10.8%
 Liquidation @ phone margin → 118.40
-Liquidation, from entry @ phone coin → −$429.18
+Liquidation price → 118.40
+Loading chart → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Long @ glass if → 5 | +$263.50 | +15.9% | 45,225 | 1
 Long @ glass own → 45,225
 Long @ phone coin → −$107.20 | +$137.80 | +$59.30
 Long @ phone own → 45,225
+Loss → 0.5% | 1% | 2%
 Margin used @ desk account → $1,650.56
 Monday ~, #, checking… → $0.00
-Not known → $13,003.34 | $717.17
+Not known → $13,003.34
 Nov @ glass activity → 1
 Only you → 3 | $717.17
 Only you have the key @ glass money → $1.20 | $717.17
 Only you hold it → $717.17
 Open → −$854.25
-Stop loss, a price: # → 3064.9
-Unrealized PnL @ desk ticket → +$331.50
-Unrealized PnL @ desk whole → +$263.50
 Open on the desk @ glass markets → 48,620 50,990
 Open orders → 3
-Open positions @ glass if → −$291.06
-Open positions @ glass own → −$291.06
-Open positions @ phone own → −$291.06
 Price change · # at # estimated # → −5% 47,738, −$293.58
 Projected account value → $13,557 | 93 | −$610.80
 SOL @ glass home → 151.20 | −3.07%
@@ -6992,64 +6931,60 @@ Solana @ phone own → 151.30 | −3.07%
 Solana never fell # or more from the daily open in the last ~. → 14.1%
 Stop → −$269.96
 Stop # not placed yet. Arrows move it, Enter reviews. → 49,245,
+Stop loss @ desk whole → 49,245
+Stop loss @ glass markets → 47,100 | −$539.91
+Stop loss @ phone trade → +1.9% | −0.1% | −2.0%
+Stop loss price: # → 51,200 | 51,758 | 3,285.6 | 158.96
+Stop loss, a price: # @ phone trade → 3064.9
 Sunday ~, #, checking… → $0.00 | −$2.29
-Take profit @ phone trade → −4.5% | −6.4% | +1% | +2% | +3% | +5%
+Take profit @ phone trade → −4.5% | −6.4%
 Take profit price: # → 48,000
-That is # away. → 21.7%
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78
-Liquidation price → 118.40
 The week → 30
 Thursday ~, #, checking… → $0.00
 To liquidation from there → 58.8%
 Today @ glass activity → +$12.62
 Total @ desk book → 151.29 | 40.00 | 151.28 | 80.00 | 151.27 | 240.00 | 151.26 | 160.00 | 400.00 | 3,127.3 | 40.0000 | 40.000 | 3,127.2 | 80.0000 | 120.000 | 3,127.1 | 240.000 | 3,127.0 | 160.0000 | 400.000
-#h volume @ glass markets → $913M
 Trades @ glass if → −$506.26
 Trades @ glass own → −$506.26
 Trades @ phone own → −$506.26
 Trading @ glass money → $1.20
 Tuesday ~, #, checking… → $0.00
-Up to # @ phone pro → 40× | 50,250 | +2.53%
+Unrealized PnL @ desk ticket → +$331.50
+Unrealized PnL @ desk whole → +$263.50
+Up to # → 40× | 50,250 | +2.53%
 Valid for → 17 | 16 | 12
-Loading chart → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
-What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
+What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | 91
 What could be read: # → $13,793.91
 What it changed in all you have → −$1.89 | −$49.87 | −$2.82 | −$0.22 | −$0.23
-Spot PnL after fees → +$5.71
 With this order @ desk whole → −$293.58
 Year @ glass worth → $13,793.91
 You earn when it falls → 50,250 | +2.53% | 151.30 | −3.07%
-Your # SOL → −$132.50 | −$189.00
 Your # SOL, from now → −$132.50
 Your coins @ asked what → −$209.77 | −$699.71 | −$240.22
 Your coins @ glass if → +$126 | −$134 | +$144
-Your long # → −$854.25 | −$552.50 | −$5,125.50
 Your long #, after your buy at # → −$7,712.84
 Your other coins have no stop loss, worth → $257.34
 Your trades @ asked what → −$1,774.07 | −$1,265.65 | −$10,780.24 | −$3,031.99
 Your trades @ glass if → −$506 | +$644 | −$1,162
 Your wallet @ asked how → $717.17
-Your wallet @ glass add → $717.17
 Your wallet @ glass home → $817.55
 Your wallet @ glass money → $817.55 | $1.20 | $717.17
-Your wallet @ glass people → $717.17
-Your wallet @ glass send → $717.17
-Your wallet @ glass shift → $717.17
 Your wallet, can leave now → $717.17
 a day @ glass markets → −$0.41
 at least @ desk whole → 2.0%
-best → +$138
+before fees @ glass if → −$291.06
+before fees @ glass own → −$291.06
+before fees @ phone own → −$291.06
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
 fell in ~. Median move @ glass markets → +2.0%
 in #h @ glass money → $1.20
 of what you trade with → −$137.93
-on the SOL you sold, fees inside → −$42.42
 only you hold it → $717.17
 perpetual @ glass markets → 50,250 | +2.53%
 rose and @ glass markets → 1
-worst → −$116
 `;
 const TWICE = `
 column worth: at the end → $0.00
@@ -7079,8 +7014,8 @@ glass deal SOL-PERP : # SOL → 23 | 30
 glass exit SOL SOL-PERP stop 158: # above the mark price now → 0.5%
 glass home: # times as far → 1 | 3
 glass home: Dec → −$2.29
-glass home: Everything you have → $0.00
 glass home: Entry price # → 48,700 | 140.25
+glass home: Everything you have → $0.00
 glass home: no closed trades → −$2.29 | −$42.42
 glass if close half: Everything you have → $0.00
 glass if close half: Long → 47,100 | 55,500
@@ -7096,16 +7031,15 @@ glass own home: Long → 47,100 | 55,500
 glass place trading: Year → $0.00
 glass sure cancel: Equity → $12,345.67
 glass sure ladder: Equity → $12,345.67
-glass sure no stop: Equity → $12,345.67
 glass sure no stop: Available → $7,011.11
+glass sure no stop: Equity → $12,345.67
 glass sure open without a stop: Equity → $12,345.67
-glass sure protect: Equity → $12,345.67
 glass sure protect: Available → $7,011.11
+glass sure protect: Equity → $12,345.67
 glass trade BTC BTC-PERP short 900 5 51200 48000: , or press on the chart → 5
 glass trade BTC BTC-PERP short 900 5 51200 48000: at → 3% | 5%
 glass trade ETH ETH-PERP long 500: , or press on the chart → 1
 glass trade ETH ETH-PERP long 500: at → 3% | 5%
-glass trade SOL SOL-PERP short 40 153 157: , or press on the chart → 1
 glass trade SOL SOL-PERP short 40 153 157: at → 3% | 5%
 glass worth: Year → $0.00
 phone add: Send USDC on Base Sepolia to → 1717
@@ -7114,17 +7048,13 @@ phone coin ETH: Best and worst → +$83.94 | +$17.62
 phone coin ETH: Long → 1.5 | 3.5
 phone coin SOL: Best and worst → −$51.48 | −$42.42
 phone done buy a coin: Bought # SOL → 1.98
-phone home: Best and worst → +$83.94 | −$66.22
-phone home: Can leave now → $4,256.40
+phone home: Best and worst → −$66.22 | +$83.94
 phone home: Entry price # → $151.30 | 149.20
 phone home: Long → 1.5 | 3.5
 phone margin SOL SOL-PERP add 50: Free to use → $7,011.11
 phone margin SOL SOL-PERP take 10: Free to use → $7,011.11
-phone money: Can leave now → $4,256.40
 phone own home: Long → 47,100 | 55,500
 phone place trading: In your account at Hyperliquid. Only you can take it out → $0.00
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100: # ETH → 0.0321
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01: # ETH → 0.0321
 phone sure ladder: Equity → $12,345.67
 phone sure no stop: Available → $7,011.11
 phone sure no stop: Equity → $12,345.67
@@ -7135,10 +7065,10 @@ phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `
 glass stories of trades → 0 0 0 1 3 3 3 1 0 0 0 0 0 3 0 1 0 0 0
-glass if close half → 15 15 6 4 2 4 6 1 6 4 5 7 6 9 9 5 7 5 7
-glass if close, stop to entry → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
+glass if close half → 15 16 15 10 10 12 12 7 15 14 14 15 15 11 16 6 15 14 16
+glass if close, stop to entry → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
 glass if close at a price → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
-glass if protect → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
+glass if protect → 1 1 1 1 1 1 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if open → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if open without a stop → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if add → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
@@ -7146,9 +7076,10 @@ glass if buy a coin → 1 1 1 1 0 0 1 0 1 1 1 1 1 0 1 0 1 0 0
 glass if ladder → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if -0.1 → 3 3 3 3 1 1 3 3 3 3 3 3 3 3 3 1 3 3 3
 glass if 0.12 → 3 3 3 3 0 0 3 3 3 3 3 3 3 3 3 0 3 3 3
-glass if sent → 1 1 1 0 2 0 0 2 1 1 1 1 2 2 1 2 1 2 2
+glass if sent → 1 1 2 0 2 0 0 2 1 2 2 2 2 2 1 2 1 2 2
 glass if moved → 2 2 2 0 0 0 2 0 2 2 2 2 2 0 2 1 2 2 2
 column room activity 0 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 1 0 1 1 1
+column room lost 2 → 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 glass sure close half → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk sure close half → 0 0 0 0 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0
 desk sure close, stop to entry → 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0
@@ -7156,62 +7087,66 @@ desk sure close all → 0 0 0 0 2 2 2 2 2 0 0 0 0 2 0 0 0 0 0
 glass sure flip → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk sure flip → 0 0 0 0 2 3 3 3 3 0 0 0 0 0 0 0 0 0 0
 glass sure protect → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure protect → 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+desk sure protect → 0 0 0 0 3 3 3 2 3 0 0 0 0 0 0 0 0 0 0
 desk sure no stop → 0 0 0 0 3 3 3 2 3 0 0 0 0 0 0 0 0 0 0
-glass sure open → 1 1 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
-phone pro BTC → 0 0 2 2 0 0 0 1 0 1 0 1 1 2 0 1 0 0 0
-phone pro ETH → 0 0 2 2 1 0 0 1 0 1 0 1 1 2 0 1 0 0 0
-phone sure open → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure open → 0 0 0 0 3 4 4 3 3 0 0 0 0 0 0 0 0 0 0
+glass sure open → 1 1 0 0 2 2 2 1 1 0 0 0 0 0 0 0 0 0 0
+phone sure open → 0 0 0 0 2 2 2 1 1 0 0 0 0 0 0 0 0 0 0
+desk sure open → 0 0 0 0 4 5 5 4 4 0 0 0 0 0 0 0 0 0 0
 desk sure open without a stop → 0 0 0 0 3 4 4 3 3 0 0 0 0 0 0 0 0 0 0
 glass sure add → 1 1 0 0 1 1 1 0 0 0 0 1 1 0 0 0 0 0 0
 phone sure add → 0 0 0 0 1 1 1 0 0 0 0 1 1 0 0 0 0 0 0
 desk sure add → 0 0 0 0 3 4 4 3 3 0 0 0 0 0 0 0 0 0 0
 desk sure buy a coin → 0 0 0 0 1 1 1 1 1 0 0 0 0 1 0 0 0 0 0
-glass sure ladder → 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk sure ladder → 0 0 0 0 2 3 3 3 3 0 0 0 0 0 0 0 0 0 0
+glass sure ladder → 1 1 0 0 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0
+phone sure ladder → 0 0 0 0 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0
+desk sure ladder → 0 0 0 0 3 4 4 4 4 0 0 0 0 0 0 0 0 0 0
 desk sure more margin → 0 0 0 0 2 2 2 2 2 0 0 0 0 2 0 0 0 0 0
 desk sure cancel → 0 0 0 0 2 2 2 2 2 0 0 0 0 0 0 0 0 0 0
 glass sure change → 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 1 0 1
-glass done close half → 3 3 3 3 4 4 4 3 3 3 3 3 3 3 3 3 4 3 3
+glass done close half → 3 3 3 3 4 4 4 3 3 4 3 3 3 3 3 3 4 3 3
+glass done close all → 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0
+phone done close all → 0 0 0 0 1 1 0 0 0 1 0 0 0 1 0 0 0 0 0
 desk day left → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 glass door → 1 1 1 0 0 0 0 0 1 0 1 1 1 0 0 0 0 1 1
+desk waits → 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
 glass read → 1 1 1 1 4 4 4 1 1 1 1 1 1 0 1 0 1 1 1
-phone close BTC → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
-phone close SOL → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
+phone close BTC → 1 1 1 1 1 0 0 0 1 1 1 1 1 1 0 0 1 1 1
+phone close SOL → 1 1 1 1 1 1 0 0 1 1 1 1 1 1 1 1 0 1 1
+phone pro BTC → 0 0 2 2 0 0 0 1 1 1 0 1 1 2 0 1 0 0 0
+phone pro ETH → 0 0 2 2 1 0 0 1 1 1 0 1 1 2 0 1 0 0 0
 desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
-desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
-glass home → 25 25 17 17 20 17 19 15 5 4 5 6 5 60 9 4 7 4 6
-phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
-glass own home → 14 14 5 3 2 5 6 2 5 3 4 6 5 9 8 4 6 4 6
-phone own home → 2 3 2 0 2 6 7 1 3 4 2 5 4 6 7 3 4 4 4
+desk whole → 7 7 9 5 12 12 6 1 5 5 4 3 4 3 8 3 7 3 3
+glass home → 25 28 37 27 31 25 28 24 14 14 14 14 14 65 16 5 15 13 15
+phone home → 9 17 12 10 12 5 6 5 5 7 2 5 5 11 7 3 4 4 4
+glass own home → 14 15 14 9 9 12 12 8 14 13 13 14 14 11 15 5 14 13 15
+phone own home → 2 7 2 0 4 8 7 1 5 7 2 5 5 8 7 3 4 4 4
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 phone there BTC 46900 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 1 0 0
 phone there SOL 160 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 phone there ETH 2900 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0
 phone there SOL 130 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0
-glass money → 7 7 6 3 5 3 6 8 7 6 4 7 15 3 3 9 3 12 12
+glass money → 7 7 7 4 6 4 7 9 8 6 5 7 19 4 5 11 5 13 13
 glass activity → 2 2 2 4 7 8 8 5 2 2 2 9 9 41 2 9 2 2 2
-glass markets → 3 3 1 0 5 5 7 4 1 0 3 1 1 5 3 0 1 1 1
-phone money → 2 2 2 1 2 1 1 2 2 1 1 2 8 2 1 4 0 6 6
-phone activity → 2 2 2 0 0 0 0 0 1 1 1 1 1 0 1 0 1 1 1
+glass markets → 3 3 1 1 5 5 7 4 2 5 4 2 2 5 5 1 2 2 2
+phone money → 4 5 4 3 4 4 4 4 6 3 3 4 13 5 4 5 3 8 8
+phone activity → 2 2 2 0 1 1 1 0 1 1 1 1 1 1 1 0 1 1 1
 phone markets → 2 2 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0
-glass worth → 1 1 1 1 1 0 3 3 1 1 1 1 9 1 1 4 1 7 7
-phone worth → 1 1 1 0 2 1 5 3 1 1 1 1 8 1 1 2 1 6 6
+glass worth → 1 1 1 1 1 0 3 3 1 1 1 1 15 1 1 4 1 7 7
+phone worth → 1 1 1 0 2 1 5 4 1 2 1 1 14 1 1 2 1 6 6
 glass taken → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 phone taken → 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-glass trades → 1 1 1 0 4 4 4 0 1 0 1 1 1 4 4 1 3 1 1
-glass place trading → 1 1 1 1 0 0 0 0 1 1 1 1 3 1 1 3 1 3 3
-phone place trading → 1 1 1 0 0 0 0 0 1 1 1 1 4 0 1 2 1 3 4
+glass trades → 1 1 1 0 4 4 4 0 1 2 1 1 1 4 4 1 3 1 1
+glass place trading → 1 1 1 2 1 1 1 1 1 1 1 1 3 2 1 3 1 3 3
+phone place trading → 1 1 1 1 1 1 1 1 1 1 1 1 4 1 1 2 1 3 4
 glass place wallet → 1 1 1 0 0 0 0 0 1 1 1 1 2 0 1 0 1 2 2
 phone place wallet → 1 1 1 0 0 0 1 0 1 1 1 1 4 0 1 0 1 4 4
-glass next → 1 1 1 0 0 0 0 0 1 0 0 1 1 0 1 0 1 0 1
-phone next → 1 1 1 0 0 0 0 0 1 0 0 1 1 0 1 0 1 0 1
+glass next → 1 1 1 0 1 1 0 0 1 1 0 1 1 2 1 0 1 0 1
+phone next → 1 1 1 0 1 1 0 0 1 1 0 1 1 2 1 0 1 0 1
 glass away → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
-glass coin SOL → 1 1 1 2 5 5 7 4 1 0 1 1 1 5 3 0 1 1 1
-phone coin SOL → 1 1 1 1 6 6 7 2 1 0 1 1 2 6 5 0 1 2 2
-glass coin ETH → 1 1 1 0 2 0 2 2 1 1 1 1 1 3 3 1 1 1 1
-phone coin ETH → 1 1 1 0 1 0 1 1 1 0 1 1 2 5 5 1 1 2 2
+glass coin SOL → 1 1 4 3 5 5 7 4 2 5 2 2 2 5 5 1 2 2 2
+phone coin SOL → 1 1 5 2 6 7 8 3 2 6 5 6 3 7 6 1 1 2 2
+glass coin ETH → 1 1 1 0 2 0 2 2 1 1 1 1 1 3 4 2 1 1 1
+phone coin ETH → 1 1 4 0 1 1 2 2 2 0 4 5 3 6 6 2 1 2 2
 glass order o-lim → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 0 1 0 1
 phone order o-lim → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 0 1 0 1
 glass order c-part → 1 1 1 0 1 1 0 0 1 0 1 1 1 1 1 0 1 0 1
@@ -7222,10 +7157,10 @@ phone swap SOL sell 2 → 1 1 2 2 0 1 2 1 1 2 2 2 1 3 2 1 2 1 1
 glass swap SOL buy 100 → 1 1 1 1 1 0 2 1 1 2 2 2 1 2 2 0 2 0 0
 phone swap SOL buy 100 → 0 0 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1 1 1
 glass trade ETH ETH-PERP long 500 → 1 1 1 2 1 1 1 0 1 1 1 1 1 0 0 1 0 0 0
-phone trade ETH ETH-PERP long 500 → 0 0 1 1 1 1 1 0 1 1 1 1 1 1 1 1 1 1 1
-glass exit SOL SOL-PERP stop 158 → 2 2 1 1 1 1 1 0 1 1 1 1 1 1 2 1 0 1 1
-phone exit SOL SOL-PERP stop 158 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 2 1 0 1 1
-glass exit BTC BTC-PERP target 56000 → 2 2 1 1 0 1 1 0 1 1 1 1 1 1 0 0 3 1 1
+phone trade ETH ETH-PERP long 500 → 1 1 1 1 1 1 1 0 1 1 1 1 1 2 1 1 1 1 1
+glass exit SOL SOL-PERP stop 158 → 2 2 1 1 2 2 1 0 1 2 1 1 1 1 2 1 0 1 1
+phone exit SOL SOL-PERP stop 158 → 1 1 1 1 2 2 1 0 1 2 1 1 1 1 2 1 0 1 1
+glass exit BTC BTC-PERP target 56000 → 2 2 1 1 0 2 1 0 1 1 1 1 1 1 0 0 3 1 1
 phone exit BTC BTC-PERP target 56000 → 1 1 1 1 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1
 glass margin SOL SOL-PERP add 50 → 2 2 1 1 0 0 0 0 1 1 1 1 1 1 1 1 0 1 1
 phone margin SOL SOL-PERP add 50 → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
@@ -7233,19 +7168,19 @@ glass alert BTC BTC-PERP 52000 → 2 2 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 phone alert BTC BTC-PERP 52000 → 1 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 glass share BTC-PERP → 2 2 1 0 3 3 3 0 1 0 1 1 1 0 0 0 3 1 1
 phone share BTC-PERP → 1 1 1 0 3 3 3 0 1 0 1 1 1 0 0 0 3 1 1
-glass deal BTC-PERP  → 2 2 2 0 1 1 1 0 2 2 2 2 2 0 2 4 2 0 2
-phone deal BTC-PERP  → 1 1 1 0 1 1 1 0 1 1 1 1 1 0 1 4 1 0 1
-glass deal ETH-PERP ETH-PERP:f4 → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 2 0 2 2 2
+glass deal BTC-PERP  → 2 2 2 1 2 2 2 1 2 2 2 2 2 1 2 4 2 1 2
+phone deal BTC-PERP  → 1 1 1 1 2 2 2 1 1 1 1 1 1 1 1 4 1 1 1
+glass deal ETH-PERP ETH-PERP:f4 → 2 2 2 1 1 1 1 1 2 2 2 2 2 1 2 1 2 2 2
 glass trade BTC BTC-PERP short 900 5 51200 48000 → 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0
-phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0
+phone trade BTC BTC-PERP short 900 5 51200 48000 → 1 1 1 0 0 0 1 0 1 1 1 1 1 2 1 1 1 1 1
 glass trade SOL SOL-PERP short 40 153 157 → 1 1 0 0 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0
-phone trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 0 0 0 0 0
+phone trade SOL SOL-PERP short 40 153 157 → 1 1 1 1 1 1 1 0 1 1 1 1 1 2 0 0 1 1 1
 glass swap ETH sell 0.01 → 2 2 2 1 0 0 1 1 0 1 1 1 0 1 1 0 1 0 0
 phone swap ETH sell 0.01 → 1 1 2 1 0 0 1 1 0 1 1 1 0 1 1 0 1 0 0
 glass swap SOL sell 3 160 → 2 2 2 2 1 1 2 1 1 2 2 2 1 3 2 1 2 1 1
 phone swap SOL sell 3 160 → 1 1 2 2 1 1 2 1 1 2 2 2 1 3 2 1 2 1 1
-glass exit BTC BTC-PERP stop 49500 → 2 2 1 1 1 1 1 0 1 1 1 1 1 1 0 0 3 1 1
-phone exit BTC BTC-PERP stop 49500 → 1 1 1 1 1 1 1 0 1 1 1 1 1 1 0 0 2 1 1
+glass exit BTC BTC-PERP stop 49500 → 2 2 1 1 2 2 1 0 1 1 1 1 1 1 0 0 3 1 1
+phone exit BTC BTC-PERP stop 49500 → 1 1 1 1 2 2 1 0 1 1 1 1 1 1 0 0 2 1 1
 glass exit SOL SOL-USDC stop 140 → 2 2 1 1 0 2 1 0 1 1 1 1 1 1 1 0 1 1 1
 phone exit SOL SOL-USDC stop 140 → 1 1 1 1 0 2 1 0 1 1 1 1 1 1 1 0 1 1 1
 glass exit SOL SOL-USDC target 170 → 2 2 1 1 0 2 1 0 1 1 1 1 1 1 1 0 1 1 1
@@ -7254,128 +7189,142 @@ glass margin SOL SOL-PERP take 10 → 2 2 1 1 0 0 0 0 1 1 1 1 1 1 1 1 0 1 1
 phone margin SOL SOL-PERP take 10 → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 0 1 1
 glass line f1 → 1 1 1 0 1 1 1 0 1 1 1 1 1 0 0 0 1 1 1
 glass line f7 → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 0 0 1 1 1
-glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 1 1 0 2 1 1 1 1 1 1 0 1 1 1 0 1
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 0 2 0 0 2 1 2 0 2 2 2 0 2 1 2 2
-glass shift wallet trading 100 → 1 1 1 1 2 0 2 1 1 1 1 1 1 0 1 1 1 0 1
+glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 2 1 0 2 2 1 1 1 1 1 0 1 2 1 0 1
+phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01 → 1 1 2 2 2 2 2 2 1 2 2 2 2 2 2 2 1 2 2
+glass shift wallet trading 100 → 1 1 1 1 2 0 2 2 1 1 1 1 1 0 1 2 1 0 1
 phone shift wallet trading 100 → 2 2 2 0 2 0 0 2 2 2 0 2 2 0 0 2 1 2 2
-glass deal SOL-PERP  → 2 2 2 0 1 1 1 0 2 2 2 2 2 1 2 0 2 0 2
-phone deal SOL-PERP  → 1 1 1 0 1 1 1 0 1 1 1 1 1 1 1 0 1 0 1
-glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 2 0 2 2 2
-glass deal ETH-PERP c-cut → 2 2 2 0 2 2 2 0 2 2 2 2 2 0 2 0 2 0 2
-phone account → 1 6 6 5 5 5 5 5 6 6 5 6 6 5 6 5 5 5 5
-glass add → 1 1 1 0 0 0 2 1 1 1 1 1 1 0 1 1 1 0 1
+glass deal SOL-PERP  → 2 2 2 1 2 2 2 1 2 2 2 2 2 2 2 1 2 1 2
+phone deal SOL-PERP  → 1 1 1 1 2 2 2 1 1 1 1 1 1 2 1 1 1 1 1
+glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 1 1 1 1 1 2 2 2 2 2 1 2 1 2 2 2
+glass deal ETH-PERP c-cut → 2 2 2 0 2 2 2 0 2 2 2 2 2 0 2 0 2 1 2
+glass told TEST words true → 0 0 0 0 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0
+phone told TEST words true → 0 0 0 0 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0
+phone account → 10 7 10 6 6 6 6 6 7 7 6 7 7 6 7 6 6 6 6
+glass add → 1 1 1 0 0 0 2 2 1 1 1 1 1 0 1 2 1 0 1
 phone add → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 1 0 1 1 1
-glass people → 0 0 0 1 0 0 2 1 1 1 1 1 1 0 1 1 1 0 1
+glass people → 0 0 0 1 0 0 2 2 1 1 1 1 1 0 1 2 1 0 1
 phone people → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 1 0 1 0 0
-column worth → 1 1 1 0 2 0 4 3 1 1 1 1 8 1 1 2 1 6 6
+column worth → 1 1 1 0 2 0 4 3 1 2 1 1 14 1 1 2 1 6 6
 desk book SOL-PERP → 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk book ETH-PERP → 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-desk ticket SOL-PERP → 1 1 2 2 6 6 0 1 0 1 0 1 1 1 0 1 0 0 0
+desk ticket SOL-PERP → 1 1 2 2 6 6 0 1 1 1 0 1 1 1 0 1 0 0 0
 desk holding BTC-PERP → 0 0 0 0 1 1 1 0 0 1 0 0 0 0 0 0 1 0 0
-desk holding SOL-PERP → 0 0 0 4 1 1 1 0 0 5 0 0 0 0 6 4 0 0 0
+desk holding SOL-PERP → 0 0 0 4 1 1 1 0 0 6 0 0 0 0 6 4 0 0 0
 desk market BTC-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
 desk market ETH-PERP → 0 0 2 2 1 1 1 1 1 1 1 1 1 1 1 3 1 1 1
-desk risks → 2 2 2 1 2 2 1 1 2 1 2 2 2 1 2 3 2 2 2
-desk a ticket and its stops → 1 1 2 3 4 3 3 1 0 1 1 1 1 2 0 1 0 0 0
+desk risks → 2 2 2 1 2 2 1 1 2 2 2 2 2 1 2 3 2 2 2
+desk a ticket and its stops → 1 1 2 3 4 3 3 1 1 1 1 1 1 2 0 1 0 0 0
 desk shared ETH-PERP → 1 1 1 1 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
 desk shared BTC-PERP → 1 1 1 0 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
-desk answer what did i pay in fees → 1 1 1 0 0 0 0 0 1 1 2 1 2 0 2 0 2 2 2
-desk answer am i safe → 2 2 2 0 0 0 0 0 2 0 2 2 2 0 2 1 2 2 2
+desk answer what did i pay in fees → 1 2 1 0 0 0 0 0 2 1 2 1 2 0 2 0 2 2 2
+desk answer am i safe → 2 2 2 0 1 1 1 0 2 1 2 2 2 1 2 2 2 2 2
 desk answer what happened while i was away → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
-desk answer how much funding did i pay this week → 1 1 1 0 0 0 0 0 1 1 2 1 2 0 2 0 2 2 2
+desk answer my win rate → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 2 0 2 2 2
+desk answer how much funding did i pay this week → 1 2 1 0 0 0 0 0 2 1 2 1 2 0 2 0 2 2 2
 desk account → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
-desk orders → 1 1 1 0 0 0 0 0 1 3 1 0 1 5 1 5 1 0 1
-desk history → 1 1 1 2 0 1 1 1 1 1 1 1 3 3 3 2 3 3 3
-desk funding → 1 1 1 2 0 0 0 0 1 1 1 1 3 2 3 2 3 3 3
+desk orders → 1 1 1 0 1 1 0 0 1 3 1 0 1 6 1 5 1 0 1
+desk history → 1 3 1 2 0 1 1 1 3 1 1 1 3 3 3 2 3 3 3
+desk funding → 1 3 1 2 0 0 0 0 3 1 1 1 3 2 3 2 3 3 3
 glass answer what is sol → 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass answer what is eth → 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0
 column wide worth → 0 0 0 0 0 1 5 4 0 0 0 0 0 0 0 0 0 0 0
 column wide trades → 0 0 0 0 0 4 4 0 0 0 0 0 0 0 0 0 0 0 0
+column wide next → 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0
+column wide place trading → 0 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass sure open without a stop → 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 phone sure open without a stop → 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 glass sure buy a coin → 0 0 0 0 0 2 1 1 0 0 0 0 0 0 0 0 0 0 0
 glass done open → 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
-phone done open → 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
+phone done open → 0 0 0 0 0 3 2 2 0 0 0 0 0 0 0 0 0 0 0
 glass done buy a coin → 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
-phone done buy a coin → 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
+phone done buy a coin → 0 0 0 0 0 3 2 2 0 0 0 0 0 0 0 0 0 0 0
 glass done margin → 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 glass coin BTC → 0 0 0 0 0 3 3 0 0 0 0 0 0 0 0 0 0 0 0
-phone coin BTC → 0 0 0 0 0 5 5 0 0 0 0 0 0 0 0 0 0 0 0
-glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 0 2 1 0 0 0 0 0 0 0 0 0 0 0
-phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0
+phone coin BTC → 0 0 0 0 0 6 6 1 0 0 0 0 0 0 0 0 0 0 0
+glass send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0
+phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100 → 0 0 0 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0
 glass deal SOL-PERP c-stop → 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0
-glass shift trading wallet 100 → 0 0 0 0 0 0 2 1 0 0 0 0 0 0 0 0 0 0 0
+glass shift trading wallet 100 → 0 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0
 phone shift trading wallet 100 → 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked how much do i have → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked how much sol do i have → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much eth do i own → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked how much money is in trading → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked what is in my wallet → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 2 0 0 0
-asked how much can i spend → 1 1 1 0 0 0 0 0 0 1 0 0 2 0 1 0 0 2 0
-asked what did i make today → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
-asked what did i pay in fees this month → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
-asked what did i pay in fees → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0
-asked why am i down → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
-asked why am i up today → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 2 0 0 0
+asked how much can i spend → 1 2 1 0 0 0 0 0 0 1 0 0 2 0 1 0 0 2 0
+asked what did i make today → 0 0 0 0 0 0 4 0 0 0 0 0 0 0 0 0 0 0 0
+asked what did i make this week → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
+asked what did i make this month → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
+asked what did i make yesterday → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
+asked how much did i lose last month → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
+asked what did i pay in fees this month → 1 2 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
+asked what did i pay in fees → 1 2 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0
+asked why am i down → 1 2 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
+asked why am i up today → 1 2 1 0 0 0 0 0 0 0 1 0 0 0 0 2 0 0 0
 asked my last trade → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
 asked my best trade → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
 asked my worst trade → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
 asked my win rate → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
 asked which coin cost me most → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
-asked my leverage → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 1 0 2
-asked open trades → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
+asked my leverage → 2 2 2 0 0 0 0 0 2 0 0 2 0 1 0 0 1 0 2
+asked open trades → 2 2 2 0 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0
 asked open orders → 2 2 2 0 2 0 0 0 0 0 2 0 0 0 0 0 0 0 0
 asked my alerts → 2 2 2 0 0 0 0 0 2 0 0 2 0 2 0 0 0 0 2
-asked my pnl → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
+asked my pnl → 2 2 2 0 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0
 asked which trade is losing → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
 asked when is the next funding → 2 2 2 1 0 1 0 0 2 0 0 2 0 2 0 0 1 0 2
-asked am i safe → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 1 0 0 0
+asked am i safe → 2 2 2 0 1 0 0 0 0 0 2 0 0 0 0 1 0 0 0
 asked can i walk away → 2 2 2 1 0 1 0 0 2 0 0 2 0 1 0 0 2 0 2
-asked what can i lose → 2 2 2 2 0 0 5 0 0 2 0 0 2 0 5 0 0 2 0
+asked what can i lose → 2 2 2 2 0 0 5 0 0 3 0 0 2 0 5 0 0 2 0
 asked how much is at risk → 2 2 2 2 4 0 0 2 0 0 2 0 0 0 0 1 0 0 0
-asked when do i get liquidated → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 1 0 2
-asked where is my btc liquidated → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
+asked when do i get liquidated → 2 2 2 0 0 0 0 0 2 0 0 2 0 1 0 0 1 0 2
+asked where is my btc liquidated → 2 2 2 0 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0
 asked my entry in sol → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked who did i send money to → 2 2 2 0 0 0 0 0 2 0 0 2 0 2 0 0 0 0 0
 asked what if btc falls 10% → 0 0 2 2 3 0 0 2 0 0 2 0 0 0 0 0 0 0 0
-asked what if sol rises 20% → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
+asked what if sol rises 20% → 0 0 2 2 0 3 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if everything falls 10% → 2 2 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what if everything goes to zero → 2 2 2 2 3 0 0 2 0 0 2 0 0 0 0 3 0 0 0
-asked what if btc hits 47000 → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
+asked what if btc hits 47000 → 0 0 2 2 0 3 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if eth doubles → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked why is sol down → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what are the fees → 1 0 1 1 0 0 1 0 0 1 0 0 0 0 1 0 0 1 0
 asked how far to liquidation → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
+asked why can’t i withdraw → 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0
 asked are my positions protected → 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-asked what happened while i was away → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-asked which trades have no stop → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 2 0 0 0 0
+asked which have no stop loss → 0 0 0 0 0 3 0 0 0 0 0 0 0 3 0 0 2 0 0
+asked how much did my trades lose this week → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
+asked what happened while i was away → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 1 0 0 0
+asked which trades have no stop → 0 0 0 0 0 0 3 0 0 2 0 0 0 0 3 0 0 0 0
 asked how is my btc doing → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much btc do i own → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked how much doge do i have → 0 0 0 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0
 asked where is my eth liquidated → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 1 0 0 0
 asked how much funding does my btc cost a day → 2 2 2 1 0 0 2 0 0 1 0 0 2 0 1 0 0 2 0
 asked fees on btc → 1 0 1 1 0 0 0 0 0 0 1 0 0 0 0 1 0 0 0
-asked what did i make on eth this week → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
+asked what did i make on eth this week → 2 2 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what did i make on sol → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
-asked what did i make on btc this month → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
+asked what did i make on btc this month → 2 2 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
 asked my best trade this month → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
-asked my worst trade last month → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
+asked my worst trade last month → 2 2 2 0 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what did my btc cost me so far → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
-asked how much can my btc lose → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
-asked how much can my sol lose → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
-asked how much can my eth lose → 0 0 2 2 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0
-asked which trades lose money → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 0 0 2
-asked which trades win → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
+asked how much can my btc lose → 2 2 2 2 0 2 0 0 2 0 0 2 0 2 0 0 4 0 2
+asked how much can my sol lose → 2 2 2 2 0 0 4 0 0 4 0 0 2 0 4 0 0 2 0
+asked how much can my eth lose → 2 2 2 3 1 0 0 3 0 0 2 0 0 0 0 1 0 0 0
+asked which trades lose money → 2 2 2 0 0 0 0 0 2 0 0 2 0 1 0 0 0 0 2
+asked which trades win → 2 2 2 0 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0
 asked when did i buy sol → 0 0 2 0 1 0 0 0 0 0 2 0 0 0 0 0 0 0 0
-asked what if btc rises 5% → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0
-asked what if sol hits 130 → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
+asked what if btc rises 5% → 0 0 2 2 3 0 0 2 0 0 2 0 0 0 0 0 0 0 0
+asked what if sol hits 130 → 0 0 2 2 0 4 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked what if eth hits 2900 → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what if eth goes to zero → 0 0 2 2 3 0 0 2 0 0 2 0 0 0 0 3 0 0 0
-asked what if sol falls 20% → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
+asked what if sol falls 20% → 0 0 2 2 0 4 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked my biggest trade → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
+asked what did i make on friday → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
+asked how much did i make on monday → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
 asked how many trades did i win → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much is in my wallet → 0 0 0 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0
-asked how much margin do i use → 0 0 0 2 0 0 0 2 0 0 0 0 0 0 0 1 0 0 0
+asked how much margin do i use → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 1 0 0 0
 asked my total → 0 0 0 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0
 asked how much did i have a week ago → 0 0 0 2 1 0 0 2 0 0 0 0 0 0 0 2 0 0 0
 asked how much did i have yesterday → 0 0 0 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0
@@ -7385,8 +7334,13 @@ asked how much funding do i pay a day → 2 2 2 1 0 1 0 0 2 0 0 2 0 2 0 0 1 0 2
 asked what did i make on eth → 0 0 2 2 0 0 0 0 2 0 0 2 0 2 0 0 2 0 2
 asked how much eth did i buy → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what if everything falls 25% → 2 2 2 2 3 0 0 2 0 0 2 0 0 0 0 3 0 0 0
-asked what if btc falls 60% → 0 0 2 2 0 1 0 0 2 0 0 2 0 2 0 0 2 0 2
-asked my trades → 2 2 2 0 0 0 0 0 0 0 0 0 2 0 0 0 0 2 0
+asked what if btc falls 60% → 0 0 2 2 0 3 0 0 2 0 0 2 0 2 0 0 2 0 2
+asked my trades → 2 2 2 0 0 0 1 0 0 0 0 0 2 0 0 0 0 2 0
+asked my best day → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
+asked my worst week → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
+asked my best month → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
+asked what did i make this year → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
+asked what did i make in 3 days → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
 asked why is btc up → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much cash do i have → 0 0 0 2 2 0 0 2 0 0 0 0 0 0 0 0 0 0 0
 asked how much money is in spending → 0 0 0 2 0 1 0 0 0 0 0 0 0 2 0 0 0 0 0

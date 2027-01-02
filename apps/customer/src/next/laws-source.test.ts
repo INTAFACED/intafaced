@@ -857,19 +857,17 @@ live/follow/shape.ts
   .verdict → short
   .worth → worth
 live/from-wallet/home.ts
-  =units → decimals
   Address: # → to ×2
   First text: # → before
   Last text: # → after
-  is 1 with # zeros) → decimals
 live/from-wallet/index.ts
-  .about → about | buy.decimals | buy
+  .about → about | buy
   .after → max#0:number | max#1:wallet
   .all → ask
-  .amount → amount | sell.decimals | sell | buy.decimals | buy
+  .amount → amount | sell | buy
   .appData → desk.fee
   .ask → ask
-  .atLeast → buy.decimals | buy
+  .atLeast → buy
   .buyToken → buy ×3
   .calls → value
   .chainId → value
@@ -884,7 +882,7 @@ live/from-wallet/index.ts
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
   .is → done
-  .least → least ×3 | buy.decimals ×2 | buy ×2
+  .least → least ×3 | buy ×2
   .network → value
   .price → ask.price | ask | amount ×4 | price
   .receiver → wallet
@@ -907,15 +905,15 @@ live/from-wallet/index.ts
   /v1/wallets/#/practice-money → wallet
   /v1/wallets/#/withdrawal → wallet
   = → wallet
-  =about → decimals | about | buy.decimals | buy
+  =about → about | buy
   =asked → wallet
   =at → price ×3
   =came → ask ×2
   =changed → wallet
-  =cut → most | others.cut | others | decimals
+  =cut → most | others.cut | others
   =d → stop | wallet ×4
   =did → max#0:block
-  =fits → decimals ×3 | give
+  =fits → give
   =free → sub#1:needed
   =fromView → value
   =fuelShort → fuel ×3 | fuel.amount ×2 | takes ×2 | takes.amount
@@ -924,8 +922,8 @@ live/from-wallet/index.ts
   =it → done ×2
   =itemOfGoing → done
   =known → wallet
-  =least → least | buy.decimals ×3 | buy ×3
-  =leastPerPart → buy.decimals | buy
+  =least → least | buy ×3
+  =leastPerPart → buy
   =left → value ×3
   =listed → value ×2
   =mark → coin
@@ -941,14 +939,14 @@ live/from-wallet/index.ts
   =pair → ask
   =plans → elsewhere
   =q → sell ×2 | buy ×2
-  =raise → raise ×2 | raise.to | decimals
+  =raise → raise ×2 | raise.to
   =said → away
   =sent → before | wallet
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
   =stays → before
   =token → gives
-  =trades → value | decimals
-  =units → give | sell.decimals | sell
+  =trades → value
+  =units → give | sell
   =unnamed → wallet ×2
   =v → wallet ×3 | value ×3 | view.value
   =valueOf → value
@@ -969,7 +967,6 @@ live/from-wallet/index.ts
   goneOnElsewhere() map#0 → add#0:id
   isAllowed() dec#0 → sub#0:most | sub#1:needed
   mayArrive() fateOf#1 → wallet
-  ownAccount() parseUnits#1 → decimals
   readyNow() away#0 → value
   stillRight() → result
   through() quiet#0 → wallet
@@ -979,7 +976,6 @@ live/from-wallet/items.ts
   .next → from
   .price → trigger | price ×3
   =asideOf → free
-  =ends → decimals
   =final → fill.settled
   =got → add#0:n
   =settled → settled
@@ -994,7 +990,6 @@ live/from-wallet/notes.ts
   =shared → wallet
   in total. Your wallet holds #. The first to fill uses → wallet
 live/from-wallet/steps.ts
-  .most → decimals
   .wallet → wallet
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
@@ -2028,7 +2023,7 @@ live/money/index.ts
   seenNow() → one ×2
   seenOf() or#0 → behind | ideas | savings
 live/money/lists.ts
-  .amount → fee | decimals ×2 | amount ×2 | token.decimals | row.amount
+  .amount → fee | amount ×2 | row.amount
   .by → from
   .costs → costs
   .credits → value
@@ -3074,7 +3069,6 @@ live/moves/sending/hands-in.ts
 live/moves/sending/index.ts
   .amount → amount
   .byUs → value
-  .decimals → decimals ×3
   .fee → fee ×2
   .flying → to
   .frozen → value
@@ -3124,8 +3118,6 @@ live/moves/sending/person.ts
   =before → to
   This is not #, which you sent to befor → alike
 live/moves/sending/raise.ts
-  =inWei → decimals
-  =never → decimals
   =step → max·0
   =wants → amount
   =was → most
@@ -3159,7 +3151,6 @@ live/moves/sending/send.ts
   . # charges → exchange
   .amount → amount ×8
   .ceiling → most
-  .decimals → decimals
   .fee → fee
   .gas → amount
   .has → gas.amount
@@ -3174,7 +3165,6 @@ live/moves/sending/send.ts
   .words → takes ×3
   : # before, → was | coin
   =coming → by
-  =elsewhere → decimals
   =facts → data.value ×2
   =fits → to
   =gas → amount ×3
@@ -4349,7 +4339,6 @@ live/protected/index.ts
   .amount → amount ×2 | call.amount
   .chainId → value ×5
   .daily → wallet ×2
-  .decimals → decimals
   .drop → theirs ×2
   .every → value
   .follow → theirs
@@ -4379,7 +4368,7 @@ live/protected/index.ts
   =accountIn → value
   =addresses → value
   =all → value
-  =amount → amount | decimals
+  =amount → amount
   =askedAll → value
   =begins → wallet
   =cap → aDay | perPayee
@@ -4396,16 +4385,16 @@ live/protected/index.ts
   =isClaimed → by
   =kept → value ×2
   =land → from
-  =leftOf → value | decimals
+  =leftOf → value
   =lets → value
   =load → theirs
   =mine → by ×2
   =now → value ×2 | from
   =of → value
   =out → done | value
-  =perDay → aDay | decimals
-  =perPayee → perPayee | decimals
-  =raises → decimals ×3 | aDay | perPayee
+  =perDay → aDay
+  =perPayee → perPayee
+  =raises → aDay | perPayee
   =ready → value
   =said → theirs ×2 | most
   =seen → value ×2
@@ -4424,11 +4413,9 @@ live/protected/index.ts
   refresh() standsKey#1 → value
   refresh() → value
   startOf() unitsOf#0 → aDay | perPayee
-  startOf() unitsOf#1 → decimals ×2
   straysNow() standsKey#1 → value
   straysNow() → value
   tell() unitsOf#0 → aDay | total
-  tell() unitsOf#1 → decimals ×2
   up to # → round·4·ceil
 live/protected/later.ts
   .fuel → fuel
@@ -4443,9 +4430,7 @@ live/protected/stop-all.ts
   =watched → here
 live/protected/view.ts
   .aDay → amount ×3
-  .amount → decimals
   .coins → aDay
-  .decimals → decimals ×2
   .everydayHere → wallet
   .from → next.from | from
   .inside → worth
@@ -4457,7 +4442,6 @@ live/protected/view.ts
   =holds → amount
   =ofEveryday → left
   =today → left
-  =worth → decimals
   leave .to → to
   limit .perPayee → amount | perPayee
   pay . → amount
@@ -5872,6 +5856,7 @@ live/spend/index.ts
   =rows → onItsWay
   =there → value
   =valueOf → value
+  =wallet → value
   =way → to | off.closed
   =wentAt → max#0:startedAt
   at # → stop ×2
@@ -14872,7 +14857,7 @@ ui/rooms/leaves.tsx
 ui/rooms/limits/parts.tsx
   # more can go → amount
   # of your → wentOut
-  , from # → from
+  , from # → from ×2
   =goes → value
   =now → open
   =part → min·1 | min#1:wentOut
@@ -15349,7 +15334,6 @@ ui/rooms/payday/ready.tsx
   , #, due → all
   =all → add#1:amount | sub#0:amount | sub#1:fee
   =arrives → sub#0:out | sub#1:fee ×2
-  =bills → value
   =can → spend
   =most → value.most | value
   =needs → sub#0:all | sub#1:spend
