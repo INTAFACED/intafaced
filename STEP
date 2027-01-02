@@ -1,3 +1,8 @@
 const o = globalThis.php, p = o.page;
-await p.getByRole('button', { name: 'Your account' }).first().click(); await p.waitForTimeout(8000); await o.snap('frozen-security');
-return new URL(p.url()).pathname + '\n' + (await p.locator('body').innerText()).slice(0,1000) + '\nBTN ' + (await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).slice(0,8).map(x=>x.innerText.slice(0,80)))).join(' | ');
+const d = async () => (await p.locator('[role=dialog],[role=alertdialog]').allInnerTexts()).map(x=>x.slice(0,300)).join('\n---\n');
+const first = await d(); await o.snap('now');
+const x = p.getByRole('button', { name: /^Close|^×/ }).last(); if (await x.count()) await x.click().catch(()=>{});
+await p.waitForTimeout(2000);
+const go = p.getByRole('button', { name: 'Go on' }); if (await go.count()) await go.click().catch(()=>{});
+await p.waitForTimeout(2000); await o.snap('now2');
+return new URL(p.url()).pathname + '\nFIRST ' + first + '\nTHEN ' + await d();
