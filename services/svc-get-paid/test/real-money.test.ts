@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
 import { parseAmount } from '@intafaced/money-math';
-import { releaseText, type RealMoneyLockOptions } from '@intafaced/real-money-lock';
-import { createTestClient, createWalletClient, http, keccak256, parseAbi, parseEther, toHex, type Hex } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { RealMoneyLockOptions } from '@intafaced/real-money-lock';
+import { createTestClient, createWalletClient, http, parseAbi, parseEther, type Hex } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
+import { walletCardSale } from '../src/wallet-card.js';
+import { COMMIT, ENV, one, other, releaseFor, signedBy, stranger } from './support/founders.js';
 import { nodesBefore, type Nodes } from './support/nodes.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
@@ -19,6 +21,8 @@ let nodes: Nodes;
 beforeAll(async () => {
   w = await World.create({ town: false });
   w.env.GET_PAID_SENDS = 'buyer';
+  // `env.ts` refuses a key of ours on Base.
+  w.sender(null);
   nodes = await nodesBefore(w.chain.url);
   w.env.GET_PAID_RPC_URL = nodes.url;
   await w.start();
@@ -30,24 +34,6 @@ afterAll(async () => {
   nodes.stop();
 });
 
-const founder = (name: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST founder ${name}`)));
-const [one, other, stranger] = [founder('one'), founder('other'), founder('stranger')];
-const COMMIT = 'a'.repeat(40);
-const ENV = { APP_ENV: 'prod', REAL_MONEY_RELEASE_FILE: '/release.json', REAL_MONEY_FOUNDERS: `${one.address},${other.address}` };
-const signedBy = async (text: string, ...who: PrivateKeyAccount[]) =>
-  JSON.stringify({ text, signatures: await Promise.all(who.map((f) => f.signMessage({ message: text }))) });
-/** What the founders put their names under: this build, this seller, $500 at once and $510 in a day. */
-const releaseFor = (seller: Human, more: Partial<Parameters<typeof releaseText>[0]> = {}): string =>
-  releaseText({
-    commit: COMMIT,
-    network: 'mainnet',
-    allows: ['send'],
-    accounts: [seller.wallet.address.toLowerCase()],
-    largest: parseAmount('500'),
-    largestPerDay: parseAmount('510'),
-    endsAt: new Date(Math.floor(Date.now() / 1000) * 1000 + 30 * 86_400_000),
-    ...more,
-  });
 /** From here on the service takes its dollars for real ones. Returns why each was refused, as its log says it. */
 function onBase(file: string | null, more: Omit<RealMoneyLockOptions, 'tally'> = {}): string[] {
   const why: string[] = [];
@@ -165,7 +151,7 @@ const paid = async (seller: Human, amount: string) => {
   const sold = () => w.ok(seller, call.SALE_READ, { params: { code } });
   const [came] = (await until('it to be final', sold, { good: (s) => s.came[0]?.final === true })).came;
   if (!came) throw new Error('nothing came');
-  return came;
+  return { ...came, buyer };
 };
 
 // Catches: a refund that was begun in time and is handed out again, or taken back signed, once the founders' release no longer holds.
@@ -193,6 +179,85 @@ it('a refund begun in time gives nothing to sign, and its signature isn’t take
   }
   onBase(file);
   await w.ok(seller, call.BACK_SIGN, signed);
+});
+
+// Catches: a payment that goes back twice, by a second refund or a second way, when an answer gets lost; a sender of ours that touches it; a signature that leaves after the founders’ release is gone.
+it('a payment goes back once, out of the seller’s own wallet, and the founders are asked right before', async () => {
+  const seller = await w.person('oneway');
+  await aNewDay();
+  const file = await signedBy(releaseFor(seller, { largestPerDay: parseAmount('100') }), one, other);
+  onBase(file);
+  // Opened side by side, and either of the two is signed first.
+  for (const order of [
+    [0, 1],
+    [1, 0],
+  ] as const) {
+    const came = await paid(seller, '10');
+    const asks = () => ({ params: { id: came.id }, body: { id: randomUUID(), amount: '10', left: '10' } });
+    const both = await Promise.all(
+      [asks(), asks()].map(async (back) => {
+        const { toSign } = await w.ok(seller, call.BACKS_CREATE, back);
+        return { params: { id: back.body.id }, body: await w.signed(seller.wallet, toSign) };
+      }),
+    );
+    const [first, second] = [both[order[0]], both[order[1]]];
+    if (!first || !second) throw new Error('two were opened');
+    await w.ok(seller, call.BACK_SIGN, first);
+    const send = { params: first.params };
+    const noOther = async () => {
+      expect(await w.no(seller, call.BACK_SIGN, second)).toBe('409 get_paid.more_than_came');
+      expect(await w.no(seller, call.BACK_SEND, { params: second.params })).toBe('409 get_paid.over');
+      expect(await w.no(seller, call.BACKS_CREATE, asks())).toBe('409 get_paid.more_than_came');
+    };
+    await noOther();
+
+    const planted: [string, string | null, Omit<RealMoneyLockOptions, 'tally'>?][] = [
+      ['release_missing', null],
+      ['signature_missing', await signedBy(releaseFor(seller), one)],
+      ['other_build', file, { builtFrom: () => 'b'.repeat(40) }],
+      ['release_ended', file, { clock: () => new Date(Date.now() + 60 * 86_400_000) }],
+    ];
+    for (const [reason, now, more] of planted) {
+      const why = onBase(now, more);
+      expect([reason, await w.no(seller, call.BACK_SEND, send)]).toEqual([reason, '403 get_paid.real_money_shut']);
+      expect(why).toEqual([reason]);
+    }
+    onBase(file);
+
+    // This answer gets lost on its way to them. Nothing of ours sends it instead.
+    const lost = (await w.ok(seller, call.BACK_SEND, send)).send;
+    await w.rounds(6);
+    const went = () => w.chain.transfers(seller.wallet.address, came.buyer.wallet.address);
+    expect([w.app.sends, await went()]).toEqual([null, []]);
+    await noOther();
+    const again = (await w.ok(seller, call.BACK_SEND, send)).send;
+    expect(again).toEqual(lost);
+    await sends(seller.wallet, lost);
+    await expect(sends(seller.wallet, again)).rejects.toThrow();
+    await until('the refund', () => w.ok(seller, call.BACK_SEND, send), {
+      good: (now) => now.send === null && now.back.state !== 'sending',
+    });
+    await noOther();
+    await w.finish();
+    await noOther();
+    expect(await went()).toEqual([usd(10)]);
+    const counted = await w.app
+      .sql`SELECT 1 FROM real_money_taken WHERE key = (SELECT '8453:' || id FROM payments WHERE given::text = ${first.params.id})`;
+    expect(counted).toHaveLength(1);
+  }
+});
+
+// Catches: real dollars that go through the payment contract, which gives back by itself and knows nothing of a refund out of the seller’s wallet.
+it('no payment with real money goes through the payment contract, so there is no second way back', async () => {
+  const [seller, holder] = [await w.person('till'), await w.person('holder')];
+  const { code } = await sale(seller, '10');
+  const asked = { amount: '10', partner: seller.wallet.address, version: '1' };
+  const offer = vi.fn();
+  // Neither where the service of the cards is missing, nor where practice is off. `env.ts` refuses both settings on Base.
+  for (const how of [{ spends: null }, { spends: { offer } as never, practice: null }])
+    await expect(walletCardSale({ ...w.app, ...how }, { id: holder.id } as never, code, asked)).rejects.toThrow('aren’t open here');
+  expect(offer).not.toHaveBeenCalled();
+  expect(await w.app.sql`SELECT 1 FROM payments WHERE wallet_card`).toHaveLength(0);
 });
 
 // Catches: buyers who sign what we hand out and send it past us, more than the day allows; a payment that goes after the end; a day that stays full for nothing.

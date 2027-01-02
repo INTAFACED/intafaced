@@ -47,7 +47,8 @@ it('starts on Base only in production, for USDC itself, with every payment sent 
     GET_PAID_SENDS: 'buyer',
     GET_PAID_PRACTICE: '',
     S2S_AUTH_MODE: 'keypair',
-    INTERNAL_SERVICE_BODY_BIND: 'require',
+    // Each service has a key of its own there, and no word that all of them know.
+    INTERNAL_SERVICE_SECRET: '',
     // Of this machine's own tests, and none of production.
     PROTOCOL_RPC_URL: '',
     INDEXER_RPC_URL: '',
