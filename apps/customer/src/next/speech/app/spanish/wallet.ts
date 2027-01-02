@@ -398,12 +398,11 @@ export default {
   'Historical order book depth is not published for this minute.': 'La profundidad histórica del libro no se publica para este minuto.',
   'Tick-by-tick historical trades are not published for this minute.':
     'Las operaciones históricas una a una no se publican para este minuto.',
-  'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.':
-    'En la repetición de diez minutos, los cambios de stop y objetivo solo valen para cierres a mercado. Usa Editar salidas aparte.',
-  'Trigger entries are not offered in ten-minute replay. Use a market or limit order.':
-    'Las entradas con disparador no están en la repetición de diez minutos. Usa una orden a mercado o límite.',
-  'Only standard resting limit orders are offered in ten-minute replay.':
-    'En la repetición de diez minutos solo hay órdenes límite normales.',
+  'Stop and target edits apply to market closes only in a replay. Use Edit exits separately.':
+    'En la repetición, los cambios de stop y objetivo solo valen para cierres a mercado. Usa Editar salidas aparte.',
+  'Trigger entries are not offered in a replay. Use a market or limit order.':
+    'Las entradas con disparador no están en la repetición. Usa una orden a mercado o límite.',
+  'Only standard resting limit orders are offered in a replay.': 'En la repetición solo hay órdenes límite normales.',
   'This market runs in {expectedMode} margin during this replay. Keep {expectedMode2} to open here.':
     'Este mercado usa margen {expectedMode} durante esta repetición. Mantén {expectedMode2} para abrir aquí.',
   'Replay can close one position or all positions in full. Choose one of those.':
@@ -413,9 +412,9 @@ export default {
   'Only an isolated position can change its own margin.': 'Solo una posición aislada puede cambiar su propio margen.',
   'At most {usd} can be removed while keeping required margin at this minute.':
     'Como máximo se pueden retirar {usd} sin bajar del margen necesario en este minuto.',
-  'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.':
-    'Las órdenes en escalera no están en la repetición de diez minutos. Elige una sola orden, un stop o un cierre.',
-  'Withdrawals are not part of a ten-minute trade replay.': 'Los retiros no son parte de una repetición de diez minutos.',
+  'Ladder orders are not supported in a replay. Choose a single order, stop, or close.':
+    'Las órdenes en escalera no están en la repetición. Elige una sola orden, un stop o un cierre.',
+  'Withdrawals are not part of a replay.': 'Los retiros no son parte de una repetición.',
   'Cancel and replace an order, or adjust stops and positions directly in this replay.':
     'Cancela y cambia una orden, o ajusta stops y posiciones directamente en esta repetición.',
   'There are no open resting orders to move at the starting minute.': 'No hay órdenes en espera que mover en el minuto inicial.',
@@ -430,7 +429,7 @@ export default {
     'La repetición puede cerrar una posición o todas juntas. Elige una de las dos.',
   'A closing quote is unavailable.': 'No hay cotización de cierre.',
   'There are no open positions at this minute.': 'No hay posiciones abiertas en este minuto.',
-  '{market} is not part of this ten-minute replay.': '{market} no es parte de esta repetición de diez minutos.',
+  '{market} is not part of this replay.': '{market} no es parte de esta repetición.',
   'Minimum order value is $10.': 'El valor mínimo de una orden es $10.',
   'Needs {usd} free margin; {usd2} is free at this minute.': 'Necesita {usd} de margen libre; en este minuto hay {usd2} libres.',
   'The existing position would liquidate before this stop.': 'La posición actual se liquidaría antes de este stop.',

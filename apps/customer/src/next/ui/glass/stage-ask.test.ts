@@ -570,6 +570,30 @@ it('says what a stop covers when the price alone was left out', () => {
   expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
 });
 
+// Catches: "Move the target of BTC" beside a take profit, and "target on sol" answered with "Enter a take profit price." instead of what stands there (#23145).
+it('calls an exit stop loss or take profit, and finds it by every word for it', () => {
+  const exit = { orderId: 'e', open: null, result: null, covers: '1' },
+    sol = partial<Position>({
+      market: 'SOL-PERP',
+      side: 'long',
+      size: '10',
+      entry: '60',
+      mark: '60',
+      guardsRead: 'known',
+      stop: null,
+      target: null,
+    }),
+    both = { ...sol, stop: { ...exit, trigger: '55' }, target: { ...exit, trigger: '70' } },
+    first = (p: Position, line: string) => formsOf(here([p]), line)[0];
+  for (const line of ['take profit', 'target', 'tp', 'target sol'])
+    expect(first(both, line)?.title, line).toBe('Move the take profit of SOL');
+  for (const line of ['stop loss', 'stop', 'sl']) expect(first(both, line)?.title, line).toBe('Move the stop loss of SOL');
+  expect(first(sol, 'target')?.title).toBe('Set the take profit of SOL');
+  expect(first({ ...both, guardsRead: 'old' }, 'stop')?.title).toBe('Check the stop loss of SOL');
+  expect(first(sol, 'target on sol')?.note).toBe('It has none yet.');
+  expect(formsOf(here([]), 'target on sol')[0]?.note).toBe('So there is nothing a take profit could end.');
+});
+
 // Catches: "stop on 20 sol at 55" opening a stop at 20, a sentence about a stop that opens the form to sell, and "short 5 sol stop 20" that only
 // hears "I can’t read all of that". The engine's own reader stands behind it, so a word it asks with never reads as a sale here.
 it('takes the price of a stop, a target or an alert, and never the size', () => {

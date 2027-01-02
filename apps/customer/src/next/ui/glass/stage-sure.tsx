@@ -4,6 +4,7 @@ import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
+import { isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
@@ -461,7 +462,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     </>
   );
   return (
-    <div className={`form review${draft.do === 'cancel' || asksIn ? ' brief' : ''}`} key="review">
+    <div className={`form review${asksIn ? ' brief' : draft.do === 'cancel' ? ' cancels' : ''}`} key="review">
       {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
       <Lead
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
@@ -766,6 +767,29 @@ function AfterStep({ draft }: { draft: Draft }): JSX.Element {
     </Press>
   );
 }
+const NotOut = ({ children }: { children: ReactNode }): JSX.Element => (
+  <div className="slip bad">
+    <i className="mark">
+      <Sign of="warn" />
+    </i>
+    <h2>It didn’t go out</h2>
+    <small>Nothing changed</small>
+    <hr />
+    {children}
+  </div>
+);
+/** A file of the app didn't come, so the order stayed here. */
+function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
+  const { words, label, press } = useGoingOn(usePlug(), draft);
+  return (
+    <>
+      <NotOut>
+        <Say warn>{words}</Say>
+      </NotOut>
+      <Press press={press}>{label}</Press>
+    </>
+  );
+}
 /** After "close everything": the way to what is still open, by a new review of only that. */
 function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
   const after = useAfter(),
@@ -857,19 +881,15 @@ function ReceiptOf({ draft, out, words, since, heard }: ReceiptAsk): JSX.Element
       <div className="form receipt">
         {out.result === 'unanswered' ? (
           <Lost market={market} words={out.words} since={since ?? Infinity} presses={out.presses ?? []} atOnce={out.atOnce} />
+        ) : isNotLoaded(out.code) ? (
+          <LoadsAgain draft={draft} />
         ) : (
-          <div className="slip bad">
-            <i className="mark">
-              <Sign of="warn" />
-            </i>
-            <h2>It didn’t go out</h2>
-            <small>Nothing changed</small>
-            <hr />
+          <NotOut>
             <Say warn>{plain(out.words)}</Say>
-          </div>
+          </NotOut>
         )}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}
-        {out.result === 'refused' ? <AfterStep draft={draft} /> : null}
+        {out.result === 'refused' && !isNotLoaded(out.code) ? <AfterStep draft={draft} /> : null}
         <CloseRest rest={rest} />
         {coin ? <Line to={coin} face={<Face of={b} />} name={`Open market · ${m?.name ?? b}`} /> : null}
       </div>

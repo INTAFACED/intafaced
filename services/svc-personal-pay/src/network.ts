@@ -31,6 +31,7 @@ import {
   parseAbi,
   parseEther,
   parseEventLogs,
+  TransactionReceiptNotFoundError,
   verifyTypedData,
   type Address,
   type Hex,
@@ -288,6 +289,23 @@ export class Network {
     // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
     if (next === undefined) throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
     return { is: lowerHex(next.args.to) === terms.to && next.args.value === terms.units ? 'paid' : 'stopped', trace };
+  }
+
+  /** Whether this transaction brought exactly so much to this wallet, from somebody else. `null`: no, or not by this block. */
+  async cameIn(tx: Hex, { to, units }: { to: Address; units: bigint }, head: Head): Promise<Trace | null> {
+    const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+      if (err instanceof TransactionReceiptNotFoundError) return null;
+      throw err;
+    });
+    if (receipt === null || receipt.status !== 'success' || receipt.blockNumber > head.block) return null;
+    const moved = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs }).some(
+      (one) =>
+        lowerHex(one.address) === this.at.token &&
+        lowerHex(one.args.to) === to &&
+        lowerHex(one.args.from) !== to &&
+        one.args.value === units,
+    );
+    return moved ? { tx, block: receipt.blockNumber, blockHash: receipt.blockHash } : null;
   }
 
   async linkAt(

@@ -642,7 +642,7 @@ export default {
   'Close in': 'Cierra en',
   'Your position is only {base}': 'Tu posición es solo de {base}',
   'Your position is only {units} {base}': 'Tu posición es solo de {units} {base}',
-  'Set the {deed} of {baseOf}': 'Poner {deed} de {baseOf}',
+  'Set the {deed} of {baseOf}': 'Poner el {deed} de {baseOf}',
   'You set {a} aside. {b}': 'Apartaste {a}. {b}',
   'Sized at the worst fill, to stay within {a}.': 'Calculado con la peor ejecución, para no pasar de {a}.',
   ', hits its stop loss': ', toca su stop loss',

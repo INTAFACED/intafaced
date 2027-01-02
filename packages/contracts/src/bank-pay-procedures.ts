@@ -260,8 +260,9 @@ export const BANK_PAY_TILL_REFUND = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
-/** What a cashier wants to have given back of one sale. Only the owner gives it, with this `id` as the refund's. `no`: they won't. */
-const tillAsk = z.object({ id, sale: id, minor: unit, by: z.string(), atMs: z.string(), no: z.boolean() });
+/** What a cashier wants to have given back of one sale. Only the owner gives it, with this `id` as the refund's. `no`: they won't. `agreed`: in dollars they have
+ * signed a refund of this sale, which leaves once the sale is final. */
+const tillAsk = z.object({ id, sale: id, minor: unit, by: z.string(), atMs: z.string(), no: z.boolean(), agreed: z.boolean().optional() });
 /** Asked again after a lost answer, it stays one. It answers with what this cashier is waiting for. */
 export const BANK_PAY_TILL_ASK = defineProcedure({
   ...write,
@@ -606,6 +607,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
         leavesMs: z.string().optional(),
         // A shop's partner can't pay it at this moment, so nobody is asked to.
         notNow: z.literal(true).optional(),
+        // `rate`: nobody can confirm the partner's rate for rupiah, or it is too far from the market's.
+        why: z.enum(['rate']).optional(),
         // Where it can be paid from somebody's own wallet: the address of whoever makes it.
         wallet: z
           .string()
