@@ -5,10 +5,11 @@ const find = r.page.getByRole('button', { name: 'Let others find me' }); if (!(a
 await find.click(); await r.page.waitForTimeout(6000)
 const rb = await r.page.locator('body').innerText()
 const handle = (rb.match(/@trader_[a-z0-9]+/)||[])[0]
+if (!handle) return { noHandle: rb.slice(-700), btns: (await r.page.getByRole('button').allInnerTexts()).filter(Boolean) }
 await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(10000)
 await page.getByRole('textbox', { name: 'Pay to' }).fill(handle + ' 0.50'); await page.waitForTimeout(2000)
 await page.keyboard.press('Enter'); await page.waitForTimeout(4000)
-await page.getByRole('button', { name: 'Every week' }).click(); await page.waitForTimeout(1500)
+await page.getByRole('button', { name: 'Every week' }).click({ timeout: 10000 }); await page.waitForTimeout(1500)
 await page.getByRole('button', { name: /Review/ }).click(); await page.waitForTimeout(4000)
 await t.snap('79-weekly-review')
 const review = await page.locator('body').innerText()
