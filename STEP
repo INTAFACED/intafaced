@@ -1,2 +1,1 @@
-const p = ph.page, sl = (n) => new Promise((r) => setTimeout(r, n)); for (let i = 0; i < 5; i++) { const t = (await kit.squash(p.locator('.f-go'))); print(t); if (/Review/.test(t)) break; await p.locator('.f-go button').last().click(); await sl(3500); }
-const r = p.locator('.f-go button', { hasText: 'Review' }); await r.click(); await sl(3500); await ph.snap('l-review'); print('ladder', (await kit.squash(p.getByRole('dialog').last())).slice(0, 1200));
+const p = ph.page, sl = (n) => new Promise((r) => setTimeout(r, n)); const c = p.getByRole('button', { name: /^Hold to long/ }); print(await c.count()); await p.keyboard.press('Escape'); await sl(800); print((await kit.squash(p.locator('body'))).slice(-300));
