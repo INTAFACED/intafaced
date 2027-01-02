@@ -1,6 +1,8 @@
-const ph = await home('phone'); const p = ph.page; p.setDefaultTimeout(8000);
+const ph = await open('phone'); const p = ph.page; p.setDefaultTimeout(8000);
 const asked=[]; p.on('request', r => { const u=new URL(r.url()); if (/people-pay|money\/v1/.test(r.url()) && (r.method()==='POST'||/outcomes/.test(r.url()))) asked.push(r.method()+' '+u.pathname.replace(/[0-9a-f-]{36}/,'ID')); });
-await p.getByRole('button',{name:'Continue in Pay',exact:true}).tap(); await kit.wait(2500);
+await p.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(p);
+await p.getByRole('button',{name:'Continue in Pay',exact:true}).tap(); await p.getByRole('button',{name:/^Hold to /}).last().waitFor();
+await kit.wait(1500);
 print(p.url().replace(/[0-9a-f-]{36}/,'ID')); print((await p.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
 print(await ph.snap('pay-review'));
 const cdp = await ph.ctx.newCDPSession(p); let lost=0, st=null;
@@ -10,7 +12,6 @@ const hold=p.getByRole('button',{name:/^Hold to /}).last(); print(await hold.inn
 await hold.click({delay:1200}); 
 for (const ms of [300,700,1500,3000]) { await kit.wait(ms); print(ms, (await p.getByRole('dialog').last().innerText().catch(()=> 'none')).replace(/\s+/g,' ').slice(0,300)); }
 print('lost', lost, st); print(asked.join('\n')); await cdp.detach();
-print(await ph.snap('pay-after'));
-const t0=Date.now(); await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p); print((await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
+print(await ph.snap('pay-after')); globalThis.t0=Date.now();
+await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p); print((await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
 print(await kit.pressable(p));
-print('until', await (async()=>{ for(let i=0;i<50;i++){ const r=await globalThis.ask('status'); if(r.job?.receipt) return 'r'; break;} return 'no receipt yet'; })());
