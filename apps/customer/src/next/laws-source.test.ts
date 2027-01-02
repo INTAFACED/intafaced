@@ -15385,6 +15385,7 @@ ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
+ui/desk/chart/drawing.feature.ts → 0 | 1
 ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 9 | 1
