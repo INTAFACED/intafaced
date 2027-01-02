@@ -232,7 +232,7 @@ try {
   await shot(page, 'own-wallet-first');
   ok(!/What are you selling/.test(await words(page)), 'the page asks for the own wallet first and makes no link');
   await until(seller, /Your own wallet\s+0x/i, {
-    press: ['Choose your wallet', /^Use 0x\S+ instead$/, /^Use 0x[^ ]+$/, 'MetaMask', 'Use another wallet'],
+    press: ['Choose your wallet', /^Use 0x\S+ instead$/, /^Use 0x[^ ]+$/, /^MetaMask/, 'Use another wallet'],
     seconds: 90,
   });
   await shot(page, 'paid-into');
