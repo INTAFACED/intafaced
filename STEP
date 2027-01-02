@@ -1,9 +1,11 @@
-const p = ph2.page; const r=[];
-r.push((await p.locator('body').innerText()).split('\n').filter(x=>/spread/i.test(x)).join(' | '));
-await p.goto('https://app.local-test.invalid/trade'); await p.waitForTimeout(6000);
-await p.locator('[role=option]:visible, button:visible',{hasText:/Zcash/}).first().click({timeout:8000}); await p.waitForTimeout(4000);
-await p.locator('button:visible',{hasText:/^Long$/}).first().click({timeout:8000}); await p.waitForTimeout(3000);
-await ph2.snap('46-zec-long');
-r.push((await p.locator('input:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')+'='+e.value))).join(','));
-r.push((await p.locator('button:visible').allInnerTexts()).join('|').replace(/\n/g,' ').slice(0,700));
-return r.join('\n');
+const p = ph2.page;
+const inp = p.locator('input[aria-label="Stop loss, a price"]:visible').first();
+await ph2.snap('46b-zec-ticket');
+await inp.tap({timeout:8000}).catch(async()=>{ await inp.click({timeout:5000}); });
+const read=()=>inp.evaluate(e=>e.value+' sel '+e.selectionStart+'-'+e.selectionEnd+' focus '+(document.activeElement===e));
+const seen=[await read()]; const first=await inp.inputValue();
+let i=0; for(;i<90;i++){ await p.waitForTimeout(1000); if(await inp.inputValue()!==first) break; }
+seen.push('after '+i+'s '+await read());
+await p.keyboard.type('850',{delay:900}); await p.waitForTimeout(4000); seen.push('typed '+await read());
+await ph2.snap('47-zec-typed');
+return seen.join(' | ');
