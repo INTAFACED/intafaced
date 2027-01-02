@@ -306,6 +306,9 @@ it('tells only the owner of a bill to somebody new, whatever was muted or switch
   const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
   expect(items).toHaveLength(1);
   expect(toldOnTelegram(items[0]!)?.text).toContain('“Made-up landlord” is set up, and you’ve never paid them before.');
+  // The chat gets the page that stops it, and the address of no page where nobody said where the app is.
+  expect(toldOnTelegram(items[0]!, 'https://app.example')?.text.endsWith(`\nhttps://app.example/my/pay/stop/${billId}`)).toBe(true);
+  expect(toldOnTelegram(items[0]!)?.text).not.toContain('/my/pay');
   // No setting of a category takes it out of the inbox, from which the chat reads too.
   expect(categoryFromKind('bank.bill.new_payee')).toBe('security');
   expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);

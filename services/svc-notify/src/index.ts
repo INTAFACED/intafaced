@@ -447,7 +447,7 @@ const telegramDesk = new TelegramDesk({
     return items
       .filter((one) => one.createdAt >= since)
       .reverse()
-      .flatMap((one) => toldOnTelegram(one) ?? []);
+      .flatMap((one) => toldOnTelegram(one, env.NOTIFY_PUBLIC_ORIGIN ?? null) ?? []);
   },
 });
 export const appRouter = createNotifyRouter(
