@@ -1,0 +1,4 @@
+const seen = [];
+page.on('response', async (r) => { const u = decodeURIComponent(r.url()); if (/explorer/.test(u)) seen.push(`${r.status()} ${u.slice(0, 200)} ${(await r.text().catch((e) => e.message)).slice(0, 600)}`); });
+await t.go('/money'); await page.reload(); await page.waitForTimeout(15000);
+print(seen.slice(0, 4).join('\n') || 'nobody asked');
