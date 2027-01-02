@@ -1,5 +1,5 @@
-page.setDefaultTimeout(20000); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {});
+page.setDefaultTimeout(8000);
+await page.getByRole('button', { name: 'Dismiss' }).click().catch(() => {});
 await page.waitForTimeout(6000); print(kit.bookLine(await kit.venueBook(user)));
 await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(6000);
 print('REVIEW', (await page.locator('[role=dialog], dialog').last().innerText().catch(() => 'none')).slice(0, 400));
