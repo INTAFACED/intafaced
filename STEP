@@ -1,8 +1,5 @@
-await page.mouse.move(445,300);
-await page.mouse.click(445,300,{button:'right'});
-await kit.wait(600);
-await t.snap('02-menu');
-print(await page.evaluate(()=>[...document.querySelectorAll('[role^=menuitem]')].map(e=>e.innerText).join(' | ')));
-await page.getByText('VWAP from this candle').first().click();
-await kit.wait(1500);
-await t.snap('03-vwap');
+await page.getByRole('button',{name:'Open the desk'}).first().click();
+await kit.wait(5000);
+print(page.url());
+await t.snap('04-desk');
+print(await page.evaluate(()=>[...document.querySelectorAll('canvas')].map(c=>{const r=c.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join()}).filter((x,i,a)=>!/,0,0$/.test(x)&&a.indexOf(x)===i).slice(0,12).join(' | ')));
