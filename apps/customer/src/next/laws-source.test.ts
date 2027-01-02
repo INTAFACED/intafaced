@@ -11230,7 +11230,7 @@ ui/glass/money-form.tsx
   =after → add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
   =both → from
-  =brings → move
+  =brings → move ×2
   =cents → noBetter#0:x
   =exp → max#0:floorExp | max#1:exp
   =fee → fee ×2
@@ -11267,7 +11267,7 @@ ui/glass/money-form.tsx
   From → from
   Hold to send # → amount
   Lands() line#0 → from | to
-  Move # from trading first → amount
+  Move # from trading first → amount ×2
   Move to # → to
   MoveCard() endWords#0 → from | to
   MoveCard() map#0 → due
@@ -17149,7 +17149,7 @@ ui/glass/index.tsx → 9 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 4 | 21
+ui/glass/money-form.tsx → 4 | 22
 ui/glass/money-lately.tsx → 0 | 4
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
