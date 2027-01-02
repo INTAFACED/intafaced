@@ -1,2 +1,1 @@
-const p = op; const f = k(p).locator('input[aria-label^="Your heir"]'); await f.fill(HEIR); await k(p).getByRole('button',{name:'Add'}).last().click(); await p.waitForTimeout(900); print('RULE', (await say(p, 4000)).match(/can claim the account once.{0,160}/)?.[0]); await pic(p, 'own-heir');
-await k(p).getByRole('button',{name:'$200'}).click(); await k(p).getByRole('button',{name:'Review'}).click(); print('REVIEW', (await say(p, 4000)).match(/Heir.{0,200}/)?.[0]); await hold(p, /Hold to protect/); print('made', await till(p, /Allowances/, 45000), await say(p, 300));
+Object.assign(O, await kit.readySteps(O, () => O.w.address.toLowerCase())); print('out', await O.out(400)); globalThis.op = await keyed(O.ctx); print('wallet', !!O.w);
