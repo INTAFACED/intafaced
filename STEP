@@ -1,0 +1,5 @@
+const p=t.page;
+await p.setViewportSize({width:1710,height:1107});
+await t.long('SOL',1000,{stop:'2%'}).then(x=>print('long',x)).catch(e=>print('long failed',String(e).slice(0,300)));
+await p.waitForTimeout(1500); await t.snap('a');
+print(await p.evaluate(()=>[...document.querySelectorAll('.chart')].length));
