@@ -1,6 +1,7 @@
 // One trader's day where things go wrong, on one account: the answer to a payment gets lost, an assistant is sent away while it waits for a yes, the
 // sign-in service restarts, and the same person comes back on devices they never used. The rows that go well are those of day/after.mjs.
-// By hand, and never beside the beta: a file with `return kit.interrupted({ home, user: () => user, who: t.who, print })` for
+// Main walks it again after a change that can reach it (tooling/ci/recovery-pick.mjs), on a machine and a practice stack of its own. By hand, and
+// never beside the beta: a file with `return kit.interrupted({ home, user: () => user, who: t.who, print })` for
 // `walk.mjs run <file> --branch <pushed branch> --own-prices`. With `fault: 'paid twice'` or `fault: 'stop gone'` something wrong really happens
 // before they come back, and the walk has to end red.
 //
@@ -405,8 +406,70 @@ const rows = {
 };
 export default rows;
 
-/** Walks it, and fails where a part is anything but seen. */
-export async function interrupted({ home, user, who, print, fault: planted = null }) {
+/** What has to be seen, row by row. A part that isn't among what was walked is as red as one that broke. */
+export const NEEDED = {
+  'Get paid by it': [
+    'Before the first win they can spend the first dollars in their own wallet',
+    'The win leaves trading for what they can spend, to the cent',
+    '“Pay myself” on the trade that won',
+  ],
+  'The answer gets lost': [
+    'A friend is paid by name, and has it to the cent',
+    'The friend is asked for money, and pays',
+    'What they paid themselves is there to spend, to the cent',
+    'A payment whose answer got lost goes once, and the phone finds out by itself',
+  ],
+  'An assistant helps': [
+    'An assistant’s draft is no payment and no yes',
+    'The owner approves that one payment, and it goes once',
+    'A second assistant’s payment waits for a yes',
+  ],
+  'One is sent away': [
+    'What they don’t need now goes into savings, to the cent',
+    'The other is disconnected with its payment pending, and can do nothing any more',
+    'The service that signs people in and keeps the connections restarts',
+  ],
+  'Tomorrow, elsewhere': [
+    'Every dollar and every open commitment is accounted for there',
+    'Both payments stand there once, each with the receipt of the transfer on the chain',
+    'What the assistant drafted and they paid opens as paid, and never as a new review',
+    'The draft of the one they sent away can’t be opened or paid',
+    'The one that stays connected may read and draft, and nothing more',
+    'The stop is the very same one, on BTC',
+    'The receipt of the paid one is shared once the network can’t take it back, and says what was paid',
+  ],
+};
+/** The one thing that may not be open yet. It is told apart, and never counts as seen. */
+export const MAY_WAIT = 'A card for shops';
+
+/** What was walked, held against what has to be seen: `rows` with everything else broken, and how many parts that leaves. */
+export function judged(done) {
+  const walked = new Map(done.map((one) => [one.row, one]));
+  const rows = [...new Set([...Object.keys(NEEDED), ...walked.keys()])].map((row) => {
+    const { parts = [], ...rest } = walked.get(row) ?? { row, pictures: [], seconds: 0 };
+    const held = parts.map((one) => {
+      const fine = one.state === 'works' || one.state === 'broken' || (one.state === 'soon' && one.what === MAY_WAIT);
+      return fine ? one : { ...one, state: 'broken', why: `it has to work, and it is "${one.state}": ${one.why ?? 'nobody said why'}` };
+    });
+    const missing = (NEEDED[row] ?? []).filter((what) => !parts.some((one) => one.what === what));
+    return { ...rest, parts: [...held, ...missing.map((what) => ({ what, state: 'broken', why: 'it was never walked' }))] };
+  });
+  const parts = rows.flatMap((one) => one.parts);
+  const of = (state) => parts.filter((one) => one.state === state).map((one) => one.what);
+  const needed = Object.values(NEEDED).flat();
+  return {
+    rows,
+    tally: {
+      needed: needed.length,
+      work: needed.filter((what) => of('works').includes(what)).length,
+      broken: of('broken'),
+      notOpen: of('soon'),
+    },
+  };
+}
+
+/** Walks it, and says what became of every part. */
+export async function walked({ home, user, who, print, fault: planted = null }) {
   if (planted !== null && !FAULTS[planted]) fail(`no fault is called "${planted}": ${Object.keys(FAULTS).join(', ')}`);
   fault = planted;
   const began = performance.now();
@@ -416,16 +479,23 @@ export async function interrupted({ home, user, who, print, fault: planted = nul
     return t;
   };
   try {
-    const done = await day('../interrupted', { home, elsewhere, user, print });
-    const parts = done.flatMap((row) => row.parts);
-    const unseen = parts.filter((one) => one.state !== 'works' && one.what !== 'A card for shops');
+    const all = judged(await day('../interrupted', { home, elsewhere, user, print }));
+    const { needed, work, broken, notOpen } = all.tally;
     print(
-      `${parts.filter((one) => one.state === 'works').length} of ${parts.length} parts work, one account, ${Math.round((performance.now() - began) / 1000)} real seconds: ${done.map((row) => `${row.row} ${row.seconds}`).join(', ')}`,
+      `${work} of ${needed} needed parts work, one account, ${Math.round((performance.now() - began) / 1000)} real seconds: ${all.rows.map((row) => `${row.row} ${row.seconds}`).join(', ')}`,
     );
-    if (unseen.length) fail(`not as it should be: ${unseen.map((one) => one.what).join('; ')}`);
-    return dollars(after.sofar().spendable);
+    if (notOpen.length) print(`not open yet, and not counted: ${notOpen.join('; ')}`);
+    if (broken.length) print(`not as it should be: ${broken.join('; ')}`);
+    return all;
   } finally {
     helper?.ends();
     sentAway?.ends();
   }
+}
+
+/** The same by hand: fails where a part is anything but seen. */
+export async function interrupted(asked) {
+  const { broken } = (await walked(asked)).tally;
+  if (broken.length) fail(`not as it should be: ${broken.join('; ')}`);
+  return dollars(after.sofar().spendable);
 }
