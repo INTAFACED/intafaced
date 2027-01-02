@@ -1,7 +1,7 @@
 const l = await open('laptop');
-await l.page.setViewportSize({ width: 1440, height: 900 });
-await l.page.reload(); await l.page.waitForTimeout(10000);
-await l.snap('frozen-reload-laptop');
+await l.page.getByRole('button',{name:'Your account Frozen'}).click();
+await l.page.waitForTimeout(8000);
+await l.snap('frozen-page-after-remove-laptop');
 const a = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const names = await kit.pressable(l.page);
-return [a.slice(a.indexOf('Upcoming')-100, a.indexOf('Upcoming')+500), names.slice(0,600)];
+const i = a.indexOf('Stopped');
+return a.slice(i, i+500);
