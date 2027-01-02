@@ -1,4 +1,2 @@
-globalThis.ph = await home('phone'); globalThis.pp = ph.page ?? page;
-await pp.goto(site + '/my/till').catch(() => {}); await kit.wait(4000);
-print('TILL', pp.url(), (await words(pp)).slice(0, 700)); print('BTN', (await pp.getByRole('button').allInnerTexts()).join(' | ').slice(0, 800));
+await pp.getByRole('button', { name: 'Not now' }).click(); await kit.wait(1000); print('T2', (await words(pp)).slice(0, 500)); print('BTN', (await pp.getByRole('button').allInnerTexts()).join(' | ').slice(0, 500));
 print('IN', JSON.stringify(await pp.locator('input').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder]))));
