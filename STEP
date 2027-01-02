@@ -1,1 +1,3 @@
-print((await kit.squash(page.locator('body'))).match(/.{0,200}dinner.{0,100}/g)?.slice(0,4).join(' || '));
+await page.getByRole('tab', { name: 'People' }).click(); await page.getByRole('tab', { name: 'Split' }).click().catch(()=>{}); await kit.wait(2500);
+await t.snap('split-state');
+print((await kit.squash(page.locator('body'))).match(/.{0,160}(Everybody paid|TEST dinner).{0,120}/g)?.slice(0,4).join(' || '));
