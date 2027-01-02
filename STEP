@@ -1,5 +1,6 @@
 const mm = await kit.metamask()
 const pg = mm.t.page
-await pg.goto('https://app.local-test.invalid/'); await pg.waitForTimeout(9000)
-await mm.t.snap('88-mm-start')
-return JSON.stringify({u: pg.url(), body: (await pg.locator('body').innerText()).slice(0,900), btns: (await pg.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,20)}, null, 1)
+await pg.goto('https://app.local-test.invalid/'); await pg.waitForTimeout(8000)
+await pg.getByRole('button', { name: 'Sign in' }).click(); await pg.waitForTimeout(6000)
+await mm.t.snap('89-mm-signin')
+return JSON.stringify({u: pg.url(), body: (await pg.locator('body').innerText()).slice(0,700), btns: (await pg.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,12)}, null, 1)
