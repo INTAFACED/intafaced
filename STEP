@@ -1,6 +1,4 @@
-t = await open('phone'); page = t.page; const d=page.getByRole('dialog').last();
-await d.getByRole('button',{name:'Empezar de nuevo'}).click(); await page.waitForTimeout(1500);
-await d.getByRole('button',{name:/^\$49\.9\d, riesgo$/}).click(); await page.waitForTimeout(1500);
-await t.snap('m-es-sheet'); print(await kit.squash(d));
-await d.getByRole('button',{name:'Revisar',exact:true}).click(); await page.waitForTimeout(2500);
-const r=page.getByRole('dialog').last(); await t.snap('m-es-review'); print('REVIEW', await kit.squash(r)); print((await kit.pressable(page)).slice(0,300));
+t = await open('phone'); page = t.page;
+const r=page.getByRole('dialog').last(); const h=r.getByRole('button',{name:/^Mantén/});
+await h.dispatchEvent('pointerdown',{button:0,isPrimary:true,pointerId:1}); await page.waitForTimeout(2500); await h.dispatchEvent('pointerup',{button:0,isPrimary:true,pointerId:1}).catch(()=>{}); await page.waitForTimeout(5000);
+print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('m-es-receipt'); print(await kit.squash(page.getByRole('dialog').last())); print((await kit.pressable(page)).slice(0,600));
