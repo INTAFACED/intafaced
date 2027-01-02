@@ -1,1 +1,1 @@
-await GO(X,'/my/limits',/./,4); await X.waitForTimeout(3000); print(X.url(),(await S(X,1500,60)),'\n B',(await BT(X)).slice(0,900),'\n I',await IN(X));
+const LI=async()=>{const s=await S(X,1500,60); return s.slice(0,520)}; globalThis.LI=LI; await X.getByRole('button',{name:/^\$100$/}).click(); await X.waitForTimeout(2500); print('100:',await LI(),'\n B',(await BT(X)).slice(60,500)); const h=X.getByRole('button',{name:/^(Hold|Make|Set|Lower|Save|Confirm)/}); print(await h.count());
