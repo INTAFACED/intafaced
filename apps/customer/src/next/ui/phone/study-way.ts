@@ -94,7 +94,7 @@ export interface Pen {
 }
 export const Study = later<StudyProps>(() => import('./study.tsx').then((m) => m.Study));
 export const DrawRow = later<{ pen: Pen; done(): void; /** An alert on the average price since this candle. */ tell(since: number): void }>(
-  () => import('./study-draw.tsx').then((m) => m.DrawRow),
+  () => import('./study.tsx').then((m) => m.DrawRow),
 );
 export const StudyMenu = later<MenuProps>(() => import('./study.tsx').then((m) => m.StudyMenu));
 /** At the press that opens a coin: its chart and its candles, when that is what they left it on. False: a range is. */

@@ -362,6 +362,8 @@ function useUsed(raw: Choice['studies']): readonly Used[] {
   }
   return kept.current!.is;
 }
+/** In this file, so that it is there as soon as the chart is, also on a page from before an update. */
+export { DrawRow } from './study-draw.tsx';
 /** What stands over it: why there is nothing yet, and the way back to now. */
 function Around({ stage, held }: { stage: PhoneStage; held: boolean }): JSX.Element {
   const state = useSyncExternalStore(stage.state.watch, stage.state.read),
