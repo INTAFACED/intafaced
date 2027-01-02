@@ -1371,6 +1371,7 @@ const rooms = later(async () => {
     loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
+    choose: () => pick(true),
     fee: {
       now() {
         const mine = connected(),
