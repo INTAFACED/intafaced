@@ -26,8 +26,8 @@ const AT = new Date(2026, 11, 25, 16, 37).getTime();
 beforeEach(() => void vi.useFakeTimers({ now: AT }));
 afterEach(() => void vi.useRealTimers());
 
-// Catches: "49,836 now" and a plain "Review" while no price had come for a long time (25 Dec 2026).
-test('after ten seconds without a price the button and the price beside it say so, and take it back with the first new one', () => {
+// Catches: "49,836 now" on an old price during the first ten seconds, and a plain "Review" while no price had come for a long time (25 Dec 2026).
+test('an old price names its time at once, the button waits ten seconds, and both take it back with the first new one', () => {
   const value = partial<Quote>({ mark: '49836' }),
     quote = cell<Quote>({ is: 'known', value, at: AT }),
     plug = partial<Plug>({ quote: () => quote });
@@ -44,10 +44,14 @@ test('after ten seconds without a price the button and the price beside it say s
   passes(LONG_MS * 3);
   expect(box.textContent).toBe('Review now');
   act(() => quote.set({ is: 'old', value, at: AT }));
+  expect(box.textContent).toBe('Review at 16:37');
   passes(LONG_MS - 100);
-  expect(box.textContent).toBe('Review now');
+  expect(box.textContent).toBe('Review at 16:37');
   passes(200);
   expect(box.textContent).toBe('Needs a fresh price at 16:37');
+  // A remembered price from another day carries its day too.
+  act(() => quote.set({ is: 'old', value, at: AT - 23 * 3_600_000 }));
+  expect(box.textContent).toBe('Needs a fresh price at 24 Dec, 17:37');
   act(() => quote.set({ is: 'known', value, at: AT + 60_000 }));
   expect(box.textContent).toBe('Review now');
   act(() => root.unmount());

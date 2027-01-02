@@ -4,7 +4,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import type { Account, Known, Live, Plug, Who } from '../plug.ts';
-import { READY, usePrices, useUnsure } from './prices.ts';
+import { READY, ageNow, pricesSay, useAge, usePrices, useUnsure } from './prices.ts';
+import { clockTime, dayDate } from './shared.ts';
 import { useLive } from './use-live.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,4 +93,34 @@ it('isn’t live while the trades stand still, and says it only where nothing wo
   act(() => root.render(<Foot is="known" unsure />));
   expect(box.textContent).toContain('Checking your account…');
   act(() => root.unmount());
+});
+
+// Catches: a remembered price under a minute old hiding behind "Connecting…" during the first ten seconds, leaving useAge/ageNow null.
+it('names the time of an old price from the first moment, at 30 seconds, 5 minutes and 23 hours, calmly while waking', () => {
+  const now = new Date(2027, 0, 2, 12, 0).getTime();
+  for (const [label, ageMs, withDay] of [
+    ['30s', 30_000, false],
+    ['5m', 5 * 60_000, false],
+    ['23h', 23 * 3_600_000, true],
+  ] as const) {
+    const at = now - ageMs;
+    const expected = withDay ? `${dayDate(at)}, ${clockTime(at)}` : clockTime(at);
+    const old: Known<null> = { is: 'old', value: null, at };
+    expect(pricesSay(old, true, true), label).toBe(`Prices of ${expected}`);
+    expect(pricesSay(old, true, false), label).toBe(`Prices of ${expected}`);
+    expect(pricesSay(old, false, true), label).toBe(`Offline, prices of ${expected}`);
+    expect(ageNow(still(old)), label).toBe(`Prices of ${expected}`);
+    const box = document.createElement('div'),
+      root = createRoot(box);
+    const Read = () => {
+      const a = useAge(still(old));
+      return <>{a ? `${a.say}|${a.at}|${a.quiet}` : 'null'}</>;
+    };
+    act(() => root.render(<Read />));
+    expect(box.textContent, label).toBe(`Prices of ${expected}|${expected}|true`);
+    act(() => root.unmount());
+  }
+  expect(pricesSay({ is: 'loading' }, true, true)).toBe('Connecting…');
+  expect(pricesSay({ is: 'loading' }, true, false)).toBe('Reading prices…');
+  expect(ageNow(still({ is: 'loading' }))).toBeNull();
 });

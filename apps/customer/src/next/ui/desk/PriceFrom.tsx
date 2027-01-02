@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Market, MarketId } from '../../plug';
-import { base, cash, Pair, price as priced, units, useMarket, useQuote, useShell, val } from './core';
+import { useAge } from '../../base/prices.ts';
+import { base, cash, Pair, price as priced, units, useMarket, usePlug, useQuote, useShell, val } from './core';
 import { Window } from './card';
 import { useDrafts, type Typed } from './drafts';
 import { closeWords } from './close-words';
@@ -73,6 +74,7 @@ export function PriceFrom({
   const { market: now } = useShell(),
     m = useMarket(market),
     q = val(useQuote(market)),
+    age = useAge(usePlug().quote(market)),
     drafts = useDrafts(),
     coin = base(market),
     old = base(from),
@@ -98,7 +100,7 @@ export function PriceFrom({
         {side ? sideWords(m, side) + ' · ' : ''}
         {breaks ? 'Stop entry' : 'Limit'} {priced(price, m)}
       </Pair>
-      {q && <Pair name={`${coin} now`}>{priced(q.mark, m)}</Pair>}
+      {q && <Pair name={age?.at ? `${coin} at ${age.at}` : `${coin} now`}>{priced(q.mark, m)}</Pair>}
       {multiple && <p>If more than one {coin} ticket opens, choose one to edit. Neither price nor side will change.</p>}
       {there.map(({ typed }, i) =>
         multiple ? (

@@ -6,6 +6,7 @@ import { useNeverOrdered } from '../../base/never-ordered.ts';
 import { STOP_DISTANCE } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { pct, priced } from '../columns/figure.ts';
+import { Now } from '../columns/fresh.tsx';
 import { Face, HouseIs, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { Simulated } from '../columns/simulated.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -70,6 +71,7 @@ export function TwoDoors({ first, go, phone = false }: { first: First; go: (to: 
           {mark ? (
             <small>
               <Face of="BTC" /> {priced(m, mark)}
+              <Now market={FIRST_TRADE.market} live="" />
             </small>
           ) : null}
         </div>

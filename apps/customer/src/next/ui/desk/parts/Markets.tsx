@@ -106,7 +106,7 @@ export function Strip({ m }: { m: Market }) {
       >
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
-      {hasAsOf && <small className="warn asOf">{told.say}</small>}
+      {hasAsOf && <small className={told.quiet ? 'muted asOf' : 'warn asOf'}>{told.say}</small>}
       {recorded && (
         <div className="stat">
           <small>Recorded</small>

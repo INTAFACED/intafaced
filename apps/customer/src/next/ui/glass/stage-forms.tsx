@@ -1015,7 +1015,15 @@ function Exchange({
             placeholder={m ? priced(m, quote?.mark) : ''}
           />
         ) : (
-          <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
+          <small>
+            {quote ? (
+              <>
+                {priced(m, quote.mark)} for one{a?.own ? <Now market={a.own} live="" /> : null}, or press on the chart
+              </>
+            ) : (
+              ''
+            )}
+          </small>
         )}
       </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}

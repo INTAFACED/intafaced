@@ -7529,8 +7529,8 @@ ui/desk/Moved.tsx
   Buy Sell# → size
   order moved orders moved of moved → words
 ui/desk/PriceFrom.tsx
+  # at ### now# → mark
   # at risk → size
-  # now# → mark
   #% of free money → size
   =at → v
   Stop entry Limit → price
@@ -11662,7 +11662,6 @@ ui/glass/stage-deal.tsx
 ui/glass/stage-forms.tsx
    size for each take profit.This # can’t be read as a price.# → plain#0:words
   # away → pct·1 ×2 | way | far
-  # for one, or press on the → mark
   # from here → pct·1 | away
   # left · Fill unknown → filled.remaining | filled
   # of → filled
@@ -11726,6 +11725,7 @@ ui/glass/stage-forms.tsx
   Begins at #, then → price
   Behind() → plain#0:words
   Details → mark
+  Exchange() priced#1 → mark
   Exchange() → plain#0:words
   Fee → fee
   Free to use → free | after | before
