@@ -1,12 +1,9 @@
-const read = async () => {
-  const x = await page.locator('body').innerText()
-  const pick = (re) => (x.match(re)?.[1]||'-').replace(/\n/g,'')
-  return [pick(/Everything you have\n([^\n]*(?:\n\.\d\d)?)/), pick(/You have now\n(\$[\d,.]+)/), pick(/Trading\n(?:[^\n]*\n)?(?:[+−]\$[\d,.]+\n)?(\$[\d,.]+)/), pick(/Your wallet\n(?:Only you have the key\n)?(?:[+−]\$[\d,.]+\n)?(\$[\d,.]+)/), /on (its|the) way|arriving|not known|Moving/i.test(x) ? (x.match(/[^\n]*(on (its|the) way|arriving|not known|Moving)[^\n]*/i)?.[0]) : ''].join(' | ')
-}
-const poll = async (secs, label) => { const seen=[]; const t0=Date.now(); let last=''; while (Date.now()-t0 < secs*1000) { const r = await read(); if (r!==last) { seen.push(Math.round((Date.now()-t0)/100)/10+'s '+r); last=r } await page.waitForTimeout(400) } return label+'\n'+seen.join('\n') }
-const s = await page.locator('main.fo').innerText()
-await page.goto(new URL('/money', page.url()).href)
-const r = await poll(20,'copy money back, fresh page')
-const x = await page.locator('body').innerText()
-await t.snap('l-money-after-withdraw')
-return s.match(/(Withdr|Returned|Back in)[^\n]*/g)?.join(' ; ')+'\n'+r+'\n'+x.slice(x.indexOf('Recent transfers'), x.indexOf('Move\nPeople'))
+const p = await home('phone'); globalThis.p = p
+await p.page.goto(new URL('/follow', p.page.url()).href)
+await p.page.waitForTimeout(6000)
+await p.snap('ph-follow')
+await p.page.getByRole('button',{name:'Profitable trader, losing copy'}).click()
+await p.page.waitForTimeout(4000)
+await p.snap('ph-answer')
+const x = await p.page.locator('main.fo').innerText()
+return x.slice(0,2500)
