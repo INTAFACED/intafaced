@@ -1,0 +1,43 @@
+const { execFileSync } = await import('node:child_process');
+const signal = (name) => execFileSync('pkill', [`-${name}`, '-x', 'anvil']);
+const nap = (ms) => new Promise((go) => setTimeout(go, ms));
+print('the practice network:', execFileSync('pgrep', ['-a', '-x', 'anvil']).toString().split('\n')[0].slice(0, 60));
+const said = [];
+page.on('response', async (r) => {
+  const name = /embeddedWallet\.[\w.,]+/.exec(decodeURIComponent(r.url()))?.[0];
+  if (!name) return;
+  const body = r.status() >= 400 ? (await r.text().catch(() => '')) : '';
+  said.push({ name, status: r.status(), down: body.includes('wallet.node_down'), ms: Math.round(r.request().timing().responseStart) });
+});
+const told = (what) => {
+  const all = said.splice(0);
+  print(what, `${all.length} answers, ${all.filter((a) => a.down).length} wallet.node_down, slowest ${Math.max(0, ...all.map((a) => a.ms))} ms`);
+  for (const a of all.filter((a) => a.status >= 400 || a.ms > 3000)) print('  ', JSON.stringify(a));
+};
+print(await t.out(500));
+await nap(12000);
+told('before any copy:');
+let over = false;
+const copies = (async () => {
+  while (!over) {
+    signal('STOP');
+    await nap(8000).finally(() => signal('CONT'));
+    await nap(7000);
+  }
+})();
+try {
+  await nap(300);
+  await page.reload();
+  await nap(9500);
+  told('a page opened in a copy:');
+  await t.snap('money-after-a-copy');
+  const from = Date.now();
+  print(await t.back(200).catch((e) => `REFUSED: ${e.message}`));
+  print('moving 200 back took', Date.now() - from, 'ms');
+} finally {
+  over = true;
+  await copies;
+}
+told('moving money through copies:');
+await t.snap('moved');
+await t.both('/money');
