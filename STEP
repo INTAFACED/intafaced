@@ -1,6 +1,6 @@
-await page.getByPlaceholder('0').first().fill('5').catch(()=>{});
-const inp=await page.getByRole('textbox').all();
-await inp[0].fill('5'); await page.getByPlaceholder('Their @handle').fill('@trader_04a45c3a04ab'); await page.getByPlaceholder('Say what it is for').fill('Rent share');
-await page.waitForTimeout(3000);
-await t.snap('l40-pay-monthly-filled');
-return {text:((await page.locator('body').innerText()).match(/Move\nPeople\nAdd money[\s\S]{0,700}/)||[''])[0], buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>/Say|Pay|Hold|Send|Review|Set|Check/.test(x))};
+const p=o.page;
+await p.goto(new URL('/home',p.url()).href); await p.waitForTimeout(3000);
+await o.go('/money'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'People'}).or(p.getByRole('tab',{name:'People'})).first().click(); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Let others find me'}).click(); await p.waitForTimeout(6000);
+return ((await p.locator('body').innerText()).match(/Between you and others[\s\S]{0,300}/)||[''])[0];
