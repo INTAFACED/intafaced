@@ -21,7 +21,8 @@ export interface Parts {
   readonly wallet: Dec;
   readonly savings: Dec;
 }
-const freeOf = (now: PayNow): Dec | null => (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0'));
+/** What lies in the open wallet itself and can go now. Null: nobody can say. */
+export const freeOf = (now: PayNow): Dec | null => (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0'));
 /** Both in whole cents, and together exactly what it costs. Null: the wallet has enough alone, or the two together haven't. */
 export function partsOf(now: PayNow | undefined, costs: Dec): Parts | null {
   const has = now ? freeOf(now) : null;
