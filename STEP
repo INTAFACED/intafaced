@@ -1,10 +1,2 @@
-const { limit, form, asked, f } = globalThis.go, B = 'https://app.local-test.invalid';
-print(new Date().toISOString(), await form());
-await kit.clock(new Date(Math.max(asked + 86400000, Date.now()) + 5000)); await kit.wait(10000);
-print(new Date().toISOString(), await limit());
-print(await form());
-await page.getByRole('button', { name: 'Review' }).last().click(); await kit.wait(2000);
-await page.getByRole('button', { name: /^Hold to / }).last().click({ delay: 1300 }); await kit.wait(10000);
-print(await limit());
-await f.page.goto(B + '/money'); await kit.wait(5000);
-print('friend', (await f.page.evaluate(() => document.body.innerText)).match(/.*(2,500|1,500).*/g));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a transfer nobody said yes to"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAvzGbVRSLXOc6dlYJKC5s\niRGt/CK3Wbxpg10R85lcRhSq9GBgzNuqydKw/g87MLyA19z2BkIZ0mYuyFcqlZ5d\nbZ7kMvrKb3XL5CMJCqfIeH130vybbl6iFado6IejHbyekq2LwRMdoxlMRqgLJ8dh\nnZSnf70XFzbMlBxMvjxzVbgvsJUGXTrxyPoJtKxF9k8RIpLy67j222gKTfz41Eqq\nFxyI3qEpXU4n9I8i2tkQwjinflztEYVUyBIgZfZilu9K2BBakgSlNFoPrhZFd17E\njYK13viKWlC6eTFJmzFsqiG/USA9X7PCz+NA7PiKa/3B/wR2HL4AhzCWNU18ZtXm\nC6Pocx+nYpT2uCAK5Bqek80+UdTtunChZpSyoZXEhoIenmz631KAzTFZInr3sWT8\nguvvPzu9+yDQzxqwuOy/ssVe37L+eSG3BpeNlBreFFt3F0v9pQsSTA1LBsh1+Kof\nGXnqs3USHxRbNhLeMjDepKYaZr+s+EF6by9XX11xbnHy1qLB434h5AItM2GeBryC\nK9sPOauifuSUiswtW/ovarMNBFjWn8mBP6dgTAKE/9sv9kxBL7Vx3tsmoin+vauQ\ndyv8edUgQToMlu7qyTAbcoPjy5eh3T41P/TJny7oMpmNjpauOix5a+aF9CkvgAtA\nSkT6agQ0mkSNdjxksBrsK+MCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
