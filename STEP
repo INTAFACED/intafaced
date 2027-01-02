@@ -1,6 +1,4 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await p.getByRole('button', { name: 'Close this page' }).click().catch(()=>{}); await p.waitForTimeout(1000);
-out.r = await n.out(10000); await p.waitForTimeout(1500); await n.draws(10); await n.snap('money-after-out'); out.a = (await txt()).slice(0,700);
-await p.waitForTimeout(25000); await n.go('/money'); await n.draws(10); await n.snap('money-after-out2'); out.b = (await txt()).slice(0,700);
+await p.getByRole('button', { name: /^Pay yourself/ }).first().click(); await p.waitForTimeout(5000); await n.draws(20); await n.snap('payself'); out.a = (await txt()).slice(0,1500); out.press=(await kit.pressable(p)).toString().slice(0,900);
 return JSON.stringify(out);
