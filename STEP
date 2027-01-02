@@ -1,5 +1,11 @@
-await page.getByRole('button', { name: /^Confirm buy SMSN/ }).click().catch(async () => { await page.getByRole('button', { name: /^Review · long/ }).click(); await page.waitForTimeout(1500); await page.getByRole('button', { name: /^Confirm buy SMSN/ }).click(); });
+await page.getByRole('button', { name: 'Half', exact: true }).first().click(); await page.waitForTimeout(2500);
+const d = page.locator('dialog, [role=dialog]').last(); if (await d.isVisible().catch(()=>false)) { print('review: ' + (await d.innerText()).slice(0,500)); await d.getByRole('button', { name: /Confirm/ }).click(); }
 await page.waitForTimeout(6000);
-await t.snap('samsung-filled-laptop');
-print((await page.locator('body').innerText()).split('Positions').slice(1).join('Positions').slice(0,900));
-print(JSON.stringify(await kit.venueBook(user)).slice(0,1500));
+print(JSON.stringify((await kit.venueBook(user)).positions.map(p => [p.symbol, p.side, p.size])));
+await page.getByRole('button', { name: 'Home' }).first().click(); await page.waitForTimeout(3500); await t.snap('home-with-share-laptop');
+print((await page.locator('body').innerText()).slice(0,900));
+await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(4000); await t.snap('money-laptop');
+print('--MONEY\n' + (await page.locator('body').innerText()).slice(0,1800));
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(4000); await t.snap('activity-laptop');
+print('--ACTIVITY\n' + (await page.locator('body').innerText()).slice(0,1200));
+print(await page.evaluate(() => [...document.querySelectorAll('img')].filter(i => i.offsetParent && /coins/.test(i.src)).map(i => i.getAttribute('src') + (i.naturalWidth ? '' : ' BROKEN')).join(' ')));
