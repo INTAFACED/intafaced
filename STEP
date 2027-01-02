@@ -1,7 +1,8 @@
 const out={};
-const p=globalThis.p;
-await p.page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await p.draws(8); await p.snap('p-savings-out-review');
-if(await p.page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(p.page,/Hold/);
-await new Promise(r=>setTimeout(r,30000)); await p.draws(10); await p.snap('p-savings-out');
-let s=await p.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Savings balance'), s.indexOf('Savings balance')+300); out.st=s.includes('You stopped payments');
+await page.goto(new URL('/my/limits', page.url()).href); await t.draws(12);
+await page.getByRole('button',{name:'Let payments go again'}).click({timeout:8000}).catch(e=>out.e=e.message.slice(0,100)); await t.draws(8);
+await t.go('/account'); await t.draws(6);
+await page.getByRole('button',{name:/^Freeze everything/}).click(); await t.draws(8); await t.snap('l-freeze-ask');
+let s=await page.locator('body').innerText(); const i=s.search(/freeze/i); out.s=s.slice(-700);
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/freeze|hold|confirm|yes/i.test(x));
 return out;
