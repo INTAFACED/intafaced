@@ -26,8 +26,13 @@ export interface WayToPay {
   readonly currency: { readonly code: string; readonly decimals: number } | null;
   /** The most dollars of one payment. The limit of 24 hours holds besides. */
   readonly most: string;
-  /** How long the dollars may wait for the partner, in seconds. Then they come back by themselves. */
+  /**
+   * How long the partner's word counts, in seconds. Then the dollars come back by themselves, whatever it did. Where a partner pays it is a day at least: it may
+   * have paid, and a network that stands still takes nobody's word. Whoever wasn't paid gets them back sooner, the moment the partner signs that it didn't.
+   */
   readonly waits: number;
+  /** How long the partner may still begin to pay, in seconds. After that it is asked to sign that it didn't. */
+  readonly begins: number;
   /** One sentence for each state. `{payee}` is whoever is paid. */
   readonly says: Readonly<Record<SpendState, string>>;
 }
@@ -42,6 +47,7 @@ const SAYS: WayToPay['says'] = {
   unclear: 'We can’t see right now whether it is paid. Don’t pay again yet.',
 };
 const MINUTE = 60;
+const HOUR = 60 * MINUTE;
 const DAY = 86_400;
 
 /** A new way is its name here and its entry below. */
@@ -54,7 +60,8 @@ const shopIn = (country: string, code: string, also: readonly string[]): WayToPa
   partner: 'shops-abroad',
   currency: { code, decimals: 2 },
   most: '1000',
-  waits: 30 * MINUTE,
+  waits: DAY,
+  begins: 20 * MINUTE,
   says: SAYS,
 });
 export const WAYS: Readonly<Record<WayId, WayToPay>> = {
@@ -64,7 +71,8 @@ export const WAYS: Readonly<Record<WayId, WayToPay>> = {
     partner: 'shops-id',
     currency: { code: 'IDR', decimals: 0 },
     most: '1000',
-    waits: 30 * MINUTE,
+    waits: DAY,
+    begins: 20 * MINUTE,
     says: SAYS,
   },
   'shop-sg': shopIn('Singapore', 'SGD', ['PayNow', 'SGQR']),
@@ -79,6 +87,7 @@ export const WAYS: Readonly<Record<WayId, WayToPay>> = {
     currency: null,
     most: '1000',
     waits: 0,
+    begins: 0,
     says: SAYS,
   },
   bill: {
@@ -88,16 +97,18 @@ export const WAYS: Readonly<Record<WayId, WayToPay>> = {
     currency: null,
     most: '5000',
     waits: 5 * DAY,
+    begins: 80 * HOUR,
     says: SAYS,
   },
-  /** For a shop that takes nothing of ours. Whoever pays stands at its till, so a supplier that stays silent keeps the dollars for five minutes at most. */
+  /** For a shop that takes nothing of ours. Whoever pays stands at its till, so a supplier has three minutes to begin, and then signs that there is no pass. */
   pass: {
     name: 'Buy a shop pass',
     also: ['gift card', 'voucher', 'shop pass', 'barcode'],
     partner: 'shop-passes',
     currency: null,
     most: '500',
-    waits: 5 * MINUTE,
+    waits: DAY,
+    begins: 200,
     says: {
       ...SAYS,
       held: 'Set aside for {payee}. We’re waiting for the pass.',
