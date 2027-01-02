@@ -1,2 +1,1 @@
-globalThis.lp ??= await keyed(L.ctx); const q = lp; await q.goto(U + '/uc/account?kept=protect'); await q.waitForTimeout(7000); print(await txt(q.locator('body'), 2500)); await L.page.goto(U + '/uc/account?kept=protect'); await L.page.waitForTimeout(4000); await L.snap('start');
-print(await q.locator('input,select,button').evaluateAll((l) => l.map((e) => e.tagName + ' ' + (e.getAttribute('aria-label') ?? e.textContent)).join(' | ')));
+print(String(O.both).slice(0,700));
