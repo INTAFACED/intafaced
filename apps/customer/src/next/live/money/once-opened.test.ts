@@ -20,6 +20,8 @@ interface Move {
   /** When its own list first tells of it at all. Until then the wallet's list does, and this browser where it sent it. */
   readonly told?: number;
   readonly sent?: true;
+  /** So long after it left its old place says that it began to send it, and not yet that it sent it. */
+  readonly begins?: number;
 }
 const MOVES: Record<string, Move> = {
   'trading to the wallet': { from: 'trading', to: 'wallet', came: 8, said: 20 },
@@ -30,6 +32,15 @@ const MOVES: Record<string, Move> = {
   'trading to protected money, and the exchange says so later': { from: 'trading', to: 'protected', came: 8, said: 20 },
   'trading to protected money, and the exchange takes long to say so': { from: 'trading', to: 'protected', came: 8, said: 50 },
   'the wallet to Spending': { from: 'wallet', to: 'spending', came: 8, said: 8 },
+  'Spending to the wallet': { from: 'spending', to: 'wallet', came: 7, said: Infinity },
+  'Spending to the wallet, at once': { from: 'spending', to: 'wallet', came: 1, said: Infinity },
+  'Spending to the wallet, and Spending takes long to say that it sent it': {
+    from: 'spending',
+    to: 'wallet',
+    came: 9,
+    said: Infinity,
+    begins: 5,
+  },
   'the wallet to trading, sent by this browser and listed late': {
     from: 'wallet',
     to: 'trading',
@@ -58,9 +69,9 @@ interface Phase {
 /** Every sum the page says from when it is opened, second by second in halves, and whether it says beside it that something isn't known. */
 function saysOf(move: Move, { opens, after, behind }: Phase) {
   const once = createOnce();
-  const { from, to, came, said, told = 0, sent = false } = move;
+  const { from, to, came, said, told = 0, sent = false, begins = 0 } = move;
   const lies = (where: Where, at: number) => (where === from ? (at >= 0 ? HAD - TAKES : HAD) : at >= came ? LANDS : 0);
-  const list = (at: number): Partial<Way> | null => (at < told ? null : at < said ? {} : { there: true });
+  const list = (at: number): Partial<Way> | null => (at < told ? null : at < begins ? { unsaid: true } : at < said ? {} : { there: true });
   const reads = { old: -Infinity, next: -Infinity, list: -Infinity, own: -Infinity };
   const every = { old: EVERY[from]!, next: EVERY[to]!, list: LIST_S, own: 20 };
   const first = { old: after[0], next: after[1], list: after[2], own: after[3] };
@@ -103,11 +114,16 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
       asset: 'USDC',
       amount: dollars(LANDS),
       takes: dollars(TAKES),
-      leftAt: T,
+      // it says when it sent it only once it did
+      leftAt: T + (reads.list >= begins ? begins * 1000 : 0),
       heardAt: T + reads.list * 1000,
       ...(from === 'trading' && to === 'wallet' ? { arrival: { whole: { 'wallet-1': whole }, ...row }, cameAt: T + came * 1000 } : {}),
       ...(from === 'trading' && to === 'protected' ? { arrival: { whole: { protected: inside }, ...listed } } : {}),
       ...(isGone && (told > 0 || sent) ? { debit: { id: 'wallet-1', block: BLOCK } } : {}),
+      // Spending never says that it arrived: the wallet's own list does
+      ...(from === 'spending'
+        ? { arrival: { whole: { 'wallet-1': whole }, ...row }, ...('came' in row ? { there: true as const, cameAt: T + came * 1000 } : {}) }
+        : {}),
       ...is,
     };
     const now = once('ann', places, { value: is ? [way] : [], at: Date.now() });
@@ -132,7 +148,7 @@ describe('a page that is opened while money is on its way counts it once', () =>
       for (const old of AFTER)
         for (const next of AFTER)
           for (const list of AFTER) {
-            const isOut = move.from === 'trading' && move.to === 'wallet';
+            const isOut = move.to === 'wallet';
             for (const own of isOut ? AFTER : [0.5])
               for (const behind of isOut || move.sent ? [0, 3, 12] : [0]) {
                 const phase: Phase = { opens, after: [old, next, list, own], behind };
@@ -159,6 +175,14 @@ describe('a page that is opened while money is on its way counts it once', () =>
         expect(all[0]!.t - opens, `${name} at ${opens}`).toBeLessThan(9);
         expect(all.at(-1), name).toMatchObject({ sum: RIGHT, unknown: false });
       }
+  });
+
+  // Catches: $10,499.00 for $10,999.00, and "Went out −$500.00", on a page opened right after $500 was taken back from Spending (#23164).
+  it('has what comes back from Spending in its sum from the first one on', () => {
+    for (const opens of [0, 1, 2, 4, 6, 7, 8]) {
+      const all = saysOf(MOVES['Spending to the wallet']!, { opens, after: [0.5, 0.5, 0.5, 0.5], behind: 1 });
+      expect(new Set(all.map(({ sum }) => sum)), `opened after ${opens} s`).toEqual(new Set([RIGHT]));
+    }
   });
 
   // Catches: money counted twice for as long as the exchange takes, where nobody can read the wallet's list: then it is named, and in no sum.

@@ -215,6 +215,9 @@ function earlyUntil(
 /** Whether its place that isn't the wallet was read before the very block it is in, so that place doesn't have it yet, whatever a list says. */
 const isBehind = ({ read, block }: Way): boolean => read !== undefined && block !== undefined && read.block < block;
 
+/** Its old place has a list of its own of what left it, and no block of the wallet's tells that. */
+const tellsItself = ({ from }: Pick<Way, 'from'>): boolean => from === 'trading' || from === 'spending';
+
 /** Whether only one of its two places has shown the block yet that this one landed in. */
 function isAhead(way: Way, places: readonly Lying[]): boolean {
   const { read, block, asset } = way;
@@ -257,7 +260,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
    */
   function isUnsaid({ way, met, left }: Known, places: readonly Lying[]): boolean {
     if (!met || left || !way.unsaid || way.leftAt === undefined) return false;
-    if (!way.departs) return way.from === 'trading';
+    if (!way.departs) return tellsItself(way);
     return places.some(({ id, block, coins }) => {
       if (coins === null || !(id in way.departs!.whole)) return false;
       const whole = way.departs!.whole[id];
@@ -437,6 +440,8 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         continue;
       }
       known.set(way.id, one);
+      // Its list says now that it left. Nobody saw that on a page just opened, and `earlyUntil` waits until its old place was read after it.
+      if (one.met && one.way.unsaid && !way.unsaid && tellsItself(way)) one.left = true;
       one.way = one.way.debit && !way.debit ? { ...way, debit: one.way.debit } : way;
       if (!way.there && !way.unsaid) one.toldAt ??= now;
       one.thereAt = way.there ? (one.thereAt ?? now) : null;
