@@ -1,6 +1,5 @@
-const w = async(n=600)=>(await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…').replace(/\n+/g,' | ').slice(0,n);
-const h = page.getByRole('button', { name: 'Hold to withdraw $489.98' }); const x = await h.boundingBox(); await page.mouse.move(x.x+x.width/2, x.y+x.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(25000); await t.snap('p04-arrived'); print('AFTER', await w(2500).then(s=>s.slice(-1200)));
-const d = page.getByRole('button', { name: /Desk/ }).first(); await d.click(); await page.waitForTimeout(6000); await t.snap('p05-desk-again');
-print('OFFERS', await page.getByRole('button', { name: /^Pay with/ }).count(), (await w(3000)).includes('Closed'));
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(8000); print('MONEY', await w(700));
+const w = async(n=3000)=>(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,n);
+await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(7000); await t.snap('p05-desk-again');
+print('OFFERS', await page.getByRole('button', { name: /^Pay with/ }).count(), /BTC long \| Closed/.test(await w()));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(6000);
+await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(6000); await t.snap('p06-payday'); print('PAYDAY', await w(1600));
