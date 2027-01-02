@@ -105,7 +105,11 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
       (m) => stop && m.at > last.at && m.market === trade.market && (long ? m.price <= stop.trigger.price : m.price >= stop.trigger.price),
     );
     const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
-    const since = sent.some((one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name));
+    // What they did in this market afterwards may have taken the stop away. In another market it can't.
+    const here = (intent) => !/"symbol"/.test(JSON.stringify(intent ?? '')) || JSON.stringify(intent).includes(`"${trade.market}"`);
+    const since = sent.some(
+      (one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name) && here(one.intent),
+    );
     if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
       say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }

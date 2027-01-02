@@ -80,6 +80,8 @@ const steps = extract((state) => {
     small: !!inSheet('input[aria-label="Worth"]').length,
     review: !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
+    // Something on the page has been waiting for a while (rules.ts writes down since when).
+    stuck: Object.values(window.__waited ?? {}).some((since) => Date.now() - since > 5000),
   };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
@@ -254,6 +256,9 @@ const patience = offers(() =>
   steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold') ? [settle()] : [],
 );
 
+/** Somebody who reloads every few seconds never sees a wait without an end, so a page that has waited for a while is left alone until it is done. */
+const leaves = (way) => way.filter(() => !steps.current.stuck);
+
 export const actions = weighted([
   [60, press('confirm')],
   [14, press('confirm', 'DoubleClick')],
@@ -284,9 +289,9 @@ export const actions = weighted([
   [8, keys],
   [6, scroll],
   [3, hovers],
-  [4, back],
-  [2, forward],
-  [4, reload],
+  [4, leaves(back)],
+  [2, leaves(forward)],
+  [4, leaves(reload)],
   [12, markets],
   [2, books],
   [8, storms],

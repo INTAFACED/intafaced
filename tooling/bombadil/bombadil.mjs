@@ -6,7 +6,7 @@
  *
  *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on five machines at once, one a phone and one in the money rooms, about 9 minutes in all
  *        [--minutes 4] [--mood fair|storm|"two devices"|all|money] [--phone] [--room /trade/futures] [--start day|clean]
- *   node tooling/bombadil/bombadil.mjs plants ["a wait"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
+ *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *
  * Ends with 2 when something is broken. "NOT TESTED" means that nothing the rule judges came up: then it says nothing, and never "fine".
  * When to use it: after a change to how orders, trades, stops or money are sent or shown. What you built should be a rule here when it has one of these:
@@ -46,9 +46,9 @@ if (!(minutes > 0 && minutes <= 5))
 const how = { minutes, start: option('start', 'day'), ...(option('room') && { room: option('room') }) };
 const phone = args.includes('--phone');
 const mood = option('mood');
-// `plants "a wait"` plays only what begins like that.
+// `plants "a wait, a wallet"` plays only what begins like one of them.
 const only = plants && args[1] && !args[1].startsWith('--') ? args[1] : '';
-const names = Object.keys(PLANTS).filter((name) => name.startsWith(only));
+const names = Object.keys(PLANTS).filter((name) => only.split(/, */).some((begins) => name.startsWith(begins)));
 if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Object.keys(PLANTS).join(', ')}`);
 const jobs = plants
   ? Array.from({ length: Math.min(6, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 6 === i) }))

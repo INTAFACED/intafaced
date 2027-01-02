@@ -87,6 +87,13 @@ test('a trade sent with a stop has one, unless its person took it away', () => {
   assert.deepEqual(told(filled), ['sentWithStopHasStop']);
   assert.deepEqual(told({ ...filled, orders: [exit()] }), []);
   assert.deepEqual(told({ ...filled, sent: [...filled.sent, sent({ kind: 'cancel_orders' }, 5000, 'cancel:a')] }), []);
+  const cancels = (symbol) => sent({ kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: 'x' }] }, 5000, 'cancel:b');
+  assert.deepEqual(told({ ...filled, sent: [...filled.sent, cancels('BTC-PERP')] }), []);
+  assert.deepEqual(
+    told({ ...filled, sent: [...filled.sent, cancels('ETH-PERP')] }),
+    ['sentWithStopHasStop'],
+    'another market is no excuse',
+  );
   assert.deepEqual(told({ ...filled, elsewhere: 6000 }), []);
   assert.deepEqual(told({ ...filled, at: 2000 }), []);
   const fell = (price) => [{ at: 5000, market: 'BTC-PERP', price }];

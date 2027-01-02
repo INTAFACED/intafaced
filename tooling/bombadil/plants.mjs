@@ -11,8 +11,11 @@ function each(value, does) {
 const isTrade = (o) => 'entryPrice' in o && 'unrealisedPnl' in o;
 const isOrder = (o) => 'venueOrderId' in o && 'remaining' in o;
 const isStop = (o) => isOrder(o) && o.trigger?.role === 'stop_loss';
-/** What the services read of the person's own wallet: the dollars that are free in it, and when. */
-const WALLET = (by) => (o) => ('freeAt' in o && 'free' in o ? { ...o, free: String(Number(o.free) * by) } : o);
+/** What the chain says a wallet holds, as the app asks for it: one word of 64 digits. A small one is no amount, but how many decimals a coin has. */
+const WALLET = (halves) => (o) =>
+  'error' in o && /^0x[0-9a-f]{64}$/i.test(o.result ?? '') && BigInt(o.result) > 10_000n
+    ? { ...o, result: `0x${((BigInt(o.result) * BigInt(halves)) / 2n).toString(16).padStart(64, '0')}` }
+    : o;
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -37,8 +40,12 @@ export const PLANTS = {
     phone: true,
   },
   'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
-  'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(1.5)), money: true, or: 'everythingIsReal' },
-  'a wallet that reads as empty': { ...answer('unknownIsNoZero', WALLET(0)), money: true },
+  'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(3)), money: true, or: 'everythingIsReal' },
+  'a wallet that reads as empty': { ...answer('everythingIsReal', WALLET(0)), money: true, or: 'unknownIsNoZero' },
+  'an account that reads as empty': {
+    ...answer('unknownIsNoZero', (o) => ('free' in o && 'total' in o ? { ...o, free: '0', total: '0' } : o)),
+    money: true,
+  },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
