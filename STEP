@@ -1,21 +1,22 @@
-const s = await kit.another('laptop', 'shop');
-const sp = s.page;
-await sp.goto(`${kit.PUBLIC}/my/shop`);
-await sp.waitForTimeout(5000);
-await sp.getByText('Sale', { exact: true }).last().click().catch(()=>{});
-await sp.waitForTimeout(3000);
-const save = sp.getByRole('button', { name: /Save receipt/ }).or(sp.getByRole('link', { name: /Save receipt/ }));
-const n = await save.count();
-const till = (await sp.locator('body').innerText()).slice(-900);
-let file = null;
-if (n) {
-  const got = sp.waitForEvent('download', { timeout: 20000 });
+t = await open('laptop');
+await page.goto(`${kit.PUBLIC}/my/pay/shop`);
+await page.waitForTimeout(6000);
+await page.getByText('Warung Dua').first().click().catch(()=>{});
+const out = {};
+await page.waitForTimeout(3000);
+const rows = await page.getByRole('button').allInnerTexts();
+out.rows = rows.map(x=>x.replace(/\n/g,' ')).filter(x=>/Warung|Kopi|Receipt|Save/.test(x));
+const save = page.getByRole('button', { name: /Save receipt/ }).or(page.getByRole('link', { name: /Save receipt/ }));
+out.n = await save.count();
+if (out.n) {
+  const got = page.waitForEvent('download', { timeout: 20000 });
   await save.first().click();
   const d = await got;
   const fs = await import('node:fs');
   const b = fs.readFileSync(await d.path());
-  await sp.waitForTimeout(1500);
-  file = { name: d.suggestedFilename(), bytes: b.length, head: b.subarray(0,5).toString(), tail: b.subarray(-8).toString().trim() };
+  await page.waitForTimeout(1500);
+  out.file = { name: d.suggestedFilename(), bytes: b.length, head: b.subarray(0,5).toString(), tail: b.subarray(-8).toString().trim() };
 }
-await s.snap('till-receipt');
-return { n, till, file };
+await t.snap('receipt');
+out.text = (await page.locator('body').innerText()).slice(0,700);
+return out;
