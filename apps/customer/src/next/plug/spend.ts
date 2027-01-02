@@ -41,6 +41,11 @@ export interface SpendNow {
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
   /**
+   * The same places in the cents that come to `now`, for the words that stand under it. What one place can pay alone says `parts`, which is never more than lies
+   * there. Left out: `parts` come to `now` themselves.
+   */
+  readonly split?: SpendNow['parts'];
+  /**
    * The same dollars in the cents that Home writes for each place, which come to its total. Only for the words on what there is: what can go is never more than
    * `now`. Left out: Home writes the same, or more lies in a place than is counted here.
    */

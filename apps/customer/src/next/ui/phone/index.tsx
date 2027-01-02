@@ -7,6 +7,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -20,6 +21,7 @@ import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { AGAIN, useWentOn } from '../../base/go-on.ts';
+import { staysFor } from '../../base/renews.ts';
 import { bringWayOut } from '../../base/way-out.ts';
 import { timedHere } from '../columns/spread.tsx';
 import { ProForm } from './pro-way.ts';
@@ -32,7 +34,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
-import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { idOf, known, houseRoom, opensAgain, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -511,6 +513,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     else delete b.dataset['pin'];
   }, []);
   const [tuner, tune] = useTuner();
+  const holdsOn = useEffectEvent(() => tuner || asks || bare(room) || !live.every((x) => opensAgain(x.page)));
+  useEffect(() => staysFor(() => holdsOn()), []);
   useIntent(Sheets, OPENS);
   const way = Sheets.useWay(live.length > 0),
     SheetIs = way.is;
