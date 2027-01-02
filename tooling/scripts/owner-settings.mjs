@@ -21,7 +21,6 @@ const ROOM = {
   notify: 'Notifications',
   quant: 'Trade tools',
   support: 'Support',
-  tax: 'Tax',
   protocol: 'Protocol',
   ops: 'Operations',
   edge: 'Edge',

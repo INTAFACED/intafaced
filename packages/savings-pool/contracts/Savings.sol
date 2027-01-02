@@ -9,15 +9,6 @@ interface IDollars {
     function approve(address spender, uint256 amount) external returns (bool);
     function allowance(address owner, address spender) external view returns (uint256);
     function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s) external;
-    function transferWithAuthorization(
-        address from,
-        address to,
-        uint256 value,
-        uint256 validAfter,
-        uint256 validBefore,
-        bytes32 nonce,
-        bytes calldata signature
-    ) external;
 }
 
 /// @dev What the dollars trade at: a price feed of Chainlink, or a practice one that answers in the same words.
@@ -48,9 +39,8 @@ interface IPool {
  * @notice Moves a person's dollars between their own wallet and their own savings. They sign once what may be done: which pool, how much always stays in
  *         the wallet, how much may lie in the pool at most, who may do it, and until when.
  *
- *         Whoever holds the runner's key can do no more than that: the shares go to the person, and the dollars come back to them. To anybody else
- *         dollars go only by a payment that the person signed at the dollars themselves, for that payee, that amount and once (`payWith`). This contract
- *         holds neither, belongs to nobody and can't be changed.
+ *         Whoever holds the runner's key can do no more than that: the shares go to the person, and the dollars come back to them. Nobody else moves
+ *         anything here, and nobody is ever paid by this contract. It holds neither, belongs to nobody and can't be changed.
  *
  *         Putting money in ends when they say so, at the end they signed, or with the next plan they sign. Bringing it back has no end: it can only
  *         make their wallet fuller. Nothing goes in while the dollars don't trade at a dollar, or nobody can say what they trade at, and that holds up
@@ -68,14 +58,6 @@ contract Savings {
         /// Counted by the person. A higher one takes the place of all that are lower.
         uint256 number;
         uint256 endsAt;
-    }
-    /// What the person signed at the dollars, by ERC-3009.
-    struct Payment {
-        address to;
-        uint256 value;
-        uint256 validAfter;
-        uint256 validBefore;
-        bytes32 nonce;
     }
     struct Permit {
         uint8 v;
@@ -132,8 +114,6 @@ contract Savings {
     error TooLittleStays(uint256 inWallet, uint256 keep);
     error TooMuchInside(uint256 worth, uint256 most);
     error UnfairPool(uint256 given, uint256 got);
-    error MoreThanThePayment(uint256 amount, uint256 value);
-    error NotPaid(uint256 left, uint256 expected);
     error TransferFailed();
 
     modifier alone() {
@@ -228,26 +208,6 @@ contract Savings {
     {
         _check(plan, signature, before);
         shares = _bring(plan.person, plan.pool, run, amount);
-    }
-
-    /// @notice Pays somebody out of savings in one go: what the wallet lacks comes out, and the payment goes. Both happen or neither does.
-    ///
-    ///         The person signs the payment itself, as any other from their wallet, and nothing besides. So whoever counts and limits what leaves the wallet
-    ///         sees an ordinary payment. Anybody may hand it in, also when none of our services runs: it pays only whom they signed it for, and once.
-    /// @param amount What comes out of savings for it. The rest of the payment is in the wallet.
-    function payWith(address person, address pool, uint256 amount, Payment calldata payment, bytes calldata signature)
-        external
-        alone
-        returns (uint256 shares)
-    {
-        if (amount > payment.value) revert MoreThanThePayment(amount, payment.value);
-        uint256 had = dollars.balanceOf(person);
-        shares = _bring(person, pool, payment.nonce, amount);
-        dollars.transferWithAuthorization(
-            person, payment.to, payment.value, payment.validAfter, payment.validBefore, payment.nonce, signature
-        );
-        uint256 left = dollars.balanceOf(person);
-        if (left + payment.value != had + amount) revert NotPaid(left, had + amount - payment.value);
     }
 
     /// @dev Exactly this amount, from the person's shares into the person's wallet.

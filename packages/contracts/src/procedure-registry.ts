@@ -135,7 +135,6 @@ import * as m_support_guest_verify_procedures from './support-guest-verify-proce
 import * as m_support_list_queue_procedures from './support-list-queue-procedures.js';
 import * as m_support_official_channels_procedures from './support-official-channels-procedures.js';
 import * as m_support_read_grants from './support-read-grants.js';
-import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
@@ -1123,21 +1122,6 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
 ];
 
-const part_tax_procedures: readonly ProcedureRecord[] = [
-  m_tax_procedures.TAX_HEALTH,
-  m_tax_procedures.TAX_LOT_BOOK,
-  m_tax_procedures.TAX_PNL_OVER_TIME,
-  m_tax_procedures.TAX_MISSING_BASIS,
-  m_tax_procedures.TAX_BASIS_OVERRIDE_SET,
-  m_tax_procedures.TAX_BASIS_OVERRIDE_REMOVE,
-  m_tax_procedures.TAX_SET_LOT_METHOD,
-  m_tax_procedures.TAX_SET_DAY_METHOD,
-  m_tax_procedures.TAX_PICK_SALE_LOT,
-  m_tax_procedures.TAX_SET_INCLUDE_TRANSFERS,
-  m_tax_procedures.TAX_EXPORT_PREVIEW,
-  m_tax_procedures.TAX_EXPORT_PACK,
-];
-
 const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_HISTORY,
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_GET_STATE,
@@ -1467,7 +1451,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
   ...part_support_read_grants,
-  ...part_tax_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_account_copy_procedures,
   ...part_trade_account_trades_procedures,

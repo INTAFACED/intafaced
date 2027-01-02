@@ -4,7 +4,7 @@ import type { NoticeApprovalConsumer } from './board.js';
 
 type S2sKey = { signer: ServiceSigner; mode: ServiceAuthMode };
 
-export function noticeApprovalConsumerFromProcessEnv(s2s?: S2sKey): NoticeApprovalConsumer | null {
+export function noticeApprovalConsumerFromProcessEnv(s2s: S2sKey | undefined): NoticeApprovalConsumer | null {
   const url = process.env.IDENTITY_URL?.trim() ?? '';
   const secret = process.env.INTERNAL_SERVICE_SECRET?.trim() ?? '';
   if (!url || secret.length < 32) return null;
@@ -16,7 +16,7 @@ export function noticeApprovalConsumerFromProcessEnv(s2s?: S2sKey): NoticeApprov
   return createNoticeApprovalClient(url, secret, s2s);
 }
 
-function createNoticeApprovalClient(baseUrl: string, internalSecret: string, s2s?: S2sKey): NoticeApprovalConsumer {
+function createNoticeApprovalClient(baseUrl: string, internalSecret: string, s2s: S2sKey | undefined): NoticeApprovalConsumer {
   const client = createIdentityApprovalClient({
     service: 'svc-notify',
     baseUrl,
