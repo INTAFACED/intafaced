@@ -52,7 +52,7 @@ class TurnLost extends Error {
 const AT_ONCE = 100;
 /** So many in one round, whoever waited longest first. Nobody can crowd out anybody by having a lot of them open. */
 const A_ROUND = 1_000;
-/** Of the addresses that money has still to come to. Anybody can open one for nothing, so they take no turn from whoever has paid. */
+/** Of the addresses that money has still to come to, and of what nobody has signed. Anybody can open one for nothing, so they take no turn from whoever has paid. */
 const EMPTY_A_ROUND = 200;
 /** A round waits this long for what the node says about single payments, in milliseconds. What takes longer goes on beside it. */
 const WAITS_MS = 4_000;
@@ -176,11 +176,13 @@ export class Watch {
   /** `until`: the time that whatever nobody has used by now is written down with. Null: no second reading has confirmed one yet. */
   private async lookAtPayments(head: Head, until: bigint | null): Promise<void> {
     const { sql } = this.app;
-    // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
-    const open = await sql<PaymentRow[]>`
+    // `yes`: somebody has signed it or it was seen. The others are looked at too: whoever opened it has the words, and can send the payment without us.
+    const openOnes = (yes: boolean, most: number) => sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
         SELECT id FROM payments WHERE outcome IS NULL AND how = 'wallet' AND hand_tx IS NULL AND NOT waits AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
-        ORDER BY looked_at NULLS FIRST, id LIMIT ${A_ROUND}) AND outcome IS NULL RETURNING *`;
+          AND (signature IS NOT NULL OR agreed OR seen IS NOT NULL OR undone_at IS NOT NULL) = ${yes}
+        ORDER BY looked_at NULLS FIRST, id LIMIT ${most}) AND outcome IS NULL RETURNING *`;
+    const open = [...(await openOnes(true, A_ROUND)), ...(await openOnes(false, EMPTY_A_ROUND))];
     // What nobody signed here is looked at once more, when its time is over: then it is written down as gone.
     const empty = await sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (

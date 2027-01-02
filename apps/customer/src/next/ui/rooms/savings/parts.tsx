@@ -1,7 +1,8 @@
 /** What the Savings room is made of, the same on a laptop and on the phone: what there is, the switch, what moved, and a bad day to try out. */
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
 import { noBetter } from '../../../base/cents.ts';
-import { cmp, isDec } from '../../../base/dec.ts';
+import { dollarsIn } from '../../../base/command/numbers.ts';
+import { cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
@@ -137,8 +138,9 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
   const on = now.state === 'on' || now.state === 'starting',
     first = now.plan?.keep ?? now.offers.keep ?? '',
     [typed, type] = useState<string | null>(null),
-    keep = (typed ?? first).replace(/^\$/, '').replaceAll(',', '').trim(),
-    fits = isDec(keep) && !keep.startsWith('-') && (keep.split('.')[1]?.length ?? 0) <= 2,
+    read = dollarsIn(typed ?? first),
+    keep = read ?? '0',
+    fits = read !== null,
     changed = !on || (fits && now.plan !== null && cmp(keep, now.plan.keep) !== 0),
     busy = is.busy !== null,
     go = (e: FormEvent): void => {

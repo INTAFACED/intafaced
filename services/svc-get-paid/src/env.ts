@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
+import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv, natsEnvSchema } from '@intafaced/config';
 import { fieldOf, hexOf } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
 import { REAL_DOLLARS } from '@intafaced/get-paid-contract/real-dollars';
@@ -10,70 +10,75 @@ const blankable = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), inner);
 const url = blankable(z.string().url().optional());
 
-const schema = baseEnvSchema.merge(httpEnvSchema).merge(
-  z.object({
-    SERVICE_NAME: z.string().default('svc-get-paid'),
-    HTTP_HOST: z.string().default('127.0.0.1'),
-    HTTP_PORT: z.coerce.number().int().default(4064),
-    DATABASE_URL: z.string().url(),
-    DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(2).max(50).default(4)),
-    /** The node of the network the wallets are on. NO DEFAULT get_paid.network_unset */
-    GET_PAID_RPC_URL: url,
-    GET_PAID_CHAIN_ID: blankable(z.coerce.number().int().default(84532)),
-    /** The dollars, by their contract. NO DEFAULT get_paid.network_unset */
-    GET_PAID_TOKEN: blankable(
-      z
-        .string()
-        .regex(/^0x[0-9a-fA-F]{40}$/)
-        .optional(),
-    ),
-    GET_PAID_COIN: blankable(z.string().default('USDC')),
-    /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
-    GET_PAID_EXPLORER: url,
-    /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out. */
-    GET_PAID_KEY_FILE: blankable(z.string().optional()),
-    /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
-    GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
-    /** `buyer`: whoever pays once without an account sends it from their own wallet, and a seller what they give back: no key of ours is in either. Blank: we send it. Months always need us. */
-    GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
-    GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
-    /** After this long without a trace, what we sent goes out again. The token takes it once. */
-    GET_PAID_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(20)),
-    /** Where the doorman's chats are, and where people open them. The practice town of this machine, or the real ones. Blank: none. */
-    GET_PAID_TELEGRAM_API: url,
-    GET_PAID_TELEGRAM_LINK: url,
-    GET_PAID_DISCORD_API: url,
-    GET_PAID_DISCORD_LINK: url,
-    /** Our own address, as people see it. Discord sends them back there. */
-    GET_PAID_DISCORD_BACK: url,
-    /** Practice only: the program that plays the chats and the made-up people. */
-    GET_PAID_TOWN_URL: url,
-    /** The web shops that may be sent messages: their addresses like `https://shop.example`, with commas between them. Blank: none is, and each asks for itself. */
-    GET_PAID_HOOK_ORIGINS: blankable(z.string().optional()),
-    /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
-    IDENTITY_URL: url,
-    /** Who knows whether payments are stopped for everybody: svc-ledger. NO DEFAULT get_paid.stop_unset */
-    LEDGER_URL: url,
-    PROTOCOL_URL: url,
-    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset */
-    GET_PAID_MONEY_URL: url,
-    /** The wallet card uses the shared payment service. Blank keeps this way closed. */
-    GET_PAID_PERSONAL_PAY_URL: url,
-    /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
-    GET_PAID_RECORD_URL: url,
-    /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
-    INTAFACED_BETA_POSTURE: blankable(z.string().optional()),
-    INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
-    INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
-    S2S_AUTH_MODE: blankable(z.string().optional()),
-    S2S_KEYRING: blankable(z.string().optional()),
-    S2S_SIGNING_KID: blankable(z.string().optional()),
-    S2S_SIGNING_KEY: blankable(z.string().optional()),
-    EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
-    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
-    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
-  }),
-);
+const schema = baseEnvSchema
+  .merge(httpEnvSchema)
+  .merge(natsEnvSchema)
+  .merge(
+    z.object({
+      SERVICE_NAME: z.string().default('svc-get-paid'),
+      HTTP_HOST: z.string().default('127.0.0.1'),
+      HTTP_PORT: z.coerce.number().int().default(4064),
+      DATABASE_URL: z.string().url(),
+      DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(2).max(50).default(4)),
+      /** The node of the network the wallets are on. NO DEFAULT get_paid.network_unset */
+      GET_PAID_RPC_URL: url,
+      GET_PAID_CHAIN_ID: blankable(z.coerce.number().int().default(84532)),
+      /** The dollars, by their contract. NO DEFAULT get_paid.network_unset */
+      GET_PAID_TOKEN: blankable(
+        z
+          .string()
+          .regex(/^0x[0-9a-fA-F]{40}$/)
+          .optional(),
+      ),
+      GET_PAID_COIN: blankable(z.string().default('USDC')),
+      /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
+      GET_PAID_EXPLORER: url,
+      /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out. */
+      GET_PAID_KEY_FILE: blankable(z.string().optional()),
+      /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
+      GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
+      /** `buyer`: whoever pays once without an account sends it from their own wallet, and a seller what they give back: no key of ours is in either. Blank: we send it. Months always need us. */
+      GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
+      GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
+      /** After this long without a trace, what we sent goes out again. The token takes it once. */
+      GET_PAID_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(20)),
+      /** Where the doorman's chats are, and where people open them. The practice town of this machine, or the real ones. Blank: none. */
+      GET_PAID_TELEGRAM_API: url,
+      GET_PAID_TELEGRAM_LINK: url,
+      GET_PAID_DISCORD_API: url,
+      GET_PAID_DISCORD_LINK: url,
+      /** Our own address, as people see it. Discord sends them back there. */
+      GET_PAID_DISCORD_BACK: url,
+      /** Practice only: the program that plays the chats and the made-up people. */
+      GET_PAID_TOWN_URL: url,
+      /** The web shops that may be sent messages: their addresses like `https://shop.example`, with commas between them. Blank: none is, and each asks for itself. */
+      GET_PAID_HOOK_ORIGINS: blankable(z.string().optional()),
+      /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
+      IDENTITY_URL: url,
+      /** Who knows whether payments are stopped for everybody: svc-ledger. NO DEFAULT get_paid.stop_unset */
+      LEDGER_URL: url,
+      PROTOCOL_URL: url,
+      /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset */
+      GET_PAID_MONEY_URL: url,
+      /** The wallet card uses the shared payment service. Blank keeps this way closed. */
+      GET_PAID_PERSONAL_PAY_URL: url,
+      /** Where svc-notify hears what sellers have to know. Blank: nobody is told, so another wallet to be paid into counts only where the one of before agrees. */
+      NATS_URL: blankable(z.string().trim().min(1).optional()),
+      /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
+      GET_PAID_RECORD_URL: url,
+      /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
+      INTAFACED_BETA_POSTURE: blankable(z.string().optional()),
+      INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
+      INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
+      S2S_AUTH_MODE: blankable(z.string().optional()),
+      S2S_KEYRING: blankable(z.string().optional()),
+      S2S_SIGNING_KID: blankable(z.string().optional()),
+      S2S_SIGNING_KEY: blankable(z.string().optional()),
+      EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+      EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+    }),
+  );
 
 interface Keys {
   readonly relayer: `0x${string}` | null;

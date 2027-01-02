@@ -491,7 +491,7 @@ describe('the months on paper', () => {
     { start, prices, coins = ['ETH'] }: { start: string; prices: string; coins?: readonly string[] },
   ) => {
     const [t, now] = [Date.UTC(2026, 11, 3), Date.UTC(2026, 11, 30)];
-    const none = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+    const none = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, crossed: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
     const parts = { ...none, ...Object.fromEntries(Object.entries(did).map(([line, amount]) => [line, d(amount)])) };
     const worth = sumOf([d(start), ...Object.values(parts), d(prices)]);
     const past = {

@@ -29,7 +29,6 @@ const MAY: Readonly<Record<string, string>> = {
   'services/svc-protocol/src/embedded-wallet/exits.ts': 'which numbers of a wallet an exit may still use',
   'services/svc-protocol/src/keeper/hand-in.ts': 'the number that the main key signs next, and whether the network knows it already',
   'services/svc-protocol/src/keeper/practice.ts': 'practice money, which our service sends itself',
-  'services/svc-protocol/src/chain/test-dollars.ts': 'test dollars, which our service hands out itself',
   'services/svc-protocol/src/pq-account/pq-account.ts': 'the account with a key of its own, whose calls our service hands in itself',
 };
 

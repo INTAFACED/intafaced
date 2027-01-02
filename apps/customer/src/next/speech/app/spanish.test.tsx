@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
@@ -278,6 +279,32 @@ it('says why the other trades and bills can’t be checked, whatever wasn’t re
     Object.values(why).map((es) => `Otras operaciones y facturas no se pueden comprobar ahora: ${es}.`),
   );
 });
+
+// Catches: what lies in their other wallets said in English in the middle of a Spanish page.
+it('says in Spanish what of the total lies in a wallet that isn’t open', () => {
+  const address = '0x1234567890abcdef1234567890abcdef12345678';
+  for (const ours of [true, false])
+    for (const [wallet, trading, more] of [
+      ['50', '100', {}],
+      ['50', '0', { onItsWay: '4' }],
+      ['0', '100', {}],
+      [null, null, {}],
+      [null, '100', {}],
+      ['50', null, {}],
+      [null, null, { copy: true as const }],
+    ] as const)
+      for (const one of elsewhereSays({ address, ours, wallet, trading, ...more }, (amount) => `$${amount}.00`).split('. '))
+        expect(said(one), one).not.toMatch(/\b(?:your|of it|counted|wallet|read)\b/i);
+  expect(said('“Came in” has the $50.00 that lay in your INTAFACED wallet when its first month began.')).toBe(
+    '«Entró» incluye los $50.00 que había en tu billetera INTAFACED cuando empezó su primer mes.',
+  );
+  for (const words of [
+    'Your wallet 0x1234…5678 on Base Sepolia couldn’t be read',
+    'The trading account of your INTAFACED wallet couldn’t be read',
+  ])
+    expect(said(words), words).toMatch(/^No se pudo leer/);
+});
+
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
     'Cerrar la mitad de todo',

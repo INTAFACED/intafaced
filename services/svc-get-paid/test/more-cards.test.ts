@@ -8,7 +8,6 @@ import {
   heldCardProof,
   heldCardTypedData,
   moreCardsAddress,
-  moreCardsDeployment,
   payOnceAddress,
   payOnceDeployment,
   purposeOf,
@@ -16,7 +15,7 @@ import {
   spendCall,
   spendId,
   spendTypedData,
-  walletCardDeployment,
+  putNewest,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
 import type { SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
@@ -45,8 +44,8 @@ beforeAll(async () => {
   w = await World.create({ town: false });
   await w.start();
   await w.chain.stranger(DEPLOYER, payOnceDeployment(USD));
-  await w.chain.stranger(DEPLOYER, walletCardDeployment(pay));
-  await w.chain.stranger(DEPLOYER, moreCardsDeployment(pay));
+  await putNewest(w.app.network.client, pay, 'card');
+  await putNewest(w.app.network.client, pay, 'moreCards');
   await w.finish();
   const { chainId } = w.app.network.at;
   // Stands in only for the handoff to the payments service. The token, both contracts, the till and its receipt are the real ones.

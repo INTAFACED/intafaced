@@ -68,6 +68,25 @@ export function format({ origin, keys, terms }) {
       const { isYes, why, said } = await call('GET', at(ref));
       return !isYes && why === 'order' ? { state: 'missing' } : read(must({ isYes, why, said }));
     },
+    // It signs shops up as well, and their bills are codes that any guest of it can pay. Nothing goes back from there: the dollars were never with us.
+    till: {
+      async shop({ owner, name, city }) {
+        const { number: id } = must(await call('POST', '/shops', { owner, name, city }));
+        return { number: id, merchant: id };
+      },
+      async bill({ bill, merchant, minor }) {
+        const { code } = must(await call('POST', '/bills', { bill, merchant, rupiah: number(minor) }));
+        return { code, theirs: bill };
+      },
+      close: async ({ bill }) => void must(await call('POST', `/bills/${bill}/close`, {})),
+      async paid({ bill }) {
+        const { paidAt, receipt } = must(await call('GET', `/bills/${bill}`));
+        return paidAt === null ? null : { at: Number(paidAt), receipt };
+      },
+      refunds: false,
+      refund: () => Promise.resolve('refused'),
+      refunded: () => Promise.resolve('missing'),
+    },
     heard({ headers, raw }) {
       const tag = headers['x-tag'];
       if (!/^[a-f0-9]{64}$/.test(tag ?? '')) return null;

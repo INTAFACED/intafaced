@@ -665,6 +665,12 @@ export default {
   'If everything {way}, you lose {usd}': 'Si todo {way}, pierdes {usd}',
   'If everything {way}, you make {usd} on what could be read': 'Si todo {way}, ganas {usd} en lo que se pudo leer',
   'If everything {way}, you make {usd}': 'Si todo {way}, ganas {usd}',
+  'If everything {way}, the open wallet loses {usd} on what could be read':
+    'Si todo {way}, la billetera abierta pierde {usd} en lo que se pudo leer',
+  'If everything {way}, the open wallet loses {usd}': 'Si todo {way}, la billetera abierta pierde {usd}',
+  'If everything {way}, the open wallet makes {usd} on what could be read':
+    'Si todo {way}, la billetera abierta gana {usd} en lo que se pudo leer',
+  'If everything {way}, the open wallet makes {usd}': 'Si todo {way}, la billetera abierta gana {usd}',
   'End at their stop': 'Terminan en su stop',
   'Reach their target': 'Llegan a su objetivo',
   'Fill on the way': 'Se ejecutan en el camino',
@@ -678,6 +684,7 @@ export default {
   'What that does to your {symbol} can’t be counted right now': 'Ahora mismo no se puede calcular qué hace eso con tu {symbol}',
   'Its price would stand': 'Su precio estaría en',
   'If {nameOf} {way}, nothing changes for you': 'Si {nameOf} {way}, para ti no cambia nada',
+  'If {nameOf} {way}, nothing changes in the open wallet': 'Si {nameOf} {way}, en la billetera abierta no cambia nada',
   'You own': 'Tienes',
   'Your buy at {said}': 'Tu compra a {said}',
   'isn’t reached': 'no se alcanza',
@@ -685,6 +692,12 @@ export default {
   'If {nameOf} {way}, you lose {usd}': 'Si {nameOf} {way}, pierdes {usd}',
   'If {nameOf} {way}, you make {usd} on what could be read': 'Si {nameOf} {way}, ganas {usd} en lo que se pudo leer',
   'If {nameOf} {way}, you make {usd}': 'Si {nameOf} {way}, ganas {usd}',
+  'If {nameOf} {way}, the open wallet loses {usd} on what could be read':
+    'Si {nameOf} {way}, la billetera abierta pierde {usd} en lo que se pudo leer',
+  'If {nameOf} {way}, the open wallet loses {usd}': 'Si {nameOf} {way}, la billetera abierta pierde {usd}',
+  'If {nameOf} {way}, the open wallet makes {usd} on what could be read':
+    'Si {nameOf} {way}, la billetera abierta gana {usd} en lo que se pudo leer',
+  'If {nameOf} {way}, the open wallet makes {usd}': 'Si {nameOf} {way}, la billetera abierta gana {usd}',
   'If your buy of {many} {symbol} at {said} fills': 'Si tu compra de {many} {symbol} a {said} se ejecuta',
   'Your {length} trades': 'Tus {length} operaciones',
   ', ends at its {stopNoun} at {priced}': ', termina en su {stopNoun} a {priced}',

@@ -16,6 +16,7 @@
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
+    "@intafaced/events": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/get-paid-contract": "workspace:*",
     "@intafaced/money-contract": "workspace:*",
@@ -30,7 +31,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@intafaced/events": "workspace:*",
     "@intafaced/feature-test-kit": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",
     "@types/node": "^22.20.8",

@@ -34,7 +34,7 @@ function payment(
   app: App,
   offer: OfferRow,
   seller: string | null,
-  { id, payer, end, card }: { id: string; payer: Address; end: bigint; card: Hex | null },
+  { id, payer, end, card, owner }: { id: string; payer: Address; end: bigint; card: Hex | null; owner: Address | null },
 ) {
   const { chainId, token } = app.network.at;
   const pay = payOnceAddress(token);
@@ -42,12 +42,15 @@ function payment(
   const amount = toAmount(BigInt(offer.units));
   const partner = offer.to_wallet;
   const agreed = walletCardSaleWords({ ...offer, amount }, partner);
+  // With a card of somebody else the contract of these cards pays, and never whoever holds it.
+  const from = owner === null ? payer : lowerHex(guard);
   const nonce = spendId(
     { chainId, pay },
-    { payer, partner, guard, amount: BigInt(offer.units), ours: 0n, purpose: purposeOf(id, agreed), until: 0n },
+    { payer: from, partner, guard, amount: BigInt(offer.units), ours: 0n, purpose: purposeOf(id, agreed), until: 0n },
   );
   return {
     nonce,
+    from,
     pay,
     chainId,
     request: {
@@ -96,7 +99,7 @@ async function judge(
     if (one.version !== version) return said('Your card changed. Open it again.');
     if (owner === null) return said(units > one.limit ? 'This exceeds your card limit.' : null);
     if (isAddressEqual(one.owner, asked.partner)) return said('This sale belongs to the card’s owner. Choose another way to pay.');
-    return said(!asked.ask && units + one.spent > one.limit ? 'This is more than the card pays today. Ask its owner.' : null);
+    return said(!asked.ask && units + one.spent > one.limit ? 'This is more than the card pays now. Ask its owner.' : null);
   }
   const policy = await network.client
     .readContract({
@@ -142,18 +145,18 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
     const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE id=${sale.id}`;
     if (!offer || offer.request_hash !== sale.request_hash || offer.to_wallet !== sale.to_wallet || BigInt(offer.units) !== units)
       throw elsewhere();
-    const prior = await tx<PaymentRow[]>`
-      SELECT p.* FROM payments p JOIN members m ON m.id=p.member_id
+    const prior = await tx<(PaymentRow & { readonly signer: Address })[]>`
+      SELECT p.*, m.wallet AS signer FROM payments p JOIN members m ON m.id=p.member_id
       WHERE p.wallet_card AND p.offer_id=${offer.id} AND m.user_id=${who.id} ORDER BY p.created_at DESC`;
     const old = prior[0];
     const { time } = seenNow(app);
     if (old && (old.outcome === null || old.outcome === 'paid')) {
-      if (old.from_wallet !== wallet) throw elsewhere();
+      if (old.signer !== wallet) throw elsewhere();
       if (old.outcome === 'paid') return { state: 'paid' as const, id: old.id };
       if (old.seen || old.valid_before <= time) return { state: 'checking' as const, id: old.id };
       // Its number, its card and its end were written down. Another card never takes them over.
       if (old.card !== card) throw shut('You started paying this with another card. Finish with that one, or wait five minutes.');
-      return { state: 'ready' as const, ...payment(app, offer, seller, { id: old.id, payer: wallet, end: old.valid_before, card }) };
+      return { state: 'ready' as const, ...payment(app, offer, seller, { id: old.id, payer: wallet, end: old.valid_before, card, owner }) };
     }
     const closed = await shutNow(app, tx, offer);
     if (closed !== null) throw shut(SHUT[closed]);
@@ -171,7 +174,7 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
     if (end <= time) throw shut('This code has expired.');
     const member = idFrom(offer.id, `wallet-card:${who.id}:${prior.length}`);
     const id = idFrom(member, 1);
-    const details = payment(app, offer, seller, { id, payer: wallet, end, card });
+    const details = payment(app, offer, seller, { id, payer: wallet, end, card, owner });
     const request = hashOf([details.nonce, end.toString()]);
     await tx`
       INSERT INTO members(id,given,offer_id,buyer,user_id,wallet,name,door,request_hash)
@@ -179,7 +182,7 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
     await tx`
       INSERT INTO payments(id,kind,member_id,offer_id,owner,n,units,from_wallet,to_wallet,valid_after,valid_before,nonce,
         request_hash,wallet_card,card,back_to,agreed,signed_at)
-      VALUES(${id},'pay',${member},${offer.id},${offer.owner},1,${offer.units},${wallet},${offer.to_wallet},0,${end},
+      VALUES(${id},'pay',${member},${offer.id},${offer.owner},1,${offer.units},${details.from},${offer.to_wallet},0,${end},
         ${details.nonce},${request},true,${card},${owner},true,now())`;
     return { state: 'ready' as const, ...details };
   });

@@ -34,6 +34,15 @@ export const LEFT_BLANK = {
   "The address of a room that starts only when the owner names it (ROOMS). These two can't show our other services who they are yet.": `
     ONCHAIN_DESK_URL SAVINGS_URL TRADE_ONCHAIN_DESK_URL`,
 
+  'Known only once the two founders have opened their accounts: `host.mjs founders` then writes them into the settings.': `
+    IDENTITY_FOUNDER_NITRO_USER_ID IDENTITY_FOUNDER_PHANTOM_USER_ID`,
+
+  "Letters from our invitation site: who answers them, when, and how long we keep them is the owners' to say. Blank, none is taken.": `
+    OPS_OUTREACH_CONFIG`,
+
+  'Read only for those letters. docker-compose.outreach.yml, which takes them, makes it with the fixed address it gives the edge. Without that file the edge has none towards svc-ops, so a value here would trust an address that is not the edge.': `
+    OPS_TRUSTED_PROXY_CIDRS`,
+
   'The payout desk inside the app pays on a practice network beside it, and there is none here.': `PAYOUTS_URL`,
 
   "Trying an idea on past prices, and following a trader: both need a reader of the market's past beside them, and only the practice exchange is one.": `

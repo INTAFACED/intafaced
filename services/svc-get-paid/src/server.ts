@@ -19,6 +19,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
+import { NextWallets } from './paid-into.js';
 import { keepsToItsNetwork, moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
 import { ShopDoor } from './shop-door.js';
@@ -111,6 +112,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const example = new Example(app);
   const doorman = new Doorman(app);
   const shops = new ShopDoor(app);
+  const nextWallets = new NextWallets(app);
   registerRoutes(server, app, { example, arrive: (...one) => doorman.arrive(...one) });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
@@ -133,10 +135,11 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
       doorman.start();
       example.start();
       shops.start();
+      nextWallets.start();
       app.trading?.start();
     },
     close: async () => {
-      await Promise.all([watch.stop(), doorman.stop(), example.stop(), shops.stop(), app.trading?.stop()]);
+      await Promise.all([watch.stop(), doorman.stop(), example.stop(), shops.stop(), nextWallets.stop(), app.trading?.stop()]);
       await app.promises?.stop();
       // Whoever is still being answered gets it. Their line stays open afterwards, and would be waited for until it has rested for more than a minute.
       const rests = setInterval(() => server.server.closeIdleConnections(), 50);
