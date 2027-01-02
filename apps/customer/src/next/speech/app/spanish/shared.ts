@@ -1998,7 +1998,10 @@ export default {
     'Clave perdida: deben firmar {need} de {friends}. Clave robada: {overrule} de {friends2}, así que {away} pueden no estar disponibles.',
   'Key lost: {need} of {friends} must sign. Key stolen: all {friends2}.':
     'Clave perdida: deben firmar {need} de {friends}. Clave robada: los {friends2}.',
-  'With a fourth, one can be unavailable if your key is stolen.': 'Con un cuarto, uno puede no estar disponible si te roban la clave.',
+  'Any two of them can take over the account unless you stop them within {wait}. With five friends, it takes three.':
+    'Dos de ellos juntos pueden quedarse con la cuenta si no los detienes en {wait}. Con cinco amigos hacen falta tres.',
+  '{n} friends on this account.': '{n} amigos en esta cuenta.',
+  'Add them under Friends.': 'Añádelos en Amigos.',
   'Nobody can recover it': 'Nadie puede recuperarla',
   'lost for good': 'perdida para siempre',
   'Nobody can stop the thief': 'Nadie puede detener al ladrón',
@@ -2341,7 +2344,7 @@ export default {
     'La billetera abierta aquí envía después a tu clave principal hasta {atMost} {asset} para esta comisión.',
   'The wallet open here then sends your main key up to {atMost} {asset} for the next one.':
     'La billetera abierta aquí envía después a tu clave principal hasta {atMost} {asset} para la próxima.',
-  'At least three, four recommended. {friendsWords}': 'Tres como mínimo, cuatro recomendados. {friendsWords}',
+  'At least three, five recommended. {friendsWords}': 'Tres como mínimo, cinco recomendados. {friendsWords}',
   '{a} minutes here, days with real money.': '{a} aquí minutos, con dinero real días.',
   'Shorter waiting periods:': 'Esperas más cortas:',
   '{a} your trading balance and the balance of your everyday wallet.': '{a} tu saldo de trading y el saldo de tu billetera diaria.',
@@ -2352,15 +2355,15 @@ export default {
     'Tu dinero pasa a su propia dirección. Tu billetera diaria retira de ella, hasta tu límite diario. La clave principal se queda en tu teléfono. Si la pierdes, tus amigos recuperan la cuenta. {friendsWords} {ONE_MORE}',
   'Your money moves to its own address. Your everyday wallet withdraws from it, up to your daily limit. The main key stays on your phone. If you lose it, your friends recover the account. {friendsWords}':
     'Tu dinero pasa a su propia dirección. Tu billetera diaria retira de ella, hasta tu límite diario. La clave principal se queda en tu teléfono. Si la pierdes, tus amigos recuperan la cuenta. {friendsWords}',
-  'Friends, four or more recommended': 'Amigos, cuatro o más recomendados',
+  'Friends, five or more recommended': 'Amigos, cinco o más recomendados',
   'Already have a protected account? Connect its main key.': '¿Ya tienes una cuenta protegida? Conecta su clave principal.',
   'Continue on your phone. Your main key is created there and never touches this computer.':
     'Continúa en tu teléfono. Tu clave principal se crea ahí y nunca toca este ordenador.',
   'and sign in': 'e inicia sesión',
   'Create the main key with your face or fingerprint': 'Crea la clave principal con tu cara o tu huella',
   'asked twice, to check that the key works again': 'se pide dos veces, para comprobar que la clave vuelve a funcionar',
-  'at least three, four recommended, by @name or wallet address. Your choices here carry over':
-    'tres como mínimo, cuatro recomendados, por @nombre o dirección de billetera. Lo que elegiste aquí se conserva',
+  'at least three, five recommended, by @name or wallet address. Your choices here carry over':
+    'tres como mínimo, cinco recomendados, por @nombre o dirección de billetera. Lo que elegiste aquí se conserva',
   'Not available here.': 'No disponible aquí.',
   'The wallet open here will own this account. Earlier settings no longer apply, so set everything again.':
     'La billetera abierta aquí será dueña de esta cuenta. Los ajustes anteriores ya no valen, así que configúralo todo de nuevo.',
@@ -3611,7 +3614,6 @@ export default {
   'This order is no longer here. If your wallet still has a permission for it, revoke it below.':
     'Esta orden ya no está aquí. Si tu billetera aún tiene un permiso para ella, revócalo abajo.',
   'Up to': 'Hasta',
-  'Up to {sum}': 'Hasta {sum}',
   Started: 'Empezada',
   Skipped: 'Omitida',
   '“{nameOf}” from {moment} is unconfirmed. It may still fill until {moment2}.':

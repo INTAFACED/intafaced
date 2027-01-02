@@ -709,7 +709,7 @@ export default {
   'Hand it in now. From then on nothing leaves for {n} days.': 'Entrégala ahora. Desde entonces no sale nada durante {n} días.',
   'Hasn’t started yet': 'Aún no ha empezado',
   'Have an invoice? Paste its text{a}': '¿Tienes una factura? Pega su texto{a}',
-  'Have four friends ready': 'Ten cuatro amigos listos',
+  'Have five friends ready': 'Ten cinco amigos listos',
   'Heir: {name} {name2}, once your main key was silent for {n} days. They can’t ask for it yet: that part comes later':
     'Heredero: {name} {name2}, cuando tu clave principal lleve {n} días en silencio. Todavía no puede pedirla: esa parte viene después',
   'Heir: {name} {name2}. They can ask for it once your main key was silent for {n} days':
