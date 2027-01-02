@@ -1,2 +1,9 @@
-await g.getByRole('button',{name:'Pay $31.65'}).last().click({force:true}); await g.waitForTimeout(20000);
-let all = await g.locator('body').innerText(); print(all.slice(0,1200)); print(JSON.stringify(await kit.pressable(g)).slice(-400));
+const ctx2 = await page.context().browser().newContext({ignoreHTTPSErrors:true, viewport:{width:390,height:844}, isMobile:true, hasTouch:true}); const g2 = await ctx2.newPage(); await g2.goto(inv); await g2.waitForTimeout(8000);
+let all = await g2.locator('body').innerText(); print('SECOND:', all.slice(0,600)); print(JSON.stringify(await kit.pressable(g2)).slice(-300)); await ctx2.close(); await g.context().close();
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(6000); await t.snap('d-inv-paid'); all = await page.locator('body').innerText(); print('SELLER:', all.slice(0,1100));
+await page.getByRole('button',{name:'← Cobrar'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/Enviar una factura/}).click(); await page.waitForTimeout(2000);
+const f = (n) => page.getByRole('textbox',{name:n}); await f('Para quién es').fill('Example Customer'); await f('Concepto de la línea 1').fill('Website design'); await f('Precio de la línea 1').fill('25'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Crear factura de $25.00'}).click(); await page.waitForTimeout(7000);
+await t.snap('d-inv2'); all = await page.locator('body').innerText(); print('INV2:', all.slice(0,300));
+await page.getByRole('button',{name:'← Cobrar'}).click(); await page.waitForTimeout(3000); await t.snap('d-list'); all = await page.locator('body').innerText(); print('LIST:', all.slice(0,900));
