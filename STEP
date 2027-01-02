@@ -1,7 +1,12 @@
+const side = () => page.locator('section').last();
+print('dialog/section:', (await kit.squash(side())).slice(0,600));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.ask('stop loss on my sol coin at 142.5');
+await page.waitForTimeout(1500);
+const x = await kit.squash(page.locator('body')); print(x.slice(0, 500));
+await t.snap('1e-stop');
 await page.keyboard.press('Enter');
 await page.waitForTimeout(2000);
-print((await kit.squash(page.locator('body'))).slice(0, 500));
-const h = page.getByRole('button', { name: /^(Hold to|Confirm|Buy)/ }).filter({visible:true});
+const h = page.getByRole('button', { name: /^(Hold to|Confirm|Allow)/ }).filter({visible:true});
 print(JSON.stringify(await h.allInnerTexts()));
-await t.snap('1c-review');
-if (await h.count()) { await h.last().click({ delay: 1500 }); await page.waitForTimeout(5000); print((await kit.squash(page.locator('body'))).slice(0, 500)); await t.snap('1d-bought'); }
+await t.snap('1f-stop');
