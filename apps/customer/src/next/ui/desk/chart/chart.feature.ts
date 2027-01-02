@@ -29,6 +29,7 @@ export default {
   code: [
     'apps/customer/src/next/ui/desk/chart/Chart.tsx',
     'packages/conditions/src/studies.ts#STUDIES',
+    'apps/customer/src/next/ui/desk/chart/own-studies.ts',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/use-drawn.ts',
     'apps/customer/src/next/ui/desk/chart/profile.ts',
