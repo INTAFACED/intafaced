@@ -2447,6 +2447,7 @@ live/money/rooms.ts
   =isCopied → value
   =main → up
   =moved → open
+  =ours → value
   =out → value ×5
   =price → value.moved | value
   =ready → value
@@ -2672,6 +2673,7 @@ live/money/then.ts
   =isLate → value
   =isOlderInOrders → amount | value
   =isOneSided → value ×2
+  =isOver → price
   =isSame → size ×4
   =isSilent → value
   =isUnknown → value ×2
@@ -16534,7 +16536,7 @@ live/money/place-memory.ts → 1 | 0
 live/money/protected.ts → 18 | 5
 live/money/reads.ts → 41 | 18
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 68 | 20
+live/money/rooms.ts → 68 | 21
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
@@ -16543,7 +16545,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 135 | 43
+live/money/then.ts → 135 | 44
 live/money/together-sums.ts → 43 | 12
 live/money/together.ts → 17 | 7
 live/money/told.ts → 4 | 0
