@@ -1,6 +1,11 @@
 const l = await home('laptop'); const P = l.page; const pause = (n) => P.waitForTimeout(n);
 const body = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g, ' ');
-print('ASK needs ' + String(await l.ask('what needs me')).slice(0, 300)); await l.snap('ask-needs'); await P.keyboard.press('Escape'); await P.keyboard.press('Escape');
-print('ASK alert ' + String(await l.ask('alert me when btc is above 60000')).slice(0, 400)); await l.snap('ask-alert');
-const ph = await home('phone');
-print('PHONE ASK ' + String(await ph.ask('can i walk away')).slice(0, 300)); await ph.snap('phone-ask');
+await P.keyboard.press('Escape'); await P.keyboard.press('Escape');
+await l.ask('alert me when btc is above 60000');
+await P.getByRole('button', { name: /Do it/ }).click(); await pause(4000); await l.snap('alert-set');
+print('LAPTOP ' + (await body(l)).match(/.{80}60,000.{120}/)?.[0]);
+const ph = await home('phone'); await ph.page.goto('/'); await ph.settle(); await ph.page.waitForTimeout(3000); await ph.snap('phone-alert');
+print('PHONE ' + (await body(ph)).match(/.{40}60,000.{60}/)?.[0]);
+const openS = async () => { await P.goto('/money'); await l.settle(); await l.go('/money'); await l.settle(); await P.getByRole('button', { name: /^Savings/ }).or(P.getByRole('link', { name: /^Savings/ })).first().click(); await pause(2500); };
+await openS(); await l.snap('savings-before'); print('SAVINGS ' + (await body(l)).slice(0, 900));
+print('inputs ' + JSON.stringify(await P.locator('input:visible').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') ?? i.name))) + ' buttons ' + (await P.locator('button:visible').allInnerTexts()).slice(-14).join(' | '));
