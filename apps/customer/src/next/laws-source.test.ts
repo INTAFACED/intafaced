@@ -809,6 +809,7 @@ live/figures.ts
   dayMove() dec#0 → open
   dayMove() → changePct
   dayRange() dec#0 → highPrice | lowPrice
+  dayRange() → result
   joined() dec#0 → price ×2
   standsAt() → add#0:there
   stop target .price → trigger.price | trigger | price
@@ -1517,7 +1518,7 @@ live/lists.ts
   =why → value.value | value
   write() rebaseAndWrite#0 → value
 live/market.ts
-  .apply → value
+  .apply → value ×2
   .ask → ask | value.ask | value
   .asks → plain#0:value.asks ×2 | plain#0:value ×2
   .bid → bid | value.bid | value
@@ -1535,7 +1536,6 @@ live/market.ts
   .openInterest → openInterest
   .price → price ×2
   .rate → rate
-  .rows → value.value | value
   .size → amount ×2
   .sizeStep → lotSize
   .tickSize → tickSize
@@ -1545,8 +1545,10 @@ live/market.ts
   = → value
   =bookOf → plain#0:bids | plain#0:asks
   =comingFunding → funding
+  =dayRows → value.value | value
   =facts → value.value | value
   =figures → price ×2
+  =finalValue → value
   =funding → funding.value | funding
   =held → value.size | openInterest.value | openInterest
   =inFront → value
@@ -1561,9 +1563,8 @@ live/market.ts
   =publicSlippage → value.value | value
   =publicState → value.value | value
   =published → mark.value | mark ×2
-  =quotes → value.value | value
   =range → value
-  =row → value.value | value
+  =row → value
   =rows → data.value
   =sameListed → minOrderNotional ×2
   =since → value.value | value ×2
@@ -1592,7 +1593,6 @@ live/markets/away.ts
 live/markets/board.ts
   .at → min#1:read ×2 | up | down
   .below → price
-  .carry → funding
   .change → up.move | up | neg#0:down.move | neg#0:down
   .day → change24h
   .interest → openInterest
@@ -1603,8 +1603,10 @@ live/markets/board.ts
   = → whole ×2
   =all → change
   =at → toFixed·5
+  =countsChange → change
   =fastFirst → change24h
   =from → max·0 | round#0:from
+  =funding → funding
   =high → high
   =long → min#0:least
   =low → low
@@ -1613,11 +1615,11 @@ live/markets/board.ts
   =out → high | low | volume | min#1:read
   =price → high
   =shift → round#0:from ×2
-  =shown → move
+  =shownMove → move
   =slices → from
   =volume → add#0:volume | add#1:volume24h
+  =volume24h → volume24h ×2
   =was → whole ×2
-  boardOf() push#0 → change
   boardOf() → volume
   carryOf() dec#0 → rate
   firstOf() Number#0 → change24h
@@ -1633,18 +1635,19 @@ live/markets/did.ts
 live/markets/index.ts
   .days → value
   .find → value
+  .one → value
   .slices → value
   .value → value
   =assets → value
   =did → value
   =facts → value
-  =far → value
   =kept → value ×2
   =mVal → value
   =mine → sold
   =one → value ×2
   =own → value
   =year → value
+  =yearRows → value
   paced() → value ×2
 live/markets/moved.ts
   .busy → volume ×2
@@ -16925,7 +16928,7 @@ live/spend/index.ts → 32 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
-live/store.ts → 15 | 9
+live/store.ts → 16 | 9
 live/trades-of.ts → 1 | 2
 live/waits/drop.ts → 2 | 4
 live/waits/happens.ts → 2 | 0
