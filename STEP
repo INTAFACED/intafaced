@@ -1,9 +1,8 @@
-const s = await me.page.evaluate(() => { log.length = 0; return Math.round(performance.now()); });
-const now = await me.page.getByRole('button', { name: /^Review/ }).last().boundingBox().catch(() => null);
 await me.page.mouse.click(pos.x + pos.width / 2, pos.y + pos.height / 2);
-await me.page.waitForTimeout(900);
+await me.page.waitForTimeout(1500);
 const open = (await me.page.getByRole('button').allInnerTexts()).filter((x) => /confirm|allow|done|back/i.test(x));
-const l = await me.page.evaluate(() => log);
+const l = await me.page.evaluate(() => { const x = log.slice(); log.length = 0; return [document.activeElement?.innerText?.slice(0,20), x]; });
 await me.page.keyboard.press('Escape');
 await me.page.waitForTimeout(600);
-return JSON.stringify([s, now?.y === pos.y, open, l]);
+await me.page.evaluate(() => { log.length = 0; });
+return JSON.stringify([open, l]);
