@@ -1,15 +1,4 @@
-const sweep = async (pg, name, widths = [1440, 1280]) => {
-  for (const w of widths) for (let h = 1000; h >= 670; h -= 30) {
-    await pg.setViewportSize({ width: w, height: h }); await kit.wait(150);
-    const x = await pg.evaluate(() => {
-      const right = document.querySelector('.money .f-right'), R = right.getBoundingClientRect();
-      const last = Math.max(...[...right.querySelectorAll('.vessel,.people,.outside')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect().bottom));
-      const cut = [...right.querySelectorAll('.v-head b')].filter(b => b.offsetWidth).filter(b => { const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().width > b.parentElement.clientWidth + 0.5; }).map(b => b.innerText);
-      return { cls: right.className, high: Math.round(R.height), over: Math.round(last - R.bottom), cut };
-    });
-    if (x.over > 0 || x.cut.length || h === 910) print(name + ' ' + w + 'x' + h + ' ' + JSON.stringify(x));
-  }
-  await pg.setViewportSize({ width: 1440, height: 900 });
-};
-await t.go('/money'); await kit.wait(800);
-await sweep(page, 'plain');
+const old = await kit.another('laptop', 'older', { older: true });
+await old.go('/money'); await kit.wait(2500);
+print(await old.snap('older'));
+print(await old.page.evaluate(() => document.querySelector('.money .f-right').innerText.replace(/\s+/g, ' ')));
