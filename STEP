@@ -1,8 +1,9 @@
 const p = await open('phone'); const pg = p.page;
-if (!(await pg.getByRole('textbox', { name: 'To' }).count())) { await pg.getByText('To an address', { exact: true }).first().click(); await pg.waitForTimeout(1500); }
-await pg.getByRole('textbox', { name: 'To' }).last().fill('0x3333333333333333333333333333333333333333');
-await pg.getByRole('button', { name: 'Go on' }).click();
-await pg.waitForTimeout(2500);
-await p.snap('amount-empty');
-const out = { start: (await pg.locator('body').innerText()).slice(-700).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(-900) };
-return out;
+const cut = async (from) => { const b = await pg.locator('body').innerText(); const i = b.lastIndexOf(from); return b.slice(i, i+900).replace(/\n+/g,' | '); };
+await pg.getByRole('button', { name: 'ETH', exact: true }).click();
+await pg.getByRole('textbox', { name: 'Amount' }).last().fill('0.0002');
+await pg.waitForTimeout(5000);
+const form = await cut('Send to this address'); await p.snap('eth-form');
+await pg.getByRole('button', { name: 'Review', exact: true }).last().click(); await pg.waitForTimeout(3000);
+const review = await cut('Send to this address'); await p.snap('eth-review');
+return { form, review, press: (await kit.pressable(pg)).slice(-500) };
