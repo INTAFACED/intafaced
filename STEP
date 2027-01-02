@@ -1,19 +1,43 @@
-// Their own layout first, then the copy again from the page, and what a market opens.
-const m = globalThis.m, p = m.page, code = globalThis.url.split('/').pop();
-await p.goBack();
-await p.getByText('You trade in').waitFor();
-await p.getByRole('button', { name: /^ETH/ }).first().click();
-await new Promise((ok) => setTimeout(ok, 3000));
-print('market opened', p.url());
-// What the service says to whoever asks for what isn't theirs: with each person's own sign-in, straight at the address.
-const ask = (who, path, body) => who.page.evaluate(async ({ path, body }) => {
-  const token = null;
-  const r = await fetch(path, { method: body ? 'POST' : 'GET', credentials: 'include', headers: body ? { 'content-type': 'application/json' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return r.status + ' ' + (await r.text()).slice(0, 300);
-}, { path, body });
-globalThis.ask = ask;
-const seen = [];
-p.on('request', (r) => { if (r.url().includes('/groups/')) seen.push([r.method(), r.url(), Object.keys(r.headers()).join(',')]); });
-await p.goto('/join/' + code);
-await p.getByText('How @nightdesk trades').waitFor();
-print(JSON.stringify(seen.slice(0, 4)));
+const code = globalThis.url.split('/').pop(), m1 = globalThis.m;
+const keys = new Map();
+const hold = (who) => who.page.on('request', (r) => { if (r.url().includes('/groups/')) keys.set(who, { ...r.headers(), mine: new URL(r.url()).searchParams.get('owner') ?? keys.get(who)?.mine }); });
+hold(t); hold(m1);
+const m2 = (globalThis.m2 = await kit.another('laptop', 'member2'));
+hold(m2);
+await m2.page.goto('/join/' + code);
+await m2.page.getByRole('button', { name: 'Join Night desk' }).click();
+await m2.page.getByText('You trade in').waitFor();
+await m2.page.getByText('How @nightdesk trades').waitFor();
+await t.page?.reload?.(); await page.goto('/join/' + code); await page.getByText('You lead').waitFor();
+await m1.page.reload(); await m1.page.getByText('How @nightdesk trades').waitFor();
+// Member 2 leads another group of their own.
+await m2.page.getByText('Lead a group of your own').click();
+await m2.page.getByLabel('Group name').fill('Morning desk');
+await m2.page.getByRole('button', { name: 'Start group' }).click();
+await m2.page.getByText('You lead').waitFor();
+const other = m2.page.url().split('/').pop();
+await m2.page.setViewportSize({ width: 1710, height: 980 });
+await m2.snap('11-two-groups');
+const ask = (who, path, { owner = keys.get(who).mine, of = code, body = null } = {}) => who.page.evaluate(async ({ path, owner, of, body, auth }) => {
+  const r = await fetch('/api/v1/groups/' + path + (body ? '' : `?owner=${owner}&code=${of}`), { method: body ? 'POST' : 'GET', headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify({ owner, code: of, ...body }) } : {}) });
+  return r.status + ' ' + (await r.text()).slice(0, 170);
+}, { path, owner, of, body, auth: keys.get(who).authorization });
+globalThis.ask2 = ask; globalThis.keys2 = keys;
+const L = keys.get(t).mine;
+const out = {};
+out['member reads own page'] = await ask(m1, 'page');
+out['member reads another group'] = await ask(m1, 'page', { of: other });
+out['member reads another group’s results'] = await ask(m1, 'results', { of: other });
+out['member says they are the leader'] = await ask(m1, 'page', { owner: L });
+out['member changes the page'] = await ask(m1, 'page', { body: { version: 99, change: { results: false } } });
+out['member changes it as the leader'] = await ask(m1, 'page', { owner: L, body: { version: 99, change: { results: false } } });
+out['other leader changes it'] = await ask(m2, 'page', { body: { version: 99, change: { markets: [] } } });
+out['leader of it reads the other group'] = await ask(t.page ? t : t, 'page', { of: other });
+out['no such group'] = await ask(m1, 'page', { of: 'nothing-here-1' });
+await m2.page.goto('/join/' + code);
+await m2.page.getByRole('button', { name: 'Leave Night desk' }).click();
+await m2.page.getByText(/You left/).waitFor();
+await m2.snap('12-left');
+out['after leaving: page'] = await ask(m2, 'page');
+out['after leaving: results'] = await ask(m2, 'results');
+for (const [k, v] of Object.entries(out)) print(k + ' → ' + v);
