@@ -1,8 +1,8 @@
 const l = await open('laptop');
-await l.long('SOL', 500, { stop: 142.5 });
+await l.page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
+await l.close('SOL');
 await l.go('/money'); await l.page.waitForTimeout(2000);
-await l.ask('freeze my account'); await l.page.waitForTimeout(2000);
-await l.page.keyboard.press('Enter');
+await l.page.getByRole('button',{name:/^SolanaSOL .*Buy$/}).click();
 await l.page.waitForTimeout(5000);
-await l.snap('freeze-page-laptop');
-return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500), await kit.pressable(l.page)];
+await l.snap('buy-sol-laptop');
+return [Object.keys(kit), Object.keys(t), (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), await kit.pressable(l.page)];
