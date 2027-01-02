@@ -5,6 +5,7 @@ import type { Candle, Draft, Known, Live, Market, Plug, Position, Preview, Quote
 import type { Hands } from '../parts.ts';
 import { SHAPES, begun, grips, kindOf, moved, openKept, type Drawing, type Drawings, type P, type Paper, type Shape } from './drawings.ts';
 import './counts.ts';
+import { fitOf } from './fit.ts';
 import { drawShape } from './shapes.ts';
 import { stroked, strokeOn } from './stroke.ts';
 import { Stage, type Ears } from './stage.ts';
@@ -19,6 +20,10 @@ const HOUR = 3_600_000;
 
 // ---------------------------------------------------------------- what is kept
 
+const SWINGS: Candle[] = Array.from({ length: 600 }, (_, i) => {
+  const c = 100 + i / 2 + (i % 2 ? 10 : -10);
+  return { t: i * HOUR, o: c, h: c + 1, l: c - 1, c, v: 1 };
+});
 /** One pixel for each hour and each dollar. */
 const paper: Paper = {
   x: (t) => t / HOUR,
@@ -33,6 +38,8 @@ const paper: Paper = {
     deviation: new Float64Array(601),
     before: null,
   }),
+  // What it is worked out to is asked below.
+  fit: (d) => fitOf(SWINGS, '1h', d.at[0]!.t, d.at[1]!.t, false, () => false),
   at: (place) => place,
   place: (x) => x,
   left: 0,
@@ -130,7 +137,14 @@ const BEFORE: Readonly<Record<string, number>> = {
 const WAVE = Array.from({ length: 50 }, (_, i) => spot(100 + 2 * i, 150 + 50 * Math.sin(i / 8)));
 const NEWER = SHAPES.filter((s) => s.of).map((s) => s.shape);
 const fresh = (shape: Shape): Drawing => ({
-  ...begun('n', shape, [spot(100, 100), spot(200, 200), spot(260, 150)].slice(0, SHAPES.find((s) => s.shape === shape)!.spots)),
+  ...begun(
+    'n',
+    shape,
+    [spot(100, 100), spot(200, 200), spot(260, 150), spot(300, 260), spot(340, 210), spot(400, 320)].slice(
+      0,
+      SHAPES.find((s) => s.shape === shape)!.spots,
+    ),
+  ),
   ...(shape === 'brush'
     ? stroked(
         WAVE,
@@ -149,8 +163,10 @@ it.each(NEWER)('keeps %s as something that yesterday’s app can draw', (shape) 
   expect(kindOf(there)).toBe(shape);
   expect(strokes(there).length).toBeGreaterThan(0);
 });
+/** The newer ones there were when each tool got a file of its own. */
+const OWN_FILE: readonly Shape[] = ['extended', 'hray', 'vertical', 'pitchfork', 'brush', 'extension', 'prices', 'dates', 'vwap'];
 /** Each newer one while its second end is pulled, finished, and after each of its ends and all of it moved. */
-const NOW: Drawings = NEWER.flatMap((shape) => {
+const NOW: Drawings = NEWER.filter((shape) => OWN_FILE.includes(shape)).flatMap((shape) => {
   const d = fresh(shape),
     to = (grip: number | 'body') => moved(d, grip, spot(0, 0), grip === 'body' ? spot(30, 25) : spot(150, 90), Math.round);
   return [
@@ -217,7 +233,7 @@ const CANDLES: Candle[] = Array.from({ length: 300 }, (_, i) => {
   const c = 49_000 + 900 * Math.sin(i / 9);
   return { t: i * HOUR, o: c - 40, h: c + 100, l: c - 100, c, v: 10 };
 });
-let stage: Seen, asked: Draft[], drawn: Drawings, t: number;
+let stage: Seen, asked: Draft[], drawn: Drawings, written: string[], t: number;
 const frames = (n: number): void => {
   for (let i = 0; i < n; i++) stage.frame((t += 16));
 };
@@ -260,7 +276,7 @@ const open = (drawings: Drawings = []): void => {
       still: true,
       say: () => {},
       tool: () => {},
-      write: () => {},
+      write: (d) => void written.push(d.id),
       drawn: (next) => {
         drawn = next;
         stage.draw(next);
@@ -284,6 +300,7 @@ const pull = (from: readonly [number, number], to: readonly [number, number], he
 };
 beforeEach(() => {
   asked = [];
+  written = [];
   t = 0;
   vi.stubGlobal(
     'Path2D',
@@ -299,6 +316,17 @@ afterEach(() => {
   stage?.end();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+});
+
+// Catches: words asked for while the button is still down. The browser then gives the keyboard to the chart, and the empty text goes away again.
+it('asks for the words of a text when the press ends', () => {
+  open([]);
+  stage.take('text');
+  touch('pointermove', 200, 120);
+  touch('pointerdown', 200, 120);
+  expect([drawn.length, written.length]).toEqual([1, 0]);
+  touch('pointerup', 200, 120);
+  expect(written).toEqual([drawn[0]!.id]);
 });
 
 // Catches: a line somebody drew on their stop that is moved instead of the stop, and the other way round, a drawing that asks for an order.
@@ -446,6 +474,70 @@ it('sets a pitchfork in three presses, and each of its points and the whole can 
     side: [number, number] = [part(stage.xAt(b.t), stage.xAt(c.t)), part(stage.yAt(b.p), stage.yAt(c.p))];
   pull(side, [side[0], side[1] + 20]);
   for (const i of [0, 1, 2]) expect(drawn[0]!.at[i]!.p).toBeLessThan(was[i]!.p);
+});
+// Catches: a path that can't be ended, that a hand which shakes ends too early, or whose last press leaves a second point or brings the view back.
+it('takes a path through every point that is pressed, and ends it where the last one is pressed again, or with Enter', () => {
+  open();
+  const at = (place: number, price: number): [number, number] => [stage.xAt(CANDLES[place]!.t), stage.yAt(price)],
+    turns = [at(240, 48_600), at(255, 49_600), at(265, 48_900), at(280, 49_700)],
+    there = (d: Drawing): number[] => d.at.map((a) => Math.round(placeOf(CANDLES, a.t, '1h')));
+  stage.take('path');
+  for (const [x, y] of turns) pull([x, y], [x + 1, y + 6], { ctrlKey: true });
+  expect(drawn).toEqual([]);
+  pull(turns[3]!, turns[3]!, { ctrlKey: true });
+  expect(drawn.map(there)).toEqual([[240, 255, 265, 280]]);
+  expect(kindOf(drawn[0]!)).toBe('path');
+  stage.take('path');
+  for (const turn of turns.slice(0, 3)) pull(turn, turn, { ctrlKey: true });
+  touch('pointermove', ...turns[3]!);
+  expect(key('Enter', { ctrlKey: false })).toBe(true);
+  expect(there(drawn[1]!)).toEqual([240, 255, 265]);
+  expect(asked).toEqual([]);
+});
+// Catches: a pattern that ends one turn too early or too late.
+it.each(['triangle', 'impulse', 'correction', 'xabcd'] as const)('sets %s with one press for each of its turns', (shape) => {
+  open();
+  const spots = SHAPES.find((s) => s.shape === shape)!.spots;
+  stage.take(shape);
+  for (let i = 0; i < spots; i++) {
+    expect(drawn).toEqual([]);
+    const there: [number, number] = [stage.xAt(CANDLES[240 + 8 * i]!.t), stage.yAt(i % 2 ? 49_500 : 48_700)];
+    pull(there, there);
+  }
+  expect(drawn).toHaveLength(1);
+  expect(drawn[0]!.at).toHaveLength(spots);
+});
+// Catches: a callout that stays empty, or whose words are asked for while the button is still down.
+it('asks for the words of a callout once it stands, whether it was pressed or pulled', () => {
+  open();
+  stage.take('callout');
+  pull([200, 200], [200, 200]);
+  touch('pointermove', 260, 120);
+  touch('pointerdown', 260, 120);
+  expect([drawn.length, written.length]).toEqual([1, 0]);
+  touch('pointerup', 260, 120);
+  expect(written).toEqual([drawn[0]!.id]);
+  stage.take('callout');
+  pull([200, 250], [300, 300]);
+  expect(written).toEqual(drawn.map((d) => d.id));
+});
+// Catches: a regression through other candles than the two that were pressed hold between them, or bands that aren't what the closes stray.
+it('lays a regression through the closes between its two candles', () => {
+  const fit = (from: number, to: number, log = false) => fitOf(SWINGS, '1h', from * HOUR, to * HOUR, log, () => false)!;
+  const line = CANDLES.map((c, i) => ({ ...c, c: 100 + 2 * i })),
+    straight = fitOf(line, '1h', 60 * HOUR, 10.4 * HOUR, false, () => false)!;
+  expect([straight.from, straight.to, straight.at(30, 0), straight.at(30, 2), straight.explains].map((v) => +v.toFixed(3))).toEqual([
+    10, 60, 160, 160, 1,
+  ]);
+  // Its swings are ten on each side of a line that rises by half a dollar an hour.
+  const swings = fit(0, 599);
+  expect(swings.at(300, 0)).toBeCloseTo(250, 1);
+  expect(swings.at(300, 2) - swings.at(300, 0)).toBeCloseTo(20, 1);
+  const grows = CANDLES.map((c, i) => ({ ...c, c: 100 * 1.01 ** i }));
+  expect(fitOf(grows, '1h', 0, 100 * HOUR, true, () => false)!.at(50, 0)).toBeCloseTo(100 * 1.01 ** 50, 6);
+  // What a replay doesn't show yet counts for nothing, and candles that aren't here are not left out in silence.
+  expect(fitOf(line, '1h', 0, 99 * HOUR, false, (c) => c.t > 20 * HOUR)!.to).toBe(20);
+  expect(fitOf(line.slice(50), '1h', 10 * HOUR, 99 * HOUR, false, () => false)).toBeNull();
 });
 // Catches: a line by hand that jumps to the candles, that stays on the glass when the chart is moved, or that Undo takes back piece by piece.
 it('draws by hand where the hand was, keeps it on its candles, and takes it back in one step', () => {

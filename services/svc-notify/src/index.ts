@@ -1,3 +1,4 @@
+import { endsPlainly, logged } from '@intafaced/feature-kit';
 import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
@@ -78,6 +79,7 @@ import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from
 import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -488,7 +490,7 @@ const edgeContext = createGuestIngressContext({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest, err: logged.err } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
 });

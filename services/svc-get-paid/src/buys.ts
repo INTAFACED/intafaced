@@ -277,12 +277,14 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
 }
 /**
  * Signing keeps what is sold once from everybody else until its time is over, also where they say stop right after it. Whoever does that again and again
- * without paying gets no further turn today.
+ * without paying gets no further turn today. One that we were to send counts only where they stopped it: that it never went is no fault of theirs.
+ * Nobody else can have stopped one that is counted here. A seller stops only a place in a membership (`inviteAgain`: `brought`, never on an invoice or a sale),
+ * and everything else returns in the first line. The stop itself counts, signed or not: unsigned it keeps the sale just as long.
  */
 async function notKeptAgain(app: App, tx: Db, { offer, member: m }: Whole): Promise<void> {
   if (!isOnlyOnce(offer)) return;
   const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND own_send AND signature IS NOT NULL
+    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND (own_send OR (${offer.kind !== 'member'} AND stop_asked_at IS NOT NULL)) AND signature IS NOT NULL
       AND seen IS DISTINCT FROM 'paid' AND (outcome IN ('missed', 'stopped') OR (outcome IS NULL AND (stop_asked_at IS NOT NULL OR valid_before <= ${seenNow(app).time}))) AND signed_at > now() - interval '1 day'`;
   if (n >= MOST_KEPT)
     throw over('This wallet approved it three times and never paid it. Pay from another wallet, or ask for a new link. Nothing was sent.');

@@ -121,18 +121,20 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
       ? pos.side
       : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
-  const asked =
-    answer.result !== 'accepted'
-      ? null
-      : d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
+  const accepted = answer.result === 'accepted',
+    /** The stop this order itself brings. What waits has no other one: the stop of the open trade is gone once it fired, and the order still fills. */
+    ownStop =
+      accepted && (d.do === 'open' || d.do === 'ladder' || d.do === 'protect')
         ? valid(d.stop)
           ? d.stop
           : sealed.preview.cover?.taken
             ? sealed.preview.cover.stop
-            : sealed.preview.exits?.stop
-        : d.do === 'flip'
-          ? sealed.preview.exits?.stop
-          : null;
+            : null
+        : null,
+    /** The stop that has to stand on the open trade afterwards: its own, or the one that was there before. */
+    asked =
+      ownStop ??
+      (accepted && (d.do === 'open' || d.do === 'ladder' || d.do === 'protect' || d.do === 'flip') ? sealed.preview.exits?.stop : null);
   const out =
     later && answer.result === 'accepted' && d.do === 'open'
       ? {
@@ -179,6 +181,7 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
     pos,
     receiptSide,
     status,
+    ownStop,
     asked,
     early,
     covers,

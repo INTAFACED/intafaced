@@ -334,6 +334,11 @@ export default {
     'Sale de tu billetera. Por encima del límite se te pregunta cada vez, y sin respuesta es un no.',
   'A single-use card pays one purchase. A shared card lets somebody else pay from your wallet, up to your limit.':
     'Una tarjeta de un solo uso paga una compra. Con una compartida otra persona paga desde tu billetera, hasta tu límite.',
+  'Your wallet still allows shared cards to take dollars. None is open, so nothing can be taken.':
+    'Tu billetera aún permite a las tarjetas compartidas tomar dólares. No hay ninguna abierta, así que no se puede tomar nada.',
+  'Remove permission': 'Quitar permiso',
+  'Removing permission': 'Quitando el permiso',
+  'No response yet. Press again to remove it.': 'Aún no hay respuesta. Pulsa otra vez para quitarlo.',
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',
@@ -534,10 +539,6 @@ export default {
   '{keeps}The refund leaves your wallet right away.': '{keeps}El reembolso sale de tu billetera al momento.',
   '{keeps}The refund leaves your wallet once this payment is confirmed. Keep the money there until then.':
     '{keeps}El reembolso sale de tu billetera cuando se confirme este pago. Deja el dinero ahí hasta entonces.',
-  'The refund is about to leave. Keep {sum} in your wallet until then.':
-    'El reembolso está a punto de salir. Deja {sum} en tu billetera hasta entonces.',
-  'The refund leaves once this payment is confirmed, in a few minutes. Keep {sum} in your wallet until then.':
-    'El reembolso sale cuando se confirme este pago, en unos minutos. Deja {sum} en tu billetera hasta entonces.',
   '{sum} in your wallet, {sum2} in Spending.': '{sum} en tu billetera, {sum2} en Spending.',
   'Not authorized yet': 'Aún sin autorizar',
   'Awaiting funds': 'Esperando fondos',

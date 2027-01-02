@@ -19,6 +19,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { around } from '../../base/around.ts';
+import { Feedback } from '../../base/feedback.tsx';
 import { isSearchKey, writesLetter, type Entry } from '../../base/desk-entry.ts';
 import { cap, isApple } from '../../base/keys.ts';
 import { pageSize } from '../../base/size.ts';
@@ -962,6 +963,7 @@ export default function Around({ own = false, prices, entry }: { own?: boolean; 
     >
       <div className="ar-behind" />
       <div className="ar-shade" />
+      <Feedback />
       <div ref={glass} tabIndex={-1} className={small ? 'ar-window small' : 'ar-window'} style={{ zoom: big }}>
         <i className="pane" />
         <i className="edge" />

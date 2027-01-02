@@ -14,8 +14,6 @@ export function readDestination(input: string): Destination {
 
 export const lastFour = (address: string) => address.slice(-4).toLowerCase();
 
-export const isContractCode = (code: string) => code !== '0x' && code !== '0x0' && code.length > 2;
-
 const NATIVE: Readonly<Record<number, { symbol: string; decimals: number }>> = {
   84532: { symbol: 'ETH', decimals: 18 },
   421614: { symbol: 'ETH', decimals: 18 },

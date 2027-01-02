@@ -1,3 +1,4 @@
+import { endsPlainly, messageOf } from '@intafaced/feature-kit';
 import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { createIdentityWithdrawalFreezeClient, WithdrawalFreezes } from './withdrawal-freeze.js';
@@ -35,6 +36,7 @@ import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafa
 import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageGuestLink } from './test-age-door.js';
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -100,7 +102,7 @@ const connectBus = (): Promise<JetStreamEventBus | null> => {
   })
     .then((connected) => (bus = connected))
     .catch((err: unknown) => {
-      console.error('svc-support: event bus unreachable, rating requests stay pending', err);
+      console.error('svc-support: event bus unreachable, rating requests stay pending', messageOf(err));
       return null;
     })
     .finally(() => {

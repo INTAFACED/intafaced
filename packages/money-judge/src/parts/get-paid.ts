@@ -1214,10 +1214,12 @@ export class GetPaid implements Part {
       book.must('4 receipts', !c.stray, () => `${name}: it is said that nobody said yes to it`);
       this.arrived({ ...c, deal, name, state: c.final ? 'paid' : 'arrived', why: null });
       const [amount, back, coming] = [unitsOf(c.amount), unitsOf(c.back), unitsOf(c.backComing)];
+      // Signed, and not handed to the network yet: nobody is told that it is on its way, and it can't go back a second time.
+      const waits = (c.waiting ?? []).reduce((sum, one) => sum + unitsOf(one.amount), 0n);
       book.must(
         '4 receipts',
-        unitsOf(c.left) === amount - back - coming,
-        () => `${name}: ${c.left} left of ${c.amount} less ${c.back} and ${c.backComing}`,
+        unitsOf(c.left) === amount - back - coming - waits,
+        () => `${name}: ${c.left} left of ${c.amount} less ${c.back}, ${c.backComing} on its way and ${usd(waits)} signed`,
       );
       const gave = this.backs.filter((b) => b.of === deal).flatMap((b) => b.deal ?? []);
       const most = gave.filter((d) => book.everPaid(d)).reduce((sum, d) => sum + d.units, 0n);

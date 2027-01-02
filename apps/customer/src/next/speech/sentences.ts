@@ -123,6 +123,15 @@ export const SENTENCES = {
       'Te devuelven {amount}. Salen alrededor de las {time}, cuando tu pago esté confirmado. Hasta entonces el vendedor todavía puede cancelarlo.',
     'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.':
       'Te devuelven {amount}. Salen en unos minutos, cuando tu pago esté confirmado. Hasta entonces el vendedor todavía puede cancelarlo.',
+    'Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the money there until then.':
+      'Tu reembolso de {amount} sale solo alrededor de las {time}, cuando el pago esté confirmado. Dejá el dinero ahí hasta entonces.',
+    'Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.':
+      'Tu reembolso de {amount} sale solo en unos minutos, cuando el pago esté confirmado. Dejá el dinero ahí hasta entonces.',
+    'Your refund of {amount} is approved and leaves by itself in a moment.':
+      'Tu reembolso de {amount} está aprobado y sale solo en un momento.',
+    'Your wallet has less than your refund of {amount}. It leaves by itself once the money is there.':
+      'Tu billetera tiene menos que tu reembolso de {amount}. Sale solo cuando el dinero esté ahí.',
+    'You get {amount} back. It leaves by itself in a moment.': 'Te devuelven {amount}. Salen en un momento, sin que nadie haga nada.',
     'You get {amount} back. It’s sent from the seller’s app, which has to be open. You have it seconds later.':
       'Te devuelven {amount}. Salen de la app del vendedor, que tiene que estar abierta. Los recibís segundos después.',
     '{amount} is in your wallet. For a few more minutes the network could still undo it.':
@@ -313,6 +322,7 @@ export const SENTENCES = {
     'Your wallet pays the network fee, and has no coins for it. Add a little {coin} on {network}. Nothing was sent.':
       'Tu billetera paga la comisión de la red y no tiene con qué. Agregá un poco de {coin} en {network}. No se envió nada.',
     'Rejected in your wallet. Nothing was sent.': 'Rechazado en tu billetera. No se envió nada.',
+    'Nothing was sent.': 'No se envió nada.',
     '{wallet} gave no clear answer. Look there whether it was sent. However often you send it, it’s paid once.':
       '{wallet} no dio una respuesta clara. Fijate ahí si se envió. Aunque lo envíes varias veces, se paga una sola vez.',
     'Free. INTAFACED pays it': 'Gratis. Lo paga INTAFACED',
@@ -634,6 +644,11 @@ export const SENTENCES = {
     'You pay {name} {amount} {often} already.': 'Ya le pagás {amount} a {name} {often}.',
     'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagás {amount} a {name} {often}; el próximo sale: {day}.',
     'This one goes on top of that.': 'Este pago se suma a ese.',
+    'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+      'Otra billetera: …{is}. La última vez le pagaste a {name} en …{was}. Primero confirmalo por teléfono o en persona.',
+    'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+      'Otra billetera: …{is}. La última vez que le pagaste a {name} desde este dispositivo fue en …{was}. Primero confirmalo por teléfono o en persona.',
+    'You already sent them {amount} on {day}, {time}.': 'Ya le enviaste {amount} el {day}, {time}.',
   },
   /** One payment to a supplier, from the first second to the last. */
   payment: {
@@ -1483,12 +1498,17 @@ export const REFUSED = {
     'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.',
     'No podemos conectarnos con la red ahora. El reembolso todavía no se envió. Probá de nuevo en un momento.',
   ],
+  'next.elsewhere': [
+    'Your wallet has another network under the same name, so it can’t send the refund. Nothing was sent.',
+    'Tu billetera tiene otra red con el mismo nombre, así que no puede enviar el reembolso. No se envió nada.',
+  ],
   'next.refund_lost': [
     'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.',
     'Tu billetera no dijo si el reembolso salió. Podés apretar de nuevo: se devuelve una sola vez.',
   ],
   'next.no_refund': ['There is no refund to send here.', 'Acá no hay ningún reembolso para enviar.'],
   'next.gone': ['This isn’t here any more.', 'Esto ya no está acá.'],
+  'next.left': ['You went back before it was signed. Nothing was sent.', 'Volviste atrás antes de firmarlo. No se envió nada.'],
   'next.lost': [
     'We couldn’t reach INTAFACED. Try again in a moment.',
     'No pudimos conectarnos con INTAFACED. Probá de nuevo en un momento.',

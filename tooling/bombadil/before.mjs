@@ -8,13 +8,18 @@ import { load, ofFile } from '../features/feature.mjs';
 
 /** What the robot plays: the app, and the services its orders and dollars go through. The pages beside the app it never opens. */
 const PLAYED = /^(apps\/customer\/src|services\/svc-trade|packages\/venue-[^/]+)\/.*\.(ts|tsx)$/;
+/** The robot itself: one that can't play any more would hold up everybody's change after it. What it finds here stops nobody, as it judges main alike. */
+const ROBOT = /^tooling\/bombadil\/[^/]+(?<!\.test)\.(mjs|ts|js)$/;
 const SAYS_NOTHING = /\.(test|feature|testkit|property)\.|\/(manual|words|i18n)\//;
 const TRADES = ['order', 'protection'];
+/** What lies where, what can be spent of it, and what is on its way. */
+const DOLLARS = ['balance', 'spendable', 'transfer'];
 
 /** The rows of walk/day/bombadil.mjs this change has to pass: none for most. */
 export async function picks(files, world = null) {
   const code = files.filter((file) => PLAYED.test(file) && !SAYS_NOTHING.test(file) && existsSync(file));
-  if (!code.length) return [];
+  const robot = files.some((file) => ROBOT.test(file));
+  if (!code.length) return robot ? ['Phone', 'Money rooms'] : [];
   world ??= await load(process.cwd());
   const changed = new Set(
     code.flatMap((file) => {
@@ -22,7 +27,10 @@ export async function picks(files, world = null) {
       return [...states, ...starts.flatMap((one) => one.changes ?? [])];
     }),
   );
-  return [...(TRADES.some((one) => changed.has(one)) ? ['Two devices', 'Phone'] : []), ...(changed.has('transfer') ? ['Money rooms'] : [])];
+  return [
+    ...(TRADES.some((one) => changed.has(one)) ? ['Desk', 'Phone'] : robot ? ['Phone'] : []),
+    ...(robot || DOLLARS.some((one) => changed.has(one)) ? ['Money rooms'] : []),
+  ];
 }
 
 /** One sight of it can be the weather. It counts when it was played again, or met in two games. */
