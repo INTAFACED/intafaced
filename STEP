@@ -1,26 +1,19 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2500);
-const cv = page.locator('canvas[aria-label^="BTC chart"]').first(); const box = await cv.boundingBox();
+const fresh=async()=>{ await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(3000); };
+await fresh();
+const cv = page.locator('canvas[aria-label^="BTC chart"]').first(); let box = await cv.boundingBox();
 const at=(fx,fy)=>[box.x+box.width*fx, box.y+box.height*fy];
-const lab=()=>cv.getAttribute('aria-label'); const say=(k,v)=>print(k+': '+v);
-const size=async()=>page.getByRole('textbox',{name:'Size'}).first().inputValue().catch(()=>'?');
-// 1 interval by typing, as TradingView people do
-await page.mouse.click(...at(.3,.3)); say('before',await lab()+' size '+await size());
-await page.keyboard.type('15'); await page.keyboard.press('Enter'); await page.waitForTimeout(700);
-say('typed 15 Enter', await lab()+' size '+await size()); await t.snap('02-typed-15');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-let s=Date.now(); await page.getByRole('button',{name:'15m',exact:true}).first().click(); await page.waitForTimeout(100); say('interval by button ms', Date.now()-s); 
-await page.waitForFunction(()=>document.querySelector('canvas[aria-label^="BTC chart, 15m"]'),null,{timeout:8000}).catch(()=>{}); say('label', await lab()+' '+(Date.now()-s));
-// 2 alt+T trend line: two presses
-await page.mouse.move(...at(.2,.6)); await page.keyboard.press('Alt+KeyT'); await page.mouse.click(...at(.25,.62)); await page.mouse.move(...at(.6,.4),{steps:5}); await page.mouse.click(...at(.6,.4)); await page.waitForTimeout(400); await t.snap('03-trend');
-// 3 alt+H level
-await page.mouse.move(...at(.5,.25)); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(400); await t.snap('04-altH-before-click'); await page.mouse.click(...at(.5,.25)); await page.waitForTimeout(400); await t.snap('05-level');
-// typed / opens indicators? symbol letters?
-await page.keyboard.press('/'); await page.waitForTimeout(400); say('slash opens', await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')||document.activeElement?.tagName)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-// 4 right click menu
-await page.mouse.click(...at(.5,.7),{button:'right'}); await page.waitForTimeout(400); say('menu', (await page.getByRole('menu').last().innerText()).replace(/\n/g,' | ')); await t.snap('06-menu'); await page.keyboard.press('Escape');
-// 5 wheel: pan vs zoom
-await page.mouse.move(...at(.5,.5)); await page.mouse.wheel(0,-300); await page.waitForTimeout(600); await t.snap('07-wheel-in'); await page.mouse.wheel(-400,0); await page.waitForTimeout(600); await t.snap('08-scrolled');
-// drag axis
-await page.mouse.move(...at(.97,.3)); await page.mouse.down(); await page.mouse.move(...at(.97,.6),{steps:8}); await page.mouse.up(); await page.waitForTimeout(400); await t.snap('09-axis-drag'); await page.mouse.dblclick(...at(.97,.5)); await page.waitForTimeout(400); await t.snap('10-axis-reset');
-// 6 indicators: presses
-await page.getByRole('button',{name:'Indicators and comparisons'}).first().click(); await page.keyboard.type('rsi'); await page.keyboard.press('Enter'); await page.keyboard.press('Escape'); await page.waitForTimeout(800); await t.snap('11-rsi');
+const foc=()=>page.evaluate(()=>{const a=document.activeElement;return a.tagName+'/'+(a.getAttribute('aria-label')||a.name||a.id||'').slice(0,50)+'/'+(a.value??'')});
+const form=page.getByRole('form',{name:/Order for/}).first(); const sz=()=>form.getByRole('textbox',{name:/^Size/}).first().inputValue().catch(e=>'none');
+const dia=async()=>(await page.getByRole('dialog').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,160)).join(' || ');
+print('A focus at start '+await foc());
+await page.mouse.click(...at(.3,.3)); await page.waitForTimeout(500); print('A after chart click focus '+await foc()+' size='+await sz());
+await page.keyboard.type('15',{delay:80}); print('A typed 15: focus '+await foc()+' size='+await sz());
+await page.keyboard.press('Enter'); await page.waitForTimeout(900); print('A Enter: dialogs: '+await dia()); await t.snap('12-typed-15-enter');
+await fresh(); box=await cv.boundingBox();
+// B hover only, no click
+await page.mouse.move(...at(.5,.3)); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('B hover Alt+H: pressed tool = '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed')+' focus '+await foc());
+await page.mouse.click(...at(.3,.3)); await page.waitForTimeout(300); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('C click then Alt+H: '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed')+' focus '+await foc());
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); print('C after 2 Esc focus '+await foc()); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('C after Esc Alt+H: '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed'));
+await cv.focus(); await page.mouse.move(...at(.5,.3)); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('D chart focused Alt+H: '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed'));
+await page.mouse.click(...at(.5,.3)); await page.waitForTimeout(500); print('D focus after drawing '+await foc()); await t.snap('13-level-drawn');
+await page.keyboard.press('Alt+KeyT'); await page.mouse.click(...at(.22,.62)); await page.mouse.move(...at(.6,.45),{steps:5}); await page.mouse.click(...at(.6,.45)); await page.waitForTimeout(500); await t.snap('14-trend-drawn');
