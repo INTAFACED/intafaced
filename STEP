@@ -1,0 +1,63 @@
+globalThis.b = await kit.another('laptop', 'second');
+const P = page;
+await b.page.goto('https://app.local-test.invalid/my/payouts/join/abcdefgh');
+await b.page.getByText('You are signed in as').waitFor();
+const name = /signed in as (@[a-z0-9_]+)/i.exec(await b.page.locator('.po-form').innerText())[1];
+await P.goto('https://app.local-test.invalid/my/payouts');
+await P.getByLabel('Firm').fill('North Studio');
+await P.getByLabel('Who approves with you').fill(name);
+await P.getByRole('button', { name: 'Open payout desk' }).click();
+await P.getByText('Send ' + name).waitFor();
+await b.page.goto(await P.locator('code').first().innerText());
+await b.page.getByRole('button', { name: 'Approve for this firm' }).click();
+await b.page.getByRole('button', { name: 'See payouts' }).waitFor();
+globalThis.hold = async (pg) => { const h = pg.getByRole('button', { name: /^Hold to approve/ }); const r = await h.boundingBox(); await pg.mouse.move(r.x + r.width/2, r.y + r.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
+globalThis.a = (c) => '0x' + c.repeat(40);
+globalThis.make = async (pg, title, list) => {
+  await pg.goto('https://app.local-test.invalid/my/payouts/new');
+  await pg.getByLabel('For', { exact: true }).fill(title);
+  await pg.locator('textarea').fill(list);
+  await pg.getByRole('button', { name: 'Check the list' }).click();
+  await pg.locator('.po-people').first().waitFor();
+};
+await P.waitForTimeout(11000);
+await make(P, 'March', `${a('e')}, 200, Eve\n${a('f')}, 0.50, Fay`);
+const L = await P.context().newPage();
+await L.goto('https://app.local-test.invalid/my/limits');
+await L.getByRole('button', { name: '$100', exact: true }).click();
+await L.getByRole('button', { name: '$100 a day' }).click();
+await L.waitForTimeout(700);
+await hold(P);
+await P.getByText('Over your daily limit').first().waitFor();
+await L.close();
+globalThis.ph = await home('phone');
+await make(ph.page, 'Lista', `${a('1')}, 1.11, Ada\n${a('2')}, 0.99, Ben\n${a('3')}, 0.001, Cid\n${a('1')}, 5, Ada`);
+await make(P, 'Equipo', `${a('a')}, 3.10, Ada\n${a('b')}, 2.05, Ben`);
+await hold(P);
+await P.getByText('Waiting for @').waitFor({ timeout: 40000 });
+globalThis.eq = P.url();
+await b.page.goto(eq);
+await b.page.getByText('Waits for you').first().waitFor();
+await P.getByRole('button', { name: 'Cancel payout' }).click();
+await P.getByText('Cancelled').first().waitFor();
+for (const p of [ph.page, b.page, P]) await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+for (const [n, tt] of [['laptop', t], ['phone', ph]]) {
+  const p = tt.page;
+  await p.goto('https://app.local-test.invalid/my/payouts');
+  await p.waitForTimeout(8000);
+  await tt.snap('es-desk');
+  print(n, 'DESK', await p.locator('.po-main').first().innerText(), await p.locator('.po-list').innerText());
+  for (const title of ['Lista', 'March', 'Equipo']) {
+    await p.goto('https://app.local-test.invalid/my/payouts');
+    await p.waitForTimeout(5000);
+    await p.locator('.po-list button').filter({ hasText: title === 'March' ? /March|marzo/i : title }).click();
+    await p.locator('.po-people').waitFor();
+    await p.waitForTimeout(2500);
+    await tt.snap('es-' + title);
+    print(n, title, await p.locator('.po-main').innerText());
+  }
+}
+await b.page.goto(eq);
+await b.page.waitForTimeout(6000);
+await b.snap('es-second');
+print('SECOND', await b.page.locator('.po-main').innerText());
