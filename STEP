@@ -1,7 +1,4 @@
-await t.go('/home'); await kit.wait(1000);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
-await page.getByRole('textbox',{name:'To'}).fill(fname);
-await page.getByRole('textbox',{name:'They get'}).fill('150'); await kit.wait(5000);
-await t.snap('a4-short');
-print((await page.locator('body').innerText()).match(/Every month[\s\S]{0,300}/)?.[0]);
-print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Bring|Hold|Pay \$|Send|See)[^\\]*/g));
+globalThis.press2 = async (pg, loc) => { const b = await loc.boundingBox(); await pg.mouse.move(b.x+b.width/2,b.y+b.height/2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
+await page.getByRole('button',{name:/Bring \$51/}).click(); await kit.wait(2500);
+await t.snap('a5-bring');
+print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Review|Hold|Confirm|Move|Bring)[^\\]*/g));
