@@ -1,0 +1,22 @@
+// Issue 23074: the first seconds of Home and the desk as a film, then Get paid by its button and back.
+await t.long('ETH', 500).then(print);
+for (const size of ['laptop', 'phone']) {
+  const at = await open(size); const p = at.page;
+  for (const room of size === 'laptop' ? ['/home', '/trade/futures'] : ['/home', '/trade']) {
+    await kit.wait(1500);
+    const began = Date.now();
+    await p.goto(`${kit.PUBLIC}${room}`, { waitUntil: 'commit' });
+    const seen = [];
+    for (const ms of [300, 600, 900, 1200, 1600, 2000, 2600, 3400, 5000, 9000, 14000]) {
+      await kit.wait(Math.max(0, ms - (Date.now() - began)));
+      const took = Date.now() - began;
+      await p.screenshot({ type: 'webp', quality: 70, scale: 'css', path: `${kit.here.out}/film-${size}${room.replace(/\W+/g, '-')}-${String(ms).padStart(5, '0')}.webp` });
+      seen.push(took);
+    }
+    print(size, room, 'pictures at', seen.join(' '), '| first paint', await p.evaluate(() => performance.getEntriesByType('paint').map((e) => e.name + ' ' + Math.round(e.startTime)).join(', ')));
+  }
+  await p.goto(`${kit.PUBLIC}/money`); await kit.wait(4000); await at.snap('money');
+  const by = p.getByRole('button', { name: /get paid/i }).or(p.getByRole('link', { name: /get paid/i })).filter({ visible: true }).first();
+  try { await by.click({ timeout: 6000 }); await kit.wait(2500); await at.snap('get-paid'); print(size, 'get paid at', p.url()); await p.goBack(); await kit.wait(2000); await at.snap('back'); print('back at', p.url()); }
+  catch (e) { print(size, 'get paid', String(e).slice(0, 200), await kit.pressable(p)); }
+}
