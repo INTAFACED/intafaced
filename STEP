@@ -1,5 +1,10 @@
-const t0=Date.now();
-await page.getByRole('button',{name:/Hold to pay/}).click({delay:2500});
-await page.waitForTimeout(16000);
-await t.snap('09-grocer-code');
-return { url: page.url(), press: (await kit.pressable(page)).slice(0,1500), s:(Date.now()-t0)/1000 };
+await page.getByRole('button',{name:'Show at the till'}).click(); await page.waitForTimeout(1500);
+await t.snap('10-show-at-till');
+const shown = (await kit.pressable(page)).slice(0,400);
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const close = page.getByRole('button',{name:/^(Done|Close)$/}); 
+await page.getByRole('button',{name:/I paid \$23\.47/}).click(); await page.waitForTimeout(4000);
+await t.snap('11-paid-with-it');
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('12-money-after-pass');
+return { shown, url: page.url() };
