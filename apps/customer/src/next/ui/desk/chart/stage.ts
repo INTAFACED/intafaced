@@ -1393,6 +1393,13 @@ export class Stage implements Drawn {
     const t = this.feed.list[place]?.t;
     return (t !== undefined && this.profiles.get('day ' + Math.floor(t / DAY) * DAY)?.is) || this.profiled.read();
   }
+  /** The day of that profile. */
+  dayAt(place: number): string | null {
+    const t = this.feed.list[place]?.t;
+    return t !== undefined && this.profiles.get('day ' + Math.floor(t / DAY) * DAY)?.is
+      ? fullTime(t, true, this.plug.replayAt ?? Date.now())
+      : null;
+  }
   /** The session at a place, or else the last one before it, and its profile. `open`: it goes on, as far as anybody here may know. */
   sessionAt(place: number): { of: Session; its: Profile; open: boolean } | null {
     const t = this.feed.list[place]?.t ?? Number.POSITIVE_INFINITY,

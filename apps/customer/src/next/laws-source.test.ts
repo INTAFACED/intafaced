@@ -7762,7 +7762,7 @@ ui/desk/chart/stage.ts
   .v → value
   .whole → feed.whole
   .x → max#0:x | max#1:PAD | left ×2
-  .y → low | size | price
+  .y → low | price
   =a → max·0 ×2 | max#1:from
   =as → drag.to | quote.mark | mark
   =at → stands | min#1:x | max·0
@@ -7786,6 +7786,7 @@ ui/desk/chart/stage.ts
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
+  =head → low | size
   =here → left
   =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark

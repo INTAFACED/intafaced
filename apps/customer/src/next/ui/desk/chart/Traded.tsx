@@ -1,10 +1,11 @@
 /** What a volume profile on the chart says: its three prices, whose volume it is and how fine its candles are. Under its name: which one, and alerts. */
+import { useState } from 'react';
 import type { Market } from '../../../plug';
 import { placeOf } from '../../columns/trail';
 import { Icon, price, Tool, usePlug, useShell } from '../core';
 import { plotInk } from '../look/chart';
 import { type ChartChoice, Drop, PROFILES, useSlot } from './Chart';
-import { CITIES, hoursOf, WHY_NONE } from './city-sessions';
+import { CITIES, hoursOf, type Session, WHY_NONE } from './city-sessions';
 import { pricesOf } from './profile';
 import { fullTime } from './scale';
 import type { Setup, Stage } from './stage';
@@ -23,7 +24,6 @@ export function Traded({
   m: Market;
 }) {
   const plug = usePlug(),
-    shell = useShell(),
     { place } = useSlot(stage.reading),
     newest = useSlot(stage.profiled),
     why = useSlot(stage.noSession),
@@ -31,7 +31,7 @@ export function Traded({
     session = newest && how === 'sessions' ? stage.sessionAt(place) : null,
     its = newest && (how === 'days' ? stage.profileAt(place) : how === 'sessions' ? (session?.its ?? null) : newest),
     at = its && pricesOf(its),
-    alerts = plug.daily?.alerts;
+    said = (of: Session): string => `${of.of.name} ${fullTime(of.day, true, now)}`;
   return (
     <>
       <Drop
@@ -41,7 +41,7 @@ export function Traded({
           <span>
             {session ? (
               <span style={{ color: plotInk[session.of.of.ink] }}>
-                {session.of.of.name} {fullTime(session.of.day, true, now)}
+                {said(session.of)}
                 {session.open && ', open'}
               </span>
             ) : (
@@ -105,38 +105,14 @@ export function Traded({
                 </tbody>
               </table>
             )}
-            {at && alerts && (
-              <>
-                <hr />
-                {(
-                  [
-                    ['POC', at.poc],
-                    ['VAH', at.high],
-                    ['VAL', at.low],
-                  ] as const
-                ).map(([name, v]) => {
-                  const p = stage.exact(v),
-                    no = alerts.look({ market: m.id, price: p }).problem;
-                  return (
-                    <button
-                      type="button"
-                      key={name}
-                      disabled={!!no}
-                      title={no ?? undefined}
-                      onClick={() => {
-                        close();
-                        void alerts.make({ market: m.id, price: p }).then((a) => {
-                          if ('refused' in a) shell.tell(a.words);
-                        });
-                      }}
-                    >
-                      <Icon name="clock" size={13} />
-                      Alert at {name}
-                      <small>{price(p, m)}</small>
-                    </button>
-                  );
-                })}
-              </>
+            {at && (
+              <Levels
+                at={at}
+                of={session ? said(session.of) : how === 'days' ? stage.dayAt(place) : null}
+                stage={stage}
+                m={m}
+                close={close}
+              />
             )}
             <hr />
             <p className="pad muted">
@@ -150,6 +126,58 @@ export function Traded({
         )}
       </Drop>
       <Tool name="close" size={10} label="Remove the volume profile" click={() => set({ profile: undefined })} />
+    </>
+  );
+}
+/** An alert at one of its prices. They stay those of the moment it opened: on its way here the pointer passes other days and sessions of the chart. */
+export function Levels({
+  stage,
+  m,
+  close,
+  ...now
+}: {
+  at: ReturnType<typeof pricesOf>;
+  of: string | null;
+  stage: Stage;
+  m: Market;
+  close: () => void;
+}) {
+  const [{ at, of }] = useState(now),
+    shell = useShell(),
+    alerts = usePlug().daily?.alerts;
+  if (!alerts) return null;
+  return (
+    <>
+      <hr />
+      {of && <h4>{of}</h4>}
+      {(
+        [
+          ['POC', at.poc],
+          ['VAH', at.high],
+          ['VAL', at.low],
+        ] as const
+      ).map(([name, v]) => {
+        const p = stage.exact(v),
+          no = alerts.look({ market: m.id, price: p }).problem;
+        return (
+          <button
+            type="button"
+            key={name}
+            disabled={!!no}
+            title={no ?? undefined}
+            onClick={() => {
+              close();
+              void alerts.make({ market: m.id, price: p }).then((a) => {
+                if ('refused' in a) shell.tell(a.words);
+              });
+            }}
+          >
+            <Icon name="clock" size={13} />
+            Alert at {name}
+            <small>{price(p, m)}</small>
+          </button>
+        );
+      })}
     </>
   );
 }
