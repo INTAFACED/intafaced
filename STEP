@@ -1,9 +1,2 @@
-await page.getByRole('button',{name:'Bahasa Indonesia'}).click(); await page.waitForTimeout(1500);
-await t.snap('id-open-shop');
-console.log((await page.locator('main.rm').innerText()).slice(0,1500));
-const m = page.locator('main.rm');
-await m.getByRole('textbox').first().fill('Warung Uji');
-await m.getByRole('textbox').nth(1).fill('Denpasar');
-await m.getByRole('button').last().click(); await page.waitForTimeout(6000);
-console.log('---'); console.log((await page.locator('main.rm').innerText()).slice(0,2500));
-await t.snap('id-shop-open');
+console.log(page.url());
+console.log((await page.locator('main.rm').innerText()).slice(0,2500));
