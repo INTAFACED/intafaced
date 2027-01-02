@@ -1,6 +1,6 @@
-await o.page.getByRole('button',{name:/^Nothing is protected yet/}).click({force:true,timeout:8000});
-await o.page.waitForTimeout(6000);
-await o.page.getByRole('button',{name:/^Deposit/}).first().click({force:true,timeout:8000});
+await o.page.getByRole('textbox',{name:'Amount to deposit'}).fill('20');
+await o.page.waitForTimeout(2000);
+await o.page.getByRole('button',{name:/^Review|^Deposit \$|^Check/}).last().click({force:true,timeout:6000}).catch(()=>{});
 await o.page.waitForTimeout(4000);
-await o.snap('owner-deposit-narrow');
-return [(await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), (await kit.pressable(o.page)).slice(-300), await o.page.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))];
+await o.snap('owner-deposit-review-narrow');
+return [(await kit.pressable(o.page)).slice(-300), (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Deposit.{0,400}/)?.[0]];
