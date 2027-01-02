@@ -1,19 +1,10 @@
-globalThis.say = print;
-globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
-globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
-globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
-globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-// The first answer is held back, and they leave in that gap.
-globalThis.gap = async (match, method) => { let go; const until = new Promise((r) => (go = r)); let met = 0; const on = async (route) => { if (route.request().method() !== method) return route.fallback(); met++; await until; await route.continue().catch(() => {}); }; await p.route(match, on); return { met: () => met, go: async () => { go(); await kit.wait(200); await p.unroute(match, on); } }; };
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000);
-await p.getByRole('button', { name: /Scan a shop/ }).click(); await kit.wait(2500); await p.getByText(/Kopitiam One/).first().click(); await kit.wait(5000);
-let g = await gap(/bankPay\.schedule/, 'POST');
-await hold(p, /Hold to pay/); await kit.wait(1500); say('held back', g.met(), 'ASKS yet', !!(await mm.asks())); await text(p, 500);
-await p.getByRole('button', { name: 'Cancel' }).last().click(); await kit.wait(800); await g.go(); await kit.wait(8000);
-say('SHOP: asks after leaving', await mm.asks()); say('usdc', await usdc(addr)); await text(p, 500); await mm.t.snap('c2-shop-left');
-// the pass
-await p.goto(kit.PUBLIC + '/my/passes'); await kit.wait(4000); await p.getByRole('button', { name: /Station Books/ }).first().click(); await kit.wait(1500); await p.getByLabel(/Price at the till/).fill('6'); await kit.wait(1500);
-g = await gap(/v1\/passes/, 'POST');
-await hold(p, /Hold to pay/); await kit.wait(1500); say('held back', g.met(), 'ASKS yet', !!(await mm.asks()));
-await p.getByRole('button', { name: 'Cancel' }).last().click(); await kit.wait(800); await g.go(); await kit.wait(8000);
-say('PASS: asks after leaving', await mm.asks()); say('usdc', await usdc(addr)); await mm.t.snap('c2-pass-left');
+say('YES TO CONNECT', !!(await mm.yes())); await kit.wait(8000); say('asks', await mm.asks()); say('usdc', await usdc(addr));
+const left = async (tag, open, match) => { await open(); const g = await gap(match, 'POST'); await hold(p, /Hold to pay/); await kit.wait(1500); say(tag, 'held back', g.met(), 'asks yet', !!(await mm.asks()));
+  await p.getByRole('button', { name: /^(Cancel|Back to Pay)/ }).last().click(); await kit.wait(800); await g.go(); await kit.wait(8000); say(tag, 'ASKS AFTER LEAVING', await mm.asks(), 'usdc', await usdc(addr)); await mm.t.snap('c3-' + tag); };
+globalThis.shop = (name) => async () => { await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await p.getByRole('button', { name: /Scan a shop/ }).click(); await kit.wait(2500); await p.getByText(name).first().click(); await kit.wait(5000); };
+globalThis.pass = async () => { await p.goto(kit.PUBLIC + '/my/passes'); await kit.wait(4000); await p.getByRole('button', { name: /Station Books/ }).first().click(); await kit.wait(1500); await p.getByLabel(/Price at the till/).fill('6'); await kit.wait(1500); };
+await left('shop-abroad', shop(/Kopitiam One/), /v1\/abroad\/payments$/);
+await left('shop-bank', shop(/Kopi Satu/), /bankPay[./]schedule/);
+await left('pass', pass, /v1\/passes$/);
+// and the same shop afterwards, paid once
+await shop(/Kopitiam One/)(); await hold(p, /Hold to pay/); await kit.wait(5000); await yesAll('pays', 160); await kit.wait(14000); say('usdc', await usdc(addr)); await text(p, 500); await mm.t.snap('c3-paid');
