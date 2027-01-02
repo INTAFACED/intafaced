@@ -366,11 +366,12 @@ live/access.ts
   =mayCancelAway → value
   =most → data.value
   =now → has.trading
-  =over → elsewhere
+  =others → data.others
+  =over → elsewhere | others
   =status → value
   allowed() dec#0 → data.value
   allowed() others#2 → data.elsewhere
-  allowed() → makesRoom.trading | most | makesRoom.stops
+  allowed() → others | makesRoom.trading | most | makesRoom.stops
   onTurn() → most
   others() → elsewhere
 live/account.ts
