@@ -4,8 +4,8 @@
  * hundreds of presses a minute on the desk, prices that jump, answers that get lost, the same person on another device. What the screen says is compared
  * with what the exchange holds the whole time (rules.ts). A fault comes back as the shortest list of presses that shows it, with a picture.
  *
- *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on three machines at once, about 9 minutes in all
- *        [--minutes 4] [--mood fair|storm|"two devices"|all] [--room /trade/futures] [--start day|clean]
+ *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on four machines at once, one of them a phone, about 9 minutes in all
+ *        [--minutes 4] [--mood fair|storm|"two devices"|all] [--phone] [--room /trade/futures] [--start day|clean]
  *   node tooling/bombadil/bombadil.mjs plants [--branch <b>]          puts faults in on purpose: each has to be caught by its rule, or a rule is blind
  *
  * Ends with 2 when something is broken. "NOT TESTED" means that nothing the rule judges came up: then it says nothing, and never "fine".
@@ -43,12 +43,15 @@ writeFileSync(path.join(dir, 'key.pem'), privateKey, { mode: 0o600 });
 const minutes = Number(option('minutes', 4));
 if (!(minutes > 0 && minutes <= 5))
   throw new Error('a step of a walk ends after 9 minutes, and half of them belong to making a fault short: --minutes is 5 at most');
-const how = { minutes, room: option('room', '/trade/futures'), start: option('start', 'day') };
-const moods = option('mood') ? [option('mood')] : ['fair', 'storm', 'two devices'];
+const how = { minutes, start: option('start', 'day'), ...(option('room') && { room: option('room') }) };
+const phone = args.includes('--phone');
+const mood = option('mood');
 const names = Object.keys(PLANTS);
 const jobs = plants
   ? Array.from({ length: 4 }, (_, i) => ({ plants: names.filter((_name, n) => n % 4 === i) }))
-  : moods.map((mood) => ({ ...how, mood }));
+  : mood || phone
+    ? [{ ...how, mood: mood ?? 'all', phone }]
+    : [...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })), { ...how, mood: 'all', phone: true }];
 const files = jobs.map((job, i) => {
   const file = path.join(dir, `hunt-${i + 1}.js`);
   writeFileSync(

@@ -14,6 +14,7 @@ export const RULES = {
   ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true },
   stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true },
   availableIsReal: { is: 'Available is not what the exchange lets them use', private: true },
+  worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
   sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
   reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
@@ -37,6 +38,7 @@ const MET = {
   talliesAreReal: (l) => l.tallies?.positions !== null && some(l.truth?.positions),
   stopsAreReal: (l) => some(l.positions) && l.truth?.orders.some((o) => o.role === 'stop_loss' && !o.waits),
   availableIsReal: (l) => l.free !== null && l.truth?.free && l.truth.free !== l.truth.total,
+  worthIsReal: (l) => l.equity !== null && !!l.truth?.total,
   reviewedIsSent: (l) => l.review !== null,
   noExitWithoutTrade: (l) => l.truth?.orders.some((o) => o.reduceOnly),
   exitsPointOut: (l) => l.truth?.orders.some((o) => o.reduceOnly && !o.waits) && some(l.truth?.positions),
@@ -84,6 +86,7 @@ export function step(action) {
   if (kind === 'Click' || kind === 'DoubleClick')
     return `${kind === 'Click' ? 'Press' : 'Press twice'} "${name(it.fingerprint).slice(0, 60)}"`;
   if (kind === 'TypeText') return `Type "${it.text}"`;
+  if (kind === 'MouseDrag') return 'Hold the button until it is full';
   if (kind === 'PressKey') return `Key ${{ 13: 'Enter', 27: 'Escape', 191: '/' }[it.code] ?? String.fromCharCode(it.code)}`;
   return kind;
 }

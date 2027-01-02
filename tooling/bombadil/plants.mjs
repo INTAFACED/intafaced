@@ -29,6 +29,12 @@ export const PLANTS = {
   'money that is not there': answer('availableIsReal', (o) =>
     'free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o,
   ),
+  'long shown as short, on the phone': {
+    ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
+    phone: true,
+  },
+  'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(

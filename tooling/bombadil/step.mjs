@@ -3,10 +3,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
-import { play } from './play.mjs';
+import { PHONE, play } from './play.mjs';
 
 export async function step({ kit, print, job, pub }) {
-  const name = job.plants ? `plants-${job.plants[0].replace(/\W+/g, '-').slice(0, 30)}` : job.mood.replace(' ', '-');
+  const name = job.plants
+    ? `plants-${job.plants[0].replace(/\W+/g, '-').slice(0, 30)}`
+    : `${job.phone ? 'phone-' : ''}${job.mood.replace(' ', '-')}`;
   const into = path.join(process.env.RUNNER_TEMP, 'hunt', name);
   mkdirSync(into, { recursive: true });
   const key = path.join(into, '..', `${name}.pem`);
@@ -15,7 +17,7 @@ export async function step({ kit, print, job, pub }) {
     const rows = [];
     for (const plant of job.plants) {
       const { rule } = PLANTS[plant];
-      const run = await play({ kit, minutes: 1.3, mood: 'fair', plant });
+      const run = await play({ kit, minutes: 1.3, mood: 'fair', plant, ...(PLANTS[plant].phone && PHONE) });
       rows.push({
         plant,
         rule,
@@ -39,7 +41,7 @@ export async function step({ kit, print, job, pub }) {
         .join('\n'),
     );
   } else {
-    const found = await hunt({ kit, into, within: 7.5, ...job });
+    const found = await hunt({ kit, into, within: 7.5, ...job, ...(job.phone && PHONE) });
     print(`${found.states} steps, ${found.faults.length} broken`);
   }
   sealed(into, path.join(kit.here.out, `${name}.sealed`), key);

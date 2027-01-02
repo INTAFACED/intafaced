@@ -24,7 +24,7 @@ function allows({ words, label }) {
 /** The way a yes to a new order goes, where its words say so. */
 function wayOf({ words, review }) {
   const turns = /(?:→|into a) (long|short)/i.exec(review ?? '');
-  const way = (/reverse/i.test(words) ? turns : /^Confirm.*?\b(buy|sell|long|short)\b/i.exec(words))?.[1]?.toLowerCase();
+  const way = (/reverse/i.test(words) ? turns : /^(?:Confirm|Hold to).*?\b(buy|sell|long|short)\b/i.exec(words))?.[1]?.toLowerCase();
   return way ? (/buy|long/.test(way) ? 'buy' : 'sell') : null;
 }
 
@@ -60,7 +60,7 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const o = main(one);
     const words = one.said?.review ?? '';
     if (
-      !/^Confirm/.test(one.said?.words ?? '') ||
+      !/^(Confirm|Hold to)\b/.test(one.said?.words ?? '') ||
       !words ||
       /with \d+ orders/.test(one.said.label) ||
       (o.reduceOnly && /\ball\b/i.test(`${one.said.words} ${one.said.label}`))

@@ -52,12 +52,29 @@ const steps = extract((state) => {
       'desk',
       all('button').filter((e) => e.innerText.trim() === 'Desk'),
     );
+  // The phone (ui/phone): a sheet over Home, its button to the review, and a hold that sends.
+  const small = window.innerWidth < 700;
+  const sheets = small ? all('.sh.on').filter((e) => e.checkVisibility()) : [];
+  const sheet = sheets.at(-1);
+  const inSheet = (s, words = /./) =>
+    sheet ? [...sheet.querySelectorAll(s)].filter((e) => words.test(e.innerText || e.ariaLabel || '')) : [];
+  add('hold', inSheet('.hold-box button.hold'));
+  add('review', inSheet('button.go'));
+  add('side', inSheet('button', /^(Long|Short|Market|Limit|Stop entry|[123]×|None|\d+%|Max)$/));
+  add('field', inSheet('input[inputmode=decimal]'));
+  add('position', inSheet('button', /^(Close|Close half|Close all|Move stop loss|Set take profit|Reverse)\b/));
+  if (small)
+    add(
+      'market',
+      all('button').filter((e) => /^(Bitcoin|Ethereum|Solana)\b/.test(e.innerText)),
+    );
   const box = document.activeElement;
   return {
     found,
     typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
     form: !!form,
-    review: all('dialog.review[open]').some((e) => e.checkVisibility()),
+    small: !!inSheet('input[aria-label="Worth"]').length,
+    review: !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
   };
 });
@@ -91,9 +108,11 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   const button = (name) => [...form.querySelectorAll('button')].find((e) => e.textContent.trim() === name);
   // Somebody who goes elsewhere in the middle of it leaves it unfinished.
   const here = () => form.isConnected && form.checkVisibility();
-  const write = (label, value) => {
+  const write = async (label, value) => {
+    const box = () => form.querySelector(`.field[data-label="${label}"] input`);
+    for (let i = 0; i < 20 && here() && !box(); i++) await frame();
     if (!here()) return;
-    const input = form.querySelector(`.field[data-label="${label}"] input`);
+    const input = box();
     if (!input) throw new Error(`no field ${label}`);
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -115,19 +134,36 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     form.querySelector('[role=option][data-unit="quote"]')?.click();
     await frame();
   }
-  write('Size', dollars);
+  await write('Size', dollars);
   const pair = [...form.querySelectorAll('.pair')].find((e) => /^Mark/.test(e.textContent));
   const mark = Number(pair?.lastElementChild?.textContent.replace(/[^\d.]/g, ''));
   if (!(mark > 0)) return;
   const at = (percent) => String(Number((mark * (1 + percent / 100)).toPrecision(5)));
   const sign = side === 'long' ? 1 : -1;
-  if (type === 'limit') write('Limit price', at(-0.3 * sign));
+  if (type === 'limit') await write('Limit price', at(-0.3 * sign));
   const stop = form.querySelector('label[title="Stop loss"] input');
   if (!here()) return;
   if (!stop) throw new Error('no box for a stop');
   if (stop.checked !== away > 0) stop.click();
   await frame();
-  if (away > 0) write('Stop loss price', at(-away * sign));
+  if (away > 0) await write('Stop loss price', at(-away * sign));
+});
+/** The same on the phone: how much, and a stop so many percent away on the losing side. */
+const thumbDraft = ownStep('write an order on the phone', async (document, window, dollars, away) => {
+  const sheet = [...document.querySelectorAll('.sh.on')].filter((e) => e.checkVisibility()).at(-1);
+  const worth = sheet?.querySelector('input[aria-label="Worth"]');
+  if (!worth) return;
+  const words = sheet.innerText.replace(/\s+/g, ' ');
+  const price = Number(/(?:rises|falls) ([\d.,]+)/.exec(words)?.[1].replace(/,/g, ''));
+  const write = (input, value) => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+  write(worth, dollars);
+  await new Promise((ok) => window.setTimeout(ok, 60));
+  const stop = sheet.querySelector('input[aria-label="Stop loss, a price"]');
+  if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
+  write(stop, String(Number((price * (1 + (/falls/.test(words) ? away : -away) / 100)).toPrecision(5))));
 });
 /** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
 const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
@@ -173,6 +209,16 @@ const drafts = offers(() =>
       )
     : [],
 );
+const thumbDrafts = offers(() =>
+  steps.current.small ? ['250', '1000', '4000'].flatMap((usd) => [2, 6].map((away) => thumbDraft(usd, away))) : [],
+);
+/** A thumb that stays until the button is full. Now and then it leaves too early, and then nothing may be sent. */
+const holds = (ms) =>
+  offers(() =>
+    steps.current.found
+      .filter((one) => one.is === 'hold')
+      .map(({ at: { point } }) => ({ MouseDrag: { from: point, to: point, steps: 10, delayMillis: ms / 10 } })),
+  );
 const typing = offers(() => (steps.current.typing ? [SIZE, PRICE].map((Regexp) => ({ TypeText: { text: { Regexp } } })) : []));
 const keys = offers(() => [13, 27, 83, 77, 66, 67, 82, 191].map((code) => ({ PressKey: { code } })));
 const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1.03, 1.1].map((by) => price(coin, by))));
@@ -187,11 +233,16 @@ const others = offers(() =>
 const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
 /** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */
 const inReview = clicks.filter(() => steps.current.review);
-const patience = offers(() => (steps.current.review && !steps.current.found.some((one) => one.is === 'confirm') ? [settle()] : []));
+const patience = offers(() =>
+  steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold') ? [settle()] : [],
+);
 
 export const actions = weighted([
   [60, press('confirm')],
   [14, press('confirm', 'DoubleClick')],
+  [60, holds(1200)],
+  [10, holds(300)],
+  [30, thumbDrafts],
   [80, patience],
   [3, inReview],
   [30, press('tick')],

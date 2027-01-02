@@ -38,6 +38,9 @@ async function got(dir) {
   return path.join(dir, 'bombadil');
 }
 
+/** One thumb instead of a desk. */
+export const PHONE = { room: '/home', size: [390, 844] };
+
 export async function play({
   kit,
   minutes = 3,

@@ -51,6 +51,13 @@ test('another amount than the review said is told', () => {
   assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.011' }))] }), ['reviewedIsSent']);
   assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.0100' }))] }), []);
 });
+test('a hold on the phone is a yes to what its review says', () => {
+  const hold = { ...press('Hold to short ETH', 'Short ETH Review order Sell 0.1666 ETH · Market'), how: 'hold' };
+  const sells = (amount, more = {}) => sent(order({ symbol: 'ETH-PERP', side: 'sell', amount, ...more }));
+  assert.deepEqual(told({ yes: [hold], sent: [sells('0.1666')] }), []);
+  assert.deepEqual(told({ yes: [hold], sent: [sells('0.16')] }), ['reviewedIsSent']);
+  assert.deepEqual(told({ yes: [hold], sent: [sells('0.1666', { side: 'buy' })] }), ['sentOnlyAfterYes']);
+});
 const long = { market: 'BTC-PERP', side: 'long', size: '0.01' };
 const exit = (more = {}) => ({
   ref: '1',

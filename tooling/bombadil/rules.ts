@@ -42,7 +42,23 @@ const look = extract((state) => {
     shown('section.wallet .pair')
       .find((e) => text(e).startsWith(name))
       ?.querySelector('data')?.value ?? null;
-  const review = shown('dialog.review[open]')[0] ?? null;
+  // The phone: its trades stand on Home, one line each, and the page of a coin says the size of the trade in it.
+  const small = window.innerWidth < 700;
+  const sheets = small ? shown('.sh.on') : [];
+  const atHome = small && window.location.pathname === '/home' && shown('[data-goes="worth"]').length > 0;
+  const lines = !atHome
+    ? null
+    : shown('.trades .ln-row.trade').map((e) => ({
+        market: `${(e.querySelector('.ln b')?.firstChild?.textContent ?? '').trim()}-PERP`,
+        side: e.querySelector('.ln .short') ? 'short' : 'long',
+        worth: number(text(e.querySelector('.ln small'))),
+        stop: text(e.querySelector('.track small')),
+      }));
+  const sheet = /Position ?(long|short) [\d.]+× Size · Value ([\d.,]+) ([A-Z0-9]+)/.exec(
+    text(sheets.find((e) => /Size · Value/.test(text(e)))),
+  );
+  const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
+  const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
@@ -62,20 +78,44 @@ const look = extract((state) => {
   const hidden = body.includes('••');
   const seen = hidden ? null : (positions ?? (tally('Positions') === '0' ? [] : null));
   const listed = orders ?? (tally('Open orders') === '0' ? [] : null);
+  const equity = shown('section.wallet strong data')[0]?.value ?? inTrading;
+  const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
+  const onPhone =
+    lines &&
+    lines.length === truth?.positions.length &&
+    lines.every((l) =>
+      truth.positions.some((p) => p.market === l.market && p.side === l.side && near(l.worth, Number(p.size) * Number(p.mark), 0.02)),
+    );
+  const inSheet =
+    sheet && truth?.positions.some((p) => p.market === `${sheet[3]}-PERP`)
+      ? same(
+          [trade({ market: `${sheet[3]}-PERP`, side: sheet[1], size: sheet[2].replace(/,/g, '') })],
+          truth.positions.filter((p) => p.market === `${sheet[3]}-PERP`).map(trade),
+        )
+      : null;
+  const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
+  const trades = seen ?? lines;
   const agrees = {
-    positions: seen && truth && same(seen.map(trade), truth.positions.map(trade)),
+    positions: small
+      ? truth && !hidden && (lines || inSheet !== null)
+        ? onPhone !== false && inSheet !== false
+        : null
+      : seen && truth && same(seen.map(trade), truth.positions.map(trade)),
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
-    orders:
-      listed &&
-      truth &&
-      same(
-        listed.map((o) => o.ref),
-        truth.orders.map((o) => o.ref),
-      ),
+    orders: small
+      ? truth && resting.length
+        ? resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
+        : null
+      : listed &&
+        truth &&
+        same(
+          listed.map((o) => o.ref),
+          truth.orders.map((o) => o.ref),
+        ),
     // A stop on a part, or several, stands there without a price of its own: then it counts that one is named at all.
     stops:
-      seen?.length && truth
-        ? seen.every((p) => {
+      trades?.length && truth
+        ? trades.every((p) => {
             const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
             const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
             if (!real.length) return !said.length;
@@ -83,6 +123,8 @@ const look = extract((state) => {
           })
         : null,
     free: !hidden && free !== null && truth?.free ? Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002 : null,
+    // What the account is worth, with what the open trades would make now.
+    worth: !hidden && equity !== null && truth?.total ? near(equity, truth.total, 0.002) : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
@@ -100,10 +142,10 @@ const look = extract((state) => {
     at: Date.now(),
     path: window.location.pathname,
     truth,
-    positions: seen,
-    orders: listed,
+    positions: seen ?? (lines?.length ? lines : inSheet !== null ? [sheet[0]] : null),
+    orders: listed ?? (resting.length ? resting : null),
     tallies,
-    equity: shown('section.wallet strong data')[0]?.value ?? null,
+    equity,
     free,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
@@ -129,6 +171,8 @@ export const ordersAreReal = within(12, 'orders');
 export const stopsAreReal = within(12, 'stops');
 /** "Available" is what the exchange lets them use. */
 export const availableIsReal = within(15, 'free');
+/** What the account is worth, on the desk and on the phone's Home. */
+export const worthIsReal = within(15, 'worth');
 
 const judged = (rule) => () => !(look.current.truth?.wrong ?? []).some((one) => one.rule === rule);
 /** No order leaves without a press of its own, in any weather. */

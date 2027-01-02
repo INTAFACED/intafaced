@@ -15,7 +15,11 @@
   void ask();
   const clean = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
   const seen = (what) => [...document.querySelectorAll(what)].filter((e) => e.checkVisibility());
-  const open = () => seen('dialog.review[open]')[0] ?? seen('[role=dialog], dialog[open]').at(-1) ?? null;
+  const open = () =>
+    seen('dialog.review[open]')[0] ??
+    seen('.sh.on').findLast((e) => e.querySelector('.hold-box')) ??
+    seen('[role=dialog], dialog[open]').at(-1) ??
+    null;
   const say = (how, words) => {
     const review = open();
     const said = {
@@ -29,6 +33,8 @@
   };
   // The button of a review says yes at once. Close and Half on a trade only open a review, unless they are held: then the hold is the yes.
   const HELD = 450;
+  // On the phone nothing but a hold sends (HOLD in base/use-hold.ts), a little less than it takes.
+  const THUMB = 600;
   let holding = 0;
   const wordsOf = (e) => {
     const button = e.target?.closest?.('button, [role=button]');
@@ -37,7 +43,8 @@
   const pressed = (e) => {
     if (!e.isTrusted) return;
     const words = wordsOf(e);
-    if (/^Confirm\b/.test(words)) say('press', words);
+    if (/^Hold to\b/.test(words)) holding = setTimeout(() => say('hold', words), THUMB);
+    else if (/^Confirm\b/.test(words)) say('press', words);
     else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
     else if (/^(Bid|Ask) · /.test(words)) say('book', words);
   };

@@ -192,7 +192,14 @@ export async function world({
       began: now.began,
       mood,
       calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
-      positions: positions.map((p) => ({ market: p.symbol, side: p.side, size: p.size, entry: p.entryPrice, pnl: p.unrealisedPnl })),
+      positions: positions.map((p) => ({
+        market: p.symbol,
+        side: p.side,
+        size: p.size,
+        entry: p.entryPrice,
+        mark: p.markPrice,
+        pnl: p.unrealisedPnl,
+      })),
       orders: orders.map((o) => ({
         ref: o.venueOrderId,
         id: o.venueClientOrderId,

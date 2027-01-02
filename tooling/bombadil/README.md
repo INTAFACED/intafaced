@@ -4,6 +4,7 @@ It uses the whole app by itself on GitHub's free machines, with TEST money, hund
 
 ```sh
 node tooling/bombadil/bombadil.mjs --branch <pushed branch>   # your change, about 9 minutes
+node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. Without it the hunt plays the desk three times and the phone once
 node tooling/bombadil/bombadil.mjs plants                     # is every rule awake? Each planted fault has to be caught
 ```
 
@@ -25,6 +26,7 @@ node tooling/bombadil/bombadil.mjs plants                     # is every rule aw
 ## What catches you out
 
 - `rules.ts` may export only rules and the one list of `actions`. Its `extract` runs in the page and can't wait for an answer, so what the exchange holds is fetched beside it by [ears.js](ears.js).
+- On the phone a thumb holds to send, so `holds` in [moves.ts](moves.ts) stays on the button, and now and then lets go too early: then nothing may be sent.
 - Steps of our own are told apart by their name alone, so each kind of weather has its own.
 - Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.
 - "It came right again" must be seen. A list that is out of sight is no proof, so `wrongFor` counts on.
