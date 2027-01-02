@@ -1,4 +1,4 @@
 const T = globalThis.ph; const p = T.page;
-await p.getByRole('button',{name:/^Spending Partner bank/}).click(); await p.waitForTimeout(2000);
-await T.snap('21-phone-spending');
-return { text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(-900), press: JSON.stringify(await kit.pressable(p)).slice(0,900) };
+await p.getByRole('button',{name:'Move to your wallet'}).click(); await p.waitForTimeout(2000);
+await T.snap('22-phone-form');
+return { text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(-700), press: JSON.stringify(await kit.pressable(p)).slice(0,900) };
