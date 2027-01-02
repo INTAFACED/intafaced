@@ -1,3 +1,5 @@
 t = await open('phone'); const p = t.page ?? page;
-await p.getByRole('button', {name:/^ETH10× Long/}).click(); await p.waitForTimeout(3000);
-print((await p.getByRole('dialog').last().innerText()).slice(0,900)); print((await kit.pressable(p)).slice(0,900)); await t.snap('m-pos');
+await p.getByRole('button', {name:'More', exact:true}).last().click(); await p.waitForTimeout(1200);
+print((await kit.pressable(p)).slice(0,700));
+const m = p.getByRole('button', {name:/Margin/}).last(); await m.click(); await p.waitForTimeout(1500);
+print((await p.getByRole('dialog').last().innerText()).slice(0,900)); print((await kit.pressable(p)).slice(0,700)); await t.snap('m-margin');
