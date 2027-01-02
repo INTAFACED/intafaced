@@ -166,7 +166,7 @@ export function openSize(name: string, first: First, busy?: () => boolean): () =
       e.altKey ||
       e.isComposing ||
       at?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true]') ||
-      ((e.key === '=' || e.key === '+' || e.key === '-') && at?.matches('canvas[aria-roledescription="chart"]')) ||
+      (e.key !== '_' && at?.matches('canvas[aria-roledescription="chart"]')) ||
       busy?.()
     )
       return;

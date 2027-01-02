@@ -16,9 +16,15 @@ if ! docker compose version > /dev/null 2>&1; then
   # Docker's own packages, by its own keys: what Ubuntu brings is older than what our compose files are written for.
   . /etc/os-release
   apt-get update -q
-  apt-get install -yq --no-install-recommends ca-certificates curl git openssl
+  apt-get install -yq --no-install-recommends ca-certificates curl git gpg openssl
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL "https://download.docker.com/linux/$ID/gpg" -o /etc/apt/keyrings/docker.asc
+  # Docker names this key in its own installation guide. Another one under the same address signs nothing here.
+  gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | grep -q '^fpr:*9DC858229FC7DD38854AE2D88D81803C0EBFCD88:$' || {
+    rm -f /etc/apt/keyrings/docker.asc
+    echo "the key for docker's packages is not the one docker names" >&2
+    exit 1
+  }
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" \
     > /etc/apt/sources.list.d/docker.list
   apt-get update -q

@@ -8,7 +8,8 @@ import type { Dec } from '../../plug.ts';
 import type { PayNow } from '../../plug/pay.ts';
 import type { Speech } from '../../speech/speech.ts';
 import { HouseIs, useKnown, usePlug, type Step } from '../columns/kit.tsx';
-import { dayOf, sum } from './words.ts';
+import { dayOf } from './more-words.ts';
+import { sum } from './words.ts';
 
 /** More than their limit lets go now, whatever there is to pay with. */
 export const overLimit = ({ today }: PayNow, much: Dec): boolean => !!today && cmp(much, today.left) > 0;

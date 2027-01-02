@@ -11,7 +11,8 @@ import type { BankOrder, BankPlan, TillShop } from '../../../plug/rooms/bank.ts'
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
-import { HouseIs, Sign, cash, usePlug, useKnown } from '../../columns/kit.tsx';
+import { HouseIs, Sign, usePlug, useKnown } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { HALTED } from '../../../base/stopped.ts';
@@ -375,7 +376,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(first ? { back: first.cents } : {}),
       };
       try {
-        if (isOwn && partner)
+        if (isOwn && (partner || straight))
           await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings, straight });
         else await bank.schedule(plan);
       } catch (error) {

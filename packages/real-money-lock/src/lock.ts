@@ -28,6 +28,8 @@ export interface RealMoneyLockOptions {
 export interface RealMoneyMove {
   readonly purpose: RealMoneyPurpose;
   readonly key: string;
+  /** Which signature this is, where the other side could take two under one name. */
+  readonly signed?: string;
   readonly account: string;
   /** What it is worth in US dollars, rounded up. Null: nobody knows, and then it is refused. */
   readonly usd: Amount | null;
@@ -81,8 +83,8 @@ export class RealMoneyLock {
   }
 
   /**
-   * Right before the signed move goes out: counts it, on the disk, and throws if it may not go. Asked again for the same key it
-   * counts once and says false. Whatever happens next stays counted, a lost answer too, until `giveBack`.
+   * Right before the signed move goes out: counts it, on the disk, and throws if it may not go. Asked again for the same key within
+   * 24 hours it counts once. False: an earlier try was counted. Whatever happens next stays counted, a lost answer too, until `giveBack`.
    */
   async take(move: RealMoneyMove): Promise<boolean> {
     const { entry, release } = await this.judged(move);
@@ -113,8 +115,8 @@ export class RealMoneyLock {
     if (move.usd === null || compare(move.usd, ZERO) <= 0) throw new RealMoneyRefusedError('amount_unknown');
     if (compare(move.usd, release.largest) > 0)
       throw new RealMoneyRefusedError('above_largest', `${formatAmount(move.usd)} of at most ${formatAmount(release.largest)} USD`);
-    const { purpose, key, usd } = move;
-    return { release, entry: { purpose, key, account, usd, atMs: this.now().getTime() } };
+    const { purpose, key, signed, usd } = move;
+    return { release, entry: { purpose, key, account, usd, atMs: this.now().getTime(), ...(signed === undefined ? {} : { signed }) } };
   }
 
   private now(): Date {

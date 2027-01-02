@@ -13,7 +13,7 @@ import type { Live, Plug } from '../../plug.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pageAt } from '../columns/trail.ts';
 import { visitAt } from '../../places.ts';
-import { useWould } from '../glass/would.ts';
+import { useWould } from '../glass/would-is.ts';
 
 export function riskDollars(total?: string | null) {
   if (!total || cmp(total, '0') <= 0) return null;

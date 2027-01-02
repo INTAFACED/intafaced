@@ -224,8 +224,15 @@ impl Till {
         id
     }
     fn signs(&self, id: &str) {
+        let landed = self.sends(id);
         let mut book = self.wallet.0.lock().unwrap();
         let spend = book.all.get_mut(id).unwrap();
+        (spend.landed, spend.state) = (Some(landed), "held");
+    }
+    /// The dollars of this payment go to its address, whether we know of it or not.
+    fn sends(&self, id: &str) -> String {
+        let book = self.wallet.0.lock().unwrap();
+        let spend = book.all.get(id).unwrap();
         let (whole, cents) = text(&spend.offer, "amount")
             .split_once('.')
             .map(|(a, b)| (a.to_owned(), b.to_owned()))
@@ -237,7 +244,7 @@ impl Till {
         let Json::String(landed) = self.bank.hand("pays", &[&sends.compact()]) else {
             unreachable!("the wallet didn't pay")
         };
-        (spend.landed, spend.state) = (Some(landed), "held");
+        landed
     }
     fn order(&self, id: &str) -> Json {
         let Json::Array(all) = call(&self.k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok()
@@ -379,6 +386,7 @@ fn dollars_on_their_way_back_say_until_when_and_are_back_only_in_the_wallet() {
     till.wallet.0.lock().unwrap().shows_back = false;
     till.later(DAY);
     assert_eq!(till.stage(&id), "returning");
+    assert!(till.rests(&id) <= 5_000);
     till.wallet.0.lock().unwrap().shows_back = true;
     till.later(0);
     assert_eq!(till.stage(&id), "returned");
@@ -444,8 +452,17 @@ fn a_payment_that_the_partner_reverses_later_is_noticed() {
     till.later(10_000);
     till.later(0);
     assert_eq!(till.stage(&id), "arrived");
+    assert!(till.rests(&id) > 50 * MINUTE);
     till.bank.hand("back", &[&format!("\"{id}\"")]);
-    till.later(0);
+    // The partner's statement has it within the minute, and then nobody waits an hour to hear it. So the timer comes by here without asking about everything.
+    for _ in 0..2 {
+        till.k
+            .db
+            .client()
+            .execute("UPDATE bank.shop_days SET checked_ms=0", &[])
+            .unwrap();
+        till.k.door.run_bank_orders().unwrap();
+    }
     let order = till.order(&id);
     assert_eq!(text(&order, "stage"), "returned");
     // The receipt has both: it was paid, and it came back.
@@ -486,8 +503,20 @@ fn what_nobody_signs_ends_by_itself_and_dollars_that_never_come_back_ring() {
             .unwrap();
     };
     passes(3 * MINUTE);
+    // Its address stands at the partner until that closes it. Before that nobody is told that it is over.
+    till.bank.hand("silent", &["true"]);
+    till.later(0);
+    assert_eq!(till.stage(&never), "waiting");
+    till.bank.hand("silent", &["false"]);
     till.later(0);
     assert_eq!(till.stage(&never), "cancelled");
+    // Somebody sends the dollars there by hand all the same: they come back, and the shop isn't paid behind anybody's back.
+    let had = till.has();
+    till.sends(&never);
+    till.later(DAY + MINUTE);
+    assert_eq!(till.has(), had);
+    assert_eq!(till.stage(&never), "cancelled");
+    assert!(till.is_open(&bill.code));
 
     till.bank.hand("ends", &["\"returning\""]);
     let id = till.pays(&bill);
@@ -501,7 +530,7 @@ fn what_nobody_signs_ends_by_itself_and_dollars_that_never_come_back_ring() {
         .client()
         .execute(
             "UPDATE bank.shop_payments SET back_by_ms=back_by_ms-$1 WHERE back_by_ms IS NOT NULL",
-            &[&(2 * DAY)],
+            &[&(4 * DAY)],
         )
         .unwrap();
     till.later(DAY);

@@ -306,11 +306,6 @@ export const appRouter = createProtocolRouter({
       ? { factory: getAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS), relayUrl: env.PROTOCOL_PQ_RELAY_URL, relaySendsPerDay: pqRelaySendsPerDay }
       : null,
   pqRelaySends: new PostgresRelaySendStore(db.sql),
-  p2pEscrow: () => ({
-    escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
-    judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
-    mainnet: chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks()),
-  }),
   priceSetting: () =>
     env.PROTOCOL_PRICE_USD_TOKENS && env.PROTOCOL_PRICE_MIN_RESERVE_USD !== null
       ? { usdTokens: env.PROTOCOL_PRICE_USD_TOKENS, minReserveUsd: env.PROTOCOL_PRICE_MIN_RESERVE_USD }

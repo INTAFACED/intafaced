@@ -20,9 +20,10 @@ import {
   pendingIn,
   pendingNotice,
   withRest,
-} from '../columns/cents.ts';
+} from '../columns/cents-of.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
+import { Face, Sign, day, everyTrade, useKnown, usePlug, useSize } from '../columns/kit.tsx';
+import { cash, pct, tone } from '../columns/figure.ts';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Few, said } from './activity-days.tsx';

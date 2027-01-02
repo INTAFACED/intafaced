@@ -1,12 +1,15 @@
 /** What the pages of one trade read, on the Mac and on the phone alike. */
-import { currentStop, positionsWithExits } from '../../base/held.ts';
+import { positionsWithExits } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { stopCap } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useContext, useEffect, useMemo } from 'react';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
 import { askedOf, at as priceAt, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
-import { HouseIs, cash, many, useCol, useKnown, useMarket, usePlug } from './kit.tsx';
+import { HouseIs, useKnown, useMarket, usePlug } from './kit.tsx';
+import { useCol } from './pieces.tsx';
+import { cash, many } from './figure.ts';
 import { baseOf } from './trail.ts';
 import { useTyped } from './typed.ts';
 

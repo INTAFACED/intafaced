@@ -7,7 +7,7 @@ import { STOPPED } from '../../../base/stopped.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 
 export interface Told {
   /** An amount, or null where `words` answers instead. */

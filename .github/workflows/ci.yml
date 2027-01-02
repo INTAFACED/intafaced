@@ -282,7 +282,7 @@ jobs:
     steps:
       - &postgres-image
         name: Postgres' image, while the files come
-        run: docker pull --quiet postgres:16-alpine > "$RUNNER_TEMP/images.log" 2>&1 &
+        run: docker pull --quiet postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 > "$RUNNER_TEMP/images.log" 2>&1 &
       - &just-the-files
         name: The files
         env:
@@ -585,7 +585,7 @@ jobs:
     steps:
       - name: The databases' images, while the files come
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
-        run: for image in postgres:16-alpine redis:7-alpine; do docker pull --quiet "$image" & done > "$RUNNER_TEMP/images.log" 2>&1
+        run: for image in postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 redis:7-alpine; do docker pull --quiet "$image" & done > "$RUNNER_TEMP/images.log" 2>&1
       - name: The files
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

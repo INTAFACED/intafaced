@@ -8,11 +8,11 @@ import {
   orderSummary,
   aheadAt,
   endsAt,
-  exitsOf,
   sinceAt,
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -28,26 +28,13 @@ import { ANSWERS_MS, countHand, goesSmall, ON_ITS_WAY, waitsSmall } from '../sen
 import { broughtBy, scopeOf, sentOf, sideOf } from '../sent/sent.ts';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import {
-  Face,
-  Sign,
-  cash,
-  many,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  usePlug,
-  useStep,
-  type Step,
-} from '../columns/kit.tsx';
+import { Face, Sign, plain, useKnown, useMarket, usePlug, type Step } from '../columns/kit.tsx';
+import { useAsset, useDraftMarket, useStep } from '../columns/pieces.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { Affords } from '../columns/afford.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
-import { isOut } from '../columns/can.ts';
+import { isOut } from '../columns/can-pay.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { takesAway } from '../columns/waiting.ts';
@@ -414,9 +401,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             {v.value ? fact('Order value', cash(v.value)) : null}
             {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
           </div>
+          <p className="note">A fast market can make it more.</p>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
             {figures}
+            {summary ? <p className="note">{STOP_WARNING}</p> : null}
           </AllFigures>
         </>
       ) : (
@@ -427,7 +416,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {plain(line)}
         </p>
       ))}
-      {summary && <p className="note">{STOP_WARNING}</p>}
+      {summary && !easy ? <p className="note">{STOP_WARNING}</p> : null}
       <div className="hold-box nodrag">
         {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (

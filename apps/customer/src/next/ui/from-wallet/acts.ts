@@ -2,7 +2,8 @@
 import { useRef, useState } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Permit, Put, WalletAct, WalletAsk, WalletOrder, WalletOutcome, WalletReviewed } from '../../plug/from-wallet.ts';
-import { useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { useStep } from '../columns/pieces.tsx';
 import { useReview } from '../columns/sure.tsx';
 import { holds } from './words.ts';
 
