@@ -1,5 +1,5 @@
 /** What stands around a room that came later: its files and its engine come together, and a room that doesn't run now says so. */
-import { useCallback, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known.ts';
 import { roomName } from '../../base/room-names.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -35,6 +35,12 @@ export function useStands(all: Screens, { plug, at, to, door }: RoomsProps, word
   // Whoever goes to another part or another room has left, also where the room only rests behind the next one. Whatever a wallet they brought still asks
   // for it then counts for nothing.
   useEffect(() => () => pay?.leaveAsked?.(), [pay, at]);
+  // And what a press there ends in takes nobody back to it.
+  const stands = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    stands.current = at;
+    return () => void (stands.current = null);
+  }, [at]);
   if (!Screen) return { room: null, inside: null };
   if (room)
     return {
@@ -46,7 +52,7 @@ export function useStands(all: Screens, { plug, at, to, door }: RoomsProps, word
           plug={plug}
           name={name}
           at={rest.join('/')}
-          to={(part) => to(part ? `${name}/${part}` : name)}
+          to={(part) => void (at !== null && stands.current === at && to(part ? `${name}/${part}` : name))}
           door={door}
         />
       ),

@@ -539,6 +539,16 @@ it('a yes in MetaMask after they went back gives nothing back, and only the newe
   expect([two.signed.length, paths(two)]).toEqual([2, ['back', 'back', 'sign']]);
 });
 
+// Catches: a link that vouches for a wallet by a late yes, or that is lost because its maker went on before MetaMask answered.
+it('a link that they left before signing it is made all the same, and a late yes signs nothing', async () => {
+  const { morning } = await refund(),
+    offer = { id: 'o', code: 'abc', kind: 'once', title: 'Design', amount: '50', wallet: ME, signed: false },
+    { page } = await sale(),
+    { part, signed, asked } = room((path) => ok(path.includes('/pages/') ? page : offer), { morning, meanwhile: leaveAsked });
+  expect(await part.make({ opened: 7, kind: 'once', title: 'Design', amount: '50' })).toMatchObject({ done: { id: 'o' } });
+  expect([signed.length, asked.some(({ path }) => path.endsWith('/sign'))]).toEqual([1, false]);
+});
+
 // Catches: "Cancelled" believed while MetaMask can still send the refund by itself, which nothing here can take back.
 it('where MetaMask itself sends the refund, leaving before it is asked stops it, and after that the page says who still asks', async () => {
   const { words, payment, morning } = await refund(),
