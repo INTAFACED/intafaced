@@ -1,1 +1,1 @@
-print(await K.both())
+print(await K.both({ during: true }))
