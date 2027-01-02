@@ -1,3 +1,4 @@
-const p=o.page;
-await p.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p.waitForTimeout(8000); await o.snap('buy-2');
-return p.url().replace(/[0-9a-f]{40}/ig,'…')+'\n'+(await p.locator('body').innerText()).slice(0,900)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
+const p=page; const U=(s)=>new URL(s,p.url()).href;
+await p.goto(U('/my/till')); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/Cashiers, cash and closing/}).click(); await p.waitForTimeout(4000); await t.snap('book-0');
+return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,1500)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
