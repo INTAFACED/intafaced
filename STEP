@@ -1,7 +1,9 @@
-globalThis.mm = await kit.metamask();
-globalThis.who = kit.freshTester();
-await kit.signUp(mm.t, who);
-globalThis.card = async (p) => (await p.locator('.while').first().innerText().catch(()=>'no card')).replace(/\n+/g,' ');
 const p = mm.t.page;
-await p.goto('/home'); await kit.wait(5000);
-print('connected account:', await card(p)); print(await mm.t.snap('1-before-metamask'));
+await p.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(1200);
+await p.getByText('Your wallet',{exact:false}).filter({hasText:'Open'}).last().click({timeout:3000}).catch(()=>p.locator('button:visible, a:visible').filter({hasText:/^\s*Your wallet/}).first().click());
+await kit.wait(2000);
+await p.getByRole('button',{name:/^MetaMask/}).last().click(); await kit.wait(2000);
+for (let i=0;i<4;i++){ const a = await mm.asks(); if(!a) break; print('ASK', a.slice(0,80)); await mm.yes(); await p.bringToFront(); await kit.wait(1500);}
+await p.bringToFront(); await p.goto('/home');
+let was=''; const t0=Date.now(); while (Date.now()-t0<12000){ const c=await card(p); if(c!==was) print(Date.now()-t0, c); was=c; await kit.wait(60); }
+print(await mm.t.snap('2-metamask'));
