@@ -1,0 +1,8 @@
+globalThis.T0 = Date.now();
+globalThis.me = await kit.openTester({ size: 'laptop', invited: kit.freshTester(), shotName: (x) => `L-${x}.webp` });
+await me.page.goto(kit.PUBLIC + '/');
+await me.settle();
+print('url', me.page.url(), ((Date.now()-T0)/1000).toFixed(1)+'s');
+await me.snap('01-first');
+print((await kit.squash(me.page.locator('body'))).slice(0,3500));
+print('PRESS', await kit.pressable(me.page));
