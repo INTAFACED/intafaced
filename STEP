@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/\+\$120/}).click(); await page.waitForTimeout(4000); await t.snap('32-receipt');
-print((await page.locator('body').innerText()).slice(-900));
-const measure = async (pg) => pg.evaluate(()=>{const out=[];for(const el of document.querySelectorAll('p,div,span,small')){if(el.children.length>1)continue;const t=(el.textContent||'').trim();if(!/^(You can refund this|Paid by card)/.test(t))continue;let box=el.closest('[class*="gr-"]:not(.gr-in)');let b=el.parentElement;while(b&&getComputedStyle(b).borderTopWidth==='0px'&&getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)'&&!b.className.includes('gr-box'))b=b.parentElement;const r=document.createRange();r.selectNodeContents(el);const a=r.getBoundingClientRect(),c=b.getBoundingClientRect();out.push({t:t.slice(0,40),cls:b.className,left:Math.round(a.left-c.left),right:Math.round(c.right-a.right),bottom:Math.round(c.bottom-a.bottom)});}return out;});
-globalThis.measure = measure;
-print(await measure(page));
+await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(2000); await t.snap('33-refund-form');
+print((await page.locator('body').innerText()).slice(-600));
+print((await kit.pressable(page)).slice(-600));
+print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name, i.value])));
