@@ -1,4 +1,9 @@
+await me.page.mouse.click(710, 462);
+await me.page.waitForTimeout(400);
 await me.page.keyboard.type('Portu', { delay: 50 });
 await me.page.keyboard.press('Enter');
-await me.page.waitForTimeout(700);
-await me.snap('09');
+await me.page.waitForTimeout(300);
+await me.page.getByText('No', { exact: true }).first().click({ timeout: 5000 });
+await me.page.mouse.click(660, 558);
+await me.page.keyboard.type(me.who.password, { delay: 10 });
+await me.snap('10');
