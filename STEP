@@ -1,8 +1,10 @@
-const { g } = globalThis; const p = g.page; const T = Date.now(); const r = p.locator('dialog.review');
-await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await kit.wait(300);
-await p.locator('[role="tab"]:visible').filter({ hasText: 'Positions' }).first().click(); await kit.wait(600);
-await p.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await kit.wait(3500);
-print('WALK', (await kit.squash(p.getByRole('dialog').last())).slice(0, 2500)); await g.snap('25-walk');
-const yes = r.locator('.confirmFoot').getByRole('button').last(); print('button', (await kit.vis(yes)) ? await yes.innerText() : 'none');
-if (await kit.vis(yes)) { const a = await book(); await yes.click(); for (let k = 0; k < 40 && (await book()) === a; k++) await kit.wait(200); await kit.wait(4500); print('exchange', await book()); print('says', (await kit.squash(p.getByRole('dialog').last())).slice(0, 1500)); await g.snap('26-walked'); }
-print('ms', Date.now() - T);
+const { g } = globalThis; const p = g.page; const T = Date.now();
+await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await g.settle(); await kit.wait(2500);
+const box = p.locator('[data-box="chart1"]'), ticket = p.getByRole('form', { name: /^Order for ETH/ });
+const tool = async (name) => { await box.getByRole('button', { name: 'Draw', exact: true }).click(); await kit.wait(400); await box.getByRole('button', { name, exact: true }).click(); await kit.wait(300); };
+await tool('Level'); await p.mouse.click(560, 350); await kit.wait(700);
+await tool('Long position'); await p.mouse.move(560, 480); await p.mouse.down(); await p.mouse.move(700, 560, { steps: 8 }); await p.mouse.up(); await kit.wait(1500);
+print('chart', (await kit.squash(box)).slice(0, 900)); print('ticket', (await kit.squash(ticket)).slice(0, 500)); await g.snap('27-drawn');
+print('press', JSON.stringify(await kit.pressable(p)).match(/button \\"[^"]*(?:order|Order|plan|Plan|ticket|Use)[^"]*\\"/g)?.slice(0, 12));
+const use = p.getByRole('button', { name: /(Use|To ticket|Into the order|Order this|Put .*order|Trade this)/i }).filter({ visible: true }).first(); if (await kit.vis(use)) { print('use', await use.innerText()); await use.click(); await kit.wait(1200); print('ticket then', (await kit.squash(ticket)).slice(0, 900)); print('values', JSON.stringify(await ticket.getByRole('textbox').evaluateAll((a) => a.map((e) => [e.getAttribute('aria-label') ?? e.name, e.value])))); await g.snap('28-in-ticket'); }
+await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await g.settle(); await kit.wait(2500); await g.snap('29-after-reload'); print('ms', Date.now() - T);
