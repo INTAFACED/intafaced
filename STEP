@@ -1,8 +1,2 @@
-const a = await t.long('BTC', 5000, { stop: 60000, target: 80000 });
-await kit.price('BTC', 66000); await page.waitForTimeout(4000);
-const b = await t.close('BTC');
-await kit.clock('2027-01-15T00:05:00Z');
-await page.waitForTimeout(8000); await page.reload(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('week2-ready');
-return JSON.stringify(b).slice(0, 300) + '\n' + JSON.stringify(await kit.pressable(page)).match(/Move \$[\d.,]+ to wallet[^"\\]*/)?.[0];
+const txt = await page.evaluate(() => document.body.innerText);
+return txt.split('\n').filter(l => /ready|Move|pay yourself|win|on its way/i.test(l)).join(' | ') + '\n' + JSON.stringify(await kit.pressable(page)).slice(-1200, -200);
