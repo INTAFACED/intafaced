@@ -1,8 +1,7 @@
 const pg = p.page;
-await pg.getByRole('button',{name:/Bring \$51/}).click(); await kit.wait(2000);
-await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(2000);
-await p.snap('a11-phone-review');
-await press2(pg, pg.getByRole('button',{name:/Hold to|Confirm/}).last());
+await p.snap('a11b-phone-twice');
+await pg.getByRole('checkbox').last().check().catch(async e=>{ await pg.getByText(/Once more/).click().catch(()=>{}); }); await kit.wait(1500);
+await press2(pg, pg.getByRole('button',{name:/Hold to withdraw/}));
 const log=[]; const start=Date.now(); let snapped=false;
 for (let i=0;i<70;i++) {
   const back = pg.getByRole('button',{name:'Back to the payment'});
