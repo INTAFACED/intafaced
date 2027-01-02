@@ -1,2 +1,8 @@
-await page.getByRole('button',{name:'Not now'}).click(); await page.waitForTimeout(4000); await t.snap('42-till');
-print((await page.locator('button:visible, input:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.placeholder||x.innerText||'').replace(/\s+/g,' ').slice(0,40)))).slice(-8));
+await page.getByRole('textbox',{name:'Amount in dollars'}).fill('20'); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Show code'}).click(); await page.waitForTimeout(6000);
+await page.evaluate(()=>{ window.__c=''; navigator.clipboard.writeText = async (x)=>{ window.__c = x; }; });
+await page.getByRole('button',{name:'Copy link'}).click(); await page.waitForTimeout(800);
+globalThis.till = await page.evaluate(()=>window.__c); print('link', !!till);
+const h = holder; await h.page.goto(till); await h.page.waitForTimeout(8000); await h.snap('41-holder-till');
+print((await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600));
+print((await h.page.locator('button:visible, [role=radio]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-8));
