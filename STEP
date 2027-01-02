@@ -1,0 +1,16 @@
+// A review that is open, a pause, and then its button held or pressed by position as the very first thing.
+const ph = await home('phone');
+for (const [who, size, pause] of [[ph, 'phone', 20000], [t, 'laptop', 20000], [ph, 'phone', 40000], [t, 'laptop', 40000]]) {
+  const coin = pause === 20000 ? 'ETH' : 'SOL';
+  const before = JSON.stringify(await kit.venueBook(user));
+  await who.long(coin, 200, { stop: false, send: false });
+  const b = who.page.getByRole('button', { name: size === 'phone' ? /^Hold to (long|buy)/i : /^Confirm/ }).last();
+  const at = await b.boundingBox();
+  await kit.rest(); await kit.wait(pause); const from = performance.now(); await kit.wake(); const woke = Math.round(performance.now() - from);
+  await who.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await who.page.mouse.down(); await kit.wait(size === 'phone' ? 1300 : 100); await who.page.mouse.up();
+  let went = false;
+  for (let i = 0; i < 24 && !went; i++) { await kit.wait(500); went = JSON.stringify(await kit.venueBook(user)) !== before; }
+  print(size, pause, 'wake took', woke, went ? 'SENT' : 'LOST');
+  if (!went) await who.snap(`lost-${size}-${pause}`);
+}
