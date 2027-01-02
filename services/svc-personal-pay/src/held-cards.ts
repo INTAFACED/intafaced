@@ -87,12 +87,15 @@ async function leaveAt(app: App, wallet: Address, blockHash: Hex): Promise<{ all
 }
 const openShared = (db: Db, { owner, wallet, guard }: { owner: string; wallet: Address; guard: Address }) => db`
   SELECT 1 FROM held_cards WHERE owner = ${owner} AND holder <> owner AND owner_wallet = ${wallet} AND guard = ${lowerHex(guard)} AND end_asked_at IS NULL AND NOT missed LIMIT 1`;
-/** The word that takes the leave back, as it lies here, and whether it can still go once the wallet's next word has this number. */
+/**
+ * The word that takes the leave back, as it lies here, and whether it can go now that the wallet's next word has this number. One that was signed for a
+ * later number waits for the word before it, and where no shared card is left nobody brings that one any more.
+ */
 const offCalls = (db: Db, { wallet, guard }: { wallet: Address; guard: Address }) =>
   db<
     { off_number: string }[]
   >`SELECT off_number::text AS off_number FROM card_leaves WHERE wallet = ${wallet} AND guard = ${lowerHex(guard)} AND NOT settled`;
-const canGo = (kept: readonly { off_number: string }[], number: bigint): boolean => kept.some((one) => BigInt(one.off_number) >= number);
+const canGo = (kept: readonly { off_number: string }[], number: bigint): boolean => kept.some((one) => BigInt(one.off_number) === number);
 /**
  * What its holder has signed with a shared card and isn't in what the network said of it at `block` yet, also one that came into a block right after that. What is
  * there already the contract counts itself. Two that are signed at the same moment can't both pass here, and the contract would undo the second one.
@@ -177,6 +180,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     };
     return [{ row, view }];
   });
+  const isEnding = views.some(({ row, view }) => row.owner === who.id && isShared(row) && view.state === 'ending');
   const next = { name: network.domain.name, version: network.domain.version, number: String(leave.number) };
   return {
     owner: wallet,
@@ -190,7 +194,8 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     lent: views.flatMap(({ row, view }) => (row.owner === who.id ? [] : [{ ...view, of: row.owner_handle ?? '' }])),
     asks: asked.flatMap((s) => askOf(s, rows) ?? []),
     leave: isOpen.length > 0 && leave.allowed >= SHARED_LEAVE / 2n ? null : next,
-    ...(isOpen.length === 0 && leave.allowed > 0n && !canGo(goesBack, leave.number) && { stays: next }),
+    // Said once the network shows that the last one is over: until then it can still pay.
+    ...(isOpen.length === 0 && !isEnding && leave.allowed > 0n && !canGo(goesBack, leave.number) && { stays: next }),
   };
 }
 function askOf(s: SpendRow, rows: readonly CardRow[]): CardAsk | null {

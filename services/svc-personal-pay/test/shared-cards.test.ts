@@ -385,6 +385,48 @@ it('the leave in the dollars that the kept word can’t take back any more is sa
   expect(await w.balance(ivy)).toBe(usd(96));
 });
 
+// Catches: "none is open, so nothing can be taken" while the network still lets the last one pay.
+it('says that the leave stands only once the network shows that the last card is over', async () => {
+  const [ann, ben] = [await w.person('ann', { dollars: 20 }), await w.person('ben')];
+  const one = await card(ann, ben, '10');
+  const terms = { owner: ann.wallet.address, guard: partner.address, value: 5n, deadline: maxUint256 };
+  const signature = await signWith(ann.wallet, leaveTypedData(w.app.network.domain, { ...terms, nonce: await nextWord(ann) }));
+  await w.chain.stranger(w.app.network.at.token, leaveCall(terms, signature));
+  await w.chain.finish();
+  await w.rounds(3);
+  await w.chain.automine(false);
+  try {
+    await w.ok(ann, HELD_CARD_END, { at: { id: one }, body: {} });
+    const now = await list(ann);
+    expect([now.cards[0]?.state, now.stays]).toEqual(['ending', undefined]);
+  } finally {
+    await w.chain.automine(true);
+  }
+  await until('the leave to be said', () => list(ann), { good: ({ stays }) => stays !== undefined });
+});
+
+// Catches: a leave that nobody takes back and nobody hears of, because the next card was signed for before the last one's word had gone, and never came.
+it('the leave is said and can be ended where the next card never came', async () => {
+  const [eve, fin] = [await w.person('eve', { dollars: 20 }), await w.person('fin')];
+  const one = await card(eve, fin, '10');
+  await w.ok(eve, HELD_CARD_END, { at: { id: one }, body: {} });
+  await w.ok(eve, HELD_CARD_SHARE, { body: await shared(eve, fin, '7') });
+  w.frozen.add(eve.id);
+  await endIfFrozen(w.app, eve.id);
+  await until('both to be over', () => list(eve), { good: ({ cards }) => cards.every((c) => c.state === 'ended' || c.state === 'missed') });
+  await w.chain.finish();
+  await w.rounds(3);
+  const { stays } = await list(eve);
+  // Where the network was quicker than this test, the kept word takes it back by itself.
+  if (stays) {
+    const terms = { owner: eve.wallet.address, guard: at().guard, value: 0n, deadline: maxUint256 };
+    const signature = await signWith(eve.wallet, leaveTypedData(w.app.network.domain, { ...terms, nonce: BigInt(stays.number) }));
+    await w.ok(eve, SHARED_CARDS_LEAVE_END, { body: { signature } });
+  }
+  await until('the leave to be gone', () => allowance(eve), { good: (now) => now === 0n, seconds: 60 });
+  expect((await list(eve)).stays).toBeUndefined();
+});
+
 // Catches: the leave of somebody who ended their cards, which is never taken back while a hundred others share one.
 it('takes back the leave of whoever ended their cards, however many others share one', async () => {
   const [lou, mik] = [await w.person('lou', { dollars: 10 }), await w.person('mik')];

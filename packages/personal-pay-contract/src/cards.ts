@@ -93,8 +93,8 @@ export const heldCardsSchema = z.object({
   /** What they have to sign in the dollars themselves before they share a card. Null: it stands already. */
   leave: leaveSchema.nullable(),
   /**
-   * The dollars still let these cards take them, though no shared card is left that could. What was signed to take that back can't go any more, because the wallet
-   * has used its number for something else. So they sign it once more: `SHARED_CARDS_LEAVE_END`. Left out: nothing is left to do.
+   * The dollars still let these cards take them, though no shared card is left that could. What was signed to take that back can't go: the wallet has used its
+   * number for something else, or the word before it never went. So they sign it once more: `SHARED_CARDS_LEAVE_END`. Left out: nothing is left to do.
    */
   stays: leaveSchema.optional(),
 });
