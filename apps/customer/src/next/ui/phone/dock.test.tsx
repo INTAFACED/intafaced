@@ -368,12 +368,7 @@ it('says where the rest of a payment comes from, and nothing of it where the wal
   expect(says()).toContain('Available in your wallet now: $100.');
   expect(says()).toContain('Your savings have the rest.');
   await does(() => box.querySelector<HTMLButtonElement>('.found .ans-go')!.click());
-  expect(open).toHaveBeenCalledWith(
-    { k: 'suremoney', draft: { do: 'send', asset: 'USDC', amount: '200', from: 'wallet', to } },
-    99,
-    undefined,
-    undefined,
-  );
+  expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft: { do: 'send', asset: 'USDC', amount: '200', from: 'wallet', to } }, 99);
   for (const l of `send 50 to ${to}`) await letter(l);
   await passes(1000);
   expect(says()).not.toContain('savings');
