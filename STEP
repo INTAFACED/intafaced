@@ -1,7 +1,5 @@
 const r=[];
-await page.locator('button:visible',{hasText:/^Language/}).first().click({timeout:8000}); await page.waitForTimeout(1500);
-await page.locator('button:visible, [role=option]:visible, [role=radio]:visible',{hasText:/Español/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
-await page.locator('[role=tab]:visible, button:visible',{hasText:/^Inicio$/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
-await t.snap('30-es-home');
-r.push((await page.locator('body').innerText()).replace(/\n/g,' | ').slice(0,2800));
+await page.locator('button:visible',{hasText:/^Bahasa/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+r.push((await page.locator('button:visible, [role=tab]:visible').allInnerTexts()).join(' | ').slice(0,400));
+r.push((await page.locator('body').innerText()).split('\n').filter(x=>/Español|Idioma|Language|Bahasa|English/.test(x)).join(' | '));
 return r.join('\n');
