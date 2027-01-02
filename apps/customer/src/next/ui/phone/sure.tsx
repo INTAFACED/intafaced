@@ -174,7 +174,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         brought,
         waits: true,
       });
-      open({ k: 'done', draft: r.draft, out: ON_ITS_WAY, words: title, quiet: true }, at);
+      open({ k: 'done', draft: r.draft, out: ON_ITS_WAY, words: title, scope, quiet: true }, at);
     };
     sendReviewed(
       plug,
@@ -195,7 +195,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         const quiet = moved || (scope !== '' && here && goesSmall(plug, d, out));
         if (here) countHand(plug, d, out);
         if (quiet) sentOf(plug).add({ id: r.id, scope, sealed: r, out, ...times, beforeSide, brought });
-        if (!moved) afterLift(() => open({ k: 'done', draft: d, out, words, ...times, ...(quiet ? { quiet } : {}) }, at));
+        if (!moved) afterLift(() => open({ k: 'done', draft: d, out, words, ...times, scope, ...(quiet ? { quiet } : {}) }, at));
       },
     );
   };
