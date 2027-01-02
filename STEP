@@ -1,10 +1,17 @@
 const pg = page;
-await pg.reload(); await pg.waitForTimeout(4000);
-await t.go('/my/get-paid'); await pg.waitForTimeout(12000);
-await t.snap('getpaid-card');
-let b = await pg.locator('body').innerText();
-const room = b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+1500).replace(/\n+/g,' | ');
-const row = pg.getByRole('button', { name: /Sale.*\$4\.50|\$4\.50/ }).first();
-let detail = null;
-if (await row.count()) { await row.click(); await pg.waitForTimeout(4000); await t.snap('getpaid-card-one'); b = await pg.locator('body').innerText(); detail = b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+900).replace(/\n+/g,' | '); }
-return { room, detail, press: (await kit.pressable(pg)).slice(200,1200) };
+await t.go('/my/till'); await pg.waitForTimeout(5000);
+const nn = pg.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.click();
+const again = pg.getByRole('button', { name: 'Take another payment' }); if (await again.count()) await again.click();
+await pg.waitForTimeout(1500);
+await pg.getByRole('textbox', { name: 'Amount in dollars' }).fill('3.25'); await pg.waitForTimeout(1000);
+await pg.evaluate(() => { window.__c = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s) => { window.__c = s; } }, configurable: true }); });
+await pg.getByRole('button', { name: /^Show code for/ }).click(); await pg.waitForTimeout(5000);
+await pg.getByRole('button', { name: /^Cop/ }).click(); await pg.waitForTimeout(800);
+const link = await pg.evaluate(() => window.__c);
+const o = await kit.another('laptop', 'older', { older: true }); const op = o.page;
+await o.go('/money'); await op.waitForTimeout(3000);
+await o.go('/my/card'); await op.waitForTimeout(6000);
+const card = (await op.locator('body').innerText()).slice(40,700).replace(/\n+/g,' | ');
+const press = (await kit.pressable(op)).slice(200,900);
+await o.snap('older-card');
+return { link, card, press };
