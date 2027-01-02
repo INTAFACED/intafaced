@@ -1,3 +1,5 @@
-await page.getByText('Poster design').last().click(); await page.waitForTimeout(5000);
-await t.snap('l36-invoice-receipt');
-return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,700)};
+await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(2500);
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Pay yourself/}).or(page.getByRole('link',{name:/^Pay yourself/})).first().click(); await page.waitForTimeout(6000);
+await t.snap('l37-payday');
+return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,2200), buttons: await page.getByRole('button').allInnerTexts()};
