@@ -1,12 +1,13 @@
-await page.getByRole('button', { name: /Paid into/ }).first().click(); await kit.wait(800);
-await page.getByRole('button', { name: /Use another wallet/ }).click(); await kit.wait(1500);
-await page.getByRole('button', { name: /Foxy/ }).first().click(); await kit.wait(2500);
-globalThis.F = (await page.evaluate(() => window.foxy)).toLowerCase();
-await page.getByRole('button', { name: /instead/ }).click(); await kit.wait(500);
-await page.getByRole('button', { name: /^Use 0x/ }).click(); await kit.wait(3500);
-print('INTO', F, (await words(page)).slice(60, 500));
-await page.goto(site + '/my/get-paid'); await until(page, /What are you selling/, 40);
-await page.getByRole('button', { name: /One hour with me/ }).first().click(); await kit.wait(800);
-print('IN', JSON.stringify(await page.locator('input,textarea').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder, i.value]))));
-globalThis.has = () => page.evaluate(async (w) => { const r = await fetch('/api/get-paid/v1/open/practice/network', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: 'eth_call', params: JSON.stringify([{ to: '0x000000000000000000000000000000000000d011', data: '0x70a08231' + w.slice(2).padStart(64, '0') }, 'latest']) }) }); const j = await r.json(); return r.ok ? String(BigInt(JSON.parse(j.result))) : JSON.stringify(j); }, F);
-print('HAS', await has());
+globalThis.round = async (d, name) => {
+  await page.goto(site + '/my/get-paid'); await until(page, /What are you selling/, 40); await page.getByRole('button', { name: /One hour with me/ }).first().click(); await kit.wait(700);
+  await page.getByLabel('Product and price').fill('One hour ' + d); await kit.wait(500); await page.getByRole('button', { name: /^Create link/ }).click(); await until(page, /Copy link/, 20); const link = await linkOf(page);
+  print('LINK TO OWN', link.toLowerCase().includes(F.slice(2)) );
+  const g = await guest(name), p = g.page; await p.goto(link); await until(p, /Foxy/, 30); print('FUND', await fund(g, String(d + 5))); print('SIZE', await p.evaluate(() => innerWidth + 'x' + innerHeight + ' wide ' + document.documentElement.scrollWidth));
+  await p.getByRole('button', { name: /^Foxy/ }).click(); await until(p, /Hold to pay|Approve|Pay \$/, 20); await g.snap('before');
+  const was = BigInt(await has()); const on = p.getByRole('button', { name: /Hold to pay|Approve|Pay \$|Send/ }).last(); print('BTN', await on.innerText()); await on.scrollIntoViewIfNeeded(); const r = await on.boundingBox();
+  const t0 = Date.now(), at = {}; await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); setTimeout(() => p.mouse.up().catch(() => {}), 1600);
+  while (Date.now() - t0 < 60000 && !(at.wallet && at.received && at.sellerPage && at.paid)) { const [h, w, s] = await Promise.all([at.wallet ? null : has(), words(p), words(page)]); const n = (Date.now() - t0) / 1000;
+    if (!at.wallet && BigInt(h) === was + BigInt(d) * 1000000n) at.wallet = n; if (!at.received && /Received/.test(w)) { at.received = n; void g.snap('received'); } if (!at.paid && /\bPaid\b/.test(w)) at.paid = n; if (!at.sellerPage && /Received|\bPaid\b/.test(s.replace(/Paid into/g, ''))) at.sellerPage = n; await kit.wait(80); }
+  print('$' + d, JSON.stringify(at), 'seller has', await has()); print('BUYER', (await words(p)).slice(0, 400)); print('SELLER', (await words(page)).slice(60, 420)); await g.snap('end');
+};
+await round(10, 'ten'); await round(500, 'fivehundred');
