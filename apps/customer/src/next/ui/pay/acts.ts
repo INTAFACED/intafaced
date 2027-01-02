@@ -10,6 +10,7 @@ import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
+import { limitWords, overLimit, useRaise } from './limit-words.ts';
 import { at as nameOf, capital, dayOf, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
 
 const toOf = (r: PayReviewed, speech: Speech = ENGLISH): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
@@ -27,12 +28,12 @@ export function titleOf(d: PayDraft, r: PayReviewed | null, items: readonly PayI
 /** One of them, or a share of a bill among them. */
 const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefined =>
   items?.flatMap((x) => [x, ...(x.parts ?? [])]).find((x) => x.id === id);
-/** What is missing in the wallet for it. Null: nothing is, or nobody can say. */
+/** What is missing in the wallet for it. Null: nothing is, nobody can say, or their limit refuses so much anyway, and then nothing that is brought helps. */
 export function useLack(amount: Dec | null): Dec | null {
   const now = useKnown(usePlug().pay?.now),
     // What is brought lands in the wallet that is open, which is of no use where that one pays nobody.
     most = now?.cant ? null : (now?.most ?? null);
-  return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
+  return amount !== null && most !== null && !overLimit(now!, amount) && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
 export const SOURCES = [
@@ -234,15 +235,20 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     lack = useLack(state === 'read' && !asked?.setAside ? wants : null),
     bring = useBring(lack, open),
     coming = useComing(),
-    { most = null, brought: name, shut, cant } = useKnown(pay.now) ?? {},
+    now = useKnown(pay.now),
+    { most = null, brought: name, shut, cant } = now ?? {},
+    /** More than their limit lets go: said from the same figures as in the form, and with the way to a higher one. */
+    counted = state === 'read' && !asked?.setAside ? wants : null,
+    over = now && counted !== null && overLimit(now, counted) ? limitWords(now, speech, counted) : null,
+    raise = useRaise(counted),
     /** The wallet that was to pay isn't connected any more. What was read stays, and can be held again once that one is open. */
     cut = shut && state === 'read' ? cant : undefined,
-    ready = !!r && !cut && awake && !missing && !before.length && lack === null;
+    ready = !!r && !cut && awake && !missing && !before.length && lack === null && over === null;
   // Gone back without a hold, by whatever way: nothing of it stays anywhere.
   useOn([JSON.stringify(draft), pay], () => () => pay.leave(draft));
   // What was missing is there now: the refusal of a moment ago is over.
-  useOn([lack === null], () => {
-    if (lack === null && no) look.again();
+  useOn([lack === null && over === null], () => {
+    if (lack === null && over === null && no) look.again();
   });
   // It was refused because that wallet wasn't open.
   useOn([!cut], () => {
@@ -281,6 +287,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
       bad === null ? r : null,
     no:
       bad ??
+      over ??
       (lack === null || most === null || wants === null
         ? no
         : coming
@@ -296,7 +303,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         ? look.step
         : bad !== null
           ? look.afresh
-          : (bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
+          : (raise ?? bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
       speech,
     ),
     state,

@@ -5,7 +5,7 @@ import { clockTime, dayDate } from './shared.ts';
 import type { Dec, Time } from '../plug.ts';
 
 /** "14:05", "tomorrow 06:00", "4 Jan, 00:27". */
-function clockOf(at: Time, now: Time): string {
+export function clockOf(at: Time, now: Time): string {
   const when = moment(at, now);
   return when.startsWith('in ') ? `${dayDate(at)}, ${clockTime(at)}` : when;
 }
