@@ -1,0 +1,53 @@
+const phone = await open('phone');
+async function pays(name, text) {
+  await page.goto(`${kit.PUBLIC}/my/pay/invoice/new`);
+  const box = page.getByLabel('Original invoice');
+  await box.waitFor();
+  await box.fill(text);
+  await page.getByRole('button', { name: 'Check account with bank' }).first().click();
+  const hold = page.getByRole('button', { name: /^Hold to pay/ });
+  await hold.waitFor({ timeout: 30000 });
+  for (let n = 0; n < 50 && ((await hold.isDisabled()) || (await hold.getAttribute('aria-disabled')) === 'true'); n++) await kit.wait(300);
+  await hold.click({ delay: 1800 });
+  await kit.wait(1500);
+  print(`${name} after the hold: ` + (await kit.squash(page.locator('.py-invoice'))).slice(0, 500));
+}
+const lines = async (on, name) => {
+  const all = (await on.page.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
+  return all.flatMap((x, i) => (x.includes(name) ? [all.slice(i, i + 3).join(' | ')] : [])).slice(0, 5).join(' // ');
+};
+const look = async (name, tag) => {
+  for (const [size, on] of [['laptop', t], ['phone', phone]]) {
+    for (const room of ['/money', '/activity']) {
+      await on.go(room);
+      await kit.wait(1500);
+      print(`${tag} ${size} ${room}: ${await lines(on, name)}`);
+      await on.snap(`${tag}-${size}${room.replace('/', '-')}`);
+    }
+  }
+};
+const card = async (on, name, tag) => {
+  await on.go('/money');
+  const row = on.page.getByRole('button', { name: new RegExp(name) }).filter({ visible: true }).first();
+  if (await row.waitFor({ timeout: 8000 }).then(() => true, () => false)) {
+    await row.click();
+    await kit.wait(1500);
+    print(`${tag} card ${on.size}: ` + (await kit.squash(on.page.locator('body'))).match(new RegExp(`.{0,300}Step by step.{0,200}`))?.[0]);
+    await on.snap(`${tag}-card-${on.size}`);
+  } else print(`${tag} card ${on.size}: no row to press`);
+};
+const began = Date.now();
+await pays('Cottage', 'From: Test Cottage\nBank code: 000000\nAccount: 0000 0001\nTotal: GBP 2.00\nDue: 2027-03-15\nInvoice # PND-7');
+await card(phone, 'Test Cottage', 'waiting');
+await card(t, 'Test Cottage', 'waiting');
+print(`waiting was looked at until ${Date.now() - began} ms`);
+await look('Test Cottage', 'between');
+await kit.wait(Math.max(0, 75000 - (Date.now() - began)));
+await look('Test Cottage', 'paid');
+await card(phone, 'Test Cottage', 'paid');
+const second = Date.now();
+await pays('Stop', 'From: Test Stop\nBank code: 000000000\nAccount: 0000000002\nTotal: USD 2.50\nDue: 2027-03-15\nInvoice # STP-7');
+await kit.wait(Math.max(0, 60000 - (Date.now() - second)));
+await look('Test Stop', 'back');
+await card(phone, 'Test Stop', 'back');
+await card(t, 'Test Stop', 'back');
