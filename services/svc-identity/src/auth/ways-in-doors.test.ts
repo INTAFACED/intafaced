@@ -60,6 +60,9 @@ const DONT: Readonly<Record<string, string>> = {
   'auth/email-confirmation.ts#confirmEmail': 'proves the address the account already has',
   'auth/email-confirmation.ts#confirmEmailCode': 'proves the address the account already has',
   'auth/mfa-reset.ts#cancelMfaReset': 'stops a change',
+  'auth/mfa-reset.ts#completeDueSupportReset':
+    'asks the security lock itself, and a freeze from after the link was used. One from before is what its owner can only lift once they are in',
+  'auth/mfa-reset.ts#waitToClearSecondSteps': 'begins a wait, for the link that asks before it',
   'auth/passkey-manage.ts#renamePasskey': 'a name only',
   'auth/password-reset.ts#completePasswordReset':
     'asks the security lock itself. After a freeze the owner needs a new password by mail before it can be lifted',

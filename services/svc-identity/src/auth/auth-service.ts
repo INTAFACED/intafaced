@@ -137,12 +137,14 @@ import type { CompromiseCase, CompromiseReviewItem } from '@intafaced/contracts/
 import {
   cancelMfaReset,
   completeDueMfaReset,
+  completeDueSupportReset,
   confirmMfaReset,
   MfaResetError,
   mfaResetConfigured,
   mfaResetStatus,
   startMfaReset,
   stopMfaResetByProof,
+  stopSupportResetByProof,
   type MfaResetDeps,
   type MfaResetView,
 } from './mfa-reset.js';
@@ -1063,6 +1065,7 @@ export class AuthService {
       sql: this.sql,
       mail: this.passwordResetMail,
       linkTtlSeconds: this.supportRecoveryLinkTtlSeconds,
+      waitSeconds: this.mfaResetWaitSeconds,
       subjectKey: this.flowSubjectKey,
       now: this.passwordResetNow,
       afterCommit: this.mailRelayTrigger,
@@ -1237,7 +1240,7 @@ export class AuthService {
     );
     if (!user) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
-    const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
+    const { mfa, recoveryCodesLeft } = await this.passSecondStep(await this.withSupportResetDone(user, input.totpCode), input.totpCode);
     await consumeLoginCode(deps, { flowId: input.flowId, codeHash });
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
     const session = await this.issueSession(user.id, {
@@ -1624,7 +1627,7 @@ export class AuthService {
     deviceKey?: string | null;
   }): Promise<SessionTokens> {
     this.assertCountryListSet();
-    const user = await this.passFirstFactor(input);
+    const user = await this.withSupportResetDone(await this.passFirstFactor(input), input.totpCode);
     const reset = user.totp_secret !== null && !input.totpCode && (await completeDueMfaReset(this.mfaResetDeps(), user.id));
     if (reset) await syncNavigatorSessionsClosedForUser(this.sql, user.id);
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(reset ? { ...user, totp_secret: null } : user, input.totpCode);
@@ -1720,6 +1723,17 @@ export class AuthService {
     return { mfa: false };
   }
 
+  /**
+   * For the password and for a code from the mailbox, which support's way leaves in place. Not for a wallet or another provider, since those go with it.
+   */
+  private async withSupportResetDone<
+    U extends { id: string; totp_secret: string | null; passkey_second_step: boolean; webauthn_creds: unknown },
+  >(user: U, totpCode: string | undefined): Promise<U> {
+    if (totpCode || !(await completeDueSupportReset(this.mfaResetDeps(), user.id))) return user;
+    await syncNavigatorSessionsClosedForUser(this.sql, user.id);
+    return { ...user, totp_secret: null, passkey_second_step: false, webauthn_creds: [] };
+  }
+
   private async secondStepChallenge(userId: string, credentials: readonly StoredWebAuthnCredential[]): Promise<AuthenticationOptionsJSON> {
     const challenge = generateChallenge();
     await this.challenges.put('second-step', challenge, userId, SECOND_STEP_CHALLENGE_TTL_MS);
@@ -1746,6 +1760,7 @@ export class AuthService {
     await this.reserve(userId, 'mfa');
     await this.verifyAssertionAndAdvanceCounter(userId, held.challenge, input.credential, refuse, 'signin');
     await recordSuccess(this.sql, userId, 'mfa');
+    await stopSupportResetByProof(this.mfaResetDeps(), userId);
     const device = await this.gateDevice(userId, true, input.deviceKey);
     const session = await this.issueSession(userId, {
       device: input.device,
@@ -2639,6 +2654,7 @@ export class AuthService {
     options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
     const user = await this.passPasskey(identifier, response);
+    await stopSupportResetByProof(this.mfaResetDeps(), user.id);
     if (await completeDueMfaReset(this.mfaResetDeps(), user.id)) await syncNavigatorSessionsClosedForUser(this.sql, user.id);
     const device = await this.gateDevice(user.id, true, options.deviceKey);
     const session = await this.issueSession(user.id, {

@@ -51,11 +51,11 @@ export default {
     'Este enlace venció, ya se usó o fue reemplazado por uno más nuevo.',
   'Saving your password signs you out on all other devices.':
     'Al guardar tu contraseña se cierra la sesión en todos los demás dispositivos.',
-  'This one-time support link removes your authenticator and recovery codes. It signs you out on all devices.':
-    'Este enlace de soporte, de un solo uso, elimina tu autenticador y tus códigos de recuperación. Cierra la sesión en todos los dispositivos.',
-  'Authenticator and recovery codes removed. Sign in with your password, then set up a new second step in Your account.':
-    'Autenticador y códigos de recuperación eliminados. Inicia sesión con tu contraseña y configura un nuevo segundo paso en Tu cuenta.',
-  'Authenticator and recovery codes removed.': 'Autenticador y códigos de recuperación eliminados.',
+  'This one-time support link signs you out on all devices. After a wait, it removes your second step: authenticator, passkeys, recovery codes and linked sign-ins. It doesn’t open your app wallet.':
+    'Este enlace de soporte, de un solo uso, cierra la sesión en todos los dispositivos. Tras una espera, elimina tu segundo paso: autenticador, claves de acceso, códigos de recuperación e inicios de sesión vinculados. No abre tu billetera de la app.',
+  'Signed out on all devices. From {at}, sign in with your password alone, then set up a new second step in Your account. Signing in with your old second step before then cancels this.':
+    'Sesión cerrada en todos los dispositivos. Desde {at}, inicia sesión solo con tu contraseña y configura un nuevo segundo paso en Tu cuenta. Si antes inicias sesión con tu segundo paso anterior, esto se cancela.',
+  'Second step removal scheduled for {at}.': 'Eliminación del segundo paso programada para el {at}.',
   'Write to us': 'Escríbenos',
   'Sent.': 'Enviado.',
   'You are in.': 'Ya entraste.',

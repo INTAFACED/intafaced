@@ -12,10 +12,15 @@ import { RankService } from '../rank/rank-service.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { createSecurityLockRouter } from '../security-lock-router.js';
 import { createSupportRecoveryRouter } from '../support-recovery-router.js';
+import { setPasskeySecondStep } from './passkey-manage.js';
+import { softPasskey } from './soft-passkey.testkit.js';
 import { audienceOfApproval } from './action-approval-audience.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
 import { AuthError, AuthService } from './auth-service.js';
+import { recordFactorChange } from './factor-changed-notice.js';
+import { applySelfFreeze } from './freeze-link.js';
+import { waitToClearSecondSteps } from './mfa-reset.js';
 import { SecurityLock } from './security-lock.js';
 import { SecurityStepUp } from './security-step-up.js';
 import { freezeWithdrawalsForSupport } from './support-withdrawal-freeze.js';
@@ -53,6 +58,11 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
   const mailed: string[] = [];
 
   let n = 0;
+  const handleOf = async (userId: string): Promise<string> => {
+    const [row] = await db.sql<Array<{ handle: string }>>`SELECT handle FROM users WHERE id = ${userId}`;
+    if (!row) throw new Error('nobody has this id');
+    return row.handle;
+  };
   const person = async () => {
     const handle = `wel${process.pid}x${++n}`;
     const { userId } = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple' });
@@ -76,6 +86,7 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
       sql: db.sql,
       mail: { send: async ({ email }) => void mailed.push(email) },
       linkTtlSeconds: 900,
+      waitSeconds: 86_400,
       subjectKey: 'test-only-flow-subject-key-0123456789abcdef',
       now: () => new Date(),
     })).createCaller(c).supportRecovery;
@@ -191,5 +202,94 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
     const { approvalProposal } = await a.desk.readLock(ask);
     await a.desk.endLock({ ...ask, approvalId: await approve(a.userId, b.userId, approvalProposal!) });
     expect(await link()).toMatchObject({ state: 'link_sent' });
+  });
+
+  const password = 'correct horse battery staple';
+  /** Somebody whose second step is a passkey, with a wallet they can sign in with, for whom two of the staff sent the link, and who opened it. */
+  const openedTheLink = async () => {
+    const [userId, a, b] = [await person(), await staff(), await staff()];
+    const identifier = await handleOf(userId);
+    const passkey = softPasskey();
+    await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([passkey.stored] as never)} WHERE id = ${userId}`;
+    await db.sql`INSERT INTO wallet_identities (address, user_id) VALUES (${`0x${'ab'.repeat(20)}`}, ${userId})`;
+    await db.sql`
+      INSERT INTO receive_contacts (user_id, channel, target, verified_at) VALUES (${userId}, 'email', ${`other.${identifier}@example.com`}, now())`;
+    await setPasskeySecondStep(db.sql, userId, true);
+    const before = await signedIn(userId);
+    const opened = await a.desk.open({ userId, reason: REASON, requestId: 'case-2' });
+    await a.desk.sendLink({ caseId: opened.caseId, approvalId: await approve(a.userId, b.userId, opened.approvalProposal) });
+    const [mail] = await db.sql<Array<{ code: string }>>`
+      SELECT code FROM mail_outbox WHERE user_id = ${userId} AND purpose = 'support-recovery'`;
+    const answer = await a.desk.redeem({ token: mail!.code });
+    return { userId, identifier, answer, sid: before.principal!.sid, signIn: () => auth.login({ identifier, password }) };
+  };
+  const aDayLater = (userId: string) => db.sql`
+    UPDATE mfa_resets SET waiting_since = waiting_since - interval '1 day', completes_at = completes_at - interval '1 day' WHERE user_id = ${userId}`;
+  const asked = { code: 'auth.mfa_required' };
+
+  // Catches: an owner who can't get back in with support's help, or a link that skips its wait.
+  it('support’s link ends every sign-in at once and the second step a day later, and says so everywhere', async () => {
+    const { userId, identifier, answer, sid, signIn } = await openedTheLink();
+    expect(Date.parse(answer.secondStepEndsAt) - Date.now()).toBeGreaterThan(86_000_000);
+    expect(await db.sql`SELECT revoked FROM sessions WHERE id = ${sid}`).toEqual([{ revoked: true }]);
+    await expect(signIn()).rejects.toMatchObject(asked);
+    const told = await db.sql<Array<{ recipient: string }>>`
+      SELECT recipient::text AS recipient FROM mail_outbox WHERE user_id = ${userId} AND purpose = 'mfa-reset-started' ORDER BY recipient`;
+    expect(told.map((one) => one.recipient).sort()).toEqual([`other.${identifier}@example.com`, `${identifier}@example.com`]);
+
+    await aDayLater(userId);
+    const back = await signIn();
+    expect(back.userId).toBe(userId);
+    await expect(auth.startTotpEnrolment(userId, { mfa: false, privileged: false, sessionId: back.sessionId })).resolves.toBeDefined();
+    const changes = await db.sql<Array<{ change: string }>>`SELECT change FROM security_factor_events WHERE user_id = ${userId}`;
+    expect(changes.map((c) => c.change)).toEqual(expect.arrayContaining(['passkey_removed', 'signin_method_removed']));
+    // The linked ways in go with it.
+    expect(await db.sql`SELECT 1 FROM wallet_identities WHERE user_id = ${userId}`).toHaveLength(0);
+  });
+
+  // Catches: the wait ending for another way in than the password or the mailbox.
+  it('doesn’t let in whoever comes with a wallet', async () => {
+    const { userId } = await openedTheLink();
+    await aDayLater(userId);
+    await expect(auth.signInVerifiedIdentity(userId, { signedInWith: 'wallet' })).rejects.toMatchObject(asked);
+  });
+
+  // Catches: an owner who reads the mail and has nothing to stop it with.
+  it.each([
+    ['a freeze after the link', (userId: string) => applySelfFreeze(db.sql, userId, 'compromise').then(() => undefined)],
+    ['a lock', (userId: string) => lock.lock(userId, { kind: 'self', userId }).then(() => undefined)],
+    ['the button in the app', (userId: string) => auth.mfaResetCancel({ userId, sessionId: randomUUID() }).then(() => undefined)],
+  ])('%s stops it', async (_, stop) => {
+    const { userId, signIn } = await openedTheLink();
+    await stop(userId);
+    await aDayLater(userId);
+    await expect(signIn()).rejects.toMatchObject(asked);
+  });
+
+  // Catches: an owner who froze the account, lost the second step, and can never get in to lift the freeze.
+  it('a freeze from before the link doesn’t', async () => {
+    const userId = await person();
+    await applySelfFreeze(db.sql, userId, 'compromise');
+    await db.sql`UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ${userId}`;
+    await db.sql`UPDATE account_self_freezes SET since = now() - interval '1 hour' WHERE user_id = ${userId}`;
+    await waitToClearSecondSteps(db.sql, { userId, waitSeconds: 0, now: new Date() });
+    const identifier = await handleOf(userId);
+    expect((await auth.login({ identifier, password })).userId).toBe(userId);
+  });
+
+  // Catches: the second step that somebody set up in the meantime, gone a day after they did.
+  it('takes nothing that was set up since', async () => {
+    const userId = await person();
+    await waitToClearSecondSteps(db.sql, { userId, waitSeconds: 0, now: new Date() });
+    await db.sql`UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ${userId}`;
+    await recordFactorChange(db.sql, {
+      userId,
+      change: 'totp_added',
+      signIns: { endNone: 'owner_proved_the_factor' },
+      now: new Date(),
+      mail: false,
+    });
+    const identifier = await handleOf(userId);
+    await expect(auth.login({ identifier, password })).rejects.toMatchObject(asked);
   });
 });
