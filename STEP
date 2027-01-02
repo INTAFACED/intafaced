@@ -1,7 +1,4 @@
 const q = mm.t.page;
-await q.getByRole('button', { name: /^MetaMask\s*Connect/ }).first().click(); await q.waitForTimeout(5000);
-const out=[];
-for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; out.push(a.slice(0,200)); await mm.yes(); await q.waitForTimeout(4000); }
-await mm.t.snap('m11-mm');
-out.push((await q.locator('body').innerText()).slice(-700), (await q.locator('button:visible').allInnerTexts()).slice(-8));
-return out;
+await q.getByRole('tab', { name: 'Money' }).first().click().catch(async()=>{ await q.getByRole('button', { name: 'Money', exact: true }).first().click(); }); await q.waitForTimeout(7000);
+await mm.t.snap('m12-money-mm');
+return [(await q.locator('button:visible').allInnerTexts()).slice(0,16), (await q.locator('body').innerText()).slice(0,900)];
