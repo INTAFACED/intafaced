@@ -257,7 +257,15 @@ export function Line({
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Pay to"
-          placeholder={!hasPasses ? 'Name, address or link' : phone ? 'Name, shop or address' : 'Name, shop, address or link'}
+          placeholder={
+            phone
+              ? hasPasses
+                ? 'Name, shop or address'
+                : 'Name or address'
+              : hasPasses
+                ? 'Name, shop, address or link'
+                : 'Name, address or link'
+          }
           onChange={(e) => type(e.target.value)}
           onPaste={(e) => {
             // One line would run an invoice's facts into each other.
@@ -294,7 +302,9 @@ export function Line({
             <svg viewBox="0 0 16 16" aria-hidden>
               <path d="M2.500 5.500v-2a1 1 0 0 1 1-1h2M10.500 2.500h2a1 1 0 0 1 1 1v2M13.500 10.500v2a1 1 0 0 1-1 1h-2M5.500 13.500h-2a1 1 0 0 1-1-1v-2M4.500 8h7" />
             </svg>
-            <span aria-hidden>{camera ? 'Close' : 'Scan'}</span>
+            <span aria-hidden data-verb>
+              {camera ? 'Close' : 'Scan'}
+            </span>
           </button>
         )}
       </div>
