@@ -1,6 +1,5 @@
-await s.page.getByRole('combobox',{name:'Search or say what to do'}).click(); await s.page.keyboard.type('get paid'); await kit.wait(1500);
-await s.page.getByRole('option',{name:/^Get paid/}).click(); await kit.wait(3500);
-print(s.page.url());
-await s.snap('s42-getpaid');
+await s.page.getByRole('button',{name:/Send an invoice/}).click(); await kit.wait(3000);
+await s.snap('s43-invoice-form');
 print((await s.page.locator('body').innerText()).slice(100,900));
-print(JSON.stringify(await kit.pressable(s.page)).slice(250,1200));
+print(JSON.stringify(await s.page.evaluate(()=>[...document.querySelectorAll('input,textarea,select')].map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||e.name,e.type]))));
+print(JSON.stringify(await kit.pressable(s.page)).slice(250,900));
