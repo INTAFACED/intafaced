@@ -34,6 +34,7 @@ node tooling/bombadil/bombadil.mjs plants                     # is every rule aw
 - Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.
 - "An order nobody pressed" can also be a press that the robot didn't hear, because a button got new words or a new way to send was built. `yes` and `sent` under `seen` in `faults.json` show both side by side, with the picture of the review. Teach [ears.js](ears.js) the new way, never the judge to look away.
 - What is wrong only counts in good weather, so each minute begins with storms and ends calm (`rough` in [moves.ts](moves.ts)).
+- A fault is made short by playing it again ([shorten.mjs](shorten.mjs), [again.ts](again.ts)), not with Bombadil's own `shrink`: that one presses on at once and stops with the last press, so a rule with a clock never broke again. A new rule `within(…)` needs its name as `as` in `RULES`, or nobody waits for it. `tries` in `faults.json` says what each try gave.
 - "It came right again" must be seen. A list that is out of sight is no proof, so `wrongFor` counts on.
 - The trading key belongs to one sign-in. All runs share it through the jar in [play.mjs](play.mjs).
 - Never `--quest-upload`: it sends what was played to somebody else.
