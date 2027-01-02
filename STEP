@@ -1,3 +1,6 @@
-const pg=t.page; 
-print(await pg.evaluate(()=>{const o=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),v=localStorage.getItem(k)||'';if(/"shape"/.test(v))o.push(k.slice(0,40)+' '+v.slice(-420))}return o.join('\n')}));
-const p=await t.kit?.another?.('phone','ph').catch(e=>String(e)); print(typeof p);
+const pg=t.page; const cv=pg.locator('.workArea .chart canvas').first(); const b=await cv.boundingBox();
+const draw=pg.locator('.workArea').getByRole('button',{name:'Draw',exact:true}).first();
+await draw.click({timeout:3000}); await pg.locator('button').filter({hasText:/^Text/}).last().click({timeout:3000});
+await pg.mouse.click(b.x+300,b.y+480); await pg.waitForTimeout(500);
+print(await pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+a.className+' '+a.getAttribute('aria-label')}));
+await pg.keyboard.type('breakout',{delay:30}); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500); print(await t.snap('tools-5'));
