@@ -130,6 +130,10 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     orders: sum(games.map((one) => one.orders)),
     transfers: sum(games.map((one) => one.transfers)),
     weather: sum(games.map((one) => one.weather)),
+    longest: games.reduce((most, one) => {
+      for (const [what, n] of Object.entries(one.longest)) most[what] = Math.max(most[what] ?? 0, n);
+      return most;
+    }, {}),
   };
   const report = [
     faults.length ? `${faults.length} broken` : 'Nothing broken',
@@ -137,6 +141,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
+    `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>
       [

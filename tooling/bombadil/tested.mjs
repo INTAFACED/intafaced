@@ -74,6 +74,11 @@ export function told(states, { sent, yes, weather }) {
     tested[rule] = new Set(transfers.filter((one) => one.went.startsWith('accepted')).map((one) => one.name)).size;
   // By what the chain and the exchange saw go, and not by what the browser says it sent.
   tested.leavesOnce = Math.max(0, ...looks.map((l) => l.truth?.left ?? 0));
+  // For how long a screen was wrong at most, in seconds: near the limit of its rule it nearly broke, and always 0 may be a rule that is asleep.
+  const longest = {};
+  for (const l of looks)
+    for (const [what, ms] of Object.entries(l.wrongFor ?? {}))
+      if (ms > 0) longest[what] = Math.max(longest[what] ?? 0, Math.round(ms / 100) / 10);
   const broken = {};
   for (const state of states)
     for (const one of state.metadata.violations) {
@@ -94,6 +99,7 @@ export function told(states, { sent, yes, weather }) {
       transfers,
       (one) => `${{ out: 'trading to wallet', in: 'wallet to trading', pay: 'to somebody' }[one.way]}, ${one.went}`,
     ),
+    longest,
     presses: yes.length,
     weather: counts(weather, (one) => one.kind),
   };

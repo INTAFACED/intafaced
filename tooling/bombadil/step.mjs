@@ -16,7 +16,15 @@ export async function step({ kit, print, job, pub }) {
   if (job.plants) {
     // The presses are random, so a game may never meet what the rule judges. Whatever was missed is played again while there is time.
     const ends = Date.now() + 7 * 60_000;
-    const rows = job.plants.map((plant) => ({ plant, rule: PLANTS[plant].rule, caught: false, games: 0, tested: 0, also: [] }));
+    const rows = job.plants.map((plant) => ({
+      plant,
+      rule: PLANTS[plant].rule,
+      caught: false,
+      games: 0,
+      tested: 0,
+      longest: {},
+      also: [],
+    }));
     for (let round = 0; round < 4; round++)
       for (const row of rows) {
         if (row.caught || Date.now() > ends - 110_000) continue;
@@ -31,6 +39,7 @@ export async function step({ kit, print, job, pub }) {
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
         row.tested += run.tested[row.rule] ?? 0;
+        row.longest = run.longest;
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
       }
     // Planted by us and the same for everybody, so this may be read by anybody.
@@ -45,7 +54,7 @@ export async function step({ kit, print, job, pub }) {
       rows
         .map(
           (one) =>
-            `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, game ${one.games}, looked ${one.tested} times${one.also.length ? `, also red: ${one.also.join(', ')}` : ''})`,
+            `${one.caught ? 'CAUGHT' : 'MISSED'} ${one.plant} (${one.rule}, game ${one.games}, looked ${one.tested} times, behind for ${JSON.stringify(one.longest)}${one.also.length ? `, also red: ${one.also.join(', ')}` : ''})`,
         )
         .join('\n'),
     );

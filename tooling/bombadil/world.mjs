@@ -200,7 +200,9 @@ export async function world({
     for (const one of [].concat(set ?? [])) jar.set(`${one.slice(0, one.indexOf('='))} ${/;\s*path=([^;]+)/i.exec(one)?.[1] ?? '/'}`, one);
   };
 
-  const calm = () => now.sky === null && !now.lose && !now.never && Date.now() > now.until;
+  // A lost answer that waits for its order is no weather yet: counted as one it would excuse everything until somebody sends again.
+  const calm = () => now.sky === null && Date.now() > now.until;
+  const strikes = (run) => (run.until = Math.max(run.until, Date.now() + 1000));
   /** The person's own wallet, asked of the chain. Dollars in millionths, ETH in 10^-18. */
   const wallet = async () => {
     const [dollars, eth] = await Promise.all([onChain(owner), node('eth_getBalance', [owner, 'latest'])]);
@@ -482,6 +484,7 @@ export async function world({
         mine.sent.push(entry);
         if (mine.never) {
           mine.never--;
+          strikes(mine);
           entry.went = 'never arrived';
           return gone(res);
         }
@@ -501,6 +504,7 @@ export async function world({
         if (plant?.after && entry.went === 'accepted') await AFTER[plant.after](entry).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (mine.lose) {
           mine.lose--;
+          strikes(mine);
           entry.went += ', answer lost';
           return gone(res);
         }
