@@ -1,0 +1,18 @@
+const p=t.page;
+await p.setViewportSize({width:1710,height:1107});
+for(let i=0;i<3;i++) await p.keyboard.press('Escape');
+await p.waitForTimeout(800);
+if(!await p.locator('.workArea .chart canvas').first().isVisible().catch(()=>false)) await p.getByText('Desk',{exact:true}).first().click();
+await p.waitForTimeout(2500);
+await p.getByText('Chart focus').first().click().catch(()=>{}); await p.waitForTimeout(2000);
+const box=await p.locator('.workArea .chart canvas').first().boundingBox(); print(box);
+const pick=async name=>{ await p.getByRole('button',{name:'Draw',exact:true}).first().click(); await p.waitForTimeout(250); if(name==='Arrow') await t.snap('menu'); await p.locator('button').filter({hasText:new RegExp('^'+name)}).first().click(); await p.waitForTimeout(250); };
+const X=f=>box.x+f*box.width, Y=f=>box.y+f*box.height;
+const press=async(...q)=>{ for(const [x,y] of q){ await p.mouse.move(X(x),Y(y)); await p.waitForTimeout(60); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(120);} };
+await pick('Arrow'); await press([.08,.75],[.16,.6]);
+await pick('Info line'); await press([.2,.8],[.3,.62]);
+await pick('Ellipse'); await press([.05,.15],[.15,.35]);
+await pick('Triangle'); await press([.18,.4],[.25,.15],[.32,.38]);
+await pick('Path'); await press([.36,.8],[.42,.65],[.47,.75],[.54,.55]); await press([.54,.55]);
+await t.snap('ten-1');
+print(await p.evaluate(()=>document.querySelector('.picked')?.innerText));
