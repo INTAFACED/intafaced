@@ -1,2 +1,2 @@
-const L = await home('laptop'); const p = L.page; await L.snap('pm-2');
-print((await p.locator('body').innerText()).slice(0,2500));
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(3000);
+await page.getByRole('button', {name:/Protected money: daily limit/}).click(); await page.waitForTimeout(7000); await t.snap('pm-2'); print(page.url()); print((await page.locator('main').last().innerText()).slice(0,1500));
