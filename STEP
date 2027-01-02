@@ -1,14 +1,3 @@
-const out = [];
-t = await open('phone');
-const ask = async (q, name) => {
-  await t.ask(q); await page.waitForTimeout(1500); await t.snap(name);
-  const body = await page.locator('body').innerText();
-  const i = body.search(/What you can spend|You can spend|You can use/);
-  out.push(name + ' ' + q + ': ' + (i < 0 ? 'NO SPEND WORDS' : body.slice(i, i + 160).replace(/\n/g, ' | ')));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-};
-await t.go('/'); await ask('how much can i spend', 'e-how');
-await t.go('/money'); await page.waitForTimeout(2000); await t.snap('e-money');
-const m = await page.locator('body').innerText(); out.push('PHONE MONEY: ' + (m.match(/.{0,80}(spend|Your limit).{0,80}/gi)||[]).join(' / '));
-await ask('what can i spend', 'e-money-what'); await ask('how much can i spend', 'e-money-how');
-return out.join('\n');
+t = await open('laptop'); await t.go('/'); await page.waitForTimeout(1000);
+await page.getByRole('button', { name: 'Clear', exact: true }).click(); await page.waitForTimeout(3000); await t.snap('f-clear');
+return (await page.locator('body').innerText()).slice(0,900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,500);
