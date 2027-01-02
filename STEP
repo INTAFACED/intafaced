@@ -1,4 +1,4 @@
-page.setDefaultTimeout(15000);
+t = await home('phone'); page = t.page; page.setDefaultTimeout(15000); await page.waitForTimeout(1500);
 await page.goto('/trade/positions'); await page.waitForTimeout(5000);
 print((await page.getByRole('button').allInnerTexts()).filter((x) => /walk|close/i.test(x)).join(' | '));
 await page.getByRole('button', { name: /Walk away/ }).first().click(); await page.waitForTimeout(8000);
