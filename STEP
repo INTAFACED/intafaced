@@ -1,6 +1,6 @@
-const granted = [];
-for (const name of ['local-network-access', 'loopback-network', 'local-network']) { try { await page.context().grantPermissions([name]); granted.push(name); } catch {} }
-await page.waitForTimeout(15000); await t.snap('ai-words3');
-const errs = []; const s = await mcp.ask('tools/call', { name: 'access', arguments: {} });
-const body = await page.locator('body').innerText();
-return 'granted ' + granted + '\naccess ' + JSON.stringify(s.result ?? s).slice(0,500) + '\nPAGE ' + body.split('Compare').pop().slice(0,300) + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-10).join(' | ');
+const fs = await import('node:fs'); const os = await import('node:os'); const dns = await import('node:dns/promises');
+const src = fs.readFileSync(os.tmpdir() + '/intafaced-882a9b65.mjs', 'utf8');
+const hosts = [...new Set([...src.matchAll(/(?:https?|wss?):\/\/([a-z0-9.\-]+(?::\d+)?)/gi)].map(m => m[1]))].slice(0, 6);
+const res = await Promise.all(hosts.map(h => dns.lookup(h.split(':')[0]).then(() => h + ' resolves', () => h + ' does not resolve outside the browser')));
+mcp.child.kill();
+return res.join('\n');
