@@ -1,1 +1,1 @@
-await t.snap('g-sent2'); return (await page.locator('body').innerText()).slice(0,700);
+try { return await t.back(0.000001); } catch (e) { await t.snap('g-back-err'); return String(e).slice(0,800); }
