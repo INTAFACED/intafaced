@@ -5075,6 +5075,7 @@ live/rooms/get-paid/book-file.ts
   =soFar → add#0:soFar | add#1:came | sub#1:went
   =went → amount
 live/rooms/get-paid/index.ts
+  () staysFor#0 → size
   .amount → amount ×4
   .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
