@@ -392,6 +392,10 @@
     transform: translateX(-50%);
     z-index: 9;
   }
+  /* No chart to stand on: what scrolls under it ends above it, so its last line can be read and pressed. */
+  & .boxes.saysOnRows .box .scroll:not(:has(+ .remainder)) {
+    padding-bottom: 54px;
+  }
   & .deskSaid > div {
     display: flex;
     align-items: center;
@@ -457,6 +461,16 @@
     max-height: calc(calc(100 * var(--vh, 1vh)) - 52px);
     padding-bottom: 7px;
     backdrop-filter: var(--blur);
+  }
+  /* As wide as the longest name needs, in every language. Markets that are looked up in it don't change its width. */
+  & .floating.boxMenu {
+    width: max-content;
+    min-width: 214px;
+    max-width: calc(calc(100 * var(--vw, 1vw)) - 8px);
+  }
+  & .boxMenu form {
+    width: 0;
+    min-width: 100%;
   }
   & .deskPop button {
     height: 27px;
@@ -830,13 +844,14 @@
     padding: 0 9px;
   }
 }
-/* A smaller chart beside the main one shows its name and its timeframe; its tools come with the pointer or the keyboard. */
+/* A smaller chart beside the main one shows its name and its timeframe; its tools come with the pointer or the keyboard.
+   A menu that is open lies among them, and stays when the pointer leaves. */
 .summit
   .boxes
   > :is(.box:not([data-box='chart1']), .went)
   .chart
   .tools
-  > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
+  > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore, [popover]) {
   opacity: var(--chart-tools, 0);
   transition: opacity 0.12s;
 }

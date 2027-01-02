@@ -151,7 +151,10 @@
       );
     return files.get(url);
   };
-  const SECRET = 'code,.y-setup svg,.y-codes,input[type=password],input[autocomplete="one-time-code"]';
+  /** What is shown once to be kept, and what is typed to get in. */
+  const SHOWN = 'code,.y-setup svg,.y-codes',
+    TYPED_IN = 'input[type=password],input[autocomplete="one-time-code"],.dr-digits i',
+    SECRET = `${SHOWN},${TYPED_IN}`;
   const PRESSED = 'button,a,label,summary,input,select,textarea,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch]';
   const short = (text) => text.replace(/\s+/g, ' ').trim();
   /** What stands where the mouse is, in the words somebody reads there. Never what they typed, and nothing that lets anybody in. */
@@ -171,7 +174,83 @@
     const place = (el ?? from).parentElement?.closest('[aria-label],[role=dialog]')?.getAttribute('aria-label') ?? '';
     return [words, place !== words && place.length <= 40 ? short(place) : ''].filter(Boolean).join(' · ');
   };
-  const SECRET_NAME = /pass(?:word|code|phrase)|pwd|code|otp|pin|secret|seed|mnemonic|phrase|proof|also/i;
+  const SECRET_NAMES = ['password', 'passcode', 'pwd', 'code', 'otp', 'pin', 'secret', 'seed', 'mnemonic', 'phrase', 'proof', 'also'];
+  const SECRET_NAME = new RegExp(SECRET_NAMES.join('|'), 'i');
+
+  /** A page beside the app allows no style element. A sheet its own code makes is allowed everywhere. The answer takes it off again. */
+  const wear = (where, css) => {
+    let own;
+    try {
+      own = new CSSStyleSheet();
+      own.replaceSync(css);
+      where.adoptedStyleSheets = [...where.adoptedStyleSheets, own];
+    } catch {
+      const el = document.createElement('style');
+      el.textContent = css;
+      (where === document ? document.documentElement : where).append(el);
+      return { sheet: el.sheet, off: () => el.remove() };
+    }
+    return { sheet: own, off: () => (where.adoptedStyleSheets = [...where.adoptedStyleSheets].filter((one) => one !== own)) };
+  };
+
+  /**
+   * While a screen is recorded, no tab of the app draws any of it, so no frame can hold it, whenever it comes or goes. Words in its place say so.
+   * The tab that records holds a lock, which ends with that tab whatever happens to it.
+   */
+  const VEIL = 'beta-tell-films-';
+  const fields = SECRET_NAMES.flatMap((name) => ['name', 'id'].map((at) => `:is(input,textarea)[${at}*="${name}" i]`));
+  const VEILED = `:is(${SHOWN}),:is(${SHOWN}) *{visibility:hidden!important;transition:none!important}
+:is(${SHOWN})::before{content:"Hidden while recording";visibility:visible!important;transition:none!important;font:500 12px/1.4 system-ui,sans-serif;letter-spacing:0;color:#98a5a0;margin-inline-end:1ch}
+:is(${[TYPED_IN, ...fields].join()}){-webkit-text-security:disc!important;transition:none!important}`;
+  const tabs = window.BroadcastChannel ? new BroadcastChannel('beta-tell-films') : null;
+  let covers = 0,
+    veil = null;
+  const cover = () => {
+    covers++;
+    veil ??= wear(document, VEILED);
+    return () => {
+      if (--covers) return;
+      veil?.off();
+      veil = null;
+    };
+  };
+  /** Covered until no tab records any more. */
+  const coverOthers = async () => {
+    if (!navigator.locks) return;
+    const uncover = cover();
+    try {
+      for (;;) {
+        const { held } = await navigator.locks.query(),
+          films_ = held.filter(({ name }) => name.startsWith(VEIL));
+        if (!films_.length) break;
+        await Promise.all(films_.map(({ name }) => navigator.locks.request(name, { mode: 'shared' }, () => {})));
+      }
+    } catch {}
+    uncover();
+  };
+  if (tabs) tabs.onmessage = () => void coverOthers();
+  void coverOthers();
+  /** From before the browser asks what to record until the last frame is down. */
+  const coverAll = () => {
+    const uncover = cover();
+    let free = null,
+      over = false;
+    navigator.locks
+      ?.request(VEIL + fresh(), () => {
+        if (over) return;
+        tabs?.postMessage('');
+        return new Promise((done) => (free = done));
+      })
+      .catch(() => {});
+    return () => {
+      if (over) return;
+      over = true;
+      free?.();
+      uncover();
+    };
+  };
+  /** Two frames of the page, drawn. A page nobody sees draws none. */
+  const drawn = () => Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))), after(1_000)]);
 
   /** A rule written for `canvas` doesn't reach the picture that takes its place. */
   const STANDS =
@@ -286,7 +365,7 @@
   const styles = async () => {
     const all = [];
     for (const sheet of [...document.styleSheets, ...(document.adoptedStyleSheets ?? [])]) {
-      if (sheet.disabled) continue;
+      if (sheet.disabled || sheet === veil?.sheet) continue;
       let size = 0;
       try {
         size = sheet.cssRules.length;
@@ -383,7 +462,10 @@
     '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor"/>',
   );
   const UP = icon('<path d="M12 19V5m-6 6 6-6 6 6"/>');
-  shade.innerHTML = `<style>
+  shade.innerHTML = `<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p><div class="film" role="status" aria-live="off" hidden><i></i><span>Recording <b class="long">0:00</b></span><em hidden></em><button type="button" data-do="cut">Stop</button></div></div>`;
+  wear(
+    shade,
+    `
 :host{all:initial;position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483000;color:#eef1f0;font:400 13px/1.45 var(--f);-webkit-font-smoothing:antialiased;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -429,8 +511,8 @@ canvas{flex:1;min-width:0;height:26px}
 .note{margin:0;padding:0 2px;color:#c4cfcb}.note:empty{display:none}
 .to{align-self:flex-start;padding:0 2px;border:0;background:none;color:#7ee8b5;text-decoration:underline;text-underline-offset:3px}
 .line{max-width:min(320px,calc(100vw - 16px));margin:0;padding:8px 12px}
-</style>
-<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p><div class="film" role="status" aria-live="off" hidden><i></i><span>Recording <b class="long">0:00</b></span><em hidden></em><button type="button" data-do="cut">Stop</button></div></div>`;
+`,
+  );
   const $ = (q) => shade.querySelector(q);
   const all = $('.all'),
     sheet = $('.sheet'),
@@ -858,6 +940,7 @@ canvas{flex:1;min-width:0;height:26px}
     item.asking = true;
     // Enough for the smallest letters of a desk, and no more than a laptop can write down beside it.
     const fine = Math.min(devicePixelRatio || 1, Math.sqrt(4e6 / (innerWidth * innerHeight)));
+    const uncover = coverAll();
     let screen, voice;
     try {
       // The browser asks for the screen first: that question needs the press, the one for the microphone doesn't.
@@ -875,6 +958,7 @@ canvas{flex:1;min-width:0;height:26px}
       });
     } catch (e) {
       item.asking = false;
+      uncover();
       if (now === item && e?.name !== 'NotAllowedError') say('The recording didn’t start. Press it again, or add a video.');
       return;
     }
@@ -882,11 +966,15 @@ canvas{flex:1;min-width:0;height:26px}
     voice = await navigator.mediaDevices
       .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
       .catch(() => null);
+    await drawn();
     item.asking = false;
     const picture_ = screen.getVideoTracks()[0],
       sound = voice?.getAudioTracks()[0] ?? null,
       tracks = [picture_, sound].filter(Boolean),
-      release = () => tracks.forEach((t) => t.stop());
+      release = () => {
+        tracks.forEach((t) => t.stop());
+        uncover();
+      };
     if (now !== item || !picture_ || picture_.readyState === 'ended') return release();
     begin(item);
     const type = FILMS.find((t) => MediaRecorder.isTypeSupported?.(t)),
@@ -1780,7 +1868,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
 
   // ---------------------------------------------------------------- and on it goes
   const start = async () => {
-    document.head.append(marks);
+    wear(document, marks.textContent);
     host.setAttribute('popover', 'manual');
     settle();
     mark();

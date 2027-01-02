@@ -2627,6 +2627,10 @@ body {
   right: 10px;
   top: 28px;
 }
+/* The choice of how far back takes the room above it, so a finger gets its more below. */
+.ph .lead-in:has(.lens) .feedback .reach {
+  inset: 0 -5px -18px;
+}
 .ph .sh-head .feedback {
   position: absolute;
   right: 52px;

@@ -330,9 +330,19 @@ export function installIfChanged(dir, { runInstall }) {
   return true;
 }
 
+/** A build space whose repository is there too. One copied from another machine still names the old place, and git refuses everything in it. */
+export function standsHere(dir) {
+  try {
+    const at = /^gitdir: (.+)$/m.exec(fs.readFileSync(path.join(dir, '.git'), 'utf8'))?.[1];
+    return !!at && fs.existsSync(path.resolve(dir, at.trim()));
+  } catch {
+    return false;
+  }
+}
+
 function build(branch, beta, slotInfo, runner) {
   const { run, git, gitSays, runScoped, pnpm } = runner;
-  if (!fs.existsSync(path.join(slotInfo.build, '.git'))) {
+  if (!standsHere(slotInfo.build)) {
     fs.rmSync(slotInfo.build, { recursive: true, force: true });
     run('flock', ['-w', '60', path.join(TRIES, '.meta.lock'), 'git', 'worktree', 'add', '--force', '--detach', '--quiet', slotInfo.build], {
       cwd: path.dirname(SELF),

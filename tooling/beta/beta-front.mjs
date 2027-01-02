@@ -781,21 +781,25 @@ export const WATCH_SCRIPT =
   `const to=el.name?typed:String(el.form?.querySelector('b')?.textContent??'').trim();if(!to.includes('@'))return;asking=true;const purpose=!el.name?'signup-code,login-code,new-device-code':el.name==='deviceCode'?'new-device-code':'signup-code,login-code';` +
   `fetch('${OWN_CODE_PATH}?for='+encodeURIComponent(to)+'&purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{if(!m||!m.code||used.includes(m.code)||el.value!==''||el.disabled)return;used=[m.code,...used].slice(0,20);try{sessionStorage.setItem(K+'-used',JSON.stringify(used))}catch{}const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,m.code);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));const f=el.name&&el.form;if(f&&typeof f.requestSubmit==='function')setTimeout(()=>f.requestSubmit(),0)}).catch(()=>{}).finally(()=>{asking=false})};setInterval(tick,1500)})();\n`;
 
+/** The Feedback button's script, before the page's own: no key pressed while somebody types to us is heard by the page. What records or opens a preview comes first. */
+const withTell = (html) =>
+  html
+    .replace(/<html(?: data-felt="\w+")?(?=[\s>])/i, '$& data-feedback=""')
+    .replace(
+      /<head[^>]*>(?:<script src="\/__beta\/[^"]*"><\/script>)*/i,
+      (head) => `${head}<script src="${TELL_SCRIPT_PATH}" defer></script>`,
+    );
+
 function withWatch(html, tour = false, tell = false) {
   const at = html.indexOf('</head>');
   const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
   // The app offers to tell us something only where the page says that somebody takes it, and tells people that they are recorded only where they are.
-  return at < 0
-    ? null
-    : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`
-        .replace(
-          /<html(?=[\s>])/i,
-          `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"${tell ? ' data-feedback=""' : ''}`,
-        )
-        // Before the app's own script, so that no key pressed while somebody types to us is heard by the desk. What records or opens a preview comes first.
-        .replace(/<head[^>]*>(?:<script src="\/__beta\/[^"]*"><\/script>)*/i, (head) =>
-          tell ? `${head}<script src="${TELL_SCRIPT_PATH}" defer></script>` : head,
-        );
+  if (at < 0) return null;
+  const watched = `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`.replace(
+    /<html(?=[\s>])/i,
+    `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"`,
+  );
+  return tell ? withTell(watched) : watched;
 }
 
 const TOUR_COOKIE = 'intafaced_tour';
@@ -1963,6 +1967,9 @@ function waitsForLine(port, awayMs) {
  * A page beside the app (beta-rooms-list.mjs), for the beta's guests only: whoever the outer login names and nobody has revoked. The login's
  * own signature proves the name here as well, so nothing hangs on how the tunnel is set, and a name its settings don't tie to a login is
  * served to nobody. The service sees the public name, the caller's own address, and nothing of the login.
+ *
+ * Its pages have the app's Feedback button too, and what is sent from there goes to the same inbox under the page's name. Nothing of it reaches
+ * the service.
  */
 export function frontRoom(
   room,
@@ -1974,6 +1981,7 @@ export function frontRoom(
     cacheMs = 1000,
     awayMs = ROOM_AWAY_MS,
     certs,
+    onTold = () => {},
   } = {},
 ) {
   refuseLiveFilesUnderTest({ invitedFile });
@@ -1984,6 +1992,8 @@ export function frontRoom(
   const lineStands = waitsForLine(upstream, awayMs);
   const publicOrigin = `https://${room.host}`;
   const site = { upstreamHost: room.host, upstreamOrigin: publicOrigin };
+  // The inbox lies where the list of guests does.
+  const tell = tellDoor({ root: path.dirname(invitedFile), arrived: () => onTold() });
   return http.createServer(async (req, res) => {
     const no = (status, words) => {
       req.resume();
@@ -1999,7 +2009,23 @@ export function frontRoom(
     const claims = await claimsOf(req.headers);
     if (res.destroyed) return;
     // A person's address, or the name of one of our own checks that the login let in.
-    if (!viewerToken(claims?.email) && !claims?.common_name) return no(403, 'sign in through the beta login first');
+    const who = viewerToken(claims?.email);
+    if (!who && !claims?.common_name) return no(403, 'sign in through the beta login first');
+    const [pathname] = req.url.split('?');
+    if (pathname === TELL_SCRIPT_PATH) {
+      req.resume();
+      return send(res, 200, 'text/javascript; charset=utf-8', TELL_SCRIPT, { 'cache-control': 'public, max-age=31536000, immutable' });
+    }
+    if (pathname === TELL_PATH || pathname.startsWith(`${TELL_PATH}/`)) {
+      if (!who) return no(403, 'no viewer');
+      return void tell.handle(req, res, {
+        viewer: who,
+        email: personIn(claims),
+        version: null,
+        beside: room.host,
+        origins: [publicOrigin],
+      });
+    }
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress, site, publicOrigin });
     headers['x-forwarded-proto'] = 'https';
     // With these our own services say who they are to each other. Nobody outside may.
@@ -2007,9 +2033,25 @@ export function frontRoom(
     await lineStands(() => res.destroyed);
     if (res.destroyed) return;
     const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
-      res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, [], publicOrigin, { secureCookies: true }));
+      const out = responseHeaders(ur, [], publicOrigin, { secureCookies: true });
       ur.on('error', () => res.destroy());
-      ur.pipe(res);
+      const isPage = who && req.method === 'GET' && ur.statusCode === 200 && /^text\/html\b/.test(ur.headers['content-type'] ?? '');
+      if (!isPage || ur.headers['content-encoding']) {
+        res.writeHead(ur.statusCode ?? 502, out);
+        return void ur.pipe(res);
+      }
+      const chunks = [];
+      ur.on('data', (c) => chunks.push(c));
+      ur.on('end', () => {
+        const body = Buffer.from(withTell(Buffer.concat(chunks).toString('utf8')), 'utf8');
+        out['content-length'] = String(body.length);
+        delete out.etag;
+        // The pictures somebody adds are shown to them out of their own browser's memory. Nothing else of the page's own rules is touched.
+        const rules = out['content-security-policy'];
+        if (typeof rules === 'string') out['content-security-policy'] = rules.replace(/\bimg-src [^;]*/, '$& blob:');
+        res.writeHead(200, out);
+        res.end(body);
+      });
     });
     up.on('error', () => (res.headersSent ? res.destroy() : no(502, `${room.is} isn't up right now. Try again in a minute.`)));
     res.on('close', () => up.destroy());
@@ -2040,7 +2082,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   door.on('error', (err) => console.error(`front door: ${err.message}`));
   door.listen(DOOR_LISTEN, '127.0.0.1', () => console.error(`front: our own entrance on 127.0.0.1:${DOOR_LISTEN}`));
   for (const room of ROOMS.filter(({ host }) => host)) {
-    const page = frontRoom(room);
+    const page = frontRoom(room, { onTold: () => startWork() });
     page.on('error', (err) => console.error(`front ${room.name}: ${err.message}`));
     page.listen(room.listen, '127.0.0.1', () => console.error(`front: ${room.name} on 127.0.0.1:${room.listen} -> ${room.port}`));
   }

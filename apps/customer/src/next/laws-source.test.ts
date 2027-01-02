@@ -2964,6 +2964,7 @@ live/moves/coins.ts
   =after → add#0:before | add#1:gives | add#1:gets
   =answers → from | to | spend ×2
   =apart → sub#0:after | sub#1:before | sub#0:before | sub#1:after
+  =asPreview → size | lotSize
   =asks → builderFee.bps
   =before → dollars
   =bounds → add#0:best | add#1:run | sub#0:best | sub#1:run
@@ -3346,6 +3347,7 @@ live/orders/change.ts
   =kind → trigger
   =left → remaining | sub#0:size | sub#1:filled
   =legOf → trigger
+  =lessKept → sub#0:kept | sub#1:locked
   =mine → trigger ×2
   =moved → price ×2 | amount
   =next → mark.value | market.mark
@@ -3377,6 +3379,7 @@ live/orders/coin.ts
   =chargedIn → value
   =fee → fee
   =fees → fees
+  =figures → lotSize
   =fills → ask | bid
   =first → fee
   =free → sub#0:dollars | sub#1:holds | dollars | add#0:dollars | add#1:gets
@@ -3398,7 +3401,6 @@ live/orders/coin.ts
   =size → price
   =used → marginUsed
   =was → fill.value
-  =whole → sub#0:coin | sub#1:many | lotSize
   =worst → tickSize
   =worthAt → ask
   At # it would trade at once, → price
@@ -5607,6 +5609,23 @@ live/say/ladder-line.ts
   =stop → raw
   is far from the price of #. Check it. → mark
   ladderLine() dollarsOrCoins#3 → mul#1:mark
+live/say/meant-else.ts
+  =CASH → raw
+  =LOSS_AFTER → raw
+  =LOSS_BEFORE → raw
+  =MOST → raw
+  =N → raw
+  =OWN_AFTER → raw
+  =OWN_BEFORE → raw
+  =OWN_FROM → raw
+  =OWN_WORDS → raw
+  =WON → raw
+  =size → size.amount | size
+  =times → leverage
+  at # → price
+  at ## → leverage
+  stop # → stop
+  target # → target
 live/say/numbers-spoken.ts
   .value → value
   =p → max#0:length | max#1:length
@@ -6501,6 +6520,13 @@ ui/columns/chart.tsx
   =st → toFixed·10 | max·1e-9 | max#0:n
   =t → min·1
   =words1 → v
+ui/columns/checklist-edit.tsx
+  .holds → target
+  =list → value
+  onChange=New line → target.value | target
+ui/columns/checklist.tsx
+  checked=<input → done
+  data-waits=<fieldset → waits
 ui/columns/close-half.tsx
   Close half → amount
   aria-description=Close half → amount
@@ -7572,6 +7598,7 @@ ui/desk/Review.tsx
   =there → ifStop
   =usual → price ×3
   =waiting → left
+  =waits → waits
   =wider → stop ×2 | ifStop
   About # → size
   Amount → amount
@@ -7660,7 +7687,7 @@ ui/desk/Review.tsx
   className=<b → result
   className=<span → earns.amount | makes ×5 | limit.makes ×2 | limit ×2 | amount | result
   closed → result
-  disabled=<button → leverage | size
+  disabled=<button → waits | leverage | size
   doesn’t clear liquidation at → liquidation
   ends() price#0 → trigger
   file() accepted#2 → result
@@ -7839,6 +7866,9 @@ ui/desk/boxes/AddPanel.tsx
   =where → by
   AddPanel() useLayoutEffect#0 → style.left
   ref=<i → style.left
+ui/desk/boxes/BoxMenu.tsx
+  onFocus=box → near
+  onPointerEnter=box → near
 ui/desk/boxes/BoxMenuInside.tsx
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
@@ -8011,6 +8041,8 @@ ui/desk/boxes/places.ts
   =s → min·0.35
   =suits → min·1 ×2
   =tree → add#0:tree | add#1:id | add#2:spot | add#3:r | add#4:know
+ui/desk/boxes/said-at.ts
+  =off → max·0
 ui/desk/boxes/say.ts
   .h → max·150 | max#1:least.h | max#1:least
   .least → least
@@ -11968,6 +12000,7 @@ ui/glass/stage-sure.tsx
   figure=Sell ## → gets
   name=<Tell → plain#0:words
   of=<Sentences → makes
+  off=<Hold → waits
   out=<WalkedAway → out
   was=<Tell → a | many·8 | have
   was=Dollars → dollars.before | dollars
@@ -13929,6 +13962,7 @@ ui/phone/sure.tsx
   its way, no second press needed Look once, then hold to sell → plain#0:bad | plain#0:no | plain#0:words
   key=<Fragment → price
   move .id → move
+  off=<Hold → waits
   onChange=<input → target.value | target ×2
   onClick=<button → move
   …Cancel move Move from trading first Hold to send ##Hold to # → plain#0:words ×3 | to ×2 | changed | keeps | amount ×2 | arrives | takes | before | after | risk.before | risk ×2 | risk.after
@@ -15713,7 +15747,7 @@ ui/rooms/shop/staff.tsx
 ui/rooms/things.ts
   =goes → more.goes
   useThings() useLive#0 → protected.here
-  useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE
+  useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE | add#2:CHECKLIST
 ui/rooms/till-sound.tsx
   ring() → threshold.value | ratio.value | ratio | attack.value | frequency.value | gain ×3
   useTillSound() useState#0 → value
@@ -16754,7 +16788,7 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 34 | 15
+live/pay/index.ts → 34 | 17
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
@@ -16845,13 +16879,14 @@ live/rooms/your-ai/your-ai.feature.ts → 0 | 1
 live/say/coming.ts → 6 | 6
 live/say/index.ts → 0 | 1
 live/say/ladder-line.ts → 0 | 3
+live/say/meant-else.ts → 7 | 0
 live/say/numbers-spoken.ts → 2 | 0
 live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 13 | 8
 live/say/reader.ts → 23 | 7
 live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
-live/say/spoken.ts → 47 | 4
+live/say/spoken.ts → 50 | 4
 live/say/whole.ts → 0 | 1
 live/scan-alerts-later.ts → 0 | 4
 live/services.ts → 21 | 8
@@ -16930,6 +16965,7 @@ ui/columns/can-pay.ts → 3 | 8
 ui/columns/can.ts → 7 | 7
 ui/columns/cash-entries.tsx → 12 | 10
 ui/columns/chart.tsx → 2 | 2
+ui/columns/checklist.tsx → 1 | 0
 ui/columns/close-half.tsx → 0 | 3
 ui/columns/closed-list.ts → 2 | 1
 ui/columns/coin.tsx → 32 | 13
@@ -17169,7 +17205,7 @@ ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 19
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
-ui/glass/stage-sure.tsx → 6 | 29
+ui/glass/stage-sure.tsx → 6 | 30
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 79 | 120
 ui/glass/stage.tsx → 1 | 4
@@ -17233,7 +17269,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 4 | 3
-ui/phone/sure.tsx → 6 | 37
+ui/phone/sure.tsx → 6 | 38
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2

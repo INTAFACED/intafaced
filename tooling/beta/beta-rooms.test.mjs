@@ -1090,12 +1090,20 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
   const invitedFile = path.join(dir, 'invited.json');
   const tunnelFile = path.join(dir, 'tunnel.yml');
   revokeInvited(invitedFile, viewerToken('gone@example.com'));
+  let told = 0;
   const seen = [];
   const service = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       seen.push({ url: req.url, headers: req.headers, body });
+      if (req.url === '/page')
+        return res
+          .writeHead(200, {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': "style-src 'self'; img-src data:; base-uri 'none'",
+          })
+          .end('<!doctype html><html lang="en"><head><script src="/page.js"></script></head><body>é</body></html>');
       res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': 's=1; HttpOnly' }).end('here');
     });
   });
@@ -1104,7 +1112,7 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
   const [login, stranger] = await keys;
   const certs = async () => [{ ...login.publicKey.export({ format: 'jwk' }), kid: 'one' }];
   const upstream = await listen(service);
-  const front = frontRoom(one, { upstream, invitedFile, tunnelFile, cacheMs: 0, awayMs: 1_000, certs });
+  const front = frontRoom(one, { upstream, invitedFile, tunnelFile, cacheMs: 0, awayMs: 1_000, certs, onTold: () => told++ });
   const port = await listen(front);
   const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const guest = (email, { by = login, aud = 'a'.repeat(64), more = {} } = {}) => {
@@ -1160,6 +1168,40 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
     );
     const ours = guest(undefined, { more: { common_name: 'our-check' } });
     assert.equal((await ask({ ...alice, 'cf-access-jwt-assertion': ours })).status, 200, 'a check of ours that the login let in');
+
+    // What somebody says on this page: under its name in the one inbox, from nobody but them, and never at the service.
+    const page = await ask(alice, { url: '/page' });
+    assert.match(page.text, /^<!doctype html><html data-feedback="" lang="en"><head><script src="\/__beta\/tell-\w+\.js" defer><\/script>/);
+    assert.match(page.text, /é/);
+    assert.equal(Number(page.headers['content-length']), Buffer.byteLength(page.text));
+    assert.equal(page.headers['content-security-policy'], "style-src 'self'; img-src data: blob:; base-uri 'none'");
+    assert.doesNotMatch((await ask({ ...alice, 'cf-access-jwt-assertion': ours }, { url: '/page' })).text, /data-feedback/);
+    const before = seen.length;
+    assert.equal((await ask(alice, { url: /\/__beta\/tell-\w+\.js/.exec(page.text)[0] })).status, 200);
+    const words = {
+      id: '0123456789abcdef',
+      at: Date.now(),
+      now: Date.now(),
+      typed: 'The total is hidden',
+      page: { where: '/r/Ab12cd34?x=1' },
+      parts: [],
+    };
+    const says = (more) =>
+      ask({ ...alice, origin: `https://${one.host}`, ...more }, { url: '/__beta/tell/send', body: JSON.stringify(words) });
+    assert.equal((await says({ origin: 'https://elsewhere.example' })).status, 403);
+    assert.equal((await says({ 'cf-access-jwt-assertion': ours })).status, 403);
+    assert.equal((await says({ 'cf-access-jwt-assertion': guest('gone@example.com') })).status, 403);
+    assert.equal(told, 0);
+    assert.equal((await says()).status, 200);
+    assert.equal(told, 1);
+    const kept = fs.readdirSync(path.join(dir, 'inbox')).filter((name) => /^\d/.test(name));
+    assert.equal(kept.length, 1);
+    const message = JSON.parse(fs.readFileSync(path.join(dir, 'inbox', kept[0], 'message.json'), 'utf8'));
+    assert.deepEqual(
+      [message.who, message.says[0].where, message.says[0].typed],
+      ['alice@example.com', `${one.host}/r/…`, 'The total is hidden'],
+    );
+    assert.equal(seen.length, before, 'the service saw none of it');
     service.closeAllConnections();
     await new Promise((resolve) => service.close(resolve));
     // Catches: "isn't up right now" for everybody who opens the page while its room takes a new version.

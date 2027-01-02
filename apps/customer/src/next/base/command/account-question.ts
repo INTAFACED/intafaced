@@ -533,11 +533,16 @@ function read(s: Seen, names: Shelf, q: Question): Row {
 export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
+/** A trade or an order is to be ended or turned. "Close the app" and "close everything" aren't about one of them. */
+export const ENDS_ONE =
+  /(?<!\p{L})(?:close|exit|cancel|flip|reverse|schlie(?:ß|ss)\p{L}*|stornier\p{L}*|streich\p{L}*|dreh\p{L}*|mach\p{L}*(?=.*(?<!\p{L})(?:zu|dicht)(?!\p{L})))\s+(?:\S+\s+){0,4}(?:trade|position|long|short|order|auftrag)(?!\p{L})/iu;
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
   if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text) || asksSafe(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
+  // "Close my eth long, then I'm off to bed" asks for the closing, and how their night looks is no answer to it.
+  if (!soundsLikeQuestion(text) && ENDS_ONE.test(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.
   if (asksMarkets(text) || (s.plug.real && asksRealTrades(text))) return null;
   const primary = questionOf(text);
