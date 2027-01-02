@@ -67,11 +67,12 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
     const found = there.find((e) => exact(e.fingerprint) === exact(wanted)) ?? there.find((e) => like(e.fingerprint) === like(wanted));
     return found ? ({ [Object.keys(one)[0]!]: found } as ActionTemplate) : null;
   };
-  /** A button that a whole order hangs on may take longer to come. */
-  const patience = (one: ActionTemplate) => {
+  /** A button that a whole order hangs on may take longer to come, and nobody presses it in the moment it does: what was written before counts by then. */
+  const decides = (one: ActionTemplate) => {
     const { Click, DoubleClick, MouseDrag } = one as Press;
-    return MouseDrag || /^(Review|Confirm)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint))) ? 1500 : 300;
+    return !!MouseDrag || /^(Review|Confirm)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint)));
   };
+  let paused = false;
   return offers(() => {
     const { now, soon, behind, waits, ready } = page.current;
     // The same look may be asked for twice.
@@ -82,12 +83,16 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
     if (!ready && now - began < 15_000) return [settle()];
     for (; at < list.length; at++) {
       const next = possible(list[at]!);
+      if (next && !paused && decides(list[at]!)) {
+        paused = true;
+        return [settle()];
+      }
       if (next) {
-        [at, since] = [at + 1, 0];
+        [at, since, paused] = [at + 1, 0, false];
         return [next];
       }
-      if (now - since < patience(list[at]!)) return ['Wait'];
-      since = now;
+      if (now - since < (decides(list[at]!) ? 2500 : 300)) return ['Wait'];
+      [since, paused] = [now, false];
     }
     const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
     return [now - since < (undecided ? 40_000 : quiet) ? settle() : over()];
