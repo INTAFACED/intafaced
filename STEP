@@ -1,5 +1,7 @@
 const s = Date.now();
-await me.page.mouse.move(840,600); await me.page.mouse.wheel(0,760);
-await me.page.waitForTimeout(700);
-await me.snap('24');
+await me.page.mouse.click(1026,22);
+await me.page.waitForTimeout(600);
+await me.page.getByRole('button', { name: 'Trade with it' }).click({ timeout: 5000 }).catch(()=>me.page.mouse.click(156,343));
+await me.page.waitForTimeout(1300);
+await me.snap('25');
 return Date.now() - s;
