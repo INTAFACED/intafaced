@@ -59,6 +59,7 @@ import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
+import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { add } from '../../../base/dec';
 import { someRead } from '../../../base/known';
@@ -256,6 +257,7 @@ export function createGetPaid(
       );
       if (is.status === 'signed') done.push({ id, signature: is.signature });
       else if (is.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
+      else if (is.status === 'failed' && is.message === CONFIRM_IN_BROWSER) return no('wallet.no_passkeys', CONFIRM_IN_BROWSER);
       else return no('next.wallet_failed', is.status === 'failed' ? is.message : 'Your wallet didn’t sign. Nothing was sent.');
     }
     return userId.read() === user ? done : OTHER;

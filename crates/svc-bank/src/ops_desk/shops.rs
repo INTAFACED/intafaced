@@ -78,6 +78,9 @@ pub fn to_do(kind: &str) -> Option<&'static str> {
             "Ask the shop to refund the rupiah at its till. If it is sorted out another way, press Settled here."
         }
         "partner_unpaid" => "Sort it out with the partner, then press Settled here.",
+        "dollars_late" => {
+            "Look whether the partner answers and whether svc-personal-pay can send. It goes on by itself, so send nobody these dollars another way."
+        }
         "silence" => {
             "Call the partner. This ends by itself once it answers and every open payment has its end."
         }

@@ -81,7 +81,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.region_change_requires_review': 'Region is reviewed by the desk. You cannot change it here.',
   'identity.profile_version_conflict': 'Your profile was updated somewhere else. Review it and try again.',
   'identity.display_name_invalid': 'Use a display name of 1 to 60 characters, without hidden or control characters.',
-  'identity.handle_impersonation': "That display name matches someone else's handle. Choose a different name.",
+  'identity.handle_impersonation': 'That name belongs to somebody else. Choose a different one.',
   'identity.locale_unsupported': 'That language is not available.',
   'identity.profile_no_change': 'Nothing in your profile changed.',
   'identity.profile_missing': 'Your profile is not available.',

@@ -3,12 +3,12 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Can I walk away?',
   called: ['leave', 'leaving', 'before you leave', 'going to sleep', 'overnight', 'is it safe to leave', 'walk away'],
-  for: 'Says whether the open trades hold unwatched. One reviewed press cancels what could open a trade and sets missing stops. After that, one notification if it stops holding.',
+  for: 'Says whether the open trades hold unwatched. One reviewed press cancels what could open a trade and sets missing stops. Then one notification if it stops holding.',
   never: [
     'Yes only when every stop and danger was read.',
     'No yes while an order worked in pieces can still add to a trade.',
-    'The press closes nothing; its yes comes only from what was read since.',
-    'Silence while it holds; a notification is promised only where a device takes it.',
+    'The press closes nothing; its yes stays on screen and comes only from what was read since.',
+    'Silence while it holds; a promise only where a device takes it.',
   ],
   does: ['plug:leave', 'waits:leave'],
   changes: ['order', 'protection', 'message'],

@@ -237,6 +237,9 @@ export const en = {
   'notify.protocol.protected_account.change_asked.title': 'Change to a protected account requested',
   'notify.protocol.protected_account.change_asked.body':
     'Protected account {account}. Its limits, friends, heir or main key can change from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks all changes.',
+  'notify.protocol.protected_account.friend_agreed.title': 'A friend agreed to a request on a protected account',
+  'notify.protocol.protected_account.friend_agreed.body':
+    'Protected account {account}. Its main key requested something, and one of the friends agreed to it, so it can be done sooner: from {from}. Not the owner? Stop it with the main key before then. If someone else has that key, friends must claim the account before then. That blocks everything.',
   'notify.protocol.protected_account.daily_changed.title': 'Everyday wallet of a protected account changed',
   'notify.protocol.protected_account.daily_changed.body':
     'Protected account {account}. Its everyday wallet was replaced or removed. An everyday wallet can pay within the account’s limits. Not the owner? The main key can remove the wallet and lower the limits, effective immediately.',
@@ -283,6 +286,9 @@ export const en = {
   'notify.protocol.protected_account.change_asked.phone.title': 'Change to your protected money requested',
   'notify.protocol.protected_account.change_asked.phone.body':
     'It can take effect from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.friend_agreed.phone.title': 'A friend agreed to your request',
+  'notify.protocol.protected_account.friend_agreed.phone.body':
+    'What your main key requested can be done sooner, from {from}. If you requested nothing, open INTAFACED and stop it before then.',
   'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
   'notify.protocol.protected_account.daily_changed.phone.body':
     'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',

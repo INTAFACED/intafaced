@@ -1179,6 +1179,7 @@ export const REFUSED = {
     'We don’t send messages to this address. Your shop can still ask us itself.',
     'No mandamos mensajes a esa dirección. La tienda puede consultarnos igual.',
   ],
+  'get_paid.name_ours': ['Use your shop’s own name. This one reads as ours.', 'Usá el nombre de tu tienda. Este parece nuestro.'],
   'get_paid.real_money_shut': [
     'Payments with real money aren’t open here. Nothing was signed and nothing was sent.',
     'Acá todavía no se puede pagar con dinero real. No se firmó ni se envió nada.',
@@ -1512,6 +1513,10 @@ export const REFUSED = {
   'next.unread': ['Get paid can’t be reached right now.', 'No podemos conectarnos con los cobros ahora.'],
   'next.wallet_failed': ['Your wallet didn’t sign. Nothing was sent.', 'Tu billetera no firmó. No se envió nada.'],
   'next.wallet_rejected': ['Rejected in your wallet. Nothing was sent.', 'Lo rechazaste en tu billetera. No se envió nada.'],
+  'wallet.no_passkeys': [
+    'This app can’t use passkeys. Open INTAFACED in your browser to confirm this. Nothing was signed or sent.',
+    'Esta app no puede usar llaves de acceso. Abrí INTAFACED en tu navegador para confirmarlo. No se firmó ni se envió nada.',
+  ],
   'next.wallet_shut': ['Your wallet isn’t connected any more. Nothing was sent.', 'Tu billetera ya no está conectada. No se envió nada.'],
   'next.ward': [
     'Your limit, or a stop of your own, keeps this in your wallet. Nothing was sent.',

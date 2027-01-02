@@ -1,4 +1,5 @@
 /** What the wallet that opens with a passkey says when it can't go on, for whoever shows it. It says that nothing was sent only where that is certain. */
+import { CONFIRM_IN_BROWSER } from '../../../shared/passkeys-here';
 import { clockTime, dayDate } from '../../../shared/time';
 import type { Failed } from './embedded-provider';
 import type { ClientFailure, WaitsFor } from './provider-client';
@@ -52,6 +53,7 @@ const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> 
   other_passkey: () => `${OTHER_PASSKEY} Nothing was signed or sent.`,
   passkey_here: () => 'That device opens this wallet already. Nothing was signed or sent.',
   unsupported: ({ nothingSent }) => `This wallet cannot sign or send here yet.${nothingSent ? ' Nothing was signed or sent.' : ''}`,
+  no_passkeys: () => CONFIRM_IN_BROWSER,
   down: ({ nothingSent, ...lost }) =>
     lostWords(lost) ??
     (nothingSent
@@ -92,6 +94,7 @@ const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = 
   passkey_here: () => 'That device opens this wallet already. Nothing was sent.',
   busy: () => 'Too many requests to your wallet right now. Nothing was sent. Try again in a minute.',
   unsupported: () => 'Your wallet can’t send this. Nothing was sent.',
+  no_passkeys: () => CONFIRM_IN_BROWSER,
   spent: () => `${spentWords()} Nothing was sent.`,
   share_used: () => `${shareUsedWords()} Nothing was sent.`,
   chain: () => 'Rejected by the network. Nothing was sent.',
