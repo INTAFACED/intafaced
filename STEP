@@ -1,2 +1,4 @@
-console.log('HELLO');
-return (await page.locator('body').innerText()).slice(0,300);
+await page.getByText('What your wins can pay for').click();
+await page.waitForTimeout(3000);
+await t.snap('payday-laptop');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2500), await kit.pressable(page)];
