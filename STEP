@@ -1,7 +1,8 @@
-const w=ms=>new Promise(r=>setTimeout(r,ms)); const p=t.page; 
-await cmpr('no stop');  
-await p.getByRole('button',{name:'Stop loss 10% away'}).first().click(); await w(1500); 
-await p.getByRole('button',{name:/View results|Ask again|Work it out/}).first().click({timeout:3000}).catch(()=>print('no extra press needed')); 
-for(let i=0;i<100;i++){await w(2000); const s=await p.evaluate(()=>document.body.innerText); if(/Their result|Effect of INTAFACED’s fee\n−\$/.test(s)&&/stop/i.test(s)&&await p.getByRole('button',{name:/Copy the answer/}).first().isVisible().catch(()=>false))break;} 
-await w(2500); print((await p.evaluate(()=>document.body.innerText)).match(/0x5fc0…4137\n.*\n?.*stop.*/i)?.[0]??'no stop line'); await cmpr('stop 10%'); await t.snap('follow-5fc0-stop'); 
-const s=await p.evaluate(()=>document.body.innerText); const i=s.indexOf('Your own limits\n'); print(s.slice(Math.max(0,i-250),i+330)); 
+const w=ms=>new Promise(r=>setTimeout(r,ms)); const p=t.page;
+const one=async(n)=>{ await p.evaluate(()=>{globalThis.__c=''}); await p.getByRole('button',{name:/Copy the answer/}).first().click({timeout:8000}); await w(800);
+ const [c,s]=await p.evaluate(()=>[globalThis.__c,document.body.innerText]);
+ const am=[...new Set(c.match(/\$[\d,]+(\.\d\d)?/g)??[])]; const on=new Set((s.match(/\$[\d,]+(\.\d\d)?/g)??[]).map(x=>x.replace(/\.00$/,'')));
+ print('== '+n+'\n'+c+'\nNOT ON SCREEN: '+(am.filter(x=>!on.has(x.replace(/\.00$/,''))).join(' ')||'none'));
+ print(['Your own limits','Effect of INTAFACED’s fee'].map(k=>k+' '+(s.match(new RegExp(k+'\n([+−]\\$[\\d.,]+)'))?.[1])).join(', ')); };
+await one('stop 10%');
+await p.getByRole('button',{name:'Stop loss 10% away'}).first().click(); await w(9000); await one('no stop');
