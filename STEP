@@ -1,0 +1,5 @@
+await t.go('/money'); await t.snap('a-money');
+console.log((await t.page?.innerText?.('main')) ?? (await page.innerText('main')));
+await t.go('/pay'); await t.snap('a-pay');
+console.log(await page.innerText('main'));
+console.log(await kit.pressable(page));
