@@ -105,7 +105,6 @@ it('reserves the full account check for the open question and drops its reads on
     ...['next-held-book-wide', 'next-held-book-widest', 'next-held-book'].flatMap((key) =>
       Array.from({ length: 7 }, (_, i) => `${key}:COIN${i}-PERP`),
     ),
-    'next-our-programs:0xme',
     'next-programs:0xme',
     'next-sub-accounts-used:0xme',
   ]);

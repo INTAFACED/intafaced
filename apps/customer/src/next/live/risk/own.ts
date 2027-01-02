@@ -35,11 +35,6 @@ const MINUTE = 60_000;
 /** As many lines as our service gives. */
 const BOOK_LINES = 50;
 
-const programs = own(
-  (one) => `next-programs:${one}`,
-  (from, one, signal) => from.agents(one, signal),
-  MINUTE,
-);
 type Read<T> = { readonly ok: true; readonly data: T } | { readonly ok: false };
 interface Keyed {
   readonly agentAddress: string;
@@ -55,15 +50,34 @@ export const ownKeys = (
     coins.ok && coins.data,
     ...(session.ok ? [session.data.current, ...(session.data.elsewhere ?? [])] : []),
   ].flatMap((one) => (one && one.agentAddress ? one.agentAddress.toLowerCase() : []));
-const ourPrograms = own<readonly string[]>(
-  (one) => `next-our-programs:${one}`,
+type Program = NonNullable<Own['programs']>[number];
+/**
+ * Who may trade the account, and which of them are ours. Ours are asked for once the exchange has answered: read beside it, or a minute apart, the key that
+ * somebody new had just allowed us stood in the first list and not yet in the second, and their own yes was called a program that nobody knows.
+ */
+export async function marked<P extends { readonly address: string }>(
+  there: readonly P[],
+  ours: () => Promise<readonly string[]>,
+): Promise<readonly (P & { readonly ours?: true })[]> {
+  if (there.length === 0) return there;
+  const keys = new Set(await ours());
+  return there.map((one) => (keys.has(one.address.toLowerCase()) ? { ...one, ours: true as const } : one));
+}
+const programs = own<readonly (Program & { readonly ours?: true })[]>(
+  (one) => `next-programs:${one}`,
   async (from, one, signal) => {
-    const [stops, coins, session] = await Promise.all([
-      from.protectionAgent(one, signal),
-      from.spotAgent(one, signal),
-      createTradingSessionApi(api.read()).session(one),
-    ]);
-    return { ok: true, data: { value: ownKeys(stops, coins, session), asOf: new Date().toISOString() } };
+    const there = await from.agents(one, signal);
+    if (!there.ok) return there;
+    const value = await marked(there.data.value, async () =>
+      ownKeys(
+        ...(await Promise.all([
+          from.protectionAgent(one, signal),
+          from.spotAgent(one, signal),
+          createTradingSessionApi(api.read()).session(one),
+        ])),
+      ),
+    );
+    return { ok: true, data: { value, asOf: there.data.asOf } };
   },
   MINUTE,
 );
@@ -169,15 +183,14 @@ export function workedOff(there: Pieces, ours: Known<readonly Spread[]>): Own['s
  */
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
-  const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
+  const [keys, subs, dated] = [programs(get), subAccounts(get), placed(get)];
   const [money, sums, ideas, pieces] = [balances(get), summary(get), get(ideaAccounts), get(overTime)];
   const [{ up }, rates] = [get(venueStatus), tier(get)];
   const local = up?.spreads === true ? get(spreads.orders) : NO_SPREADS;
   const stands = covers(get);
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
-  if ([positions, orders, how, keys, ours, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed))
-    return null;
+  if ([positions, orders, how, keys, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed)) return null;
   if (stands.coming) return null;
   const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
   const feeComes = (market: string) => listed.value.some((one) => one.symbol === market && !one.takerFeeBps.known);
@@ -209,7 +222,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     crossEquity: cross === null || needs === null ? null : str(add(cross, needs)),
     dollars: shares ? sharedDollars(sums, money) : null,
     programs: orNull(keys),
-    ours: new Set(orNull(ours) ?? []),
+    ours: new Set((orNull(keys) ?? []).flatMap((one) => (one.ours ? [one.address.toLowerCase()] : []))),
     // What lies with their ideas is counted and judged by its name (`live/also.ts`), so it is no account that nobody knows.
     subAccountsInUse: has(subs) && has(ideas) ? subs.value.filter((one) => !ideas.value.includes(one)).length : null,
     ...untold(up?.venue.practice === true, listed.value, owedThere(money)),

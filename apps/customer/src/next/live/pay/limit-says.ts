@@ -4,6 +4,7 @@ import { dec } from '../../../data/decimal';
 import { cmp } from '../../base/dec.ts';
 import { fromWhen, theRest } from '../../base/from-when';
 import { raiseSays } from '../../base/raise.ts';
+import { unsentSays } from '../../base/unsent.ts';
 import type { Dec } from '../../plug';
 import type { PayNow, Raise } from '../../plug/pay';
 
@@ -23,12 +24,14 @@ export const raiseOf = (raise: { to: Dec; next: Ward['next'] } | undefined): Pic
 const raiseIn = ({ day, start, most, next }: Ward): Raise | undefined =>
   day !== null && start && most !== null && cmp(start, most) < 0 && cmp(day, most) < 0 ? { to: most, waits: waitsOf(next) } : undefined;
 /** "Your limit lets $300 go now, and $20 more from 14:05. By 4 Jan, 16:54 it is $1,000.", and why, where that is days away. */
-export const limitSays = ({ left, more, later = [] }: Today, at = Date.now()): string => {
+export const limitSays = ({ left, more, later = [], unsent }: Today, at = Date.now()): string => {
   const next = more && `${dollars(more.amount)}${left === '0' ? '' : ' more'} ${fromWhen(more.from, at)}`,
     rest = more ? theRest([more, ...later], null, dollars, at, left) : '';
-  return left === '0'
-    ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.${rest}` : ''}`
-    : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}.${rest}` : '.'}`;
+  return (
+    (left === '0'
+      ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.${rest}` : ''}`
+      : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}.${rest}` : '.'}`) + unsentSays(unsent, at)
+  );
 };
 /** The same words wherever they are about to pay: in Pay, and to an address in Money. */
 export const OFF = 'You stopped payments from your wallet. Nothing was sent. “What can leave” turns them on again.';

@@ -131,7 +131,7 @@ export default {
         {
           facts: [
             ['You can lose more than the form says.', 'A [stop loss](stop-loss) can fill at a worse price when the market moves fast.'],
-            ['You start slightly in the minus.', 'The [fee](fees) is taken when the trade opens, and again when it closes.'],
+            ['You start slightly in the minus.', 'The [fee](fees) is taken at open and close. The receipt shows it.'],
             ['You don’t own the coin.', 'A long or a short follows its price. To own one, type `buy $50 of btc` in Search on Home.'],
             ['A trade can cost money while it stands.', 'That is funding, paid every hour.'],
           ],
