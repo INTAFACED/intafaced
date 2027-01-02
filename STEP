@@ -1,4 +1,12 @@
-const p = old.page;
-print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
-print(JSON.stringify(await p.locator('nav a, nav button, [role=tab]').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText)).slice(0,20))));
-await old.snap('stuck');
+globalThis.statement = async (t, name) => {
+  const p = t.page;
+  await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:2000}).catch(()=>{});
+  const nav = p.getByRole('button',{name:'Activity',exact:true}).or(p.getByRole('tab',{name:'Activity',exact:true})).filter({visible:true}).first();
+  await nav.click(); await p.waitForTimeout(5000);
+  const d = p.locator('details.cash-day').first();
+  await d.scrollIntoViewIfNeeded(); await d.locator('summary').first().click();
+  for (let i=0;i<14;i++){ await p.waitForTimeout(2000); if (/Free cash now|unknown/.test(await d.innerText())) break; }
+  print(name, p.url(), (await d.innerText()).replace(/\s+/g,' '));
+  await t.snap(name);
+};
+await statement(old,'statement-laptop');
