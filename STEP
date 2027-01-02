@@ -1,6 +1,2 @@
-const g = guest.page;
-await page.getByRole('button', { name: 'Take another payment' }).click().catch(() => {});
-await g.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await page.getByRole('button', { name: 'Bahasa Indonesia' }).first().click(); await kit.wait(1500);
-const box = page.locator('input[inputmode]').first();
-print((await kit.squash(page.locator('body'))).slice(0, 300), await box.getAttribute('aria-label'));
+await sells({ amount: /Jumlah/, show: /Tampilkan QRIS/, copy: 'Salin kode' });
+await round('id-es', { open: 'Refund', shop: /sedang dikirim ke pelanggan/, guest: /en camino a tu billetera/, over: (s) => /\$2[.,]4\d[^|]*$/.test(s) && !/en camino/.test(s) && !/sedang dikirim/.test(s) });
