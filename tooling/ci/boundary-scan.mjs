@@ -458,6 +458,58 @@ export function checkRecorder(text, rel) {
   return out;
 }
 
+const VENUE = 'packages/venue-hyperliquid/src/';
+/**
+ * The one file that may name the real exchange and is there to trade on it. It holds facts and no code, and nobody loads it but the venue's own
+ * start, behind the founders' lock. Nobody but the process that serves the venue loads that start either, so no package, page or service can
+ * bring the real network along. Each name as a path, whole or put together from pieces.
+ */
+const REAL_NETWORK = `${VENUE}real-network.ts`;
+const MAY_LOAD = [
+  { path: /\breal-network\b/, near: /\breal-network\b/, what: 'the real network', by: [`${VENUE}start.ts`] },
+  {
+    path: /venue-hyperliquid[./](?:src|dist)[./]start\b/,
+    near: /\.\/start(?:\.[jt]s)?['"`]/,
+    what: 'the start of the venue',
+    by: [`${VENUE}serve.ts`, `${VENUE}start.test.ts`],
+  },
+];
+const REAL_NETWORK_IMPORTS = [
+  "import type { HlMainnet } from './network.js';",
+  "import { HL_MAINNET_SIGNING } from './signing.js';",
+  'export const HL_MAINNET: HlMainnet = {',
+];
+const REAL_HOSTS = ["apiUrl: 'https://api.hyperliquid.xyz',", "hyperEvmRpcUrl: 'https://rpc.hyperliquid.xyz/evm',"];
+
+export function checkRealNetwork(text) {
+  const code = withoutComments(text);
+  const lines = code
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const out = REAL_NETWORK_IMPORTS.filter((line, i) => lines[i] !== line).map((line) => `begins with another line than ${line}`);
+  const facts = lines.slice(REAL_NETWORK_IMPORTS.length);
+  // A name and a value, or a bracket: nothing that runs, reads a setting or loads a file.
+  const fact = /^(?:[a-zA-Z]+: (?:'[^'\\]*'|[\d_]+|HL_MAINNET_SIGNING|[[{]|\{ [^{}()`$\\]* \}),?|[\]}]+[,;]?|\{)$/;
+  out.push(...facts.filter((line) => !fact.test(line)).map((line) => `holds more than facts: ${line.slice(0, 80)}`));
+  out.push(
+    ...facts
+      .filter((line) => /hyperliquid/i.test(line) && !REAL_HOSTS.includes(line) && line !== "venueId: 'hyperliquid',")
+      .map((line) => `names another address: ${line.slice(0, 80)}`),
+  );
+  return out;
+}
+
+/** Who loads what only the venue's own start may load. */
+export function checkLoadsReal(text, rel) {
+  const code = joined(withoutComments(text));
+  // The venue's own folder calls it "./start.js". Elsewhere that is somebody else's file, unless the whole path leads here.
+  const own = rel.startsWith(VENUE);
+  return MAY_LOAD.filter(
+    ({ path, near, by }) => !by.includes(rel) && rel !== REAL_NETWORK && (path.test(code) || (own && near.test(code))),
+  ).map(({ what }) => `loads ${what}`);
+}
+
 function* namedFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (NAMED_SKIP.has(e.name)) continue;
@@ -477,8 +529,10 @@ function realExchange(root) {
       .split('\\')
       .join('/');
     const text = readFileSync(file, 'utf8');
-    if (!READERS.some(({ door }) => rel === door) && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
+    if (rel === REAL_NETWORK) out.push(...checkRealNetwork(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    else if (!READERS.some(({ door }) => rel === door) && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
       out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    out.push(...checkLoadsReal(text, rel).map((detail) => ({ rule: 'R-host', file: rel, detail })));
     const reader = readerOf(rel);
     if (reader && rel === `${reader.root}package.json`)
       out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
