@@ -63,6 +63,8 @@ export interface RoomDeps {
   readonly lends: Store<boolean>;
   /** Opens their wallet where it isn't. One made with their account asks nothing. */
   readonly opens: () => Promise<Refused | null>;
+  /** Lets them choose which of their wallets is open here. */
+  readonly choose: () => void;
   /** In basis points: our fee on a trade now and the most of it on any order, whether this wallet agreed to that (null: nobody could say), and the one signature that does. */
   readonly fee: {
     now(): { readonly bps: Dec; readonly most: Dec; readonly agreed: boolean } | null;

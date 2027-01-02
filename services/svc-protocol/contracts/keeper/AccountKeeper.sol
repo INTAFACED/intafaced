@@ -47,11 +47,13 @@ interface ISafe {
  * no approval and no signature by the account, so nothing can be allowed today that takes money tomorrow.
  *
  *   owner     everything below. What gives more away waits `slowWait`, what gives less counts at once.
- *   daily     a key for every day. It only pays, within the limits. It is no sign of life, and all it can stop is everything (`stopAll`), itself too.
+ *   daily     a key for every day. It only pays, within the limits, and whatever it does says that the owner is there. All it can stop is everything
+ *             (`stopAll`), itself too. In the wrong hands it keeps the heir waiting, until the guardians give the account to somebody else.
  *   allowed   a person, an app or a card with an allowance: one token, a limit a day, a total, an end and, if wanted, only these payees. Every
- *             payment counts against the limits of the account as well, so all allowances together never take more than those.
+ *             payment counts against the limits of the account as well, so all allowances together never take more than those. It is no sign of
+ *             life: a subscription goes on without anybody.
  *   guardians at least three. Two or more, but never all of them needed, claim the account for a new owner.
- *   heir      after `silence` without the owner, gives notice, and becomes the owner `heirNotice` later.
+ *   heir      after `silence` without the owner and the daily key, gives notice, and becomes the owner `heirNotice` later.
  *
  * A slow call is made twice: the first asks, and the same one again after the wait does it.
  *
@@ -289,6 +291,7 @@ contract AccountKeeper {
             if (!has && (msg.sender != a.daily || _isAllowed(a, safe, msg.sender))) revert NotYours();
             _undisputed(a);
             if (has) _take(_allowances[safe][a.gifts][at].terms, safe, to, amount);
+            if (msg.sender == a.daily) _alive(a);
         }
         uint256 left = leftToday(safe, token, to);
         if (amount > left) revert OverLimit(left);
@@ -385,9 +388,9 @@ contract AccountKeeper {
         emit Left(safe, to);
     }
 
-    /// "I am here." Everything else the owner does says so too.
+    /// "I am here", by the owner's key or the daily one. Everything else the two do says so too.
     function alive(address safe) external {
-        _alive(_ofOwner(safe));
+        _alive(_ofEither(safe));
     }
 
     /// Voids everything that waits, at once, and stops a claim. One that overrules the key only together with so many guardians, who sign
@@ -408,19 +411,15 @@ contract AccountKeeper {
 
     /// One call, and from then on nobody but the owner's key pays or asks for anything: no daily key, no allowance, and nothing that waited goes
     /// out. The owner has to name and give all of it again. The daily key may do it too. It ends itself with that, so it can do it once, and it
-    /// says nothing about a claim of the guardians and nothing about the owner being alive.
+    /// says nothing about a claim of the guardians.
     /// A claim that the owner's key can stop alone is stopped with it. One that overrules the key goes on, and nothing leaves meanwhile.
     function stopAll(address safe) external {
-        Account storage a = _accounts[safe];
-        bool owns = msg.sender == a.owner;
-        if (!owns && msg.sender != a.daily) revert NotYours();
+        Account storage a = _ofEither(safe);
+        _alive(a);
         bool claimed = _claimed(a);
-        if (owns) {
-            _alive(a);
-            if (claimed && !a.overrules) {
-                a.frozenUntil = a.overrule == 0 ? 0 : uint48(block.timestamp + appealWait);
-                claimed = false;
-            }
+        if (claimed && !a.overrules && msg.sender == a.owner) {
+            a.frozenUntil = a.overrule == 0 ? 0 : uint48(block.timestamp + appealWait);
+            claimed = false;
         }
         ++a.round;
         ++a.gifts;
@@ -552,6 +551,11 @@ contract AccountKeeper {
     function _ofOwner(address safe) private view returns (Account storage a) {
         a = _accounts[safe];
         if (msg.sender != a.owner) revert NotYours();
+    }
+
+    function _ofEither(address safe) private view returns (Account storage a) {
+        a = _accounts[safe];
+        if (msg.sender != a.owner && msg.sender != a.daily) revert NotYours();
     }
 
     function _owned(address safe) private returns (Account storage a) {

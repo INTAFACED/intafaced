@@ -65,6 +65,8 @@ function world() {
     holdsMarket: false,
     /** The wallet says no. */
     declines: false,
+    /** What a browser says when the file that signs doesn't come. */
+    gone: null as string | null,
     closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
@@ -377,7 +379,10 @@ function world() {
   const acting = () => ({
     owner: OWNER,
     venue,
-    sign: async () => (state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' }),
+    sign: async () => {
+      if (state.gone) throw new TypeError(state.gone);
+      return state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' };
+    },
     connect: async () => ({ ok: true }),
     session: () => null,
     say: (w: string) => w,
@@ -699,6 +704,31 @@ describe('an answer that is missing', () => {
     const after = w.tab({ moved: breaks });
     expect(await after.send(await reviewed(after))).toMatchObject({ result: 'unanswered' });
     expect(w.state.submits).toBe(1);
+  });
+
+  // Catches: a page left open overnight, whose file for signing was gone after the night's updates: five orders in a row "went wrong", and nobody was told
+  // that only a reload helps (the beta, 2 January 2027).
+  it('says to reload when a part of the app is gone, sends nothing, and sends once when it is there again', async () => {
+    for (const why of [
+      'error loading dynamically imported module: https://x.test/assets/accounts-a.js',
+      'Failed to fetch dynamically imported module: https://x.test/assets/accounts-a.js',
+      'Importing a module script failed.',
+    ]) {
+      const w = world();
+      const tab = w.tab();
+      w.state.holdsMarket = true;
+      w.state.gone = why;
+      expect(await tab.send(await reviewed(tab))).toMatchObject({
+        result: 'refused',
+        code: 'next.not_loaded',
+        words: expect.stringMatching(/nothing was sent\. Reload the page/),
+      });
+      expect(w.state.submits).toBe(0);
+      expect(tab.holds.read()).toMatchObject({ value: [] });
+      w.state.gone = null;
+      expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'accepted' });
+      expect(w.state.submits).toBe(1);
+    }
   });
 });
 
