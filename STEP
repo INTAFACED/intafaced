@@ -1,0 +1,4 @@
+await page.getByRole('button', {name:'Open the desk'}).first().click(); await page.waitForTimeout(8000);
+await t.snap('desk-1');
+print(page.url());
+print((await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,25)))).filter(Boolean).join(' | ').slice(0,1500));
