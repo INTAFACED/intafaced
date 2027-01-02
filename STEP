@@ -1,4 +1,19 @@
-const p = globalThis.php;
-await p.page.goto(kit.HOST ? new URL('/money', 'https://app.local-test.invalid').href : '/money').catch(e=>e); await p.page.waitForTimeout(9000);
-await p.snap('money');
-return new URL(p.page.url()).host + new URL(p.page.url()).pathname + '\n' + (await p.page.locator('body').innerText()).slice(0,700) + '\nBTN: ' + (await p.page.getByRole('button').allInnerTexts()).filter(x=>x.length<40&&x).slice(0,14).join(' | ');
+const hold = async (p, name) => { const b = p.getByRole('button', { name }).first(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(6000); };
+const coin = async (o, name, sym) => { const p = o.page; await o.go('/money'); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: new RegExp('^' + name) }).first().click(); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: '$500', exact: true }).click(); await p.waitForTimeout(1000);
+  await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2500); await hold(p, new RegExp('Hold to buy ' + sym));
+  await o.go('/money'); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: new RegExp('^' + name) }).last().click(); await p.waitForTimeout(2500);
+  await p.getByRole('button', { name: /Set stop loss/ }).first().click(); await p.waitForTimeout(3000);
+  const allow = p.getByRole('button', { name: /^Allow stops/ }); if (await allow.count()) { await allow.click(); await p.waitForTimeout(6000); }
+  await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2500); await hold(p, /^Hold to set stop/);
+  return (await p.locator('body').innerText()).split('Stop loss placed').pop().slice(0,260); };
+const o = globalThis.php, p = o.page;
+await p.getByRole('button', { name: /Your account/ }).first().click().catch(()=>{}); await p.waitForTimeout(5000);
+let fz = p.getByRole('button', { name: /^Freeze everything/ }).first();
+if (!(await fz.count())) { await o.snap('acct-miss'); return (await p.locator('body').innerText()).slice(0,900) + '\nBTN ' + (await p.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).join(' | '); }
+await fz.click(); await p.waitForTimeout(3000); await o.snap('freeze-ask');
+try { await p.getByRole('textbox', { name: /Your password/ }).fill(o.who.password); } catch { return 'could not fill password'; }
+await hold(p, /^Hold to freeze/); await p.waitForTimeout(6000); await o.snap('frozen-signedout');
+return (await p.locator('body').innerText()).slice(0,600) + '\nURL ' + new URL(p.url()).pathname;
