@@ -1,3 +1,2 @@
-for (const [n,x] of [['owner',t],['holder',b]]) { await x.page.goto(kit.PUBLIC+'/money'); await kit.wait(5000); print(n,(await x.page.locator('body').innerText()).split('Desk')[1]?.slice(0,260).replace(/\n/g,' ')); }
-await kit.clock(new Date(Date.now()+24*3600*1000+5*60000).toISOString()); await kit.wait(30000);
-await cardText(t,'owner-nextday');
+print(new Date().toISOString()); print(await page.evaluate(()=>new Date().toISOString()));
+try { await cardText(t,'owner-nextday'); } catch(e) { print(String(e).slice(0,300)); await t.snap('err'); print((await page.locator('body').innerText()).slice(0,600)); }
