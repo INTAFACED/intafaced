@@ -1,8 +1,6 @@
-const got=[]
-for (const re of [/^0xb480/, /^0x7ce2/, /^0xf28a/, /^0x932f/, /^0xcbed/]) {
-  const row = page.getByRole('button',{name:re}).first()
-  if (!(await row.isVisible().catch(()=>false))) { await page.getByRole('button',{name:'Randomly selected traders'}).click(); await page.waitForTimeout(800) }
-  await row.click({timeout:8000}).then(()=>got.push(String(re))).catch(e=>got.push('no '+re))
-  await page.waitForTimeout(2000)
-}
-return got.join(' ')
+const p = await kit.another('phone','ph',{ older: true })
+globalThis.o = p
+await p.go('/money')
+await p.page.waitForTimeout(8000)
+await p.snap('p-money0')
+return (await p.page.locator('body').innerText()).slice(0,1500) + '\nBUTTONS: ' + (await p.page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,700)
