@@ -1,6 +1,8 @@
 const p=o.page;
-await p.getByRole('textbox',{name:'Amount in dollars'}).fill('9.40');
-await p.getByRole('button',{name:'Show code'}).click(); await p.waitForTimeout(6000);
-await o.snap('l15-seller-code');
-const links = await p.locator('a[href], input[readonly]').evaluateAll(e=>e.map(x=>x.href||x.value));
-return {text:(await p.locator('body').innerText()).slice(0,900), links, buttons: await p.getByRole('button').allInnerTexts()};
+await p.evaluate(()=>{window.__c=null; navigator.clipboard.writeText=async s=>{window.__c=s}});
+await p.getByRole('button',{name:'Copy link'}).click(); await p.waitForTimeout(800);
+const link=await p.evaluate(()=>window.__c);
+globalThis.link=link;
+console.log(link&&link.replace(/[A-Za-z0-9_-]{12,}/g,'…'));
+if(link){ const u=new URL(link); await page.goto(new URL(u.pathname+u.search+u.hash,page.url()).href); await page.waitForTimeout(7000); await t.snap('l16-buyer-sale'); }
+return {url:page.url().replace(/[A-Za-z0-9_-]{12,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,1500), buttons: await page.getByRole('button').allInnerTexts()};
