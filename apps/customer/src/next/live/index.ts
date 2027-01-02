@@ -1845,11 +1845,14 @@ const doorLater = later(async () => {
 const door: AtDoor = {
   door: doorLater.live((part) => part.door),
   removal: doorLater.live((part) => part.removal),
-  enter: (order) =>
-    doorLater.get().then(
+  enter(order) {
+    const here = doorLater.here();
+    if (here) return here.enter(order);
+    return doorLater.get().then(
       (part) => part.enter(order),
       () => ({ result: 'refused' as const, code: 'next.not_loaded', words: LOST.words }),
-    ),
+    );
+  },
 };
 
 /** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */
