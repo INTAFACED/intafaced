@@ -1,8 +1,6 @@
-const p = payer.page;
-const b = p.getByRole('button',{name:'Hold to pay $1,000'}); const box = await b.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
-const seen = []; let last = '';
-const t0 = Date.now();
-while (Date.now()-t0 < 45000) { const s = await kit.squash(p.locator('body')); const cut = s.slice(s.indexOf('Activity Desk')+14); if (cut!==last) { seen.push(`${Math.round((Date.now()-t0)/100)/10}s ${cut.slice(0,600)}`); last=cut; if (seen.length<4) await payer.snap('paying'+seen.length); } await p.waitForTimeout(250); }
-print(seen.join('\n'));
-await payer.snap('after'); print(await kit.pressable(p));
+await page.waitForTimeout(3000); await t.snap('seller-after');
+print((await kit.squash(page.locator('body'))).slice(0,900));
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('seller-money'); print((await kit.squash(page.locator('body'))).slice(0,900));
+const p = payer.page; await payer.go('/money'); await p.waitForTimeout(2000); await payer.snap('money'); print((await kit.squash(p.locator('body'))).slice(0,700));
+globalThis.phone = await home('phone');
+print(await kit.pressable(phone.page));
