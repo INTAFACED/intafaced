@@ -21,7 +21,7 @@ interface Whose {
 }
 /** Signed, and the last word on it isn't spoken, or only in a block above this one. */
 const mayBeThere = (db: Db, block: bigint) =>
-  db`is_signed AND (outcome IS NULL OR (outcome IN ('paid', 'collected', 'returned') AND seen_block > ${block}))`;
+  db`is_signed AND (outcome IS NULL OR (outcome IN ('paid', 'collected', 'returned', 'kept') AND seen_block > ${block}))`;
 /** With a shared card somebody else signed, and its owner's dollars pay. */
 const itsPayer = (db: Db, { id, wallet }: Whose) =>
   db`COALESCE(card_owner, owner) = ${id} AND COALESCE(card_wallet, from_wallet) = ${wallet}`;
