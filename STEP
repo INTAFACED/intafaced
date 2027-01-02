@@ -1,10 +1,6 @@
-// The moment in between is short, so each guest's page is read every second.
-K.seen = { straight: [], contract: [], spending: [] };
-for (const end = Date.now() + 400000; Date.now() < end; await kit.wait(1000)) {
-  for (const [n, g] of [['straight', K.g], ['contract', K.g2], ['spending', K.g3]]) {
-    const r = (await g.read().catch(() => '')).replace(/^.*?Rp [\d,]+ /, ''); const all = K.seen[n];
-    if (r && all.at(-1)?.r !== r) all.push({ at: new Date().toISOString().slice(11, 19), r });
-  }
-  if (Object.values(K.seen).every((a) => /reversed\. .* is back/.test(a.at(-1)?.r ?? ''))) break;
+print(new Date().toISOString());
+for (const [n, g] of [['straight', K.g], ['contract', K.g2], ['spending', K.g3]]) print(n, '|', (await g.read()).slice(0, 330));
+for (const [n, k] of [['langsung', K.two], ['kembali', K.one]]) {
+  await k.s.page.goto(`${kit.PUBLIC}/my/shop`); await k.s.page.locator('.till-today').waitFor(); await kit.wait(2500);
+  print('shop', n, '|', (await kit.squash(k.s.page.locator('.till-today'))).slice(0, 420));
 }
-for (const [n, a] of Object.entries(K.seen)) for (const { at, r } of a) print(n, at, r.slice(0, 260));
