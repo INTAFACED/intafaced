@@ -1,2 +1,2 @@
-const inp = page.locator('input:visible').last(); await inp.fill('2000000'); await page.waitForTimeout(3000);
-await t.snap('b-warung-over'); const all = await page.locator('body').innerText(); print(all.slice(0, all.indexOf('Pending payments'))); print(await page.getByRole('button',{name:/Hold/}).first().isDisabled().catch(()=>'?'));
+await t.go('/money'); await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).slice(-1000)); print(JSON.stringify(await kit.pressable(page)).slice(-900));
