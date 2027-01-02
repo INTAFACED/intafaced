@@ -1,8 +1,9 @@
 const q = async (f) => { try { await f(); return 'ok'; } catch (e) { return 'ERR ' + String(e.message).split('\n')[0].slice(0,200); } };
 const p = t.page;
-print(await q(() => p.locator('button:visible', { hasText: '$500' }).first().click({ timeout: 3000 })));
-await p.waitForTimeout(1800);
-await t.snap('form100');
-print(await q(() => p.locator('button.press:visible', { hasText: 'Review' }).first().click({ timeout: 3000 })));
-await p.waitForTimeout(2500);
-await t.snap('review');
+print(await q(() => p.getByText('Desk', { exact: true }).first().click({ timeout: 3000 })));
+await p.waitForTimeout(5000);
+await t.snap('desk');
+print((await p.locator('.orderForm').first().innerText({timeout:3000}).catch(()=>'no form')).replace(/\n+/g,' | ').slice(0,700));
+print(await q(() => p.locator('.orderForm button:visible', { hasText: '$500' }).first().click({ timeout: 3000 })));
+await p.waitForTimeout(2000);
+await t.snap('desk500');
