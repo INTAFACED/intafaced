@@ -1,0 +1,25 @@
+// The picture of how each bad day ends, with four friends: at the laptop, in narrower windows and on the two screens the owner uses.
+// The phone shows it only once friends are named there, so its sheet gets the same rows here, drawn by the app's own styles.
+const measure = (who) => who.page.evaluate(() => [...document.querySelectorAll('.k-end')].map((row) => {
+  const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+  const small = box(row.querySelector('.name small')), track = box(row.querySelector('.k-track')), all = box(row);
+  return { small, track, row: all, whole: small[2] <= track[0] && small[1] >= all[1] && small[3] <= all[3] };
+}));
+await t.page.goto(new URL('/uc/account?kept=protect', t.page.url()).href);
+await t.page.locator('.k-ends').first().waitFor({ timeout: 60000 });
+await t.page.getByText('4', { exact: true }).first().click();
+let html = '';
+for (const [width, height] of [[1440, 900], [1100, 800], [1710, 980], [5120, 1440]]) {
+  await t.page.setViewportSize({ width, height });
+  await t.page.waitForTimeout(700);
+  html ||= await t.page.locator('.k-ends').first().evaluate((e) => e.outerHTML);
+  print(width, JSON.stringify(await measure(t)));
+  await t.snap(`ends-${width}`);
+}
+const ph = await kit.another('phone', 'phone');
+await ph.page.goto(new URL('/uc/account?kept=protect', ph.page.url()).href);
+await ph.page.getByText('Have five friends ready').waitFor({ timeout: 60000 });
+await ph.page.evaluate((rows) => { document.querySelector('.k-set .y-say').outerHTML = rows; }, html);
+await ph.page.waitForTimeout(700);
+print('phone', JSON.stringify(await measure(ph)));
+await ph.snap('ends-phone');
