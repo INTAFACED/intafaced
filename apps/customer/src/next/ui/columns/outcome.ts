@@ -19,6 +19,8 @@ export interface Outcome {
   under: string;
   /** The whole of it in one line, for a list. */
   line: string;
+  /** What stands under that line, where one of them would be cut on a phone. */
+  from?: string;
 }
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
