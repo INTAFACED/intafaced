@@ -1,8 +1,14 @@
-globalThis.__A = { who: t.who, user: t.user };
-globalThis.__B = kit.freshTester();
-await kit.signUp(t, globalThis.__B); await kit.wait(3000);
-print('B made', page.url(), JSON.stringify(Object.keys(globalThis.__B)));
-print('back as A', await kit.comeIn(t, globalThis.__A.who));
-await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
-print('A again', (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,160));
-print('allow?', await page.evaluate(()=>[...document.querySelectorAll('form[aria-label^="Order for"] button[type=submit]')].map(e=>e.innerText).join()));
+const reqs=[]; page.on('request',r=>{const u=new URL(r.url()); if(/auth\./.test(u.pathname)||r.isNavigationRequest()) reqs.push(r.method()+' '+u.pathname)});
+await page.evaluate(()=>{window.__samePage=1});
+const line = async (w) => print(w, page.url(), 'same', await page.evaluate(()=>window.__samePage), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,260));
+await page.getByRole('button',{name:'Trading account',exact:true}).click(); await page.locator('.signOut').first().click(); await kit.wait(500);
+await line('out');
+await page.getByRole('button',{name:'Sign in',exact:true}).first().click(); await kit.wait(500); await line('door');
+const fillIn = (s,v)=>page.evaluate(([s,v])=>{const i=[...document.querySelectorAll(s)].find(e=>e.checkVisibility()); if(!i) return 'none'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,v); i.dispatchEvent(new Event('input',{bubbles:true})); return 'ok'},[s,v]);
+await page.getByRole('button',{name:'Password',exact:true}).click(); await kit.wait(200);
+print('fill', await fillIn('input[name=username]', globalThis.__B.email), await fillIn('input[type=password]', globalThis.__B.password));
+print('door buttons', await page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||e.innerText)+(e.type)).slice(-14).join(' | ')));
+await page.getByRole('button',{name:'Sign in',exact:true}).last().click();
+for (const ms of [150,300,500,1000,2500]) { await kit.wait(ms); await line('in+'+ms).catch(()=>print('turning')); }
+print(reqs.join(' ')); print(await t.snap('d-b-in'));
+print('names', await page.evaluate(()=>JSON.stringify(Object.keys(localStorage).filter(k=>/next/.test(k)))));
