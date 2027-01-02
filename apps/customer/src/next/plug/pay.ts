@@ -75,6 +75,13 @@ export interface PayReviewed {
   readonly open: readonly PayItem[];
   /** Repeats that bring the same person the same amount. It is good to know, and nothing has to be agreed to. */
   readonly runs?: readonly PayItem[];
+  /**
+   * It goes to another wallet than the one this friend was last paid at: the end of both. `here`: this browser knows that one, and they were paid from
+   * another device since. Left out: it is the same one, or they were never paid.
+   */
+  readonly otherWallet?: { readonly was: string; readonly is: string; readonly here?: true };
+  /** They ask for it, and at least as much has reached them from a wallet of this person since. It pays nothing by itself. */
+  readonly sentAlready?: { readonly amount: Dec; readonly at: Time };
   /** For a repeated one: each time it goes, and what it comes to. */
   readonly times?: readonly Time[];
   readonly total?: Dec;

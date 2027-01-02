@@ -12,7 +12,7 @@ node tooling/bombadil/bombadil.mjs plants "a stop"            # is a rule awake?
 node tooling/bombadil/bombadil.mjs night                      # on the Linux box: what the last night found near money, whole. With a run's number that night, or that pull request's check
 ```
 
-**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about one in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
+**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about one in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. A change to Bombadil itself plays too, so that it still can. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
 
 **Something is broken. What now?** What was pressed, what left and what the exchange held stand side by side in `faults.json` (`seen.yes`, `seen.sent`, `seen.truth`), with a picture.
 
@@ -26,6 +26,8 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 
 **It can't see** whether something is easy to use, looks right or is missing. It draws no lines and drags none on a chart, and it doesn't open the pages beside the app (Get paid, the partner's desk, payouts). The real exchange and real wallets it never meets.
 
+**Where it has been.** `Reached 41 of 54 situations (desk 38, phone 21). Never: …` counts moments of a trader's day, such as a stop moved while the price jumps (`SITUATIONS` in [tested.mjs](tested.mjs)). Each game begins at the next of the `STARTS` in [world.mjs](world.mjs), or all at one with `--start "ten trades"`. The night begins where the last one came least. What you built and no situation names is played by chance: give it a line there.
+
 ## What you built gets a rule when it is
 
 - a fact that the exchange or a service also holds: both have to agree within seconds,
@@ -35,7 +37,7 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 1. What the page shows: read it in `look` in [rules.ts](rules.ts), and give the comparison a line in `agrees`: true, false, or null when it can't be seen. Then `export const yourRule = within(12, 'yours')`. What only the exchange and the sent orders can tell goes into [judge.mjs](judge.mjs), with a test.
 2. Its words, and whether it is near money: `RULES` in [tested.mjs](tested.mjs). When it has something to judge: `MET`, in the same file. The promise of a feature that it judges whole: `keeps`, beside its words.
 3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green.
-4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: `day` in [world.mjs](world.mjs).
+4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: a line in `STARTS` in [world.mjs](world.mjs).
 
 ## What catches you out
 
@@ -48,6 +50,7 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 - Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.
 - "An order nobody pressed" can also be a press that the robot didn't hear, because a button got new words or a new way to send was built. `yes` and `sent` under `seen` in `faults.json` show both side by side, with the picture of the review. Teach [ears.js](ears.js) the new way, never the judge to look away.
 - What is wrong only counts in good weather, so each minute begins with storms and ends calm (`rough` in [moves.ts](moves.ts)).
+- A fault is made short by playing it again ([shorten.mjs](shorten.mjs), [again.ts](again.ts)), not with Bombadil's own `shrink`: that one presses on at once and stops with the last press, so a rule with a clock never broke again. A new rule `within(…)` needs its name as `as` in `RULES`, or nobody waits for it. `tries` in `faults.json` says what each try gave.
 - "It came right again" must be seen. A list that is out of sight is no proof, so `wrongFor` counts on.
 - The trading key belongs to one sign-in. All runs share it through the jar in [play.mjs](play.mjs).
 - Never `--quest-upload`: it sends what was played to somebody else.

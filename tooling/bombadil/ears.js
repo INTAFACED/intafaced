@@ -96,7 +96,10 @@
       // A transfer that waited for the person goes on with a press of its own.
       const waits = e.target?.closest?.('.m-wait .m-act:not([aria-disabled=true])');
       if (waits) say('press', waits.innerText, null, waits.closest('.m-wait'));
-      if (order) say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : order);
+      // The price, the stop and the target stand beside the key and not on it: over the ticket's, and under the one in the chart.
+      const beside = key?.closest('.oneClickHere') ?? key?.closest('form')?.querySelector('.oneClick:not(.book) > span');
+      if (order)
+        say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : `${order} · ${clean(beside?.innerText)}`);
     },
     true,
   );

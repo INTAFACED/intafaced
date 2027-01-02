@@ -16,13 +16,24 @@ test('what moves dollars, or adds up what somebody has, is played in the money r
   for (const file of ['apps/customer/src/next/live/moves/sending/book.ts', 'apps/customer/src/next/live/money/have.ts'])
     assert.ok((await at(file)).includes('Money rooms'), file);
 });
+// Catches: a robot that stops before its first game and goes in, because nothing played it (#23549).
+test('a change to the robot is played by the robot', async () => {
+  for (const file of ['tooling/bombadil/world.mjs', 'tooling/bombadil/rules.ts', 'tooling/bombadil/ears.js'])
+    assert.deepEqual(await at(file), ['Phone', 'Money rooms'], file);
+  assert.deepEqual(await at('tooling/bombadil/world.mjs', 'services/svc-trade/src/venue/user-venue-door.ts'), [
+    'Two devices',
+    'Phone',
+    'Money rooms',
+  ]);
+});
 // Catches: everybody waiting six minutes for a word, a test or a page the robot never opens.
 test('most changes wait for nothing', async () => {
   const none = [
     'apps/customer/src/next/live/orders/orders.test.ts',
     'apps/customer/src/next/manual/pages/desk.ts',
     'services/svc-identity/src/preferences/preferences.ts',
-    'tooling/bombadil/judge.mjs',
+    'tooling/bombadil/README.md',
+    'tooling/bombadil/judge.test.mjs',
     'docs/agents/day.md',
   ];
   assert.deepEqual(await at(...none), []);
