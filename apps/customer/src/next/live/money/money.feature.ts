@@ -11,7 +11,6 @@ export default {
     'What waits for a bill or a card purchase is never told as kept by the bank.',
     'What a stop or margin needs can’t leave unnoticed.',
     'A lost answer is asked about, never sent again.',
-    'A coin is told as from INTAFACED only when its sender is the address we give it from.',
   ],
   reads: ['balance', 'transfer', 'position', 'spendable', 'permission'],
   changes: ['balance', 'transfer'],

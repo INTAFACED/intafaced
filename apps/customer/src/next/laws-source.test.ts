@@ -1927,16 +1927,20 @@ live/money/lists.ts
   .unread → value
   .with → from ×2 | to ×2
   = → min#0:at | min#1:at
+  =all → value ×2
   =asked → value.from | now.value
+  =came → value
   =door → value
   =found → proof.value
   =home → value
   =leftWallet → value
+  =lies → value
   =newer → value ×2
   =passed → value
   =rows → value
+  =sum → amount
   =take → value
-  =up → value ×2
+  =up → value ×3
   =wholeOf → value
 live/money/loan-sold.ts
   .value → value ×2
@@ -2043,8 +2047,9 @@ live/money/moved.ts
   .asset → fee ×2
   .beside → fee | sub#0:paid | sub#1:inside
   .cost → add#0:amount | add#1:fee | add#0:lands | add#1:inside
+  .crosses → amount
   .gross → amount | add#0:lands | add#1:inside
-  .lands → sub#0:amount | sub#1:networkFee.value
+  .lands → sub#0:amount ×2 | amount | sub#1:networkFee.value
   =amount → amount ×3
   =behind → to
   =both → left | amount
@@ -2073,11 +2078,14 @@ live/money/moved.ts
   =spent → to
   =swap → size ×2
   =toWallet → to
+  =whose → theirs ×2 | to | from
   To # → to ×2
   at # → price
   fee .amount → amount
   funding .amount → amount
   funding .funding → amount
+  handedIn() of#0 → amount
+  handedIn() → add#0:by
   moved to # → ideas
   movedOf() isProtected#0 → to
   movedOf() of#0 → amount ×6
@@ -2090,10 +2098,12 @@ live/money/moved.ts
   transfer deposit .amount → amount ×2
   transfer deposit .at → min#0:at ×2
   transfer deposit withdrawal .more → with
+  transfer deposit withdrawal .other → from
   transfer deposit withdrawal .words → amount
   transfer withdrawal .amount → cost
   transfer withdrawal .other → to ×2
   transfer withdrawal .words → gross
+  your wallet # → address
 live/money/moves.ts
   .address → other ×4
   .amount → amount
@@ -5869,6 +5879,7 @@ ui/columns/called.tsx
   onChange=<input → target.value | target
 ui/columns/can.ts
   =amount → add#0:lacks | add#1:fee
+  =home → spend
   =isFeeCoin → from | to | fee
   =isOut → from | to
   =isUnread → amount
@@ -5882,9 +5893,12 @@ ui/columns/can.ts
   =placesWith → amount
   =saved → amount | spend
   =sells → amount | money.sale
+  =sendUnread → from | to | most
   =sendable → to
+  =short → sub#0:amount | sub#1:most
   =shutOut → from | to
   =stay → amount
+  =there → from | to
   =ways → off.closed
   You can use # → free
   Your savings have the rest. .need → amount
@@ -15065,14 +15079,14 @@ live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 15
-live/money/lists.ts → 40 | 12
+live/money/lists.ts → 47 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0
 live/money/months-spending.ts → 1 | 0
 live/money/months.ts → 0 | 5
-live/money/moved.ts → 16 | 0
+live/money/moved.ts → 20 | 0
 live/money/moves.ts → 7 | 8
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
@@ -15285,7 +15299,7 @@ ui/columns/alone.ts → 12 | 3
 ui/columns/ask-review.ts → 0 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 3
-ui/columns/can.ts → 10 | 13
+ui/columns/can.ts → 10 | 15
 ui/columns/cash-entries.tsx → 12 | 10
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
