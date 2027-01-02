@@ -1,5 +1,2 @@
-const r=[];
-await page.locator('button:visible',{hasText:/^Bahasa/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
-r.push((await page.locator('button:visible, [role=tab]:visible').allInnerTexts()).join(' | ').slice(0,400));
-r.push((await page.locator('body').innerText()).split('\n').filter(x=>/Español|Idioma|Language|Bahasa|English/.test(x)).join(' | '));
-return r.join('\n');
+await page.locator('button:visible',{hasText:/^Language/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+return [(await page.locator('button:visible',{hasText:/Bahasa|Español|English|Idioma|Language/}).evaluateAll(es=>es.map(e=>e.outerHTML.slice(0,160)))).join('\n'), (await page.locator('body').innerText()).split('\n').filter(x=>/Español|Idioma|Language|Bahasa|English|Notificaciones/.test(x)).join(' | ')].join('\n');
