@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await page.waitForTimeout(12000);
-await t.snap('75-buyer-account');
-return { url: page.url().replace(/pay\/.*/,'pay/…'), press: (await kit.pressable(page)).slice(0,1200), text: (await page.locator('body').innerText()).slice(0,900) };
+const sale = page.url();
+t = await open('phone'); const p = t.page;
+await p.goto(sale); await p.waitForTimeout(14000);
+await t.snap('76-phone-till-short');
+return { text: (await p.locator('body').innerText()).slice(0,600), press:(await kit.pressable(p)).slice(0,600) };
