@@ -1,11 +1,4 @@
-const { spawn, spawnSync } = await import('node:child_process'); const net = await import('node:net'); const http = await import('node:http'); const path = await import('node:path'); const { createRequire } = await import('node:module');
-const t0 = Date.now(); const x = spawnSync('sh', ['-c', 'node_modules/.bin/playwright install webkit 2>&1 | tail -2'], { encoding: 'utf8', timeout: 90000 }); print('install', Math.round((Date.now() - t0) / 1000), x.stdout.slice(-200));
-const [host, port] = kit.here.door.split(':'); const px = http.createServer((q, a) => a.writeHead(502).end());
-px.on('connect', (req, s, head) => { const ours = /\.local-test\.invalid:443$/.test(req.url); const u = net.connect(ours ? Number(port) : 1, ours ? host : '127.0.0.1', () => { s.write('HTTP/1.1 200 OK\r\n\r\n'); u.write(head); u.pipe(s); s.pipe(u); }); u.on('error', () => s.destroy()); s.on('error', () => u.destroy()); });
-await new Promise((ok) => px.listen(18443, '127.0.0.1', ok));
-const { webkit } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test'); const W = globalThis.W = {};
-W.b = await webkit.launch({ headless: false, proxy: { server: 'http://127.0.0.1:18443' } }); print('webkit', W.b.version());
-const ctx = await W.b.newContext({ ignoreHTTPSErrors: true, baseURL: kit.PUBLIC, viewport: { width: 1710, height: 980 } }); const who = W.who = kit.freshTester();
-await ctx.addCookies([{ name: kit.PASSED_COOKIE, value: who.email, url: kit.PUBLIC, secure: true, httpOnly: true }]);
-const p = W.mac = await ctx.newPage(); p.setDefaultTimeout(15000); W.snap = async (n) => { await kit.wait(600); await p.screenshot({ path: `${kit.here.out}/mac-${n}.jpg`, type: 'jpeg', quality: 80 }); };
-await p.goto('/'); await p.getByRole('button', { name: /^Buy Bitcoin/ }).first().click(); await kit.wait(3500); await W.snap('02-buy'); print(await p.evaluate(() => navigator.userAgent));
+const { execFileSync, spawnSync } = await import('node:child_process'); const fs = await import('node:fs'); const p = W.mac;
+await p.bringToFront(); await kit.wait(800); print(spawnSync('screencapture', ['-x', '-t', 'jpg', `${kit.here.out}/screen-webkit.jpg`], { encoding: 'utf8' }).stderr);
+const q = await p.context().newPage(); await q.setContent('<h1 style="font-size:60px">WORDS UNDER THE GLASS</h1><div style="position:fixed;inset:0 0 0 300px;backdrop-filter:blur(20px);background:rgba(0,0,0,.2)"></div>'); await q.bringToFront(); await kit.wait(800); await q.screenshot({ path: `${kit.here.out}/blur-shot.png` }); spawnSync('screencapture', ['-x', '-t', 'jpg', `${kit.here.out}/screen-blur.jpg`]); await q.close();
+print(await p.evaluate(() => { const s = document.querySelector('.stage.sheet'), c = getComputedStyle(s); const up = []; for (let n = s.parentElement; n; n = n.parentElement) { const x = getComputedStyle(n); up.push([n.className.slice?.(0, 40), x.filter, x.opacity, x.mixBlendMode, x.isolation, x.willChange, x.transform, x.overflow, x.borderRadius].join(' ')); } return { bd: c.backdropFilter, w: c.webkitBackdropFilter, tr: c.transform, wc: c.willChange, ani: s.getAnimations().length, ov: c.overflow, up }; }));
