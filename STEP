@@ -1,0 +1,15 @@
+const NET = (await import(process.cwd() + '/package.json', { with: { type: 'json' } }).catch(() => null)) && 1;
+globalThis.ask = (m, p, method, params) => p.evaluate(async ([method, params]) => { try { return { ok: await ethereum.request({ method, params }) }; } catch (e) { return { code: e.code, msg: String(e.message).slice(0, 200) }; } }, [method, params]);
+globalThis.chain = { chainId: '0x14a34', chainName: 'Base Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: ['https://sepolia.base.org'], blockExplorerUrls: ['https://sepolia.basescan.org'] };
+globalThis.step = async (m, method, params) => { const r = ask(m, m.t.page, method, params); let yes = []; for (let i = 0; i < 3; i++) { await kit.wait(1800); const done = await Promise.race([r, kit.wait(50).then(() => null)]); if (done) break; const a = await m.yes(); if (!a) break; yes.push(a.slice(0, 90)); } const out = await Promise.race([r, kit.wait(6000).then(() => 'STILL OPEN')]); print(method, 'yeses', yes.length, yes, JSON.stringify(out)?.slice(0, 200)); return out; };
+// A: connect, then add, then sign
+globalThis.A = await kit.metamask(); await A.t.page.goto(kit.PUBLIC + '/home'); await kit.wait(2000);
+const a = (await step(A, 'eth_requestAccounts', [])).ok?.[0];
+print(await step(A, 'wallet_getPermissions', []).then((x) => JSON.stringify(x).slice(0, 900)));
+await step(A, 'wallet_addEthereumChain', [chain]);
+print(await step(A, 'wallet_getPermissions', []).then((x) => JSON.stringify(x).slice(0, 1200)));
+await step(A, 'eth_chainId', []); await step(A, 'eth_accounts', []);
+await step(A, 'personal_sign', ['0x68656c6c6f', a]);
+await step(A, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
+await step(A, 'personal_sign', ['0x68656c6c6f', a]);
+globalThis.aa = a;
