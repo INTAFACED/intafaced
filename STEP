@@ -1,0 +1,18 @@
+globalThis.L = await kit.openTester({ size: 'laptop', shotName: (x) => `l-${x}.webp` });
+L.who = kit.freshTester();
+globalThis.P = await kit.openTester({ size: 'phone', shotName: (x) => `p-${x}.webp` });
+P.who = kit.freshTester();
+const out = [];
+for (const m of [L, P]) {
+  await m.page.goto('/'); await m.page.waitForTimeout(3000); await m.snap('01');
+  if (m === P) out.push(JSON.stringify(await m.page.evaluate(() => { const r = (q) => { const e = document.querySelector(q)?.getBoundingClientRect(); return e && [e.x, e.y, e.width, e.height]; }; return { card: r('.ft-begin'), h2: r('.ft-begin h2') }; })));
+  await m.page.getByRole('button', { name: 'Buy Bitcoin', exact: true }).first().click({ timeout: 8000 });
+  await m.page.waitForTimeout(1800);
+  await m.page.getByText('$500', { exact: true }).first().click({ timeout: 5000 });
+  await m.page.waitForTimeout(1200);
+  await m.snap('02');
+  await m.page.getByRole('button', { name: /^Create an account/ }).last().click({ timeout: 5000 });
+  await m.page.waitForTimeout(1500);
+  await m.snap('03'); out.push(m.page.url());
+}
+return out.join('\n');
