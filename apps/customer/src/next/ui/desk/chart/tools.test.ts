@@ -96,20 +96,21 @@ const TODAY: Drawings = [
   { id: 'k', shape: 'profile', at: [spot(50, 100), spot(200, 180)] },
 ];
 // Catches: a drawing somebody has that looks, or is grabbed, otherwise after an update. The sum is that of the version before the newer tools.
-it('opens every drawing of before exactly as it was', () => {
-  expect(openKept(TODAY).list).toBe(TODAY);
-  const all = TODAY.flatMap((d) => [d.id, ...strokes(d), ...strokes(d, true)]),
-    under = TODAY.map((d) => {
+const looksOf = (them: Drawings): string => {
+  const all = them.flatMap((d) => [d.id, ...strokes(d), ...strokes(d, true)]),
+    under = them.map((d) => {
       let held = '';
       for (let x = 10; x < 400; x += 7) for (let y = 10; y < 400; y += 7) held += String(grips(d, x, y, paper) ?? '-')[0];
       return held;
     });
-  expect(
-    createHash('sha256')
-      .update(JSON.stringify([all, under]))
-      .digest('hex')
-      .slice(0, 16),
-  ).toBe('1d338fef5aa28581');
+  return createHash('sha256')
+    .update(JSON.stringify([all, under]))
+    .digest('hex')
+    .slice(0, 16);
+};
+it('opens every drawing of before exactly as it was', () => {
+  expect(openKept(TODAY).list).toBe(TODAY);
+  expect(looksOf(TODAY)).toBe('1d338fef5aa28581');
 });
 
 /** What the app of 1 January 2027 can draw, and how many spots it reads of each without looking. It fails on any other. */
@@ -147,6 +148,28 @@ it.each(NEWER)('keeps %s as something that yesterday’s app can draw', (shape) 
   const there = { ...kept, at: kept.at.map((a, i) => (i ? a : { ...a, p: a.p + 10 })) };
   expect(kindOf(there)).toBe(shape);
   expect(strokes(there).length).toBeGreaterThan(0);
+});
+/** Each newer one while its second end is pulled, finished, and after each of its ends and all of it moved. */
+const NOW: Drawings = NEWER.flatMap((shape) => {
+  const d = fresh(shape),
+    to = (grip: number | 'body') => moved(d, grip, spot(0, 0), grip === 'body' ? spot(30, 25) : spot(150, 90), Math.round);
+  return [
+    d,
+    ...(d.at.length > 2 ? [{ ...d, at: d.at.slice(0, 2) }] : []),
+    to('body'),
+    to(0),
+    to(1),
+    { ...d, words: 'Here', dash: 'dot', wide: 3 },
+  ];
+});
+// Catches: a tool whose look, hold or way of moving changes with the files it lies in. The sum is that of the version before each had its own.
+it('draws, holds and moves every newer one as it did', () => {
+  expect(NOW.length).toBeGreaterThan(40);
+  expect(looksOf(NOW)).toBe('2ebd04170752954f');
+});
+it('moves every one of before as it did', () => {
+  const all = TODAY.flatMap((d) => (['body', 0, 1, 2] as const).map((grip) => moved(d, grip, spot(0, 0), spot(150, 190), Math.round).at));
+  expect(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16)).toBe('17dd15f24fe58e37');
 });
 it('draws one of a tool it doesn’t know as what it was kept as', () => {
   const line = TODAY[0]!;
