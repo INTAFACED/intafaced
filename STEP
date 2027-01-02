@@ -1,5 +1,5 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Buy Bitcoin' }).click({ timeout: 8000 });
+await me.page.getByRole('button', { name: '$100', exact: true }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('02');
+await me.snap('03');
 return Date.now() - s;
