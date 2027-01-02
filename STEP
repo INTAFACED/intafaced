@@ -1,8 +1,0 @@
-const q = await home('phone'); const pg = q.page;
-const KEY = 'intafaced.next.go-on';
-await pg.addInitScript(() => { const s = Storage.prototype.setItem, r = Storage.prototype.removeItem; Storage.prototype.setItem = function (k, v) { if (k === 'intafaced.next.go-on') localStorage.setItem('seen-set', v); return s.call(this, k, v); }; Storage.prototype.removeItem = function (k) { if (k === 'intafaced.next.go-on') s.call(localStorage, 'seen-gone', performance.now() + ' ' + new Error().stack.slice(0, 400) + ' was ' + sessionStorage.getItem(k)); return r.call(this, k); }; });
-await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(3000);
-const of = await pg.evaluate(() => Object.keys(localStorage).filter((k) => /unsent|[0-9a-f]{8}-/.test(k)).join(' | ')); print(of.slice(0, 800));
-await pg.evaluate(() => localStorage.removeItem('seen-gone'));
-print('last set: ' + await pg.evaluate(() => localStorage.getItem('seen-set')));
-print('now kept: ' + await pg.evaluate((k) => sessionStorage.getItem(k), KEY));
