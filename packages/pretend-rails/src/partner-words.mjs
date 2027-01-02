@@ -43,8 +43,16 @@ export function wordBook(db) {
       const [units, until] = [m.value, m.validBefore].map((n) => (/^\d{1,18}$/.test(String(n)) ? BigInt(n) : null));
       if (!units || !until || BigInt(sum.get(of, ref).units) + units > got) return null;
       const was = db.prepare('SELECT paid,units,until FROM dollars WHERE ref=?').get(ref);
-      if (was && (was.paid !== of || BigInt(was.units) !== units || (BigInt(was.until) !== until && now < was.until))) return null;
-      db.prepare('INSERT INTO dollars VALUES(?,?,?,?) ON CONFLICT(ref) DO UPDATE SET until=excluded.until').run(ref, of, units, until);
+      const isSame = was && BigInt(was.units) === units && BigInt(was.until) === until;
+      // Its share is rounded by what came back before this refund, so once its time ran out it can be one unit more or less.
+      const isNext = was && now >= was.until && [-1n, 0n, 1n].includes(units - BigInt(was.units));
+      if (was && (was.paid !== of || !(isSame || isNext))) return null;
+      db.prepare('INSERT INTO dollars VALUES(?,?,?,?) ON CONFLICT(ref) DO UPDATE SET units=excluded.units,until=excluded.until').run(
+        ref,
+        of,
+        units,
+        until,
+      );
       return { ref, sign: toSign };
     },
   };
