@@ -1,7 +1,8 @@
-await page.getByRole('button',{name:'Back to desk'}).click(); 
-const c = page.getByRole('button',{name:'Close',exact:true}); 
-const no = page.getByText('This browser blocks our notifications'); if (await no.count()) await no.locator('xpath=..').getByRole('button',{name:'Close'}).click().catch(()=>{});
-await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-orders');
-const btns = await page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent && e.getBoundingClientRect().y>660).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ')));
-return {txt:(await page.locator('body').innerText()).split('Funding\n').slice(-1)[0].slice(0,700), btns};
+await page.getByRole('button',{name:'Cancel BTC stop loss'}).click(); await page.waitForTimeout(2500);
+await t.snap('l-cancel-review');
+const words = await page.locator('[role=dialog], [data-review]').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(-900));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const p = await home('phone'), q = p.page;
+await q.waitForTimeout(3000);
+await p.snap('p-home-spread');
+return {words, phone:(await q.locator('body').innerText()).slice(0,1200)};
