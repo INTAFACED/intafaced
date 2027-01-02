@@ -43,9 +43,10 @@
   const pressed = (e) => {
     if (!e.isTrusted) return;
     const words = wordsOf(e);
-    // Let go too early, the button says so before its own words: "Not sent. Hold to close ETH".
-    const hold = /(?:^|\. )(Hold to\b.*)/.exec(words)?.[1];
-    if (hold) holding = setTimeout(() => say('hold', hold), THUMB);
+    // The button of a hold also speaks of the hold before it ("Not sent.", "Keep holding until it is full"). What it is for stands on it while it is held.
+    const hold = e.target?.closest?.('button.hold:not([aria-disabled=true])');
+    if (hold)
+      holding = setTimeout(() => say('hold', /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words), THUMB);
     else if (/^Confirm\b/.test(words)) say('press', words);
     else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
     else if (/^(Bid|Ask) · /.test(words)) say('book', words);
