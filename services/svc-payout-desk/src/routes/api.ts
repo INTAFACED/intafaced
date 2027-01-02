@@ -110,6 +110,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
     maxPerPayout: formatAmount(settings.limits.perPayout),
     twoApproversFrom: settings.limits.twoApproversFrom === null ? null : formatAmount(settings.limits.twoApproversFrom),
     accountsOnly: settings.accountsOnly,
+    appUrl: settings.appUrl,
     paidAfterSeconds: settings.paidAfterSeconds,
     relayer: app.relayer,
   }));

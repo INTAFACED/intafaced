@@ -49,7 +49,7 @@ const practiceExchange = await (async () => {
  *
  * There are two kinds. One is a page under a name of its own: it has a `host` and the port the front opens for it, `listen`. The other has no
  * name and no page. Only the app's front door asks it, on this machine: `edge` is the setting of svc-edge that holds its address
- * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking.
+ * (`services/svc-edge/src/routes.ts`), and it is told the door's public key, so that it knows who is asking. So is a page with `knowsAccounts`.
  *
  * One whose service isn't in the repository yet is left out until it is.
  *
@@ -110,7 +110,8 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     door: 'PAYOUT_DESK_FRONT_DOOR',
-    reaches: ['payouts.intafaced.com', 'sepolia.base.org'],
+    knowsAccounts: true,
+    reaches: ['payouts.intafaced.com', 'beta.intafaced.com', 'sepolia.base.org'],
     settings: {
       // Base's free node for its test network, where the money has no value. The service refuses any other network.
       PAYOUT_DESK_PRACTICE: 'on',
@@ -126,7 +127,9 @@ const EVERY_ROOM = [
       PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
       // Blank: we send nothing and hold no key. The firm's own wallet sends the payout.
       PAYOUT_DESK_RELAYER_KEY_FILE: '',
-      PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
+      // Who wants a new desk opens it in the app. A desk that was opened here stays here, with its wallet, and works as before.
+      PAYOUT_DESK_ACCOUNTS_ONLY: 'on',
+      PAYOUT_DESK_APP_URL: 'https://beta.intafaced.com',
     },
     files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
     // Anvil with Circle's own code and our real contract. Its contract has an address of its own, which it tells.
