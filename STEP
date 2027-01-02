@@ -1,5 +1,5 @@
-await q.goto(kit.PUBLIC + '/account'); await q.waitForTimeout(3000); await q.getByRole('button', { name: /^Your wallet 0x/ }).click(); await q.waitForTimeout(2500); await q.getByRole('button', { name: /^Switch wallets/ }).first().click({ timeout: 3000 }).catch(() => print('no switch')); await q.waitForTimeout(1500);
-await q.getByRole('button', { name: /MetaMask/ }).last().click(); await q.waitForTimeout(2500); await yesAll(); await q.waitForTimeout(2000);
-await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(4500); const a = q.getByRole('button', { name: /^Allow trading/i }); print('allow ' + (await a.count()));
-if (await a.count()) { await a.first().click(); for (let i = 0; i < 9; i++) { await q.waitForTimeout(2500); const s = await mm.asks(); if (s) await mm.yes(); } await q.bringToFront(); }
-await settle('/home'); print('META allowed ' + await sum());
+globalThis.figs = async (n, p = '/money') => { await q.goto(kit.PUBLIC + p); await q.waitForTimeout(7000); const b = await txt(q); const i = b.indexOf('Everything you have'), m = b.indexOf('Month by month'); await mm.t.snap(n); return n + ' TOP ' + b.slice(Math.max(0, i), Math.max(0, i) + 520) + '\n' + n + ' MONTH ' + b.slice(m, m + 380); };
+print('LONG ' + String(await mm.t.long('BTC', 1200).catch((e) => 'ERR ' + String(e.message).slice(0, 300))).slice(-300));
+const ag = q.locator("button").filter({ hasText: "Agree to the fee" }).filter({ visible: true }).first(); print('FEE ' + (await ag.count()));
+if (await ag.count()) { await ag.click(); for (let i = 0; i < 3; i++) { await q.waitForTimeout(2500); const s = await mm.asks(); if (s) await mm.yes(); } await q.bringToFront(); await q.waitForTimeout(2500); print('LONG2 ' + String(await mm.t.long('BTC', 1200).catch((e) => 'ERR ' + String(e.message).slice(0, 300))).slice(-300)); }
+print(await figs('1-meta'));
