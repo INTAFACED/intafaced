@@ -1,7 +1,10 @@
 const ph = globalThis.cl;
 const p = ph.page;
-const origin = new URL(page.url()).origin;
-await p.goto(origin + '/');
-await p.waitForTimeout(6000);
-await ph.snap('closer');
-return (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(0,14);
+const ctl = async () => p.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+const lines = async () => (await p.locator('body').innerText()).split('\n').filter(Boolean);
+const skip = p.getByRole('button', { name: 'Skip' }); if (await skip.count()) { await skip.first().click(); await p.waitForTimeout(1500); }
+await ph.ask('close my account'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3500);
+const add = p.getByRole('button', { name: 'Add a passkey' });
+if (await add.count()) { await add.last().click(); await p.waitForTimeout(2000); }
+await ph.snap('close-open');
+return { c: (await ctl()).slice(-10), l: (await lines()).filter(l=>/clos|passkey|wallet|open/i.test(l)).slice(0,14) };
