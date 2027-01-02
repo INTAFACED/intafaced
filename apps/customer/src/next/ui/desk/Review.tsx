@@ -70,7 +70,7 @@ import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
 import { bareAfter, UNREAD, useJudged, type Part } from '../sent/judged.ts';
-import { countHand, goesSmall } from '../sent/by-hand.ts';
+import { ANSWERS_MS, countHand, goesSmall, ON_ITS_WAY, waitsSmall } from '../sent/by-hand.ts';
 import { seen } from '../sent/judges.tsx';
 import { broughtBy, LATE, NO_STOP, scopeOf, sentOf, useSent, type Sent } from '../sent/sent.ts';
 import { useHeard } from '../columns/left.ts';
@@ -1656,6 +1656,8 @@ export function Review({
     { tell, popup } = useShell(),
     lock = useRef(false),
     quit = useRef<AbortController>(null),
+    /** The wait for its answer stands in the line, and this window has left. */ waiting = useRef(false),
+    waits = useRef<ReturnType<typeof setTimeout>>(undefined),
     sentAt = useRef(0),
     scope = useFeed(p.noticeScope ?? NOT_YET),
     sentFor = useRef<string | null>(null),
@@ -1824,27 +1826,46 @@ export function Review({
   function file(read: Reviewed, answer: Outcome): boolean {
     const d = read.draft,
       whose = sentFor.current ?? scopeOf(p),
-      small = whose !== '' && whose === scopeOf(p) && goesSmall(p, d, answer);
-    countHand(p, d, answer);
+      moved = waiting.current,
+      small = moved || (whose !== '' && whose === scopeOf(p) && goesSmall(p, d, answer));
+    clearTimeout(waits.current);
+    if (whose === scopeOf(p)) countHand(p, d, answer);
     if (!small) return false;
-    if (answer.result === 'accepted') accepted(d, read.id);
+    // The window has left already, and another order may be written by now: this answer only settles its own.
+    if (moved) {
+      if (answer.result !== 'unanswered') settles?.(d, read.id, answer.result === 'accepted');
+    } else if (answer.result === 'accepted') accepted(d, read.id);
     else if (answer.result === 'refused') declined?.(d, read.id);
-    if (isTrade(d, answer)) keep({ at: sentAt.current, out: answer, sealed: read });
+    if (whose === scopeOf(p) && isTrade(d, answer)) keep({ at: sentAt.current, out: answer, sealed: read });
+    stand(read, answer, whose);
+    if (!moved) leave();
+    return true;
+  }
+  const stand = (read: Reviewed, answer: Outcome, scope: string, more: { waits?: true } = {}) =>
     sentOf(p).add({
       id: read.id,
-      scope: whose,
+      scope,
       sealed: read,
       out: answer,
       since: sentAt.current,
       heard: Date.now(),
       beforeSide: heldSide.current,
       brought,
-      asks: true,
-      settled: (late) => settles?.(d, read.id, late.result === 'accepted'),
+      asks: !more.waits,
+      settled: (late) => settles?.(read.draft, read.id, late.result === 'accepted'),
+      ...more,
     });
+  function leave() {
     close();
     enterRests();
-    return true;
+  }
+  /** It has left, so nothing here can stop or change it: the wait for a slow answer goes on in the line, and the desk is free. */
+  function goesOn(read: Reviewed) {
+    const whose = sentFor.current ?? scopeOf(p);
+    if (whose === '' || whose !== scopeOf(p) || !waitsSmall(p, read.draft)) return;
+    waiting.current = true;
+    stand(read, ON_ITS_WAY, whose, { waits: true });
+    leave();
   }
   function refresh() {
     wish.current++;
@@ -1900,8 +1921,16 @@ export function Review({
     quit.current = new AbortController();
     sends?.(read.id);
     try {
-      const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
-      if (answer.result === 'refused' && answer.code === 'next.stopped') {
+      const answer = await p.send(read, {
+        stop: quit.current.signal,
+        left: () => {
+          leaves(true);
+          clearTimeout(waits.current);
+          waits.current = setTimeout(() => goesOn(read), ANSWERS_MS);
+        },
+      });
+      if (answer.result === 'refused' && answer.code === 'next.stopped' && !waiting.current) {
+        clearTimeout(waits.current);
         declined?.(d, read.id);
         close();
         tell(answer.words, true);

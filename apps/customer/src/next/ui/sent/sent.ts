@@ -17,6 +17,7 @@ export interface Sent {
   readonly beforeSide?: Side | undefined;
   /** The stops of the orders that were cancelled. */ readonly brought?: readonly { market: string; stop: string }[] | undefined;
   /** Its answer got lost, and whoever sent it may ask for it once more: that never sends it twice. */ readonly asks?: boolean;
+  /** It left, and its answer isn't there yet: `out` says nothing so far. */ readonly waits?: true | undefined;
   /** A late answer: the ticket it came from is still waiting for it. */
   settled?(out: Outcome): void;
   /** What still waits of it can be taken back. */ back?(): void;

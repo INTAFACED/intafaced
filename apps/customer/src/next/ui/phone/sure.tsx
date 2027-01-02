@@ -24,7 +24,7 @@ import { sentBeside } from '../../base/use-smaller-next.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
-import { countHand, goesSmall } from '../sent/by-hand.ts';
+import { ANSWERS_MS, countHand, goesSmall, ON_ITS_WAY, waitsSmall } from '../sent/by-hand.ts';
 import { broughtBy, scopeOf, sentOf, sideOf } from '../sent/sent.ts';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -151,21 +151,46 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     const scope = scopeOf(plug),
       beforeSide = sideOf(plug, r.draft),
       brought = broughtBy(plug, r.draft);
+    let waits: ReturnType<typeof setTimeout> | undefined,
+      moved = false;
+    /** It has left, so nothing here can change it: the wait for a slow answer goes on in the row, and the phone is free. */
+    const goesOn = (): void => {
+      if (scope === '' || scope !== scopeOf(plug) || !waitsSmall(plug, r.draft)) return;
+      moved = true;
+      const now = Date.now();
+      sentOf(plug).add({
+        id: r.id,
+        scope,
+        sealed: r,
+        out: ON_ITS_WAY,
+        since: now - ANSWERS_MS,
+        heard: now,
+        beforeSide,
+        brought,
+        waits: true,
+      });
+      open({ k: 'done', draft: r.draft, out: ON_ITS_WAY, words: title, quiet: true }, at);
+    };
     sendReviewed(
       plug,
       r,
       market,
       cut ? undefined : said,
       title,
-      () => put('sending'),
+      () => {
+        put('sending');
+        waits = setTimeout(goesOn, ANSWERS_MS);
+      },
       (out, words, d, times) => {
+        clearTimeout(waits);
         put('sent');
+        const here = scope === scopeOf(plug);
         if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
         // Only to the account that sent it: in another one its page says so.
-        const quiet = scope !== '' && scope === scopeOf(plug) && goesSmall(plug, d, out);
-        countHand(plug, d, out);
+        const quiet = moved || (scope !== '' && here && goesSmall(plug, d, out));
+        if (here) countHand(plug, d, out);
         if (quiet) sentOf(plug).add({ id: r.id, scope, sealed: r, out, ...times, beforeSide, brought });
-        afterLift(() => open({ k: 'done', draft: d, out, words, ...times, ...(quiet ? { quiet } : {}) }, at));
+        if (!moved) afterLift(() => open({ k: 'done', draft: d, out, words, ...times, ...(quiet ? { quiet } : {}) }, at));
       },
     );
   };

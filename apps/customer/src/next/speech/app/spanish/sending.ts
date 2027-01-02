@@ -797,6 +797,9 @@ export default {
   'Buy {size} {coin}: fill unconfirmed': 'Comprar {size} {coin}: ejecución sin confirmar',
   'Sell {size} {coin}: fill unconfirmed': 'Vender {size} {coin}: ejecución sin confirmar',
   'Close {size} {coin}: fill unconfirmed': 'Cerrar {size} {coin}: ejecución sin confirmar',
+  'Buy {size} {coin}: sent, waiting for the exchange…': 'Comprar {size} {coin}: enviada, esperando al exchange…',
+  'Sell {size} {coin}: sent, waiting for the exchange…': 'Vender {size} {coin}: enviada, esperando al exchange…',
+  'Close {size} {coin}: sent, waiting for the exchange…': 'Cerrar {size} {coin}: enviada, esperando al exchange…',
   'Buy {size} {coin}: checking the fill…': 'Comprar {size} {coin}: comprobando la ejecución…',
   'Sell {size} {coin}: checking the fill…': 'Vender {size} {coin}: comprobando la ejecución…',
   'Close {size} {coin}: checking the fill…': 'Cerrar {size} {coin}: comprobando la ejecución…',
@@ -815,7 +818,7 @@ export default {
   '{size} short left': 'queda un short de {size}',
   'Closed since': 'Cerrada desde entonces',
   '+{n} more': '+{n} más',
-  'One press sends an order up to {upTo}, without its review.': 'Un clic envía una orden de hasta {upTo}, sin su revisión.',
+  'One press sends a limit order up to {upTo}, without its review.': 'Un clic envía una orden límite de hasta {upTo}, sin su revisión.',
   'In Pro, a hold sends a limit order up to {upTo} without its review.':
     'En Pro, mantener pulsado envía una orden límite de hasta {upTo} sin su revisión.',
   'One-click trading stays off. It is in Desk settings and in Search.':

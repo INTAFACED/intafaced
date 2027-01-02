@@ -189,7 +189,7 @@ export function SentLine(): JSX.Element {
             <span className="sentOne sentOffer">
               <span className="sentWords">
                 <b>One-click trading</b>
-                <span>{`One press sends an order up to ${upTo({ market: false, most: AT_ONCE_MOST })}, without its review.`}</span>
+                <span>{`One press sends a limit order up to ${upTo({ market: false, most: AT_ONCE_MOST })}, without its review.`}</span>
               </span>
               <button
                 type="button"

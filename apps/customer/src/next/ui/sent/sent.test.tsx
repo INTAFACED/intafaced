@@ -268,7 +268,7 @@ it('opens the first receipt whole, and after that only what is still being asked
 // Catches: an offer that comes back after a no, comes too early, or switches it on by itself.
 it('offers one-click trading once, after ten orders by hand', async () => {
   await render();
-  const offer = () => box.textContent!.includes('One press sends an order up to $10,000, without its review.');
+  const offer = () => box.textContent!.includes('One press sends a limit order up to $10,000, without its review.');
   for (let i = 0; i < 9; i++) await act(async () => countHand(plug, LONG, filled('5')));
   await act(async () => countHand(plug, LONG, NO));
   expect(offer()).toBe(false);

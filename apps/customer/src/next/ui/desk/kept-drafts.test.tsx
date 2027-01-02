@@ -6,7 +6,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Reviewed, Who } from '../../plug.ts';
+import type {
+  Account,
+  Draft,
+  Fill,
+  Hold,
+  Known,
+  Market,
+  Order,
+  Outcome,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Reviewed,
+  Who,
+} from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
 import type { Unsent } from '../../plug/unsent.ts';
 import { useShell } from './core.tsx';
@@ -1279,18 +1294,28 @@ describe('two tickets that go to another market together', () => {
 describe('an order that went out without an answer, and then another one', () => {
   const twin = () => at('[data-twin]')!;
   /** What the exchange says to each order in turn. */
-  let says: ('nothing' | 'no' | 'no at once' | 'yes')[] = [];
+  let says: ('nothing' | 'no' | 'no at once' | 'yes' | 'slow')[] = [];
+  let answers: (out: Outcome) => void;
   let reviews = 0;
+  /** How many they have sent before: only the first receipt is a window. */
+  let byHand = cell(known({ sent: 0 }));
   beforeEach(async () => {
     review.own = true;
     says = [];
     reviews = 0;
+    byHand = cell(known({ sent: 0 }));
+    const shelves = new Map<string, unknown>();
     await render({
       ...plug,
+      kept: ((name: string, first: unknown) => {
+        const one = shelves.get(name) ?? cell(known(first));
+        shelves.set(name, one);
+        return name === 'desk:by-hand' ? { read: byHand.read, watch: byHand.watch, set: () => {} } : one;
+      }) as NonNullable<Plug['kept']>,
       review: async (draft) =>
         partial<Reviewed>({ id: `review ${++reviews}`, draft, preview: answer, words: 'TEST', until: Date.now() + 60_000 }),
       // As the engine does it: the hold stands under the name of its review before anything leaves, and ends with a no.
-      send: async (reviewed) => {
+      send: async (reviewed, underway) => {
         const now = says.shift();
         if (!now) throw new Error('TEST: nobody asked for this order');
         if (now === 'no at once') return { result: 'refused', code: 'TEST.no', words: 'TEST no' };
@@ -1299,6 +1324,10 @@ describe('an order that went out without an answer, and then another one', () =>
           known([partial<Hold>({ market: 'BTC-PERP', since: Date.now(), words: 'Waiting', review: id, orderId: `order of ${id}` })]),
         );
         await Promise.resolve();
+        if (now === 'slow') {
+          underway?.left();
+          return new Promise((done) => (answers = done));
+        }
         if (now === 'nothing') return { result: 'unanswered', words: 'TEST no answer', presses: [id] };
         holds.set(known([]));
         if (now === 'yes') return { result: 'accepted', filled: '0', price: null, orders: ['TEST'], protected: true };
@@ -1368,6 +1397,34 @@ describe('an order that went out without an answer, and then another one', () =>
     await goes(submit(main), 'nothing');
     await arrived();
     await goes(submit(main), 'no');
+    await away();
+    expectHalfWritten();
+  });
+
+  // Catches: a desk locked behind the review while a slow exchange thinks, or an order on its way standing there again as unsent.
+  it('goes on while the exchange is slow, and gives the order back only once that said no', async () => {
+    await act(async () => byHand.set(known({ sent: 3 })));
+    await halfWritten();
+    says.push('slow');
+    await submit(main)();
+    for (let i = 0; i < 100 && !confirm(); i++)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50), await new Promise(setImmediate)));
+    await click(confirm());
+    await act(async () => vi.advanceTimersByTimeAsync(900));
+    expect(at('dialog')).not.toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(at('dialog')).toBeNull();
+    expect(at('.sentGood')!.textContent).toContain('sent, waiting for the exchange…');
+    await away();
+    expect(field('Size')!.value).not.toBe('37');
+    // Another review is open by the time it answers, and stays open.
+    await click(at('[data-close]'));
+    expect(at('dialog')).not.toBeNull();
+    holds.set(known([]));
+    await act(async () => answers({ result: 'refused', code: 'TEST.no', words: 'TEST no' }));
+    expect(at('dialog')).not.toBeNull();
+    expect(at('.sentOne[role=alert]')!.textContent).toContain('TEST no');
+    await click(at('dialog [aria-label="Close"], dialog [aria-label="Dismiss"]'));
     await away();
     expectHalfWritten();
   });

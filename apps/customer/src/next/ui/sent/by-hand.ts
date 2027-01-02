@@ -42,6 +42,13 @@ export function goesSmall(p: Plug, d: Draft, out: Outcome): boolean {
   if (out.result === 'refused') return !LATE.has(out.code) && !val(p.who.read())?.next;
   return out.result === 'unanswered' || d.do !== 'open' || !isFirst(p, out);
 }
+/** An order that has left needs nobody at its review any more. So long its answer may still come there, because most are faster. */
+export const ANSWERS_MS = 1_000;
+/** What an order that just left is called until its answer is there. */
+export const ON_ITS_WAY: Outcome = { result: 'unanswered', words: 'Sent. Waiting for the exchange' };
+/** Whether the wait for its answer goes on in the line, so that the next order can begin. Not for a first one: its receipt opens whole. */
+export const waitsSmall = (p: Plug, d: Draft): boolean =>
+  goesSmall(p, d, { result: 'accepted', filled: '0', price: null, orders: [], protected: false });
 /** The one offer. `on`: it is switched on already, or can't be here. */
 export function useOffer(p: Plug, on: boolean): { readonly stands: boolean; answer(): void } {
   const one = shelf(p),

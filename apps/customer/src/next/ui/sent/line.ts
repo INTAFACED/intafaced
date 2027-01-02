@@ -215,6 +215,7 @@ export function useLine(p: Plug, one: Sent): Line {
     told = val(useFeed(toldOf(p))),
     markets = val(useFeed(p.markets ?? NOT_YET)),
     { out, sealed } = one;
+  if (one.waits) return { is: 'reads', rank: FINE, head: `${orderName(sealed, markets)}: sent, waiting for the exchange…`, facts: [] };
   if (j.is === 'no') return notDone(out, sealed, markets, told);
   const d: Draft = j.d;
   if (d.do === 'open' && d.spread)
