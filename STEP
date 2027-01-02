@@ -1,5 +1,10 @@
+const btn = me.page.getByRole('button', { name: /Confirm buy/ });
+const there = await btn.count();
 const s = Date.now();
-await me.page.mouse.click(1297, 738);
+if (there) await btn.click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('15');
-return Date.now() - s;
+await me.snap('16');
+const a = Date.now()-s;
+await me.page.waitForTimeout(2000);
+await me.snap('16b');
+return there + ' ' + a;
