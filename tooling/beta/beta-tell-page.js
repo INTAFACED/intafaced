@@ -174,7 +174,7 @@
     const place = (el ?? from).parentElement?.closest('[aria-label],[role=dialog]')?.getAttribute('aria-label') ?? '';
     return [words, place !== words && place.length <= 40 ? short(place) : ''].filter(Boolean).join(' · ');
   };
-  const SECRET_NAMES = 'password,passcode,pwd,code,otp,pin,secret,seed,mnemonic,phrase,proof,also'.split(',');
+  const SECRET_NAMES = ['password', 'passcode', 'pwd', 'code', 'otp', 'pin', 'secret', 'seed', 'mnemonic', 'phrase', 'proof', 'also'];
   const SECRET_NAME = new RegExp(SECRET_NAMES.join('|'), 'i');
 
   /**
