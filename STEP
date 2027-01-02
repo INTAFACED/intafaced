@@ -1,10 +1,17 @@
-await page.getByRole('button', { name: '$500', exact: true }).filter({ visible: true }).last().click();
-await kit.wait(800);
-const seen = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(e=>e.offsetWidth).slice(-9).map(e => (e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ')).join(' | '));
-print(await seen());
-const b = page.getByRole('button', { name: /^(Review|Buy)/ }).filter({ visible: true }).last();
-await b.click(); await kit.wait(1500);
-print(await seen());
-const h = page.getByRole('button', { name: /^Hold/ }).filter({ visible: true }).last();
-if (await h.count()) { await h.click({ delay: 1800 }); await kit.wait(3000); print(await seen()); }
-await page.keyboard.press('Escape');
+await t.go('/money');
+await kit.wait(4000);
+for (const [w, h] of [[1440,900],[1280,720],[1280,800],[1366,768],[1401,800],[1440,820],[1512,860],[1710,980],[1920,1080]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await kit.wait(500);
+  print(w + 'x' + h + ' ' + JSON.stringify(await page.evaluate(() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
+    const right = document.querySelector('.money .f-right');
+    return { right: r(right), months: r(document.querySelector('.money .months')), cards: [...right.querySelectorAll('.vessel, .outside, .people')].filter((e) => e.offsetWidth).map((e) => {
+      const b = e.querySelector('.v-head b, b'), s = b?.parentElement, st = e.querySelector('.v-head strong');
+      const range = document.createRange(); if (b) range.selectNodeContents(b);
+      return [b?.innerText ?? e.className, r(e), b && Math.round(range.getBoundingClientRect().width) + '/' + s.clientWidth, st && st.innerText + ' ' + r(st)[2]];
+    }) };
+  })));
+  if (w === 1440 && h === 900) print(await t.snap('money-1440'));
+}
+await page.setViewportSize({ width: 1440, height: 900 });
