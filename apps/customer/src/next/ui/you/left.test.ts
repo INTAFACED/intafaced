@@ -136,6 +136,10 @@ describe('what a freeze leaves', () => {
         }),
         moves: known([
           { id: 'spent:bill:o1', kind: 'send', words: 'To the shop', state: 'moving', canStop: false, now: { words: 'It waits.' } } as Move,
+          {
+            ...{ id: 'wallet:0xa:0', kind: 'send', words: 'Payment to Rent', state: 'moving', partner: true, canStop: false },
+            now: { words: 'It waits.' },
+          } as Move,
         ]),
       };
     const { runs, waits, decide } = leftOf(from, true);

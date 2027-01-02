@@ -8,8 +8,17 @@ import type { ServiceSigner } from './service-keys.js';
 export type LiveSignIns = ReadonlyMap<string, Date | null>;
 export type LiveSignInsRead = (userId: string) => Promise<LiveSignIns | 'unknown'>;
 
-/** When the person last took their account back (`takenBackAt` of the record). Null: never. */
-export type TakenBackRead = (userId: string) => Promise<Date | null | 'unknown'>;
+/** When the person last took their account back (`takenBackAt` of the record), null: never. While we hold the account frozen it says that beside it. */
+export type TakenBack = Date | null | { readonly frozen: true; readonly at: Date | null };
+export type TakenBackRead = (userId: string) => Promise<TakenBack | 'unknown'>;
+
+/** What a chat or an address set up at `since` still hears: `all`, only of a trade in `danger`, or `nothing`, and then it is no longer theirs. */
+export function hearsSince(back: TakenBack, since: Date | null): 'all' | 'danger' | 'nothing' {
+  const frozen = back !== null && 'frozen' in back;
+  const at = frozen ? back.at : back;
+  if (at !== null && (since === null || since < at)) return 'nothing';
+  return frozen ? 'danger' : 'all';
+}
 
 const READ_MS = 3_000;
 
@@ -66,6 +75,7 @@ export function createIdentityTakenBackRead(options: ReadOptions): TakenBackRead
   return async (userId) => {
     const reply = await read(userId);
     if (reply === 'unknown' || reply.takenBackAt === undefined) return 'unknown';
-    return reply.takenBackAt === null ? null : new Date(reply.takenBackAt);
+    const at = reply.takenBackAt === null ? null : new Date(reply.takenBackAt);
+    return reply.frozen ? { frozen: true, at } : at;
   };
 }

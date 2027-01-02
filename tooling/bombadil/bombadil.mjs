@@ -31,7 +31,7 @@ if (args.includes('--help')) {
   );
   process.exit(0);
 }
-const plants = args[0] === 'plants';
+const plants = args.includes('plants');
 const dir = mkdtempSync(path.join(os.tmpdir(), 'bombadil-'));
 // A walk's steps and answers are public. What a hunt finds is sealed to a key that lives in this folder alone.
 const { publicKey, privateKey } = generateKeyPairSync('rsa', {
@@ -50,7 +50,8 @@ const mood = option('mood');
 const machines = Number(option('machines', 1));
 if (!(machines >= 1 && machines <= 8)) throw new Error('--machines is 8 at most: others walk here too');
 // `plants "a wait, a wallet"` plays only what begins like one of them.
-const only = plants && args[1] && !args[1].startsWith('--') ? args[1] : '';
+const after = args[args.indexOf('plants') + 1];
+const only = plants && after && !after.startsWith('--') ? after : '';
 const names = Object.keys(PLANTS).filter((name) => only.split(/, */).some((begins) => name.startsWith(begins)));
 if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Object.keys(PLANTS).join(', ')}`);
 const jobs = plants

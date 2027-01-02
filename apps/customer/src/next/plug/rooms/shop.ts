@@ -25,6 +25,7 @@ export interface ShopSale {
  closed:boolean;
  /** In dollars: somebody is paying it (`busy`), and then it is in and could still be taken back (`received`). */ onWay?:'busy'|'received'|null|undefined;
  /** In dollars: a payment was refused, and until then nobody can pay this code. */ refusedUntilMs?:string|null|undefined;
+ /** In dollars: what the owner has signed to give back, in cents, until the guest has it. */ backAgreed?:string|null|undefined;
  /** In rupiah: somebody has said yes to this code. Only with `arrivedMs` it is paid. */ paying?:boolean|undefined;
  /** In rupiah, of the last payment for it. `missed`: it never got here, and the code can be paid again. `reversed`: it was paid, and taken back later. */ unpaid?:'missed'|'reversed'|null|undefined;
  /** Nothing of it can go back to the guest from here, so the shop gives it back in cash. Known before anybody pays. */ cashBack?:boolean|undefined;

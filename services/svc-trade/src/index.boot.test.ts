@@ -35,7 +35,7 @@ const PRODUCTION = {
   DATABASE_URL: 'postgres://svc_trade@127.0.0.1:5432/intafaced_trade?sslcert=boot-refusal-client.crt',
   EDGE_PRINCIPAL_SECRET: 'boot-refusal-edge-value-not-a-real-key-0123456789',
   S2S_AUTH_MODE: 'keypair',
-  INTERNAL_SERVICE_SECRET: 'boot-refusal-service-value-not-a-real-key-0123456789',
+  INTERNAL_SERVICE_SECRET: undefined,
 };
 
 let on: BootedTrade;

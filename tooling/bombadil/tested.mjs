@@ -4,9 +4,15 @@ const of = (state, key) =>
   state.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && key in one.value)?.value ?? null;
 const some = (list) => (list?.length ?? 0) > 0;
 
+const NEXT = 'apps/customer/src/next';
+const [ONE_CLICK, TICKET] = [`${NEXT}/ui/desk/one-click.feature.ts`, `${NEXT}/ui/desk/parts/order.feature.ts`];
+const [MONEY, HOME] = [`${NEXT}/live/money/money.feature.ts`, `${NEXT}/ui/glass/home.feature.ts`];
+
 /**
  * Each rule in words. `in`: the only places that show it, of `desk`, `phone`, `money` and `two`, where two people sign in one after the other. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
+ * `keeps`: the promises it tries to break, each as the record's path and the exact words of its `never` line, which `pnpm feature` then marks. Only where
+ * the rule turns red for whatever the whole sentence forbids: for half a sentence leave it out, as a false "tested" is worse than none.
  */
 export const RULES = {
   positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true },
@@ -16,18 +22,44 @@ export const RULES = {
   availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, in: ['desk'] },
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
   walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, in: ['money'] },
-  everythingIsReal: { is: 'Everything they have is not what the exchange and the chain hold', private: true, in: ['money'] },
-  onItsWayOnce: { is: 'Dollars on their way are counted twice, or not at all', private: true, in: ['money'] },
+  everythingIsReal: {
+    is: 'Everything they have is not what the exchange and the chain hold',
+    private: true,
+    in: ['money'],
+    keeps: [[HOME, 'One dollar counts once.']],
+  },
+  onItsWayOnce: {
+    is: 'Dollars on their way are counted twice, or not at all',
+    private: true,
+    in: ['money'],
+    keeps: [
+      [MONEY, 'Money between two own places counts once.'],
+      [HOME, 'One dollar counts once.'],
+    ],
+  },
   movesOnlyAfterYes: { is: 'Dollars left without a yes of their own', private: true, in: ['money'] },
   reviewedIsMoved: { is: 'Dollars left that are not those in the review', private: true, in: ['money'] },
   leavesOnce: { is: 'The same dollars left twice', private: true, in: ['money'] },
   spendIsThere: { is: 'You can spend says more than is there', private: true, in: ['money'] },
   unknownIsNoZero: { is: 'Money that could not be read stands there as nothing', private: true, in: ['money'] },
-  sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
+  sentOnlyAfterYes: {
+    is: 'An order left without a press of its own',
+    private: true,
+    keeps: [
+      [ONE_CLICK, 'One press is one order, double or not.'],
+      [ONE_CLICK, 'On the phone only a hold sends.'],
+      [ONE_CLICK, 'No key sends while somebody types.'],
+      [TICKET, 'A price, a letter or a panel sends nothing: only the review does, or one-click trading.'],
+    ],
+  },
   reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
   noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true },
-  sentWithStopHasStop: { is: 'A trade sent with a stop has none', private: true },
+  sentWithStopHasStop: {
+    is: 'A trade sent with a stop has none',
+    private: true,
+    keeps: [[TICKET, 'A stop signed with an entry goes with it or the order doesn’t go.']],
+  },
   nothingOfAnother: { is: 'Somebody sees what belongs to the one who signed out', private: true, in: ['two'] },
   actsAsWhoIsIn: { is: 'An order left in the name of somebody who had signed out', private: true, in: ['two'] },
   ourStepsWork: { is: 'A step of Bombadil itself finds its button gone', private: false },

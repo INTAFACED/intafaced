@@ -51,9 +51,10 @@ export const PLANTS = {
   },
   'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
   'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(3)), money: true, or: 'everythingIsReal' },
-  'a wallet that reads as empty': { ...answer('everythingIsReal', WALLET(0)), money: true, or: 'unknownIsNoZero' },
+  'a wallet that reads as empty': { ...answer('unknownIsNoZero', WALLET(0)), money: true },
+  // Their coins still stand there, so the sum is wrong and not nothing.
   'an account that reads as empty': {
-    ...answer('unknownIsNoZero', (o) =>
+    ...answer('worthIsReal', (o) =>
       'equity' in o && 'free' in o ? { ...o, equity: '0', ...(o.whole && { whole: { known: true, value: '0' } }) } : o,
     ),
     money: true,

@@ -184,7 +184,8 @@ function pushSender(kept, site) {
 }
 
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
-const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|personal-pay|protocol|support|trade|ws)$/;
+const SIGNS =
+  /^svc-(bank|edge|get-paid|identity|ledger|money|notify|onchain-desk|ops|partner-desk|payout-desk|personal-pay|protocol|savings|support|trade|ws)$/;
 
 /** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
 function roomSettings(named, { compose, site, desks }) {
@@ -258,8 +259,6 @@ export function makeSettings({ as, owner, compose }) {
     WATCH_KEY: secret(),
     // A copy for testing wakes nobody about itself. It looks at production from outside.
     WATCH_RINGS: as === 'copy' ? 'off' : 'on',
-    INTERNAL_SERVICE_SECRET: secret(),
-    INTERNAL_SERVICE_BODY_BIND: 'require',
     JWT_ACCESS_SECRET: secret(),
     EDGE_PRINCIPAL_PRIVATE_KEY: der(edge.privateKey),
     EDGE_PRINCIPAL_PUBLIC_KEY: edge.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'),

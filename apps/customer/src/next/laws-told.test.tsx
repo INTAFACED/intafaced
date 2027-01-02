@@ -3764,7 +3764,7 @@ Until now #, # away. → 167.86 10.9%
 Median daily move → 2.8%
 Valid for → 25 | 18 | 20 | 19
 Vol → 12.00
-Waiting for history → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000
 Waits for its price → 3,127.4 | +2.00%
 Wed # → −$2.90
@@ -5502,7 +5502,7 @@ Uniswap @ glass home → −2.93% | 1.0×
 Until now # → 144.20 | 1% | 2% | 3% | 5% | 8% | 133.70 | 12%
 Up to # @ phone pro → 40× | 50,250 | +2.53%
 Valid for → 24
-Waiting for history → 50,250
+Loading chart → 50,250
 Wednesday ~ @ asked what → −$2.82 | −$275.89
 Wednesday ~ @ glass home → +$85.30
 Wednesday ~ @ phone activity → +$85.30 | +$45.80
@@ -6303,7 +6303,7 @@ USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
 Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 25
-Waiting for history → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
 Wednesday ~, #, no closed trades → $0.00
@@ -6761,7 +6761,7 @@ Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
 Try exit · net → +5% | 52,763 | +$0.56 | +2.5% | 51,506 | +$0.27
 Uniswap @ glass home → −2.93% | 1.0×
-Waiting for history → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 What happened, newest first @ column room → $0.00
 What you do shows up here. → $0
 With this order @ desk whole → −$0.25 | −5%
@@ -7011,7 +7011,7 @@ Trading @ glass money → $1.20
 Tuesday ~, #, checking… → $0.00
 Up to # @ phone pro → 40× | 50,250 | +2.53%
 Valid for → 17 | 16 | 12
-Waiting for history → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
 What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
