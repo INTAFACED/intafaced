@@ -1,4 +1,4 @@
-import { trailShown } from '../../base/trail.ts';
+import { trailShown } from '../../base/trail-same.ts';
 import { madeInCents } from '../../base/total.ts';
 import { DateAhead } from '../columns/dates-way.tsx';
 import { SpreadRows } from '../columns/spread';
@@ -7,7 +7,8 @@ import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { lateSays, several, shareCovered } from '../../base/cover.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
-import { currentStop, positionsWithExits } from '../../base/held.ts';
+import { positionsWithExits } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
@@ -19,35 +20,22 @@ import { WarmUsual } from '../../base/use-smaller-next.ts';
 import type { Draft, Exit, Live, Owned, Side, MarketId } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
-import { staysInWallet } from '../columns/can.ts';
+import { staysInWallet } from '../columns/can-pay.ts';
 import { walletSells } from '../columns/can.ts';
 import { useTradesFromWallet } from '../from-wallet/form.ts';
 import { CoinWalletLines } from '../from-wallet/phone.tsx';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
-import {
-  Face,
-  Moved,
-  MovedIn,
-  Price,
-  Sign,
-  cash,
-  pct,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useKnown,
-  useMarket,
-  usePlug,
-  useStep,
-} from '../columns/kit.tsx';
+import { Face, Moved, MovedIn, Price, Sign, plain, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { useAsset, useStep } from '../columns/pieces.tsx';
+import { cash, pct, priced, tone } from '../columns/figure.ts';
 import { replayFrom } from '../desk/past/now.ts';
 import { PastRoom } from './past/way.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
 import { ScanHere } from '../columns/scan-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
-import { useOfDays, useOnce, useSellUnread, useUnconnected, Why } from '../columns/state.tsx';
+import { useUnconnected, Why } from '../columns/state.tsx';
+import { useOfDays, useOnce, useSellUnread } from '../columns/state-move.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { Aged } from './aged.tsx';

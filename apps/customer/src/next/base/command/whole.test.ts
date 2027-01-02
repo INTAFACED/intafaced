@@ -4,7 +4,7 @@ import { written } from '../../live/money/cents.ts';
 import { haveOf, type Seen, type Trading } from '../../live/money/have.ts';
 import type { Account, Holding, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
-import { cash } from '../../ui/columns/kit.tsx';
+import { cash } from '../../ui/columns/figure.ts';
 import { totalOf } from '../total.ts';
 import { cover } from '../veil.ts';
 import { Command } from './command.ts';

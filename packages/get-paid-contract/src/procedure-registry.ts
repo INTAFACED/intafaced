@@ -25,6 +25,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.BACKS_CREATE,
   m_procedures.BACK_SIGN,
   m_procedures.BACK_CANCEL,
+  m_procedures.BACKS_WAITING,
   m_procedures.BACK_SEND,
   m_procedures.GROUPS_CREATE,
   m_procedures.GROUP_READ,

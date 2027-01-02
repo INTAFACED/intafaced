@@ -343,6 +343,44 @@ if (!available) {
       expect(await checks(other)).toEqual([{ outcome: 'cleared', business_key: `kyc:trading-checks:${other}` }]);
     });
 
+    it('a new list is held against everybody already cleared: a hit ends what they had and opens a case, and nobody else notices', async () => {
+      const listOf = (...names: string[]) =>
+        parseSanctionsPersonsList(
+          JSON.stringify({
+            label: 'TEST: a later list',
+            entries: names.map((legalName) => ({ legalName, dateOfBirth: '1990-05-01', country: 'DE' })),
+          }),
+          'test',
+        )!;
+      await db.sql`DELETE FROM trading_checks`;
+      const [listed, other] = [await person(), await person()];
+      await desk().run(listed, { legalName: 'TEST Later Listed', country: 'DE', confirmed: true });
+      await desk().run(other, { legalName: 'TEST Never Listed', country: 'DE', confirmed: true });
+      const full = await auth.submitKyc({ userId: listed, tier: 'full', jurisdiction: 'DE' });
+      await auth.approveKycRecord({ recordId: full.id, reviewerId: '00000000-0000-4000-8000-0000000000aa', approvalParties: [] });
+      expect(await desk().screenAgain()).toEqual({ screened: 0, held: 0, unreadable: 0 });
+
+      const later = desk(listOf('test later-listed', 'TEST Unknown'));
+      const both = await Promise.all([later.screenAgain(), later.screenAgain()]);
+      expect(both.reduce((n, r) => n + r.screened, 0)).toBe(2);
+      expect(both.reduce((n, r) => n + r.held, 0)).toBe(1);
+
+      expect((await later.read(listed)).state).toBe('held');
+      expect(await auth.sessionTier(listed)).toEqual({ tier: 'none', tradingCleared: false });
+      expect(await capability(listed)).toBe('pending');
+      const waiting = (await auth.listPendingKyc(200)).filter((r) => r.userId === listed);
+      expect(waiting).toMatchObject([{ tier: 'basic', screeningHeld: true }]);
+      expect(await db.sql`SELECT state FROM kyc_cases WHERE record_id = ${waiting[0]!.id}`).toEqual([{ state: 'submitted' }]);
+
+      expect((await later.read(other)).state).toBe('cleared');
+      expect(await auth.sessionTier(other)).toEqual({ tier: 'none', tradingCleared: true });
+      expect(await records(other)).toHaveLength(1);
+      // The same people in another order are the same list, and a person who is held stays held when a list forgets them.
+      expect(await desk(listOf('TEST Unknown', 'TEST Later Listed')).screenAgain()).toEqual({ screened: 0, held: 0, unreadable: 0 });
+      expect(await desk(listOf('TEST Unknown')).screenAgain()).toEqual({ screened: 1, held: 0, unreadable: 0 });
+      expect((await later.read(listed)).state).toBe('held');
+    });
+
     it('refuses without the country confirmed, without a date of birth, without the key, or for a level already held', async () => {
       const userId = await person();
       expect((await refusal(desk().run(userId, { legalName: 'TEST Trader', country: 'DE', confirmed: false }))).code).toBe(

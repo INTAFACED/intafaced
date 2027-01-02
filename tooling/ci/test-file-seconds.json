@@ -648,8 +648,6 @@
       "src/embedded-wallet/paid-signatures-person-cap.test.ts": 341,
       "src/embedded-wallet/paid-signatures.pg.test.ts": 488,
       "src/embedded-wallet/paid-signatures.test.ts": 361,
-      "src/escrow/judge-read.test.ts": 895,
-      "src/escrow/sovereign-escrow.onchain.test.ts": 702,
       "src/events.session-factory.test.ts": 394,
       "src/pq-account/pq-account.onchain.test.ts": 511,
       "src/pq-account/pq-evm-side.onchain.test.ts": 2677,

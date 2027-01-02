@@ -1,20 +1,23 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { ownedOf } from '../../base/owned-of.ts';
 import { useCoinThere } from './beside.tsx';
-import { trailShown } from '../../base/trail.ts';
+import { trailShown } from '../../base/trail-same.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
-import { PENDING, makes } from './cents.ts';
+import { makes } from './cents.ts';
+import { PENDING } from './pending.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { coverOf, lateSays, several, shareCovered } from '../../base/cover.ts';
 import { boughtGain } from '../../base/made.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
+import { coinsWithStops, positionsWithExits } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
-import { dearestFirst, stopEntry, waitingSize } from '../../base/distance.ts';
+import { dearestFirst, stopEntry } from '../../base/distance.ts';
+import { waitingSize } from '../../base/waiting-size.ts';
 import { type JSX } from 'react';
 import { atLiquidation } from '../../base/at-price.ts';
 import { atExit } from '../../base/exits.ts';
@@ -25,36 +28,28 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Mark } from './chart.tsx';
 import {
   Away,
-  Fact,
   Face,
   Left,
   Moved,
-  Part,
   Price,
-  Row,
   Sign,
-  Words,
-  cash,
   day,
   everyTrade,
-  many,
-  pct,
-  priced,
-  tone,
-  useCol,
   useKnown,
   useMarket,
   usePlug,
   waitingOrder,
   when,
-  rough,
   useSomeRead,
 } from './kit.tsx';
+import { Fact, Part, Row, Words, useCol } from './pieces.tsx';
+import { cash, many, pct, priced, tone, rough } from './figure.ts';
 import { known, placePage } from './trail.ts';
 import { useKept } from './kept.ts';
 import { useNearest } from './nearest.ts';
 import { useIdeasAt } from './ideas-at.ts';
-import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
+import { SOME, Why } from './state.tsx';
+import { notKnownOf, useCoinUnread } from './state-move.tsx';
 
 const SPANS = [
   ['1D', 'Day'],

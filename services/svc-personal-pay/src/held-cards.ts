@@ -353,6 +353,19 @@ async function end(app: App, which: ReturnType<Db>): Promise<number> {
 export const endShared = async (app: App, who: Who): Promise<{ ended: number }> => ({
   ended: await end(app, app.sql`owner = ${who.id} AND holder <> owner AND NOT missed`),
 });
+const canPay = ({ sql }: Pick<App, 'sql'>) => sql`holder <> owner AND end_asked_at IS NULL AND NOT missed`;
+/** Everybody who has shared a card that still pays. */
+export const whoShares = async (app: App): Promise<string[]> =>
+  (await app.sql<{ owner: string }[]>`SELECT DISTINCT owner FROM held_cards WHERE ${canPay(app)}`).map(({ owner }) => owner);
+/**
+ * Whoever holds a shared card can go to the network without us, and its contract knows no freeze. So every card that somebody shared before their account was
+ * frozen ends, however it was frozen and also when it is open again by now: whoever had got in may have shared it. Without an answer nothing ends.
+ */
+export async function endIfFrozen(app: App, owner: string): Promise<void> {
+  const pause = await pauseNow(app, owner);
+  if (pause === null || (!pause.now && pause.changedAt === null)) return;
+  await end(app, app.sql`owner = ${owner} AND ${canPay(app)} AND (${pause.now} OR created_at <= ${pause.changedAt})`);
+}
 export async function answerAsk(app: App, who: Who, id: string, input: z.output<(typeof CARD_ASK_ANSWER)['input']>): Promise<HeldCards> {
   const row = await spendById(app.sql, id);
   if (row.card_owner !== who.id || row.ask_at === null) throw new Refusal('personal_pay.not_found', 'There is nothing of yours here.');

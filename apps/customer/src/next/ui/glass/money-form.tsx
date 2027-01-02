@@ -15,6 +15,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
 import { Between } from '../columns/below.tsx';
+import { waysOf } from '../columns/can.ts';
 import {
   PASTE,
   isOut,
@@ -27,33 +28,17 @@ import {
   sendUnread,
   shutOut,
   staysHome,
-  waysOf,
-} from '../columns/can.ts';
-import {
-  Face,
-  Sign,
-  cash,
-  day,
-  good,
-  hour,
-  many,
-  plain,
-  priced,
-  useKnown,
-  useMarket,
-  useOpen,
-  usePlug,
-  useStep,
-  when,
-  type Step,
-  useSomeRead,
-} from '../columns/kit.tsx';
+} from '../columns/can-pay.ts';
+import { Face, Sign, day, hour, plain, useKnown, useMarket, useOpen, usePlug, when, type Step, useSomeRead } from '../columns/kit.tsx';
+import { good, useStep } from '../columns/pieces.tsx';
+import { cash, many, priced } from '../columns/figure.ts';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { exact, gets } from '../columns/cents.ts';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
-import { Why, useMove } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useMove } from '../columns/state-move.tsx';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
 import { Anew, useReview } from '../columns/sure.tsx';
@@ -86,6 +71,7 @@ import {
 } from '../pay/brought.ts';
 import { useSpeech } from '../../speech/speech.ts';
 import { ENTER } from '../../base/keys.ts';
+import { useRaise } from '../pay/limit-words.ts';
 
 export const NAME: Record<Where, string> = {
   trading: 'Trading',
@@ -1188,7 +1174,11 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
-    step = look.retired ? look.step : wallet,
+    // Refused for their limit: the page of a higher one, where that would let it go.
+    raise = useRaise(
+      no && !r && draft.do === 'send' && draft.asset === 'USDC' && draft.from === 'wallet' && draft.amount !== 'all' ? draft.amount : null,
+    ),
+    step = look.retired ? look.step : (wallet ?? raise),
     { waits, retry } = waitsFor(look),
     v = r?.preview,
     speech = useBroughtBy(draft),

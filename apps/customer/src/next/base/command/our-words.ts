@@ -6,7 +6,8 @@
  */
 import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, places } from '../dec.ts';
-import { dottedThousands, plainly } from './numbers.ts';
+import { dottedThousands } from './numbers.ts';
+import { plainly } from './number-read.ts';
 import { tradersWords } from './traders-words.ts';
 
 const PERCENT = /%|percent|per cent|prozent(?:ige[rnms]?)?/,

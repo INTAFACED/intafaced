@@ -16,7 +16,7 @@ import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import type { Depth } from '../orders/cost';
 import { isVenueOrderWorking } from '../orders/order-status';
-import { isFree, resolveSafeTarget } from '../lines/safe/math';
+import { isFree, resolveSafeTarget } from '../lines/safe/target';
 import { toImpactBills } from './bills';
 import {
   assessDraftImpact,

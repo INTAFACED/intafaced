@@ -665,6 +665,18 @@ export class VenueProtections implements AgentUse {
         }
         this.requireSeed();
         assertTradingLevel(principal, 'place_order');
+        await this.deps.door.assertOwnerConnected(principal, account.owner, {
+          kind: 'place_order',
+          symbol,
+          side,
+          type: 'market',
+          amount: quantity,
+          price: triggerPrice,
+          timeInForce: 'IOC',
+          reduceOnly: true,
+          clientOrderKey: clientOrderId,
+          builderFee: null,
+        });
         const held = await this.deps.entryExits.save({
           userId: principal.userId,
           venueId: account.venueId,

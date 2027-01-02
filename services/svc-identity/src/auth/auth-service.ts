@@ -3543,6 +3543,11 @@ export class AuthService {
       `,
       );
       if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
+      const used = await this.sql`
+        UPDATE pay_step_up_proofs SET consumed_at = clock_timestamp()
+        WHERE proof_id = ${proof.proofId} AND consumed_at IS NULL AND expires_at > clock_timestamp()
+      `;
+      if (used.count !== 1) throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
       return 'proof';
     }
     const method = await this.verifyFreshFactorOnly(userId, sessionId, proof);

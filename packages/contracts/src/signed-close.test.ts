@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signedBorrow, signedClose, signedPayBack, signedTakeBack } from './signed-close.js';
+import { signedBorrow, signedClose, signedCloseBeside, signedPayBack, signedTakeBack } from './signed-close.js';
 
 const ME = `0x${'aB'.repeat(20)}`;
 const OTHER = `0x${'cd'.repeat(20)}`;
@@ -80,6 +80,52 @@ describe('nothing else is one', () => {
   });
   it('nor for another wallet', () => {
     expect(signedClose(typed, OTHER)).toBeNull();
+  });
+});
+
+describe('a close on an account of theirs beside the main one (project-state decision PR #6230)', () => {
+  const at = (over: object = {}, order: Readonly<Record<string, unknown>> = {}) => ({
+    ...typed,
+    message: { ...message, subAccount: OTHER, payload: JSON.stringify({ ...payload, ...order }), ...over },
+  });
+  it('is read with the account it is for, and only by who asks for that', () => {
+    expect(signedCloseBeside(at(), ME)).toEqual({ ...payload, venue: 'practice', subAccount: OTHER });
+    expect(signedClose(at(), ME)).toBeNull();
+    expect(signedCloseBeside(typed, ME)).toBeNull();
+  });
+  // Catches: a wallet that signs, in an account that is frozen, an order that opens, a move of money or the end of a stop, because it names an account beside.
+  it.each([
+    ['one that may open', at({}, { reduceOnly: false })],
+    ['one that rests', at({}, { timeInForce: 'GTC' })],
+    ['one that waits for a price', at({}, { trigger: { price: '60000', source: 'mark', role: 'stop_loss' } })],
+    ['one without an end', at({}, { expiresAfter: undefined })],
+    ['a word more', at({}, { destination: OTHER })],
+    ['money moved out of it', at({ kind: 'sub_account_transfer' }, { kind: 'sub_account_transfer' })],
+    ['money moved under the name of an order', at({}, { kind: 'sub_account_transfer' })],
+    [
+      'an order taken back',
+      at({
+        kind: 'cancel_orders',
+        payload: JSON.stringify({
+          kind: 'cancel_orders',
+          orders: [{ symbol: 'BTC-PERP', venueClientOrderId: '12345' }],
+          expiresAfter: '1798700000000',
+        }),
+      }),
+    ],
+    ['another person’s account', at({ owner: OTHER })],
+    ['another signer', at({ signer: OTHER })],
+    ['a trading key', at({ signerRole: 'agent' })],
+    ['what is no account', at({ subAccount: 'main' })],
+    ['a field more', at({ to: OTHER })],
+    ['a site with a contract', { ...at(), domain: { ...typed.domain, verifyingContract: OTHER } }],
+  ])('%s isn’t', (_, one) => {
+    expect([signedCloseBeside(one, ME), signedClose(one, ME), signedTakeBack(one, ME), signedPayBack(one, ME)]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });
 

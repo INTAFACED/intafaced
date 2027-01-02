@@ -1,5 +1,7 @@
 # ADR: Sovereign P2P escrow (S-A3)
 
+**Out of the code until person-to-person trading returns** (project-state decision PR #5314, tag `before-purge-2027-01-01`): the contracts, their tests and the calls below are there.
+
 `SovereignEscrow.sol` is separate from custodial P2P escrow (`services/svc-p2p/README.md`); the platform never holds the asset. INTAFACED’s support decides a dispute (owner, 2026-11-09), through `EscrowJudge.sol`, the arbiter every deal names.
 
 Who moves a deal's coins (2026-12-18, replacing the dispute timeout):

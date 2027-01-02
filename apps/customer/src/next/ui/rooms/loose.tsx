@@ -4,7 +4,7 @@ import { clockTime } from '../../../shared/time.ts';
 import { cmp } from '../../base/dec.ts';
 import type { GetPaidPart, Loose, Sale } from '../../plug/rooms/get-paid.ts';
 import { useSpeech } from '../../speech/speech.ts';
-import { cash } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import { useOne } from './family.tsx';
 import './loose.css';
 

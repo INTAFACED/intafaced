@@ -11,8 +11,6 @@ const blank: TestOnlyContracts = {
   PROTOCOL_IMPLEMENTATION_ADDRESS: ZERO,
   PROTOCOL_AMM_FACTORY_ADDRESS: ZERO,
   PROTOCOL_PQ_FACTORY_ADDRESS: ZERO,
-  PROTOCOL_P2P_ESCROW_ADDRESS: ZERO,
-  PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS: ZERO,
 };
 const networks = loadNetworkRegistry();
 const names = Object.keys(blank) as (keyof TestOnlyContracts)[];

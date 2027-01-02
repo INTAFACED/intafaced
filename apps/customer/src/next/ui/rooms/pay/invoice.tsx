@@ -1,5 +1,6 @@
 import { bankAmount as local } from '../../../base/bank-amount.ts';
-import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useFrozen } from '../../../base/frozen.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
@@ -28,7 +29,7 @@ import {
   roomFor,
   type InvoiceFields,
 } from './received-invoice.ts';
-import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
 import './invoice.css';
 
 type Bank = NonNullable<PayPart['bank']>;
@@ -655,6 +656,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
               ) : (
                 <Timing checked={checked} when={when} />
               )}
+              {isOwn && partner && !frozen && !warning ? <RaiseLimit costs={costs} /> : null}
               {step && !warning ? (
                 <button type="button" className="press" disabled={busy} onClick={() => void step.start()}>
                   {step.words}

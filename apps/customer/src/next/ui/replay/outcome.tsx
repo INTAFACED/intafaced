@@ -11,7 +11,7 @@ import type { ReplayDecision, ReplayEvent, ReplayRunResult, ReplayScenarioPublic
 import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
-import { carried } from '../phone/ten/carry';
+import { carried } from '../phone/ten/land.ts';
 import { TenOutcome } from '../phone/ten/outcome';
 import { DualRaceChart, MiniCandleChart } from './charts';
 import {
