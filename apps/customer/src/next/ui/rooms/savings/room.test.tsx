@@ -118,5 +118,11 @@ it('opening the wallet we made switches nothing on', async () => {
   await act(async () => pressed.click());
   expect(named('Turn on savings')).toBeDefined();
   expect(named('Turn on savings')).not.toBe(pressed);
+  // Nor does the second press of a double one.
+  await act(async () => named('Turn on savings')!.click());
+  await act(async () => host.querySelector('form')!.requestSubmit());
   expect(on).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(named('Turn on savings')!.disabled).toBe(false));
+  await act(async () => named('Turn on savings')!.click());
+  expect(on).toHaveBeenCalledOnce();
 });

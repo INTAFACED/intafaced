@@ -140,6 +140,8 @@ export function Acts(at: { is: Savings; engine: SavingsPart; now: SavingsNow }):
     </div>
   );
 }
+/** As long as somebody takes for the second press of a double one. */
+const AGAIN_MS = 600;
 /** One sum and one press. The same form changes the level later. */
 export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element {
   const on = now.state === 'on' || now.state === 'starting',
@@ -185,7 +187,14 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
             type="button"
             className="press"
             disabled={busy}
-            onClick={() => void is.press('open', async () => (await engine.openOurs?.(), null))}
+            onClick={() =>
+              void is.press('open', async () => {
+                await engine.openOurs?.();
+                // The second press of a double one would fall on "Turn on savings".
+                await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
+                return null;
+              })
+            }
           >
             Open your INTAFACED wallet
           </button>
