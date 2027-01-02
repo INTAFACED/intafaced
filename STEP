@@ -1,10 +1,8 @@
-const out={}
-const grab = async (pg=page)=>{ const y=await pg.locator('body').innerText(); const i=y.indexOf('Esc\n'); return y.slice(i+4, i+320).split('\nLive\n')[0] }
 const h = await t.holdBack('account-history')
-await page.goto(page.url(), {waitUntil:'load'}); await page.waitForTimeout(5000)
-const qs=['how did I do in the last 30 days','what changed since yesterday','which trades ended','how did my last trade go']
-let n=0
-for (const q of qs) { await t.ask(q); await page.waitForTimeout(2500); out['held '+q]=await grab(); await t.snap('held'+(++n)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape') }
-await h.letGo(); await page.waitForTimeout(8000)
-for (const q of qs) { await t.ask(q); await page.waitForTimeout(2500); out['read '+q]=await grab(); await t.snap('read'+(n++)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape') }
+await page.goto(page.url(), {waitUntil:'load'}); await page.waitForTimeout(3000)
+await t.ask('what changed since yesterday'); const out={}
+for (const s of [1,6,20]) { await page.waitForTimeout(s*1000); const y=await page.locator('body').innerText(); const i=y.indexOf('Esc\n'); out['after+'+s]=y.slice(i+4,i+260).split('\nLive\n')[0]; out['home'+s]=y.slice(y.indexOf('Everything you have'), y.indexOf('Everything you have')+110) }
+await t.snap('changed-held')
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+await h.letGo()
 return out
