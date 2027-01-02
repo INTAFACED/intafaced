@@ -1,3 +1,3 @@
-await page.keyboard.press('Escape');
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(5000); await t.snap('activity');
-return (await page.locator('main').last().innerText()).slice(0,1100);
+await page.getByText('Paid @trader_af9bfd2e9365').first().click(); await page.waitForTimeout(3500); await t.snap('buyer-receipt');
+const b=await page.locator('body').innerText(); const i=b.indexOf('Payment ID'); 
+return b.slice(Math.max(0,i-700), i+500);
