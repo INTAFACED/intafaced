@@ -1,7 +1,9 @@
-page.setDefaultTimeout(8000);
-await page.getByLabel(/Borrow against BTC/).fill('400'); const h=page.getByRole('button',{name:/^Hold to borrow/}).first(); await page.waitForTimeout(500); print(await h.innerText()); await h.click({delay:2500}); await page.waitForTimeout(4000); await t.snap('borrowed');
-print(await page.evaluate(()=>document.body.innerText.replace(/\n/g,' ').match(/.{0,80}(added to Trading|owe).{0,160}/)?.[0]));
-globalThis.seen=async(share,name)=>{ await page.getByRole('button',{name:/^Sell$/}).last().click(); await page.waitForTimeout(1200); print((await page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.offsetParent).map(e=>e.innerText).slice(-14).join(' | ')))); await page.getByText(share,{exact:true}).last().click(); await page.waitForTimeout(900); await t.snap(name+'-form'); await page.getByRole('button',{name:/^Review/}).last().click(); const k=page.getByRole('button',{name:/^Hold to/}).last(); await k.waitFor(); await t.snap(name); print(name, await k.innerText(), '//', (await k.locator('xpath=ancestor::section[1]').innerText()).replace(/\n/g,' ').slice(0,500)); };
-await t.go('/money'); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Bitcoin/}).first().click(); await page.waitForTimeout(1200);
-await seen('All of it','sell-all');
+page.setDefaultTimeout(7000);
+const says=async(p,n,s)=>{const k=p.getByRole('button',{name:/^Hold to/}).last(); await k.waitFor(); await s.snap(n); print(n,'=>',await k.innerText(),'//',await p.evaluate(()=>[...document.querySelectorAll('.r-title b,.s-head b')].map(e=>e.innerText).join('|'))); return k;};
+await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(700);
+await page.getByText('Half',{exact:true}).last().click(); await page.waitForTimeout(700); await page.getByRole('button',{name:/^Review/}).last().click(); await says(page,'half',t);
+await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(700);
+await page.getByRole('tab',{name:'Limit'}).last().click(); await page.waitForTimeout(700);
+await page.getByText('All of it',{exact:true}).last().click(); await page.waitForTimeout(700); await t.snap('limit-form');
+print((await page.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText)+'='+e.value).slice(-4).join(' | '))));
+await page.getByRole('button',{name:/^Review/}).last().click(); await says(page,'limit-all',t);
