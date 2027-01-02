@@ -64,7 +64,8 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
         TEST_ISSUER_FILE: join(dir, 'events.db'),
       },
     });
-    const [msg] = await once(issuer, 'message', { signal: AbortSignal.timeout(10000) });
+    // It only ends a start that never comes. A busy machine has taken more than ten seconds for one.
+    const [msg] = await once(issuer, 'message', { signal: AbortSignal.timeout(60_000) });
     for (const suffix of ['', '-wal', '-shm']) {
       const info = statSync(join(dir, 'events.db' + suffix), { throwIfNoEntry: false });
       if (!suffix || info) assert.equal(info.mode & 0o077, 0);

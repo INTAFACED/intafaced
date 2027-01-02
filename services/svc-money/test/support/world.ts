@@ -38,6 +38,8 @@ import { encodeFunctionData, erc20Abi, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
+import { PretendCards } from './cards.js';
+import { pretendNotify, type PretendNotify } from './notify.js';
 import { PretendSavings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
@@ -97,18 +99,22 @@ export class Service implements MoneyWorld {
     readonly network: World,
     readonly usdc: Usdc,
     readonly savings: PretendSavings,
+    readonly cards: PretendCards,
     readonly provider: Provider,
     readonly database: string,
     private readonly server: LocalPostgres,
     readonly env: Record<string, string>,
     private readonly front: ReturnType<typeof pretendFrontDoor>,
     readonly whoFroze: PretendIdentity,
+    /** Whoever knows on which devices and addresses somebody hears. */
+    readonly ways: PretendNotify,
   ) {}
 
   static async start({ shaky, mix, copies = 1, notCarried = false, behind = 0, env = {} }: Options = {}): Promise<Service> {
     const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1, start: Math.floor(Date.now() / 1000) - behind });
     const usdc = new Usdc(network, USD);
     const savings = new PretendSavings(network, usdc);
+    const cards = new PretendCards(network, usdc);
     await network.blocks(40);
     const provider = new Provider(network, mix ?? (shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky }));
     // It has to be there at the start. What goes wrong goes wrong later.
@@ -122,7 +128,7 @@ export class Service implements MoneyWorld {
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
     const [front, secret] = [pretendFrontDoor(), randomBytes(32).toString('hex')];
-    const whoFroze = await pretendIdentity(secret);
+    const [whoFroze, ways] = await Promise.all([pretendIdentity(secret), pretendNotify(secret)]);
     const own = {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -135,11 +141,12 @@ export class Service implements MoneyWorld {
       MONEY_POLL_MS: '60000',
       INTERNAL_SERVICE_SECRET: secret,
       IDENTITY_URL: whoFroze.url,
+      NOTIFY_URL: ways.url,
       INTERNAL_SERVICE_BODY_BIND: 'require',
       ...front.settings,
       ...env,
     };
-    const service = new Service(network, usdc, savings, provider, database, server, own, front, whoFroze);
+    const service = new Service(network, usdc, savings, cards, provider, database, server, own, front, whoFroze, ways);
     service.running = await service.serve(port);
     for (let left = copies - 1; left > 0; left--) {
       const its = await freePort();
@@ -171,7 +178,7 @@ export class Service implements MoneyWorld {
   }
   async stop(): Promise<void> {
     await Promise.all([this.running, ...this.others.map(({ running }) => running)].map((one) => one.close()));
-    await Promise.all([this.provider.close(), this.whoFroze.close()]);
+    await Promise.all([this.provider.close(), this.whoFroze.close(), this.ways.close()]);
     await this.server.stop();
   }
 
@@ -183,11 +190,11 @@ export class Service implements MoneyWorld {
   }
   /** `url`: at another copy than the first one. */
   door = (room: Room, url = this.url, timeoutMs = 20_000): MoneyDoor =>
-    moneyDoor({ url, service: SERVICE[room], secret: this.secret, timeoutMs });
+    moneyDoor({ s2s: undefined, url, service: SERVICE[room], secret: this.secret, timeoutMs });
 
-  spending = (): DayDoor => dayDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  spending = (): DayDoor => dayDoor({ s2s: undefined, url: this.url, secret: this.secret, timeoutMs: 20_000 });
   /** What a wallet asks before it signs a payment of its own. */
-  leaves = (): LeavesDoor => leavesDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  leaves = (): LeavesDoor => leavesDoor({ s2s: undefined, url: this.url, secret: this.secret, timeoutMs: 20_000 });
   /** A plain transfer that the wallet itself sends. */
   transfer(wallet: string, to: string, amount: string): void {
     const data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [hexOf(to), toUnits(amount)] });

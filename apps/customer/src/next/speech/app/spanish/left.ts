@@ -275,6 +275,9 @@ export default {
   'nobody knows': 'nadie lo sabe',
   'At most {shown} can leave in 24 hours, so {held} has to wait.':
     'Pueden salir como máximo {shown} en 24 horas, así que {held} tienen que esperar.',
+  'INTAFACED starts everybody with a limit of {shown} in 24 hours, so {held} has to wait.':
+    'INTAFACED empieza para todos con un límite de {shown} en 24 horas, así que {held} tienen que esperar.',
+  'You can raise it under “What can leave”.': 'Puedes subirlo en «Lo que puede salir».',
   'Your limit for 24 hours holds back {held} for now.': 'Tu límite de 24 horas retiene {held} por ahora.',
   'Your limit for 24 hours holds back {held}.': 'Tu límite de 24 horas retiene {held}.',
   '{shown} of it can go {fromWhen}.': 'De ahí pueden salir {shown} {fromWhen}.',
@@ -1050,7 +1053,8 @@ export default {
   'It leaves around {time}, once your payment is confirmed.': 'Salen alrededor de las {time}, cuando tu pago quede confirmado.',
   'It leaves in a few minutes, once your payment is confirmed.': 'Salen en unos minutos, cuando tu pago quede confirmado.',
   'Until then the seller can still cancel it.': 'Hasta entonces el vendedor aún puede cancelarlo.',
-  'The seller still has to send it.': 'El vendedor aún tiene que enviarlos.',
+  'It’s sent from the seller’s app, which has to be open.': 'Salen de la app del vendedor, que tiene que estar abierta.',
+  'You have it seconds later.': 'Los recibes segundos después.',
   'refund waits for the payment': 'el reembolso espera al pago',
   'Your refund of {sum} wasn’t sent.': 'Tu reembolso de {sum} no se envió.',
   'You can start it again in a few minutes.': 'Puedes empezarlo otra vez en unos minutos.',

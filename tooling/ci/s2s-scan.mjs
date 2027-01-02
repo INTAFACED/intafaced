@@ -64,6 +64,36 @@ export function compare(found, baseline) {
   return problems;
 }
 
+/**
+ * Where a call goes out without the key of the service that makes it. The other service then refuses it wherever keys are all it takes, and nobody
+ * notices before that. Tests and what stands below `#[cfg(test)]` may do it.
+ */
+export function keyless(file, text) {
+  if (file.endsWith('.rs')) {
+    const code = text.split(/^\s*#\[cfg\(test\)\]/m)[0];
+    const inner = /\([^()]*\)/g;
+    // From the innermost brackets outwards, so that only what a call is given itself is left between its own.
+    const bare = (text) => /\b(?:CallSigner|IdentityClient)::new\([^()]*\bNone,?\s*\)/.test(text);
+    let flat = code;
+    while (!bare(flat) && inner.test(flat)) flat = flat.replace(inner, '');
+    const old = !KEYLESS_KNOWN.includes(file) && /\blegacy_headers\(/.test(code);
+    return bare(flat) || old;
+  }
+  return /\bs2s:\s*undefined\b(?!\s*[=;)|])/.test(text);
+}
+/** The one that makes the old signature, the two that fall back to it, and the tax service, which nobody calls and which is leaving. */
+const KEYLESS_KNOWN = ['crates/service-kit/src/s2s.rs', 'crates/service-kit/src/approvals.rs', 'crates/svc-tax/src/clients/bank.rs'];
+const KEYLESS_ROOTS = ['services', 'packages', 'crates'];
+
+function* sources(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', 'dist', 'target', 'test', 'tests'].includes(entry.name) || entry.name.endsWith('-judge')) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) yield* sources(full);
+    else if (/\.(?:rs|[cm]?tsx?)$/.test(entry.name) && !/\.(?:test|spec)\.|\.d\.ts$/.test(entry.name)) yield full;
+  }
+}
+
 function main() {
   if (!existsSync(SERVICES)) {
     console.error('✖ S2S SCAN FAILED: cannot find services/. It scans nothing without it.');
@@ -81,6 +111,13 @@ function main() {
   }
   const baseline = JSON.parse(readFileSync(BASELINE, 'utf8')).files;
   const problems = compare(found, baseline);
+  for (const file of KEYLESS_ROOTS.flatMap((root) => [...sources(join(ROOT, root))])) {
+    const name = relative(ROOT, file).split(sep).join('/');
+    if (keyless(name, readFileSync(file, 'utf8')))
+      problems.push(
+        `${name}: a call to another service goes out without the key of its own. Give it callerKey(env, '<service>') (Rust: own_key).`,
+      );
+  }
   if (problems.length > 0) {
     console.error('\n✖ S2S SCAN FAILED\n');
     for (const problem of problems) console.error(`  - ${problem}`);

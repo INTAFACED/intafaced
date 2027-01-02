@@ -544,7 +544,7 @@ export function leavesFromSetting(at: {
   readonly secret: string | undefined;
   /** PROTOCOL_DOLLARS: which coin counts, and where it stays its person's own. */
   readonly dollars: string | undefined;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly s2s: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
 }): Parameters<typeof whatLeaves>[0] {
   const { url, secret, s2s } = at;
   if (url === undefined) return { door: null, dollars: null, own: { trading: [], spending: null, savings: null } };

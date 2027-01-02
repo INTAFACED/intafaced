@@ -125,11 +125,23 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     ...finalIn(app, p),
   };
 }
+/**
+ * About how many seconds the network needs until nothing can take a block back. Null: nobody can say. Where time stands still while nobody waits (`keepTime`)
+ * the age of the final block says nothing, and what counts is how many blocks are still to be made, one a round and never two in a second.
+ */
+function finalLag(app: App): bigint | null {
+  const { head, practice, settings } = app;
+  const now = nowOf(app);
+  if (head === null || now === null) return null;
+  if (practice === null) return now - head.final.time;
+  return BigInt(Math.ceil((Number(head.block - head.final.number) * Math.max(1_000, settings.GET_PAID_POLL_MS)) / 1000));
+}
 /** About when nothing can undo it any more: the network is as far behind with that now as it will be then. Left out: it is so already, or nobody can say. */
 function finalIn(app: App, p: PaymentRow): { readonly finalAt?: string } {
   const now = nowOf(app);
-  if (p.outcome !== null || p.seen !== 'paid' || p.seen_at === null || app.head === null || now === null) return {};
-  const at = p.seen_at + (now - app.head.final.time);
+  const lag = finalLag(app);
+  if (p.outcome !== null || p.seen !== 'paid' || p.seen_at === null || now === null || lag === null) return {};
+  const at = p.seen_at + lag;
   return { finalAt: iso(at > now + SOON ? at : now + SOON) };
 }
 /** It is never said to be over already while it isn't. */
@@ -245,21 +257,28 @@ async function tradingOf({ trading, practice }: App, { kind, code, owner }: Offe
   if (trading === null || kind === 'invoice' || kind === 'sale') return null;
   return practice !== null && practice.example === code ? EXAMPLE_TRADING : trading.of(owner);
 }
-/** Until when a signature keeps what is sold once for whoever gave it. After that the token takes it no more. */
-async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null> {
-  const [row] = await sql<{ until: bigint | null }[]>`
-    SELECT max(valid_before) AS until FROM payments
-    WHERE offer_id = ${id} AND kind = 'pay' AND own_send AND signature IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
-  return row?.until == null ? null : new Date(Number(row.until) * 1000).toISOString();
-}
+type Held = Pick<Page, 'shut' | 'busyUntil' | 'freeAt' | 'opensAt'>;
 /**
- * The same of a payment with a card that won't be made any more. `null`: somebody may still be paying. `over`: the sale has run out by then, so nobody can pay
- * it any more.
+ * What is sold once and held by a payment of somebody: until when, and from about when the next one can pay. What may be out on the network holds it until
+ * the end of its time is there for good (`taken.ts`). A sale that has run out by then is paid by nobody any more.
  */
-async function refusedUntil({ sql }: App, offer: OfferRow): Promise<string | null> {
-  const { refusedUntil: until } = await takenNow(sql, offer);
-  if (until === null) return null;
-  return offer.due_at !== null && Number(until) >= Math.floor(offer.due_at.getTime() / 1000) ? 'over' : iso(until);
+async function heldBy(app: App, offer: OfferRow): Promise<Held> {
+  const { refusedUntil, busy } = await takenNow(app.sql, offer);
+  const now = nowOf(app);
+  const held: Held = { shut: 'busy', busyUntil: null, freeAt: null, opensAt: null };
+  const isPastDue = (at: bigint): boolean => offer.due_at !== null && Number(at) >= Math.floor(offer.due_at.getTime() / 1000);
+  if (refusedUntil !== null) return isPastDue(refusedUntil) ? { ...held, shut: 'overdue' } : { ...held, freeAt: iso(refusedUntil) };
+  if (busy === null) return held;
+  const { until, theirs } = busy;
+  const isOver = now !== null && now >= until;
+  const lag = finalLag(app);
+  const opens = lag === null ? null : until + lag;
+  if (isOver && opens !== null && isPastDue(opens)) return { ...held, shut: 'overdue' };
+  return {
+    ...held,
+    busyUntil: theirs && !isOver ? iso(until) : null,
+    opensAt: opens !== null && (theirs || isOver) && !isPastDue(opens) ? iso(opens) : null,
+  };
 }
 export async function pageOf(
   app: App,
@@ -267,7 +286,7 @@ export async function pageOf(
   { group, shut, backTo }: { group: GroupRow | null; shut: Page['shut']; backTo: Page['backTo'] },
 ): Promise<Page> {
   const leader = await leaders(app, [offer]);
-  const refused = shut === 'busy' ? await refusedUntil(app, offer) : null;
+  const held = shut === 'busy' ? await heldBy(app, offer) : { shut, busyUntil: null, freeAt: null, opensAt: null };
   return {
     code: offer.code,
     kind: offer.kind,
@@ -282,9 +301,7 @@ export async function pageOf(
     shop: offer.shop,
     dueAt: offer.due_at?.toISOString() ?? null,
     backTo,
-    shut: refused === 'over' ? 'overdue' : shut,
-    busyUntil: shut === 'busy' && refused !== 'over' ? await keptUntil(app, offer) : null,
-    freeAt: refused === 'over' ? null : refused,
+    ...held,
     sends: theySend(app, offer) ? 'buyer' : 'us',
     signed: offer.signed,
     network: networkOf(app),

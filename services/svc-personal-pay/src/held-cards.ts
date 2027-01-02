@@ -390,13 +390,20 @@ export interface Spent {
   readonly card: OnChain;
   readonly block: bigint;
 }
-/** What a shared card has paid by itself in the last 24 hours, and since its holder confirmed. Read before anything is locked, because the network can be slow. */
+/**
+ * What a shared card has paid by itself in the last 24 hours, and since its holder confirmed. Read before anything is locked, because the network can be slow.
+ * A card that this block doesn't show isn't over by that: it can be on its way, or the node answers with a state from before it. Only our own row says it never came.
+ */
 export async function spentLately(app: App, card: Hex): Promise<Spent> {
   const { head } = here(app);
   const now = await cardAt(app, card, head.hash).catch(() => {
     throw unseen();
   });
-  if (now.over || now.version === 0n) throw cardOver();
+  if (now.over) throw cardOver();
+  if (now.version === 0n) {
+    const [gone] = await app.sql`SELECT 1 FROM held_cards WHERE id = ${card} AND (missed OR end_asked_at IS NOT NULL)`;
+    throw gone ? cardOver() : unseen();
+  }
   return { card: now, block: head.block };
 }
 /** Asked under its owner's lock. */

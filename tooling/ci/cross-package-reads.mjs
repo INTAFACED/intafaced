@@ -152,8 +152,7 @@ export function pathReadEdges(paths, root = ROOT, isThere = thereIn(root)) {
     for (const file of walk(join(root, pkg.dir))) {
       const text = stripComments(readFileSync(file, 'utf8'));
       const at = relative(root, file).split(sep).join('/');
-      for (const path of paths)
-        if (namesFile(text, path, at, isThere) && !(out[pkg.dir] ??= []).includes(path)) out[pkg.dir].push(path);
+      for (const path of paths) if (namesFile(text, path, at, isThere) && !(out[pkg.dir] ??= []).includes(path)) out[pkg.dir].push(path);
     }
   }
   return out;
@@ -262,7 +261,8 @@ export function outsideImports(root, pkg, dirs, globalDeps = []) {
     .map((f) => ({ f, cfg: looseJson(readFileSync(join(root, pkg.dir, f), 'utf8')) }));
   const workspaceDir = (t) => [...dirs].find((d) => t === d || t.startsWith(`${d}/`));
   const follow = (fromFile, text, into, seen, pkgDirs, fromOutside) => {
-    const specs = [...stripComments(text).matchAll(IMPORT_SPEC), ...text.matchAll(REFERENCE_PATH)].map((m) => m[1]);
+    // `./x.mjs?fresh=1` loads the file x.mjs once more, and turbo.json takes a path, not a question.
+    const specs = [...stripComments(text).matchAll(IMPORT_SPEC), ...text.matchAll(REFERENCE_PATH)].map((m) => m[1].split('?')[0]);
     for (const spec of specs) {
       const target = posix.normalize(posix.join(posix.dirname(fromFile), spec));
       if (target.startsWith('..') || target.split('/').includes('node_modules')) continue;

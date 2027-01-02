@@ -48,6 +48,8 @@ const order = price.extend({
   expired: z.literal(true).optional(),
   leftMs: z.string().optional(),
   arrivedMs: z.string().optional(),
+  // When the bank last said how this payment stands. Missing: it hasn't yet, or nobody wrote it down then.
+  heardMs: z.string().optional(),
   reference: z.string().optional(),
   number: z.string(),
   stage: z.enum([
@@ -213,6 +215,8 @@ const tillSale = z.object({
   onWay: z.enum(['busy', 'received']).nullish(),
   // In dollars: a payment was refused, and until then nobody can pay this code.
   refusedUntilMs: z.string().nullish(),
+  // In dollars: so many cents the owner has signed to give back, and the guest hasn't got them yet. Nobody asks for them a second time.
+  backAgreed: unit.nullish(),
   // In rupiah: somebody has said yes to this code, and nobody knows yet whether the shop gets it. It says nothing of who or with what.
   paying: z.boolean().optional(),
   // Whoever is behind this code gives guests nothing back, so the shop does it in cash. It reads that before anybody pays.

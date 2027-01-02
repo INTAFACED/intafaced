@@ -33,6 +33,16 @@ describe('what stops a form while the wallet is closed', () => {
     expect(walletFirst({ problems: [] }, visitor)).toEqual({ problems: [] });
   });
 
+  // Catches: whoever just signed up reading "Reading the market." while it is their own account that is being opened.
+  it('is the account while its wallet is being made, with nothing to press', () => {
+    const reading: Problem = { field: 'market', words: 'Reading the market.', weight: 'stops', reading: true };
+    const making = as({ blocked: 'Opening your account…', noWalletYet: true });
+    expect(walletFirst({ problems: [reading] }, making)).toEqual({
+      problems: [{ field: 'account', words: 'Opening your account…', weight: 'stops', reading: true }],
+    });
+    expect(walletFirst({ problems: [] }, making)).toEqual({ problems: [] });
+  });
+
   it('changes nothing when only a warning stands, the wallet is open, or another step is missing', () => {
     const warned = { problems: [{ ...stops, weight: 'warns' as const }] };
     const stopped = { problems: [stops] };

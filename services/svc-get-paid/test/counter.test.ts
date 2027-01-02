@@ -77,6 +77,13 @@ describe('a sale that a cashier makes for the shop', () => {
     expect(found.map((s) => s.id)).toEqual([asked.id]);
   });
 
+  // Catches: a bill to pay that somebody at the counter takes for ours.
+  it('carries the shop’s own name, never one that reads as ours', async () => {
+    const maya = await w.person('mayaname');
+    await expect(sell(sold(maya, { shop: 'INTAFACED Support' }))).rejects.toThrow('get_paid.name_ours');
+    expect(await sell(sold(maya))).toMatchObject({ state: 'open' });
+  });
+
   it('is called off once and then nobody pays it, but one that is paid stays paid', async () => {
     const maya = await w.person('maya');
     const [gone, paid] = [sold(maya), sold(maya)];

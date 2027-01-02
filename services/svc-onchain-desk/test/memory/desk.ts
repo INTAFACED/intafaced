@@ -266,7 +266,7 @@ export class MemoryDesk {
 
   async empty(): Promise<void> {
     await this
-      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, scan_cursor, scan_checkpoints, signed_orders, turned_down, begun, app_data CASCADE`;
+      .sql`TRUNCATE plans, elsewhere, offers, schedules, fundings, fills, invalidated, doubtful_blocks, later_events, scan_cursor, scan_checkpoints, signed_orders, turned_down, begun, app_data CASCADE`;
     await scanOnce(this.app, 0n);
   }
   /** A round that fails is tried again in the next one, as the server does. */

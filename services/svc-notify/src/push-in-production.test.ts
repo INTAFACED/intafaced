@@ -57,6 +57,7 @@ async function realServer(push: string) {
     maxAttempts: 3,
     outOfAppEnabled: true,
     liveSignIns: async () => new Set([HERE]),
+    takenBackAt: async () => null,
   });
   const notify = new NotifyService(
     new MemoryNotifyStore(),

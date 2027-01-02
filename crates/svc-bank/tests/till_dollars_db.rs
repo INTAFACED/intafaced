@@ -370,6 +370,12 @@ fn a_cashier_asks_before_the_sale_is_final_and_a_signed_refund_answers_it() {
         list(&said.ok(), "asks")
     };
     let reads = |user: &str| list(&ask(&k, user, "tillSales", &[]).ok(), "asks");
+    // What the page of the sale says is going back, to whoever stands at the till.
+    let going = |user: &str| {
+        list(&ask(&k, user, "tillSales", &[]).ok(), "sales")[0]
+            .get("backAgreed")
+            .cloned()
+    };
     let signs = |cents: &'static str| {
         sales.lock().unwrap().get_mut(&sale).unwrap().back_open = cents;
     };
@@ -392,9 +398,15 @@ fn a_cashier_asks_before_the_sale_is_final_and_a_signed_refund_answers_it() {
     assert!(reads(HOLDER).is_empty());
     assert_eq!(reads(OTHER)[0].get("agreed"), Some(&Json::Bool(true)));
     assert_eq!(wants(&uuid(), "100").code(), "bank.shop_refund_refused");
+    // The sum is the one that was signed, whatever was asked for.
+    signs("30.25");
+    for user in [HOLDER, OTHER] {
+        assert_eq!(going(user), Some(Json::str("3025")));
+    }
     // They cancel it, so the question stands again.
     signs("0");
     assert_eq!(home().len(), 1);
+    assert_eq!(going(OTHER), Some(Json::Null));
     assert_eq!(reads(OTHER)[0].get("agreed"), Some(&Json::Bool(false)));
 
     // It left once the sale was final.

@@ -7,6 +7,7 @@ import {
   keccak256,
   parseTransaction,
   recoverTransactionAddress,
+  toFunctionSelector,
   type Address,
   type Hex,
   type TransactionSerialized,
@@ -28,6 +29,14 @@ import { isUrgent, sendOf, type Noted, type OneSend } from './sends.js';
 const { abi } = loadArtifact('AccountKeeper');
 /** The dearest calls, `make` and `take` with ten guardians, take about a tenth of this. */
 export const MOST_GAS = 5_000_000n;
+/**
+ * A payment is counted in pieces of three hours, for everybody, for its address and for the allowance it came from. The first one in a piece writes each
+ * of them anew, 51,300 more together. The gas is read before somebody confirms, so what goes out after such a border needs more than was read. This comes
+ * on top of the three tenths that everything gets, which alone are just too few for a payment through an allowance.
+ */
+const PAID_LATER = 50_000n;
+const PAY = toFunctionSelector('pay(address,address,address,uint256)');
+const isPayment = (data: Hex): boolean => data.startsWith(PAY);
 /** So many transactions one person may hand in within an hour. A set-up takes two or three, and a recovery as many. */
 export const SENDS_AN_HOUR = 60;
 const HOUR_MS = 3_600_000;
@@ -124,8 +133,7 @@ export async function checkCall(
   const nonce = urgent ? settled : pending;
   // Our notes only make a stop dearer, so without them it still goes. Everything else waits until they can be read.
   const fees = urgent ? feeAhead(asks, await there(nonce).catch(() => null), pending > settled) : unlike(asks, await there(nonce));
-  // The gas is read a block before it is used, and a payment into a fresh slot takes more then.
-  const most = (gas * 13n) / 10n;
+  const most = (gas * 13n) / 10n + (isPayment(data) ? PAID_LATER : 0n);
   return {
     is: 'good',
     nonce,

@@ -1,5 +1,6 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
 import { sameValue } from '../../../base/known.ts';
+import { nth } from '../doing.ts';
 import type { Known, Time } from '../../../plug.ts';
 import type { Run } from './anchors.ts';
 import { counts } from './counted.ts';
@@ -279,9 +280,13 @@ interface Change {
   is: Drawing | undefined;
 }
 type Step = readonly Change[];
+/** `n`: when it was done, or undone. */
+type Done = { readonly n: number; readonly step: Step };
 interface Steps {
-  readonly back: Step[];
-  ahead: Step[];
+  readonly back: Done[];
+  ahead: Done[];
+  /** When something new was done last. */
+  fresh: number;
 }
 const has = (all: Drawings, id: string): Drawing | undefined => all.find((d) => d.id === id);
 const between = (a: Drawings, b: Drawings): Step => [
@@ -321,22 +326,26 @@ function goesOn(steps: Steps, from: Drawings, to: Drawings): Drawings {
 }
 /** `after` has to be a list of its own: an empty one that several markets start from would share their steps. */
 export function did(before: Drawings, after: Drawings): void {
-  const steps = stepsOf.get(before) ?? { back: [], ahead: [] };
-  steps.back.push(between(before, after));
+  const steps = stepsOf.get(before) ?? { back: [], ahead: [], fresh: 0 };
+  steps.fresh = nth();
+  steps.back.push({ n: steps.fresh, step: between(before, after) });
   if (steps.back.length > 100) steps.back.shift();
   steps.ahead = [];
   goesOn(steps, before, after);
 }
+/** When the step was done that would come next, and the last new one. 0: none. */
+export const nextOf = (now: Drawings, way: 'back' | 'ahead'): number => stepsOf.get(now)?.[way].at(-1)?.n ?? 0;
+export const freshOf = (now: Drawings): number => stepsOf.get(now)?.fresh ?? 0;
 /** The list one step back, or one ahead. Undefined: there is none. A step on what another tab removed since is passed over. */
 export function stepFrom(now: Drawings, way: 'back' | 'ahead'): Drawings | undefined {
   const steps = stepsOf.get(now),
     back = way === 'back';
   if (!steps?.[way].length) return undefined;
-  for (let step = steps[way].pop(); step; step = steps[way].pop()) {
+  for (let step = steps[way].pop()?.step; step; step = steps[way].pop()?.step) {
     const next = done(back ? turned(step) : step, now);
     if (next === now) continue;
     const made = between(now, next);
-    steps[back ? 'ahead' : 'back'].push(back ? turned(made) : made);
+    steps[back ? 'ahead' : 'back'].push({ n: nth(), step: back ? turned(made) : made });
     return goesOn(steps, now, next);
   }
   return now;

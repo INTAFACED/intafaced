@@ -299,6 +299,9 @@ export const SPEND_TOLD = defineProcedure({
  * `reason`: what it is given back for, by a number that never changes, whatever `refund` it is tried under. For one reason something comes back once: another
  * `refund` is made only when all before it have missed. That is why one with a reason goes as soon as the one before it is seen in a block. Without a reason
  * it waits until nothing can change any more, because nobody knows then whether two of them mean the same dollars.
+ *
+ * `transaction`: of a payment that went straight to a partner, and only of one. The partner sent this much back itself, and that is where. There is nothing to
+ * sign then, and it has arrived once the network shows exactly that, to the wallet that paid.
  */
 export const SPEND_REFUND = defineProcedure({
   ...base,
@@ -316,11 +319,14 @@ export const SPEND_REFUND = defineProcedure({
     /** It isn't paid, or another refund of it is on its way. */
     'personal_pay.not_refundable': 'CONFLICT',
   },
-  input: z.object({ id: idSchema, refund: idSchema, amount: amountSchema, reason: idSchema.optional() }).strict(),
+  input: z
+    .object({ id: idSchema, refund: idSchema, amount: amountSchema, reason: idSchema.optional(), transaction: numberSchema.optional() })
+    .strict(),
   output: z.object({ offered: offeredSchema, refund: spendRefundSchema, toSign: toSignSchema.nullable() }),
   samples: [
     { verdict: 'accept', input: { id: ID, refund: OTHER, amount: '1' } },
     { verdict: 'accept', input: { id: ID, refund: OTHER, amount: '1', reason: OTHER } },
+    { verdict: 'accept', input: { id: ID, refund: OTHER, amount: '1', reason: OTHER, transaction: `0x${'ab'.repeat(32)}` } },
     { verdict: 'refuse', input: { id: ID, amount: '1' } },
   ],
 });

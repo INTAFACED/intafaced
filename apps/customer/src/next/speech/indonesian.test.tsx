@@ -14,6 +14,7 @@ import { receiptText } from '../ui/rooms/shop/receipt.tsx';
 import { said } from './app/indonesian/index.ts';
 import { choose } from './lang.ts';
 import { AROUND, INDONESIAN, RUPIAH, SHARED } from './indonesian.ts';
+import { wholeSentences } from './marked.testkit.ts';
 import { SENTENCES } from './sentences.ts';
 import { ENGLISH } from './speech.ts';
 
@@ -264,7 +265,7 @@ const KNOWN = Object.values(ALL)
   .map((one) => new RegExp(`^${one.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+')}:?$`, 'u'));
 function notIndonesian(host: HTMLElement): string[] {
   const words: string[] = [],
-    walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    walk = document.createTreeWalker(wholeSentences(host), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) words.push(walk.currentNode.textContent!);
   for (const one of host.querySelectorAll('[aria-label], [placeholder]'))
     for (const name of ['aria-label', 'placeholder']) words.push(one.getAttribute(name) ?? '');

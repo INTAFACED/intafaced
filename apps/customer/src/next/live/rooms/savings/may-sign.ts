@@ -58,13 +58,13 @@ function is(kind: keyof typeof KINDS, { domain, types, primaryType, message }: W
   );
 }
 /**
- * Our contract can only be at one address for these dollars, which follows from its code. So nobody has to be asked where it is. `first`: the one of ours
+ * Our contract can only be at one address for these dollars, which follows from its code. So nobody has to be asked where it is. `before`: those of ours
  * before it, where what was signed once can still be switched off and nothing new is signed.
  */
-async function contractsFor({ token }: Overview['dollars']): Promise<{ now: string; first: string }> {
-  const { firstSavingsPlace, savingsPlace } = await import('@intafaced/savings-pool'),
-    dollars = token as `0x${string}`;
-  return { now: savingsPlace(dollars).address, first: firstSavingsPlace(dollars).address };
+async function contractsFor({ token }: Overview['dollars']): Promise<{ now: string; before: readonly string[] }> {
+  const { allSavingsPlaces } = await import('@intafaced/savings-pool'),
+    [now, ...before] = allSavingsPlaces(token as `0x${string}`);
+  return { now: now.address, before: before.map((one) => one.address) };
 }
 const isOurs = (t: Words, at: string): boolean =>
   t.domain.name === 'INTAFACED Savings' && t.domain.version === '1' && same(t.domain.verifyingContract, at);
@@ -104,11 +104,11 @@ export async function wrongPlan(all: readonly ToSign[], plan: SavingsPlan, read:
 }
 export async function wrongStop(all: readonly ToSign[], read: Pick<Read, 'person' | 'dollars'>): Promise<string | null> {
   const [one, ...more] = all,
-    { now, first } = await contractsFor(read.dollars);
+    { now, before } = await contractsFor(read.dollars);
   return one?.part === 'stop' &&
     more.length === 0 &&
     is('StopSavings', one.typedData) &&
-    [now, first].some((at) => isOurs(one.typedData, at)) &&
+    [now, ...before].some((at) => isOurs(one.typedData, at)) &&
     same(one.typedData.message['person'], read.person)
     ? null
     : OTHER;

@@ -112,6 +112,25 @@ it('offers none before theirs has arrived', async () => {
   expect(suggested()).toBe(METAMASK);
 });
 
+// Catches: whoever just signed up read "You have no wallet yet. Create a wallet" for four seconds (seen on the beta), while theirs was being made.
+it('asks nobody to create a wallet while theirs is being made, and asks again when none came of it', async () => {
+  Object.assign(at, { said: CAN_HAVE_ONE, wallets: [] });
+  const { isMaking, suggested, whileMaking } = await import('./wallet');
+  const get = <T>(one: { read(): T }): T => one.read();
+  let over = (): void => undefined;
+  const work = whileMaking(() => new Promise<void>((done) => (over = done)));
+  expect([suggested(), isMaking(get)]).toEqual(['unread', true]);
+  // Somebody else at the same browser meanwhile isn't told of it.
+  at.user = 'TEST-other';
+  expect([suggested(), isMaking(get)]).toEqual(['choose', false]);
+  at.user = 'TEST-user';
+  over();
+  await work;
+  expect([suggested(), isMaking(get)]).toEqual(['choose', false]);
+  await expect(whileMaking(() => Promise.reject(new Error('TEST')))).rejects.toThrow('TEST');
+  expect(isMaking(get)).toBe(false);
+});
+
 const isPicking = async () => (await import('./wallet')).picking.read();
 // Catches: with several wallets in the browser and none of ours, "Open your wallet" did nothing at all.
 it.each([

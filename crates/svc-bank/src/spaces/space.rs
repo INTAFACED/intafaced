@@ -885,18 +885,6 @@ pub fn named_spaces(pool: &Store, money: &Money<'_>, user_id: &str) -> Result<Ve
     Ok(rows)
 }
 
-pub fn all_named_spaces(pool: &Store, user_id: &str) -> Result<Vec<Space>, Refusal> {
-    with(pool, |c| {
-        rows_of(
-            c,
-            &format!(
-                "SELECT {COLS} FROM bank.spaces WHERE user_id = $1 AND kind = 'named' ORDER BY asset_id ASC, name ASC, id ASC"
-            ),
-            &[&user_id],
-        )
-    })
-}
-
 pub fn list(
     pool: &Store,
     money: &Money<'_>,

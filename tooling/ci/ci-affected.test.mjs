@@ -143,7 +143,7 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     assert(same(got, c.expected), `classify(${JSON.stringify(c.files)}) => ${JSON.stringify(got)} expected ${JSON.stringify(c.expected)}`);
   }
   assert(classify(['docs/x.md'], { forceFull: true }).rust === true, 'a run-everything run runs the Rust job');
-  assert(rustCrates().includes('svc-tax'), 'the crates are read from crates/');
+  assert(rustCrates().includes('svc-ledger'), 'the crates are read from crates/');
   assert(classify(['services/svc-bank/src/a.ts'], { crates: ['svc-bank'] }).rust === true, 'a new crate needs no list edit');
 });
 

@@ -76,7 +76,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
       if (!(err instanceof Refusal)) throw err;
       // What lies in it is public, and it can pay as soon as they have connected it. One that never can is said now, and not after that.
       if (err.code === 'personal_pay.not_your_wallet') {
-        const contract = await app.network.isThere(address).catch(() => null);
+        const contract = await app.network.isContract(address).catch(() => null);
         if (contract === false) return { made, pays: address, asked: { address, cant: 'not_connected' } };
         return { made, pays: null, asked: { address, cant: contract ? 'contract' : 'unknown' } };
       }

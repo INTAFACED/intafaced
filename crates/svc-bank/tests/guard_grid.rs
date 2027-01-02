@@ -214,7 +214,7 @@ const GROUPS: &[Group] = &[
         "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222445533334455222233332222445533334455222233332222665533336655222233332222665533336655",
     ),
     (
-        &["safety.transferSent", "spaces.ownedAccounts"],
+        &["safety.transferSent"],
         &[
             Some(
                 "UNAUTHORIZED This procedure is callable only by another INTAFACED service with valid service credentials (§2)",

@@ -390,8 +390,6 @@ mod tests {
             ("NODE_ENV", "test"),
             ("DATABASE_URL", "postgres://u:p@localhost:5432/db"),
             ("DATABASE_POOL_MAX", "10"),
-            ("INTERNAL_SERVICE_SECRET", secret.as_str()),
-            ("INTERNAL_SERVICE_BODY_BIND", "require"),
             ("S2S_AUTH_MODE", "keypair"),
             ("JWT_ACCESS_SECRET", secret.as_str()),
             ("RECONCILE_CRON_MINUTES", "60"),
@@ -436,10 +434,16 @@ mod tests {
         let short = "s".repeat(31);
         for key in ["JWT_ACCESS_SECRET", "INTERNAL_SERVICE_SECRET"] {
             for value in [short.as_str(), ""] {
-                let refused = loaded(&[(key, value)]).unwrap_err();
+                let refused = loaded(&[("S2S_AUTH_MODE", "off"), (key, value)]).unwrap_err();
                 assert!(refused.message.contains(key), "{key}: {}", refused.message);
             }
         }
+    }
+
+    #[test]
+    fn with_a_key_of_its_own_it_starts_without_the_word_all_services_shared() {
+        let env = loaded(&[("INTERNAL_SERVICE_SECRET", "")]).unwrap();
+        assert_eq!(env.str("INTERNAL_SERVICE_SECRET").unwrap_or_default(), "");
     }
 
     #[test]

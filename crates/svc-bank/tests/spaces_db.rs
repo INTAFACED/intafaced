@@ -15,7 +15,6 @@ use std::sync::{Arc, Mutex};
 use service_kit::edge;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
-use service_kit::s2s::{self, system_seconds};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use service_kit::time::Instant;
@@ -351,14 +350,6 @@ fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     send(b, path, (!input.is_empty()).then_some(input), person(user))
 }
 
-fn as_service(b: &Bank, service: Option<&str>, path: &str, input: &str) -> Answer {
-    let headers = match service {
-        Some(s) => s2s::legacy_headers(s, INTERNAL, input, system_seconds()).unwrap(),
-        None => Vec::new(),
-    };
-    send(b, path, Some(input), headers)
-}
-
 fn text(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(s)) => s.clone(),
@@ -467,36 +458,6 @@ fn footprint(db: &TestDb) -> (i64, i64, i64, i64) {
         db.count("SELECT count(*) FROM bank.business_accounts"),
         db.count("SELECT count(*) FROM bank.business_members"),
     )
-}
-
-#[test]
-fn lists_every_named_space_the_customer_owns_archived_ones_too_and_no_primary_and_nobody_elses() {
-    let Some(db) = db() else { return };
-    let ledger = Book::default();
-    let b = bank(&db, &ledger, &limit5());
-    let cold = created(&b, ADA, "BTC", "TEST cold");
-    let old = created(&b, ADA, "ETH", "TEST old");
-    assert_eq!(
-        call(&b, ADA, "spaces.archive", &space_id(&old))
-            .ok()
-            .compact(),
-        r#"{"archived":true}"#
-    );
-    created(&b, BOB, "BTC", "TEST not Ada’s");
-    let got = as_service(
-        &b,
-        Some("svc-tax"),
-        "spaces.ownedAccounts",
-        &format!(r#"{{"userId":"{ADA}"}}"#),
-    )
-    .ok();
-    assert_eq!(
-        got.compact(),
-        format!(
-            r#"{{"spaces":[{{"spaceId":"{cold}","assetId":"BTC","name":"TEST cold","archived":false}},{{"spaceId":"{old}","assetId":"ETH","name":"TEST old","archived":true}}]}}"#
-        )
-    );
-    assert!(!got.compact().to_lowercase().contains("balance"));
 }
 
 fn pot(b: &Bank, locked_until: Option<i64>) -> String {

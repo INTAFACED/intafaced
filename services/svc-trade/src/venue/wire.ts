@@ -147,9 +147,8 @@ export function wireUserVenue(deps: {
   const partnerDesk = wirePartnerDesk({
     url: env.TRADE_PARTNER_DESK_URL,
     sql,
-    ...(env.TRADE_PARTNER_DESK_SECRET
-      ? { internalSecret: env.TRADE_PARTNER_DESK_SECRET, s2s: undefined }
-      : { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: outS2s }),
+    internalSecret: env.TRADE_PARTNER_DESK_SECRET || env.INTERNAL_SERVICE_SECRET,
+    s2s: outS2s,
   });
   const protocolUrl = env.PROTOCOL_URL.trim();
   const walletConnection = protocolUrl

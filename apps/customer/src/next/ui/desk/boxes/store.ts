@@ -55,6 +55,9 @@ import {
   without,
 } from './layout.ts';
 import { ofMarket, sends } from './kinds.ts';
+import { choices, ChartSteps, turned, type Chose } from './chart-steps.ts';
+import { nth, type Way } from '../doing.ts';
+import { changed } from '../chart/names.ts';
 
 export interface Now {
   desks: Desks;
@@ -97,6 +100,8 @@ interface Step {
   stood?: Boxes;
   /** Research is a look at a copy. Undo restores even the markets that had the same panel ids. */
   research?: boolean;
+  /** It only chose something on these charts, at this width: their own Undo goes back over it too. `n`: when. */
+  chose?: { all: readonly Chose[]; width: Width; n: number };
 }
 interface ChartsWere {
   /** The desk as it was drawn. */
@@ -156,6 +161,8 @@ export class Store {
   private on = new Set<() => void>();
   past: Step[] = [];
   later: Step[] = [];
+  /** What was done on each chart, for its own Undo. */
+  readonly onCharts = new ChartSteps(this);
   private top: readonly MarketId[] = [];
   mine: unknown = undefined;
   /** The desks here as they were after the last write. What differs from it now is what a hand did here (`between-tabs.ts`). */
@@ -256,6 +263,7 @@ export class Store {
         // Somebody else's desks from here on: no way back may bring the ones before into them.
         this.past = [];
         this.later = [];
+        this.onCharts.clear();
         this.unjoined = false;
         this.others += 1;
         this.now = { ...this.now, turned: null, undo: null, redo: null };
@@ -502,10 +510,22 @@ export class Store {
   }
 
   /** Everything a hand changes goes through here, and comes back with undo. Changes with one `key` in a row are one step. */
-  commit(desks: Desks, why: string, more: { key?: string; say?: boolean; research?: boolean } = {}): void {
+  commit(
+    desks: Desks,
+    why: string,
+    more: { key?: string; say?: boolean; research?: boolean; chose?: readonly Chose[] | undefined } = {},
+  ): void {
     const last = this.past.at(-1),
       at = Date.now();
-    if (!(more.key && last?.key === more.key && at - last.at < 1500))
+    for (const { id } of more.chose ?? []) this.onCharts.new(id);
+    if (more.key && last?.key === more.key && at - last.at < 1500) {
+      if (last.chose && more.chose)
+        last.chose = {
+          ...last.chose,
+          n: nth(),
+          all: last.chose.all.map((c) => ({ ...c, is: more.chose!.find((x) => x.id === c.id)?.is ?? c.is })),
+        };
+    } else
       this.past.push({
         desks: this.now.desks,
         why,
@@ -513,6 +533,7 @@ export class Store {
         at,
         stood: this.now.desk.boxes,
         ...(more.research ? { research: true } : {}),
+        ...(more.chose ? { chose: { all: more.chose, width: this.now.width, n: nth() } } : {}),
       });
     if (this.past.length > 120) this.past.shift();
     this.later = [];
@@ -528,7 +549,7 @@ export class Store {
   edit(why: string, change: (d: Desk, r: Rect) => Desk | null, more: { key?: string; say?: boolean } = {}): boolean {
     const d = change(this.now.desk, this.rect);
     if (!d || d === this.now.desk) return false;
-    this.commit(save(this.now.desks, this.now.width, this.after(d)), why, more);
+    this.commit(save(this.now.desks, this.now.width, this.after(d)), why, { ...more, chose: choices(this.now.desk, d) });
     return true;
   }
   private step1(from: Step[], to: Step[]): void {
@@ -538,6 +559,9 @@ export class Store {
       mine = this.now.desks.on === step.desks.on,
       back: Step = { ...step, desks: this.now.desks, stood: this.now.desk.boxes };
     if (were) back.charts = this.charted();
+    // What is chosen next is a step of its own, and no part of one that came back.
+    back.key = undefined;
+    if (step.chose) back.chose = { ...step.chose, n: nth() };
     to.push(back);
     if (step.research) {
       this.set({ desks: { ...step.desks, links: this.now.desks.links }, full: null, said: null, turned: null });
@@ -621,8 +645,52 @@ export class Store {
       ...(this.lent ? { lent: { all: this.lent, picks: new Map(this.picks(desks.on)) } } : {}),
     };
   }
-  undo = (): void => this.step1(this.past, this.later);
-  redo = (): void => this.step1(this.later, this.past);
+  undo = (): void => this.steps('back');
+  redo = (): void => this.steps('ahead');
+  private steps(way: Way): void {
+    const back = way === 'back',
+      why = back ? this.now.undo : this.now.redo,
+      // On a chart it says what came or went, in the words of the chart's own Undo.
+      one = (back ? this.past : this.later).at(-1)?.chose?.all[0],
+      chose = one && (back ? changed(one.is, one.was) : changed(one.was, one.is));
+    this.step1(back ? this.past : this.later, back ? this.later : this.past);
+    if (why) this.tell(chose ? `${back ? 'Undo' : 'Redo'} · ${chose}` : `${back ? 'Undone' : 'Redone'}: ${why}`);
+  }
+  /** The newest step that way which only chose something on this chart, on the desk that stands here. */
+  chose(id: Id, way: Way): { i: number; n: number } | undefined {
+    const from = way === 'back' ? this.past : this.later,
+      { desks, width } = this.now,
+      i = from.findLastIndex((s) => s.chose?.width === width && s.desks.on === desks.on && s.chose.all.some((c) => c.id === id));
+    return i < 0 ? undefined : { i, n: from[i]!.chose!.n };
+  }
+  /** Goes that step alone. What was done on the desk or on other charts since stays, and so do the steps back over it. */
+  rechoose(id: Id, way: Way): void {
+    const back = way === 'back',
+      [from, to] = back ? [this.past, this.later] : [this.later, this.past],
+      i = this.chose(id, way)?.i;
+    if (i === undefined) return;
+    if (i === from.length - 1) return this.step1(from, to);
+    const [step] = from.splice(i, 1) as [Step],
+      { all, width } = step.chose!,
+      on = step.desks.on,
+      put = (d: Desks): Desks => ({
+        ...d,
+        all: d.all.map((s) => {
+          const desk = s.id === on && s.at[width];
+          if (!desk) return s;
+          const boxes = { ...desk.boxes };
+          for (const c of all) {
+            const b = boxes[c.id],
+              chosen = b?.kind === 'chart' && (back ? turned(b.chosen, c.is, c.was) : turned(b.chosen, c.was, c.is));
+            if (b && chosen) boxes[c.id] = { ...b, chosen };
+          }
+          return { ...s, at: { ...s.at, [width]: { ...desk, boxes } } };
+        }),
+      });
+    for (const later of from.slice(i)) later.desks = put(later.desks);
+    to.push({ desks: this.now.desks, why: step.why, at: Date.now(), stood: this.now.desk.boxes, chose: { ...step.chose!, n: nth() } });
+    this.set({ desks: this.keep(put(this.now.desks)), said: null, turned: null });
+  }
 
   open(id: string): void {
     if (this.now.desks.on === id) {
@@ -805,7 +873,7 @@ export class Store {
       return { tree, boxes };
     });
   }
-  private setAway(id: Id, change: Partial<Box>, byHand = true): void {
+  setAway(id: Id, change: Partial<Box>, byHand = true): void {
     const k = id.slice(1),
       b = this.now.away[k];
     if (!b) return;
@@ -813,8 +881,11 @@ export class Store {
     tabs?.inside(this, k, change, byHand);
   }
   set1(id: Id, change: Partial<Box>, why: string, key?: string): void {
-    if (id[0] === '@') this.setAway(id, change);
-    else
+    if (id[0] === '@') {
+      const was = boxOf(this.now, id);
+      if (was && 'chosen' in change) this.onCharts.chosen(id, was, change.chosen);
+      this.setAway(id, change);
+    } else
       this.edit(
         why,
         (d) => (d.boxes[id] ? { ...d, boxes: { ...d.boxes, [id]: { ...d.boxes[id], ...change } } } : null),

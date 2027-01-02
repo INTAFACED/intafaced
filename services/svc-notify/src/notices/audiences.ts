@@ -55,11 +55,11 @@ function createP2pMerchantMembership(
 }
 
 export function audienceMembershipFromEnv(
-  env: { P2P_URL?: string | undefined },
+  env: { P2P_URL?: string | undefined; INTERNAL_SERVICE_SECRET?: string | undefined },
   s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): AudienceMembership | null {
   const url = env.P2P_URL?.trim() ?? '';
-  const secret = process.env.INTERNAL_SERVICE_SECRET?.trim() ?? '';
+  const secret = env.INTERNAL_SERVICE_SECRET?.trim() ?? '';
   if (!url || secret.length < 32) return null;
   return createP2pMerchantMembership(url, secret, s2s);
 }

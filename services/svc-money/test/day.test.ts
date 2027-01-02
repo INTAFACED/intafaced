@@ -128,7 +128,8 @@ it('what is left before anybody asks goes through to the last cent, and not one 
   const { me, wallet, pay, asks } = rich();
   const read = () => s.spending().read({ userId: me, asset: 'USDC' });
   expect(await read()).toEqual({
-    day: { limited: true, left: '1000', limit: '1000', frees: [] },
+    // They have set no limit of their own, and the page says whose it is.
+    day: { limited: true, left: '1000', limit: '1000', everybodys: true, frees: [] },
     bill: { limited: true, left: '5000', limit: '5000', frees: [] },
   });
   expect((await hold(card(me, '333.333333'))).ok).toBe(true);
@@ -256,7 +257,7 @@ it('nobody reads or moves what is somebody else’s', async () => {
   const what = card(mine.me, '5');
   expect((await hold(what)).ok).toBe(true);
   await expect(s.spending().back({ ...what, userId: theirs.me })).rejects.toThrow('money.key_used');
-  const stranger = dayDoor({ url: s.url, secret: randomBytes(32).toString('hex') });
+  const stranger = dayDoor({ s2s: undefined, url: s.url, secret: randomBytes(32).toString('hex') });
   await expect(stranger.take({ ...card(mine.me, '5'), counts: 'day', happened: false })).rejects.toThrow('money.service_only');
   expect(toUnits((await mine.asks.open()).ward.used)).toBe(toUnits('8'));
 });

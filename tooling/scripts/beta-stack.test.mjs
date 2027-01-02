@@ -29,16 +29,15 @@ const ledgerEnv = () =>
     PORTS: { ledger: 4001 },
   }).env();
 
-test('launch-desk leaves tax and rail sources off while all and unprofiled walks keep them', () => {
+test('launch-desk leaves the rail sources off while all and unprofiled walks keep them', () => {
   const saved = process.env.LOCAL_STACK_PROFILE;
   try {
     for (const env of [desk, { LOCAL_STACK_PROFILE: 'all' }, {}]) {
       if (env.LOCAL_STACK_PROFILE === undefined) delete process.env.LOCAL_STACK_PROFILE;
       else process.env.LOCAL_STACK_PROFILE = env.LOCAL_STACK_PROFILE;
       const off = env === desk;
-      assert.equal(profileOff('tax'), off);
       assert.equal(profileOff('rail-statements'), off);
-      assert.deepEqual(edgeUpstreamsOff({ TAX_URL: 'tax', TRADE_URL: 'trade' }), off ? ['TAX_URL'] : []);
+      assert.deepEqual(edgeUpstreamsOff({ RAIL_URL: 'rail-statements', TRADE_URL: 'trade' }), off ? ['RAIL_URL'] : []);
 
       const ledger = ledgerEnv();
       const sources = Object.entries(ledger).filter(([key]) => /^LEDGER_RECONCILE_(RAIL|REPORT)_/.test(key));
@@ -167,7 +166,7 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
   } finally {
     delete process.env.LOCAL_STACK_ROOMS;
   }
-  assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['AGENTS_URL', 'P2P_URL', 'PAY_URL']);
+  assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['AGENTS_URL', 'P2P_URL', 'PAY_URL', 'TAX_URL']);
 });
 
 test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {

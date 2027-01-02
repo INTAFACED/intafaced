@@ -15,6 +15,8 @@ export default {
     'undo a drawing',
     'hide drawings',
     'lock drawings',
+    'clone a drawing',
+    'keep the tool in hand',
   ],
   for: 'Lets a trader mark a market’s chart with lines, levels and measures, kept for every chart of it and for the phone.',
   never: [
@@ -43,6 +45,7 @@ export default {
     'apps/customer/src/next/ui/desk/chart/tools.test.ts',
     'apps/customer/src/next/ui/desk/chart/between-tabs.test.ts',
     'apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts',
+    'apps/customer/src/next/ui/desk/chart/typed.test.tsx',
     'apps/customer/src/next/ui/phone/study-stage.test.ts',
   ],
 } satisfies Feature;
