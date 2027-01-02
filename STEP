@@ -1,5 +1,6 @@
-const px = await page.evaluate(async () => 0);
-await t.go('/trade').catch((e)=>print('go', e.message));
-await page.waitForTimeout(8000);
-print(page.url(), await page.locator('.plot').count(), await page.locator('.bigDates .mark').count(), await page.locator('.bigDates .next').allInnerTexts());
-await t.snap('desk');
+const seen=[]; page.on('response', (r)=>{ if(/bigDates/.test(r.url())) seen.push(r.status()+' '+r.url().slice(0,200)); });
+const err=[]; page.on('console', (m)=>{ if(m.type()==='error') err.push(m.text().slice(0,300)); }); page.on('pageerror',(e)=>err.push('PE '+e.message.slice(0,400)));
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await page.waitForTimeout(9000);
+print(seen, err.slice(0,8));
+print(await page.locator('.bigDates').count(), await page.locator('.plot .toNow').count());
+await t.snap('desk2');
