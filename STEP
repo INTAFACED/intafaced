@@ -1,1 +1,5 @@
-print(page.url())
+await page.keyboard.press('Escape');
+await t.go('/money'); await kit.wait(2500);
+await t.snap('s2-money');
+print((await page.locator('body').innerText()).slice(0,1800));
+print(JSON.stringify(await kit.pressable(page)).slice(0,1500));
