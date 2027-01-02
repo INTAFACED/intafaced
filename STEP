@@ -1,18 +1,11 @@
-await page.goto(new URL('/follow', page.url()).href)
-await page.waitForTimeout(4000)
-await page.evaluate(() => { window.__c = []; Object.defineProperty(navigator.clipboard, 'writeText', { value: async (x) => { window.__c.push(x) }, configurable: true }) })
-const out=[]
-for (const re of [/^0x5fc0…4137\n\$1,000, 90 days, 10 s, stop/, /^0xb480…ddbc/]) {
-  await page.getByRole('button',{name:re}).first().click({timeout:8000}).catch(e=>out.push('no '+re))
-  await page.waitForTimeout(3000)
-  const txt = await page.locator('main.fo').innerText()
-  const b = page.getByRole('button',{name:'Copy the answer'})
-  if (!(await b.isVisible().catch(()=>false))) { out.push('## '+re+' not ready'); continue }
-  const sent = txt.split('\n').filter(l=>/Missed or paid|Avoided|themselves|The trader (made|lost)/.test(l) && l.length<400).join(' / ')
-  const bars = txt.match(/Their (trades, one to one|result)\n[\s\S]*?Bitcoin return/)?.[0].replace(/\n/g,' ')
-  await b.click(); await page.waitForTimeout(900)
-  const copy = (await page.evaluate(() => window.__c.at(-1))||'').split('\n').filter(l=>/Largest|themselves|lost/.test(l)).join(' / ')
-  await t.snap('l-fee-'+(out.length))
-  out.push(`## ${re}\nSENT ${sent}\nBARS ${bars}\nCOPY ${copy}`)
-}
-return out.join('\n')
+const pg = p.page
+await pg.getByRole('button',{name:'Copy trader'}).click()
+await pg.waitForTimeout(5000)
+await p.snap('ph-copy-sheet')
+await pg.getByText('I understand that it may be a loss').click()
+await pg.waitForTimeout(1000)
+await pg.getByRole('button',{name:'Start copying'}).click()
+await pg.waitForTimeout(12000)
+await p.snap('ph-copy-started')
+const x = await pg.locator('main.fo').innerText()
+return (x.match(/Copying this trader[\s\S]{0,500}/)?.[0]||x.slice(0,800))+'\nBUTTONS: '+(await pg.getByRole('button').allInnerTexts()).filter(s=>/stop|copy|back|withdraw/i.test(s)).join(' ; ')
