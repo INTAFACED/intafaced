@@ -1,13 +1,10 @@
 const W = globalThis.W, m = W.mac, ph = W.ph;
-ph.on('pageerror', (e) => ph.log.push('STACK ' + String(e.stack).slice(0, 900)));
-const body = async (p, n = 700) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, n);
-const hold = async (p) => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 20000 }); await kit.wait(500); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(1600); await p.mouse.up(); return h.innerText().catch(() => 'gone'); };
-await Promise.all([ (async () => { const c = await W.b.newContext({ viewport: { width: 400, height: 200 } }); const p = await c.newPage(); await p.setContent('<h1 style="font-size:60px">WORDS UNDER</h1><div style="position:fixed;inset:0 0 0 200px;backdrop-filter:blur(20px);background:rgba(0,0,0,.2)"></div>'); await p.screenshot({ path: kit.here.out + '/blur-test.png' }); await c.close(); })(),
+await Promise.all([ (async () => { try {
+  await m.keyboard.press('Escape'); await kit.wait(800); if (await m.getByRole('dialog').count()) await m.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {});
+  await kit.wait(800); print('MAC url', m.url(), 'dialogs', await m.getByRole('dialog').count()); await m.snap('10-home'); print('MAC', await kit.pressable(m));
+  print('MAC rows', await m.evaluate(() => [...document.querySelectorAll('button')].filter((e) => /BTC/.test(e.innerText) && e.checkVisibility()).map((e) => (e.ariaLabel ?? '') + ' # ' + e.innerText.replace(/\s+/g, ' ').slice(0, 80))));
+ } catch (e) { print('MAC ERROR', kit.why(e)); } })(),
  (async () => { try {
-  await hold(ph); await kit.wait(7000); await ph.snap('08-sent'); print('PHONE', await kit.pressable(ph)); print('PHONE', await body(ph)); print(ph.log.splice(0).join('\n'));
- } catch (e) { await ph.snap('08-error'); print('PHONE ERROR', kit.why(e), await kit.pressable(ph)); } })(),
- (async () => { try {
-  await m.goto('/home'); await m.getByRole('button', { name: /BTC.*Long/ }).first().click(); await kit.wait(2000); await m.snap('10-position'); print('MAC', await kit.pressable(m));
-  const half = m.getByRole('button', { name: /^(Half|Close half)/ }).last(); await half.click(); await kit.wait(1500); await m.snap('11-half'); print('MAC', await kit.pressable(m));
-  await hold(m); await kit.wait(6000); await m.snap('12-half-done'); print('MAC', (await body(m, 1500)).slice(-900)); print(m.log.splice(0).join('\n'));
- } catch (e) { await m.snap('10-error'); print('MAC ERROR', kit.why(e), await kit.pressable(m)); print(m.log.splice(0).join('\n')); } })() ]);
+  await ph.getByRole('button', { name: 'Close this page' }).last().tap(); await kit.wait(1200); await ph.snap('09-home'); print('PHONE', (await kit.pressable(ph)).slice(0, 700));
+  await ph.getByRole('button', { name: /^BTC ?1×/ }).first().tap(); await kit.wait(2000); await ph.snap('10-position'); print('PHONE', await kit.pressable(ph));
+ } catch (e) { await ph.snap('10-error'); print('PHONE ERROR', kit.why(e), await kit.pressable(ph)); } })() ]);
