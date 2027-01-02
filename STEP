@@ -1,7 +1,0 @@
-const bx = page.getByRole('textbox').filter({visible:true}); await bx.nth(0).fill('24'); await bx.nth(1).fill('dinner'); await page.waitForTimeout(1500);
-const btns = (await page.getByRole('button').filter({visible:true}).allInnerTexts()); print(btns.slice(0,10).join(' | '));
-const rv = page.getByRole('button', { name: /^(Review|Make the link|Continue|Make)/ }).filter({visible:true}).first(); print('rv', await rv.count());
-if (await rv.count()) { await rv.click(); await page.waitForTimeout(1500); }
-await t.snap('m10-link-review'); const h = page.getByRole('button', { name: /^Hold to/ }).last(); print('hold', await h.count());
-if (await h.count()) { await h.click({delay:1400}); await page.waitForTimeout(7000); await t.snap('m11-link-sent'); }
-print('NOW', (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,700));
