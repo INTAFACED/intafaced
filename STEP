@@ -1,7 +1,9 @@
 const l = await open('laptop');
-await l.page.getByRole('textbox',{name:'Product and price'}).fill('Chart pack $3');
-await l.page.waitForTimeout(1500);
-await l.page.getByRole('button',{name:'Create link'}).click();
-await l.page.waitForTimeout(8000);
-await l.snap('getpaid-link-laptop');
-return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), await kit.pressable(l.page)];
+const href = await l.page.getByRole('link',{name:'Open payment page'}).getAttribute('href');
+globalThis.o = await kit.another('laptop', 'older', { older: true });
+const u = new URL(href, l.page.url());
+const here = new URL(o.page.url());
+await o.page.goto(here.origin + u.pathname + u.hash);
+await o.page.waitForTimeout(8000);
+await o.snap('buyer-link-laptop');
+return [href.replace(/#.*/,''), here.origin, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700), await kit.pressable(o.page)];
