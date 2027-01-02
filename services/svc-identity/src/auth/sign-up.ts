@@ -6,6 +6,7 @@ import { flowSubjectHash } from './password-reset.js';
 import { sealBirthDate } from '../kyc/birth-date.js';
 import { assertPasswordNotBreached, assertPasswordNotIdentity, assertPasswordShape, hashPassword, WeakPasswordError } from './passwords.js';
 import { ACCOUNT_TYPES } from '@intafaced/contracts/identity-call-schemas';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
@@ -200,6 +201,7 @@ export async function finishSignUp(
   await openFlow(deps.sql, held, now);
   const country = assertEligible(deps, input, now);
   const handle = input.handle ?? `trader_${randomBytes(6).toString('hex')}`;
+  if (readsAsOurs(handle)) throw new SignUpError('That handle is taken', 'auth.handle_taken');
   try {
     assertPasswordShape(input.password);
     assertPasswordNotIdentity(input.password, { handle, email });

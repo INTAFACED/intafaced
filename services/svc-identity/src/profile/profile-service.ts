@@ -1,3 +1,4 @@
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { transaction } from '@intafaced/db';
 import { SUPPORTED_LOCALES } from '@intafaced/i18n';
 import type { Sql } from 'postgres';
@@ -110,7 +111,7 @@ export class ProfileService {
           const clash = await tx<Array<{ id: string }>>`
             SELECT id FROM users WHERE handle = ${nextName} AND id <> ${input.userId} LIMIT 1
           `;
-          if (clash[0]) throw new ProfileError('identity.handle_impersonation');
+          if (clash[0] || readsAsOurs(nextName)) throw new ProfileError('identity.handle_impersonation');
         }
 
         const displayName = nextName === undefined ? row.display_name : nextName;
