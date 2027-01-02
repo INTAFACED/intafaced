@@ -1,5 +1,3 @@
-let L; try { L = await home('laptop'); } catch (e) { print('sign-in gate'); }
-const p = page; const g = p.getByRole('button', {name:'Go on'}); await p.waitForTimeout(3000); if (await g.count()) await g.click(); await p.waitForTimeout(4000);
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('button', {name:/Order from your own wallet/}).first().click().catch(e=>print('no card')); await p.waitForTimeout(5000);
-print((await kit.pressable(p)).slice(0,1200)); await t.snap('frozen-own');
+const p = page; await p.getByRole('button', {name:/Buy ETH for \$100/}).click(); await p.waitForTimeout(5000);
+print((await kit.pressable(p)).slice(0,700)); await t.snap('frozen-order');
+const b = p.getByRole('tab', {name:'Buy'}); if (await b.count()) await b.click(); const mw = p.getByRole('tab', {name:'From my wallet'}); if (await mw.count()) { await mw.click(); await p.waitForTimeout(3000); print((await kit.pressable(p)).slice(0,900)); await t.snap('frozen-new'); }
