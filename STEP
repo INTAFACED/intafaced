@@ -1,9 +1,7 @@
-await me.page.mouse.click(360, 158);
-await me.page.waitForTimeout(1500);
-await me.snap('23');
-await me.page.mouse.click(361, 43);
-await me.page.waitForTimeout(1500);
-await me.page.mouse.click(61, 805);
-await me.page.waitForTimeout(2000);
-await me.snap('24');
-return String(await Promise.race([globalThis.paid, new Promise(r => setTimeout(() => r('pending'), 1000))])).slice(0,100);
+const look = () => me.page.evaluate(() => { const o = [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^(Open positions|Everything you have|Markets)$/.test(e.textContent.trim())).map((e) => e.textContent.trim() + ' ' + getComputedStyle(e).fontSize); return [document.documentElement.style.fontSize, getComputedStyle(document.documentElement).fontSize, ...o]; });
+const big = await look();
+await me.page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+await me.page.waitForTimeout(500);
+const normal = await look();
+await me.snap('25');
+return { big, normal };
