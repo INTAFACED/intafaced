@@ -284,6 +284,19 @@ export class Stage implements Drawn {
   private back = true;
   private live = true;
   private over = true;
+  /** Bounds of the moving live strip from the last full live paint so pure price updates avoid clearing the whole canvas. */
+  private strip: {
+    key: string;
+    tipLeft: number;
+    lineY: number;
+    pillAt: number;
+    pillTop: number;
+    pillBot: number;
+    tickBits: number;
+    bracketOpen: boolean;
+    lastIndex: number;
+  } | null = null;
+  private roundTicks: readonly { y: number; text: string }[] = [];
   private choosing: ((closed: Time | null) => void) | null = null;
   /** Where the menu was asked for: when that candle closed. */
   menuAt: Time | null = null;
@@ -452,6 +465,7 @@ export class Stage implements Drawn {
     window.clearTimeout(this.anchorLate);
     this.anchorLate = 0;
     this.clock.set(null);
+    this.strip = null;
     this.pointer = null;
     this.hover = null;
     this.hold = null;
@@ -670,6 +684,7 @@ export class Stage implements Drawn {
     this.redraw();
   }
   protected redraw(): void {
+    this.strip = null;
     this.back = this.live = this.over = true;
     if (this.attached) wake(this, this.win);
   }
@@ -1179,6 +1194,7 @@ export class Stage implements Drawn {
   // ---------------------------------------------------------------- the back sheet
 
   protected begin(i: number): CanvasRenderingContext2D {
+    if (i === 1) this.strip = null;
     const c = this.ink[i] as CanvasRenderingContext2D;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
@@ -1699,14 +1715,307 @@ export class Stage implements Drawn {
 
   // ---------------------------------------------------------------- the live sheet
 
+  private tipLeftOf(i: number): number {
+    const x = this.xOf(i),
+      w = this.barWidth(),
+      prev = i > 0 ? this.xOf(i - 1) : x - w;
+    return Math.max(0, Math.floor(Math.min(x - w / 2, prev) - 3));
+  }
+  private drawLastCandle(c: CanvasRenderingContext2D, b: Candle, i: number, x: number): void {
+    const y = this.yAt(b.c);
+    this.clip(c, 0, this.foot, () => {
+      const w = this.barWidth(),
+        one = 1 / this.dpr,
+        up = b.c >= b.o,
+        mid = this.crisp(x),
+        left = this.crisp(mid - w / 2);
+      if (this.volH) {
+        c.fillStyle = `${up ? ink.rise : ink.fall}42`;
+        c.fillRect(left, this.volBottom, w, -Math.max(one, this.crisp((this.volH * b.v) / this.vmax)));
+      }
+      if (this.plain) {
+        this.path(c, Math.max(0, i - 1), i);
+        c.fillStyle = ink.last;
+        c.beginPath();
+        c.arc(x, y, 2.6, 0, 7);
+        c.fill();
+      } else {
+        const path = new Path2D();
+        this.candle(
+          path,
+          b,
+          mid,
+          left,
+          w,
+          this.dpr > 1 && this.bar > 4 ? this.crisp(1) : one,
+          this.bar < 2.4,
+          this.setup.style === 'hollow' && up,
+          this.setup.style === 'bars',
+        );
+        c.fillStyle = up ? ink.rise : ink.fall;
+        c.fill(path);
+      }
+    });
+  }
+  private stripKey(): string | null {
+    const n = this.shown.length,
+      r = this.range;
+    if (
+      !n ||
+      !r ||
+      this.ghost ||
+      this.landed ||
+      this.drag ||
+      this.hover ||
+      this.plain ||
+      this.money.unanswered ||
+      this.band ||
+      this.brief ||
+      this.said.length > 0 ||
+      this.setup.style === 'heikin' ||
+      this.roundTicks.length >= 31
+    )
+      return null;
+    for (const u of this.setup.studies) {
+      if (u.hidden) continue;
+      const s = studyOf(u.id);
+      if (s?.traces.some((t) => (t.ahead?.(u.p) ?? 0) !== 0)) return null;
+    }
+    let staticMarks = '';
+    for (const m of this.marks) {
+      if (m.kind === 'last') continue;
+      staticMarks += `${m.key}:${m.value}:${m.name}:${m.extra ?? ''}:${m.faint ? 1 : 0}:${m.quiet ? 1 : 0};`;
+    }
+    return `${this.w}|${this.h}|${this.dpr}|${this.gutter}|${this.bar}|${this.right}|${n}|${r.lo}|${r.hi}|${this.fresh ? 1 : 0}|${this.quote?.low24h ?? ''}|${this.quote?.high24h ?? ''}|${this.lanes.read().length}|${this.finer.at}|${staticMarks}`;
+  }
+  private tickBits(lastY: number, lastIndex: number): number {
+    let bits = 0;
+    const ticks = this.roundTicks;
+    for (let i = 0; i < ticks.length && i < 31; i++) {
+      const y = ticks[i]!.y;
+      if (y < this.top - 12 || y > this.bottom + 6) continue;
+      let blocked = false;
+      for (let j = 0; j < this.labels.length; j++) {
+        const at = j === lastIndex ? lastY : this.labels[j]!.at;
+        if (Math.abs(at - y) < 18) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) bits |= 1 << i;
+    }
+    return bits;
+  }
+  private updateClock(): void {
+    const last = this.feed.list.at(-1);
+    const until =
+      last && this.fresh && this.w > 300 && !this.ghost && this.plug.replayAt === undefined ? closes(last.t, this.setup.iv) : null;
+    this.clock.set(until !== null && until > Date.now() ? until : null);
+  }
+  private drawDayBracket(c: CanvasRenderingContext2D): void {
+    const hi = Number(this.quote?.high24h ?? Number.NaN),
+      lo = Number(this.quote?.low24h ?? Number.NaN);
+    if (hi > lo && this.w > 380 && !this.ghost) {
+      const x = this.crisp(this.X + 4),
+        a = Math.max(this.top - 14, this.yAt(hi)),
+        b = Math.min(this.bottom + 8, this.yAt(lo));
+      if (b > a && !this.labels.some((l) => l.left && l.left < x + 7)) {
+        c.fillStyle = thin(ink.last, 0.16);
+        const one = this.hair,
+          up = this.crisp(a),
+          low = this.crisp(b);
+        c.fillRect(x, up, one, low - up);
+        if (a > this.top - 14) c.fillRect(x - 3, up, 6 + one, one);
+        if (b < this.bottom + 8) c.fillRect(x - 3, low, 6 + one, one);
+      }
+    }
+  }
+  private drawLastPill(
+    c: CanvasRenderingContext2D,
+    l: Shown,
+    x0: number,
+    edge: number,
+    wide: number,
+    at: number,
+    y: number,
+    name: string,
+    figures: string,
+    nameFont: string,
+    figureFont: string,
+  ): void {
+    const color = ink[l.ink];
+    c.globalAlpha = l.faint ? 0.42 : 1;
+    c.setLineDash([]);
+    c.strokeStyle = `${color}70`;
+    c.beginPath();
+    c.moveTo(this.X, y);
+    c.lineTo(Math.min(x0 - 1, this.X + 14), this.mid(at));
+    if (x0 - 1 > this.X + 14) c.lineTo(x0 - 1, this.mid(at));
+    c.stroke();
+    c.beginPath();
+    const words = this.plate(c, x0, this.crisp(at - 10), this.crisp(wide), this.crisp(20), this.fresh ? color : ink.dim);
+    c.fillStyle = words;
+    c.textAlign = 'left';
+    if (name) {
+      c.font = nameFont;
+      c.fillText(name, x0 + 7, at + 0.5);
+    }
+    c.textAlign = 'right';
+    c.font = figureFont;
+    c.fillText(figures, edge - 6, at + 0.5);
+    c.globalAlpha = 1;
+  }
+  /** Fast dirty-strip repaint when only the newest candle and last-price line/pill moved. Returns false to fall back to full paintLive. */
+  private paintStrip(strip: NonNullable<Stage['strip']>): boolean {
+    const lastMark = this.marks.find((m) => m.kind === 'last'),
+      lastShown = this.labels[strip.lastIndex];
+    if (!lastMark || !lastShown || lastShown.kind !== 'last') return false;
+    const n = this.shown.length,
+      i = n - 1,
+      b = this.lastCandle(),
+      x = this.xOf(i),
+      here = i <= this.right + 1 && !!b && !this.hidden(b);
+    const lastY = this.price === this.price ? this.yAt(this.price) : this.yAt(Number(lastMark.value));
+    // Stay away from top/bottom clamping edges and avoid single-frame jumps > 18 px so cleared bands never clip adjacent round ticks.
+    if (lastY < this.top - 4 || lastY > this.bottom + 1 || Math.abs(lastY - strip.pillAt) > 18) return false;
+    for (let j = 0; j < this.labels.length; j++) {
+      if (j === strip.lastIndex) continue;
+      const other = this.labels[j]!;
+      if (Math.abs(other.at - lastY) < GAP + 2 || Math.abs(other.at - strip.pillAt) < GAP + 2) return false;
+      if (!other.quiet && (Math.abs(other.y - lastY) < 4 || Math.abs(other.y - strip.lineY) < 4)) return false;
+    }
+    const nextBits = this.tickBits(lastY, strip.lastIndex);
+    if (nextBits !== strip.tickBits) return false;
+
+    const tiny = this.w < 300,
+      edge = this.w - 9,
+      nameFont = face(650),
+      figureFont = face(590);
+    let cached = this.steppedCache.get(lastMark.value);
+    if (!cached) {
+      const text = stepped(lastMark.value, this.market.priceStep(lastMark.value));
+      cached = { text, fw: this.width(text, figureFont) };
+      if (this.steppedCache.size >= 256) this.steppedCache.clear();
+      this.steppedCache.set(lastMark.value, cached);
+    }
+    const { text: figures, fw } = cached,
+      room = this.gutter + (this.w >= 1000 ? 24 : 0) - 12,
+      name = tiny ? '' : tagName(lastMark.name, '', lastMark.extra, (label) => fw + this.width(label, nameFont) + 29 <= room),
+      wide = Math.ceil(fw + (name ? this.width(name, nameFont) + 29 : 14)),
+      x0 = this.crisp(edge - wide);
+    if (x0 < this.X + 1) return false;
+    const bracketX = this.crisp(this.X + 4),
+      bracketOpen = !this.labels.some((l, j) => {
+        const left = j === strip.lastIndex ? x0 : l.left;
+        return left > 0 && left < bracketX + 7;
+      });
+    if (bracketOpen !== strip.bracketOpen) return false;
+
+    const c = this.ink[1] as CanvasRenderingContext2D;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.textBaseline = 'middle';
+    c.lineWidth = this.hair;
+    c.setLineDash([]);
+
+    const tipLeft = strip.tipLeft,
+      oldLineY = this.mid(strip.lineY),
+      newLineY = this.mid(lastY),
+      clearHalf = Math.max(2, Math.ceil(this.hair) + 1);
+    // 1. Erase only the 4 px horizontal band of the old last-price dashed line left of the candle strip.
+    if (tipLeft > PAD) c.clearRect(PAD - 1, oldLineY - clearHalf, tipLeft - PAD + 2, clearHalf * 2);
+
+    // 2. Clear and repaint only the narrow vertical strip holding the newest candle, volume bar, and study/lane tips.
+    if (this.X > tipLeft) {
+      c.clearRect(tipLeft, 0, this.X - tipLeft, this.foot);
+      if (here && b) this.drawLastCandle(c, b, i, x);
+      const [from, to] = this.seenPlaces;
+      c.save();
+      c.beginPath();
+      c.rect(tipLeft, 0, this.X - tipLeft, this.bottom + 8);
+      c.clip();
+      this.studies(c, from, to, true);
+      // Redraw any non-last horizontal mark lines inside this narrow strip preserving exact dash phase from PAD.
+      for (let j = 0; j < this.labels.length; j++) {
+        if (j === strip.lastIndex) continue;
+        const l = this.labels[j]!;
+        if (l.quiet || l.y < this.top - 24 || l.y > this.bottom + 8) continue;
+        const ly = this.mid(l.y);
+        c.globalAlpha = l.faint ? 0.42 : 1;
+        c.setLineDash(l.kind === 'entry' || l.thumb ? [] : l.firm ? [6, 4] : [3, 5]);
+        c.strokeStyle = ink[l.ink] + (l.thumb ? 'ff' : l.firm ? '46' : '58');
+        c.beginPath();
+        c.moveTo(PAD, ly);
+        c.lineTo(this.X, ly);
+        c.stroke();
+      }
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+      c.restore();
+      for (const lane of this.lanes.read()) this.laneOn(c, lane, from, to, true);
+      this.awaits(c);
+    }
+
+    // 3. Draw the new 1 px horizontal dashed last-price line across PAD..X.
+    c.globalAlpha = lastShown.faint ? 0.42 : 1;
+    c.setLineDash([2, 3]);
+    c.strokeStyle = ink[lastShown.ink] + '77';
+    c.beginPath();
+    c.moveTo(PAD, newLineY);
+    c.lineTo(this.X, newLineY);
+    c.stroke();
+    c.setLineDash([]);
+    c.globalAlpha = 1;
+
+    // 4. Clear and repaint only the narrow right-gutter vertical band containing the old & new Last price pill.
+    const at = this.crisp(lastY),
+      newPillTop = this.crisp(at - 10),
+      newPillBot = newPillTop + this.crisp(20),
+      bandTop = Math.max(0, Math.floor(Math.min(strip.pillTop, newPillTop)) - 2),
+      bandBot = Math.min(this.h, Math.ceil(Math.max(strip.pillBot, newPillBot)) + 2);
+    lastShown.value = lastMark.value;
+    lastShown.name = lastMark.name;
+    lastShown.y = lastY;
+    lastShown.at = lastY;
+    lastShown.left = x0;
+    lastShown.right = edge;
+
+    c.save();
+    c.beginPath();
+    c.rect(this.X, bandTop, this.w - this.X, bandBot - bandTop);
+    c.clip();
+    c.clearRect(this.X, bandTop, this.w - this.X, bandBot - bandTop);
+    this.book(c, bandTop, bandBot);
+    this.drawDayBracket(c);
+    this.drawLastPill(c, lastShown, x0, edge, wide, at, newLineY, name, figures, nameFont, figureFont);
+    c.restore();
+
+    const win = c.canvas.ownerDocument.defaultView ?? window,
+      size = this.dpr / (win.devicePixelRatio || 1);
+    (c.canvas as HTMLCanvasElement & { candles?: { last: number; step: number; price: number } }).candles = {
+      last: x * size,
+      step: this.bar * size,
+      price: lastY * size,
+    };
+    this.updateClock();
+    strip.lineY = lastY;
+    strip.pillAt = lastY;
+    strip.pillTop = newPillTop;
+    strip.pillBot = newPillBot;
+    return true;
+  }
+
   private paintLive(now: number): void {
-    const c = this.begin(1),
-      n = this.shown.length;
+    const n = this.shown.length;
     if (!n || !this.range) {
+      this.begin(1);
       this.labels = [];
       this.clock.set(null);
       return;
     }
+    const key = this.stripKey();
+    if (key !== null && this.strip !== null && this.strip.key === key && this.paintStrip(this.strip)) return;
+
+    const c = this.begin(1);
     const b = this.lastCandle(),
       i = n - 1,
       x = this.xOf(i),
@@ -1714,40 +2023,7 @@ export class Stage implements Drawn {
     if (this.ghost) this.trail(c, this.ghost);
     else if (!this.brief) this.book(c);
     if (here) {
-      const y = this.yAt(b.c);
-      this.clip(c, 0, this.foot, () => {
-        const w = this.barWidth(),
-          one = 1 / this.dpr,
-          up = b.c >= b.o,
-          mid = this.crisp(x),
-          left = this.crisp(mid - w / 2);
-        if (this.volH) {
-          c.fillStyle = `${up ? ink.rise : ink.fall}42`;
-          c.fillRect(left, this.volBottom, w, -Math.max(one, this.crisp((this.volH * b.v) / this.vmax)));
-        }
-        if (this.plain) {
-          this.path(c, Math.max(0, i - 1), i);
-          c.fillStyle = ink.last;
-          c.beginPath();
-          c.arc(x, y, 2.6, 0, 7);
-          c.fill();
-        } else {
-          const path = new Path2D();
-          this.candle(
-            path,
-            b,
-            mid,
-            left,
-            w,
-            this.dpr > 1 && this.bar > 4 ? this.crisp(1) : one,
-            this.bar < 2.4,
-            this.setup.style === 'hollow' && up,
-            this.setup.style === 'bars',
-          );
-          c.fillStyle = up ? ink.rise : ink.fall;
-          c.fill(path);
-        }
-      });
+      this.drawLastCandle(c, b, i, x);
       this.normal(c, x);
     }
     const [from, to] = this.seenPlaces;
@@ -1763,6 +2039,28 @@ export class Stage implements Drawn {
       }
     });
     this.rest(c);
+    const nextKey = this.stripKey();
+    if (nextKey !== null) {
+      const lastIndex = this.labels.findIndex((l) => l.kind === 'last'),
+        lastShown = lastIndex >= 0 ? this.labels[lastIndex] : undefined;
+      if (lastShown && lastShown.left >= this.X + 1 && Math.abs(lastShown.at - lastShown.y) < 0.5) {
+        const at = this.crisp(lastShown.at),
+          pillTop = this.crisp(at - 10),
+          pillBot = pillTop + this.crisp(20),
+          bracketX = this.crisp(this.X + 4);
+        this.strip = {
+          key: nextKey,
+          tipLeft: this.tipLeftOf(i),
+          lineY: lastShown.y,
+          pillAt: lastShown.at,
+          pillTop,
+          pillBot,
+          tickBits: this.tickBits(lastShown.at, lastIndex),
+          bracketOpen: !this.labels.some((l) => l.left > 0 && l.left < bracketX + 7),
+          lastIndex,
+        };
+      }
+    }
   }
   /** The candle an order waits for: a thin broken line from where it stands now to the price it would have to close past. */
   private awaits(c: CanvasRenderingContext2D): void {
@@ -1830,6 +2128,7 @@ export class Stage implements Drawn {
         Math.floor((this.bottom - this.top) / 20),
       );
       this.finer.at = at;
+      this.roundTicks = make(at);
       c.fillStyle = ink.dim;
       for (const { y, text } of list) c.fillText(text, this.w - 15, y + 0.5);
     };
@@ -1863,26 +2162,8 @@ export class Stage implements Drawn {
         return hit;
       });
     }
-    const last = this.feed.list.at(-1);
-    const until =
-      last && this.fresh && this.w > 300 && !this.ghost && this.plug.replayAt === undefined ? closes(last.t, this.setup.iv) : null;
-    this.clock.set(until !== null && until > Date.now() ? until : null);
-    const hi = Number(this.quote?.high24h ?? Number.NaN),
-      lo = Number(this.quote?.low24h ?? Number.NaN);
-    if (hi > lo && this.w > 380 && !this.ghost) {
-      const x = this.crisp(this.X + 4),
-        a = Math.max(this.top - 14, this.yAt(hi)),
-        b = Math.min(this.bottom + 8, this.yAt(lo));
-      if (b > a && !this.labels.some((l) => l.left && l.left < x + 7)) {
-        c.fillStyle = thin(ink.last, 0.16);
-        const one = this.hair,
-          up = this.crisp(a),
-          low = this.crisp(b);
-        c.fillRect(x, up, one, low - up);
-        if (a > this.top - 14) c.fillRect(x - 3, up, 6 + one, one);
-        if (b < this.bottom + 8) c.fillRect(x - 3, low, 6 + one, one);
-      }
-    }
+    this.updateClock();
+    this.drawDayBracket(c);
   }
   /** What a hand pulled last, and how far its label stood from its line when it was taken. */
   private putDown: { kind: Mark['kind']; value: Dec; off: number } | null = null;
@@ -2173,7 +2454,7 @@ export class Stage implements Drawn {
     this.names(c, all);
   }
   /** What rests in the book, as a very quiet strip along the price scale: the wall my stop sits behind. */
-  private book(c: CanvasRenderingContext2D): void {
+  private book(c: CanvasRenderingContext2D, minY = Number.NEGATIVE_INFINITY, maxY = Number.POSITIVE_INFINITY): void {
     this.listenToBook();
     const w = this.walls,
       r = this.range;
@@ -2203,9 +2484,11 @@ export class Stage implements Drawn {
     ] as const)
       for (const l of side) {
         if (l.price <= r.lo || l.price >= r.hi) continue;
+        const y = this.crisp(this.yAt(l.price) - tall / 2);
+        if (y + h < minY || y > maxY) continue;
         const share = l.size / most;
         c.fillStyle = thin(color, 0.05 + 0.13 * share);
-        c.fillRect(x, this.crisp(this.yAt(l.price) - tall / 2), Math.max(1, room * share), h);
+        c.fillRect(x, y, Math.max(1, room * share), h);
       }
   }
   /** Asks for the book in steps that fit the height, and asks again only when the range has really changed. */
@@ -2231,6 +2514,7 @@ export class Stage implements Drawn {
           }
         : null;
       late = 0;
+      this.strip = null;
       this.lay('live');
     };
     take();

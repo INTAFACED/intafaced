@@ -723,4 +723,67 @@ describe('Stage pause/resume lifecycle', () => {
       stage.end();
     }
   });
+
+  // Catches: live price easing clearing and redrawing the entire live canvas and all axis ticks on every frame instead of only the moving strip.
+  it('repaints only the moving candle strip, last line and price pill on steady ticks, falling back cleanly on full redraws', () => {
+    const at = Date.UTC(2026, 11, 20);
+    const said = <T>(value: T): Known<T> => ({ is: 'known', value, at });
+    const bars: Candle[] = Array.from({ length: 40 }, (_, i) => ({
+      t: at + i * 60_000,
+      o: 100,
+      h: 120,
+      l: 80,
+      c: 100,
+      v: 10,
+    }));
+    const quote = makeLive<Quote>(said(partial<Quote>({ mark: '100', last: '100', change24h: '0' })));
+    const candles = makeLive<readonly Candle[]>(said(bars));
+    const plug = partial<Plug>({
+      candles: () => Object.assign(candles, { older: async () => false }),
+      quote: () => quote,
+      book: () => makeLive(said({ bids: [], asks: [], spread: '0', mid: '100' })),
+      positions: makeLive(said([])),
+      orders: makeLive(said([])),
+      fills: makeLive(said([])),
+    });
+    const market = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', priceStep: () => '0.01', sizeStep: '0.001' });
+    const setup: Setup = { iv: '1m', style: 'candles', scale: 'linear', volume: true, mine: true, studies: [], vs: [] };
+    const ears: Ears = {
+      hands: partial<Hands>({ held: makeLive(said(null)), press: vi.fn() }),
+      say: vi.fn(),
+      menu: vi.fn(),
+      drawn: vi.fn(),
+      tool: vi.fn(),
+      write: vi.fn(),
+      still: true,
+    };
+    const sheets = [makeCanvas(), makeCanvas(), makeCanvas()] as const;
+    const stage = new Stage(makeHost(), sheets, plug, market, setup, ears);
+    try {
+      stage.frame(100);
+      const live = sheets[1].getContext('2d')!;
+      const clears = vi.mocked(live.clearRect);
+      const texts = vi.mocked(live.fillText);
+      clears.mockClear();
+      texts.mockClear();
+
+      // Tiny steady price tick inside existing range: must use dirty-strip path, never full-sheet clearRect(0, 0, 640, 320).
+      quote.set(said(partial<Quote>({ mark: '100.25', last: '100.25', change24h: '0' })));
+      stage.frame(116);
+      const fullClears = clears.mock.calls.filter(([x, y, w, h]) => x === 0 && y === 0 && w >= 640 && h >= 320);
+      expect(fullClears).toHaveLength(0);
+      const clearedArea = clears.mock.calls.reduce((sum, [, , w, h]) => sum + w * h, 0);
+      expect(clearedArea).toBeGreaterThan(0);
+      expect(clearedArea).toBeLessThan(640 * 320 * 0.2);
+      expect(texts.mock.calls.map(([word]) => word)).toContain('100.25');
+
+      // Large jump that expands the Y range must cleanly fall back to a full live sheet clear.
+      clears.mockClear();
+      quote.set(said(partial<Quote>({ mark: '140', last: '140', change24h: '0' })));
+      stage.frame(132);
+      expect(clears.mock.calls.some(([x, y, w, h]) => x === 0 && y === 0 && w >= 640 && h >= 320)).toBe(true);
+    } finally {
+      stage.end();
+    }
+  });
 });
