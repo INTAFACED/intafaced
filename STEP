@@ -1,3 +1,3 @@
-const r = await watch(() => me.page.getByRole('button', { name: '$100, worth' }).click({ timeout: 8000 }), 4000);
-await me.snap('03');
+const r = await watch(() => me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 }), 12000);
+await me.snap('04');
 return r;
