@@ -143,7 +143,7 @@ class Somebody extends Person {
     const { asks, bids } = (await this.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value;
     return (Number(asks[0].price) + Number(bids[0].price)) / 2;
   }
-  async round() {
+  async steps() {
     const key = `launch:limits:${this.owner}:${(this.orders += 1)}`;
     const near = await this.near();
     const amount = '0.001';
@@ -167,7 +167,7 @@ class Somebody extends Person {
       parentClientOrderKey: null,
       trigger: { ...stop.trigger, price: figures(near * 0.96) },
     };
-    const steps = [
+    return [
       ['order', { kind: 'place_orders', actionKey: key, orders: [entry, stop] }, key],
       ['stop', nearer, nearer.clientOrderKey],
       ['cancel', { kind: 'cancel_order', symbol: MARKET, clientOrderKey: stop.clientOrderKey }, `${key}:old-stop-gone`],
@@ -175,12 +175,23 @@ class Somebody extends Person {
       ['cancel', { kind: 'cancel_order', symbol: MARKET, clientOrderKey: `${key}:waits` }, `${key}:taken-back`],
       ['close', { ...market, side: 'sell', price: figures(near * 0.95), reduceOnly: true, clientOrderKey: `${key}:out` }, `${key}:out`],
     ];
+  }
+  async round() {
+    const steps = await this.steps();
     for (const [what, intent, of] of steps) {
       const from = Date.now();
       const ok = await this.press(what, intent, of);
       // Who isn't in has nothing to move or to close.
       if (!ok && intent.kind === 'place_orders') return;
       await pause(Math.max(500, ROUND_MS / steps.length - (Date.now() - from)));
+    }
+  }
+  /** In with a stop, and from then on they only look: what they have moves with every price. */
+  async holds() {
+    for (let tries = 0; tries < 5; tries += 1) {
+      const [enter] = await this.steps();
+      if (await this.press(...enter)) return;
+      await pause(ROUND_MS);
     }
   }
   async trades() {
@@ -207,6 +218,8 @@ async function come(i) {
   void person.looksAtHome();
   void person.watchTheClock();
   if (i < traders) void person.trades();
+  // Every other one of the rest has a trade open.
+  else if (i % 2 === 0) void person.holds().catch((err) => count(`nobody got in: ${err.message.slice(0, 120)}`));
 }
 parentPort.on('message', (ask) => {
   if (ask === 'report')
