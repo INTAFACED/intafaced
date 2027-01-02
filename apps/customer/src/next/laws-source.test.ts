@@ -2169,6 +2169,7 @@ live/money/moved.ts
   .beside → fee | sub#0:paid | sub#1:inside
   .cost → add#0:amount | add#1:fee | add#0:lands | add#1:inside
   .crosses → amount
+  .gets → gets
   .gross → amount | add#0:lands | add#1:inside
   .lands → sub#0:amount ×2 | amount | sub#1:networkFee.value
   =aloneIn → fee
@@ -2232,6 +2233,7 @@ live/money/moves.ts
   .address → other ×4
   .amount → amount
   .arrives → sub#0:gross | sub#1:inside
+  .bankDelivery → gets
   .id → other
   .lastSent → max#1:at
   .left → add#0:gross | add#1:amount
