@@ -1,0 +1,6 @@
+await page.evaluate(() => localStorage.setItem('if.speech','es')); 
+for (const [n,p] of [['limits','/my/limits'],['savings','/my/savings'],['money','/money'],['payday','/my/payday'],['kept','/kept']]) {
+  await page.goto(new URL(p, page.url()).href).catch(()=>{}); await page.waitForTimeout(4500);
+  print(n + ' ' + page.url() + ' :: ' + (await page.evaluate(() => [...document.querySelectorAll('input')].map(i => (i.getAttribute('aria-label')||i.placeholder||i.closest('label')?.innerText||'?').slice(0,40)+':'+i.inputMode).join(' | '))));
+  print((await page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,400));
+}
