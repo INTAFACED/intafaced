@@ -1,8 +1,8 @@
 /** Drawing with one thumb: the tools under the chart, what can be done to the one that is picked, and the list of all that is drawn on this market. */
 import { useState, type JSX } from 'react';
 import { MOST_BANDS } from '../desk/chart/anchors.ts';
-import { forAll, GLYPHS, lined, restyled, stands } from '../desk/chart/drawn-words.ts';
-import { isAnchor, kindOf, SHAPES, toolOf, type Drawing, type Shape } from '../desk/chart/drawings.ts';
+import { forAll, GLYPHS, restyled, stands } from '../desk/chart/drawn-words.ts';
+import { isAnchor, SHAPES, toolFor, toolOf, type Drawing, type Shape } from '../desk/chart/drawings.ts';
 import { shapeInk } from '../desk/chart/shape-ink.ts';
 import { INKS } from '../desk/chart/studies.ts';
 import { plotInk } from '../desk/look/chart.ts';
@@ -11,21 +11,7 @@ import { tick } from './touch.ts';
 
 /** First under the thumb. */
 const DAILY: readonly Shape[] = ['line', 'level', 'hray', 'box', 'fib', 'measure'],
-  /** Here Measure says both at once, the price and the time, and two more of it would only be in the way. What was drawn with them on the desk stands here too. */
-  DESK: readonly Shape[] = ['prices', 'dates'],
-  TOOLS = [...DAILY.map((shape) => toolOf(shape)!), ...SHAPES.filter((s) => !DAILY.includes(s.shape) && !DESK.includes(s.shape))];
-const SHORT: Partial<Record<Shape, string>> = {
-  line: 'Line',
-  hray: 'H. ray',
-  extended: 'Extended',
-  vertical: 'Vertical',
-  fib: 'Fib',
-  extension: 'Fib ext.',
-  profile: 'Profile',
-  vwap: 'VWAP',
-  long: 'Long',
-  short: 'Short',
-};
+  TOOLS = [...DAILY.map((shape) => toolOf(shape)!), ...SHAPES.filter((s) => !DAILY.includes(s.shape) && !s.desk)];
 const Glyph = ({ d, wide }: { d: string; wide?: number }): JSX.Element => (
   <svg viewBox="0 0 24 24" aria-hidden style={wide ? { strokeWidth: wide * 1.6 } : undefined}>
     <path d={d} />
@@ -58,7 +44,7 @@ export function DrawRow({ pen, done, tell }: { pen: Pen; done(): void; tell(sinc
               }}
             >
               <Glyph d={x.icon} />
-              {SHORT[x.shape] ?? x.name}
+              {x.short ?? x.name}
             </button>
           ))}
         </div>
@@ -108,7 +94,7 @@ function Picked({ pen: { stage, write }, d, tell }: { pen: Pen; d: Drawing; tell
             type="button"
             className="dot"
             aria-label={i}
-            aria-pressed={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i}
+            aria-pressed={(d.ink ?? toolFor(d).ink ?? 'pale') === i}
             onClick={() => {
               tick(4);
               stage.alter(d.id, { ink: i });
@@ -117,7 +103,7 @@ function Picked({ pen: { stage, write }, d, tell }: { pen: Pen; d: Drawing; tell
             <i style={{ background: plotInk[i] }} />
           </button>
         ))}
-        {lined(d) ? (
+        {toolFor(d).lined ? (
           <>
             <button type="button" aria-label={`Line style: ${now.name}`} onClick={() => stage.alter(d.id, now.dash)}>
               <Glyph d={now.icon} />
@@ -129,7 +115,7 @@ function Picked({ pen: { stage, write }, d, tell }: { pen: Pen; d: Drawing; tell
             </button>
           </>
         ) : null}
-        {['text', 'level', 'hray', 'vertical'].includes(kindOf(d)) ? (
+        {toolFor(d).worded ? (
           <button type="button" onClick={() => write(d)}>
             <Glyph d="M5 6V4h14v2M12 4v16M9 20h6" />
             Words
@@ -190,7 +176,7 @@ function List({ pen: { stage, all }, shut }: { pen: Pen; shut(): void }): JSX.El
         </button>
       </div>
       {[...all].reverse().map((d) => {
-        const its = toolOf(kindOf(d)),
+        const its = toolFor(d),
           name = d.words || (its?.name ?? 'Drawing');
         return (
           <div className={d.hidden ? 'row hides' : 'row'} key={d.id}>

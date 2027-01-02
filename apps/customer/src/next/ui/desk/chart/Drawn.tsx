@@ -5,8 +5,8 @@ import { Icon, Tool } from '../core';
 import { plotInk } from '../look/chart';
 import { MOST_BANDS } from './anchors';
 import { Glyph, useSlot } from './Chart';
-import { kindOf, toolOf, type Drawing, isAnchor } from './drawings';
-import { forAll, GLYPHS, lined, restyled, stands } from './drawn-words';
+import { toolFor, type Drawing, isAnchor } from './drawings';
+import { forAll, GLYPHS, restyled, stands } from './drawn-words';
 import { shapeInk } from './shape-ink';
 import type { Stage } from './stage';
 import { INKS } from './studies';
@@ -46,13 +46,13 @@ export function Picked({
             type="button"
             key={i}
             aria-label={i}
-            className={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i ? 'on' : ''}
+            className={(d.ink ?? toolFor(d).ink ?? 'pale') === i ? 'on' : ''}
             style={{ color: plotInk[i] }}
             onClick={() => stage.alter(d.id, { ink: i })}
           />
         ))}
       </span>
-      {lined(d) && (
+      {toolFor(d).lined && (
         <>
           <Press d={now.icon} label={`Line style: ${now.name}`} click={() => stage.alter(d.id, now.dash)} />
           <button
@@ -66,8 +66,8 @@ export function Picked({
           </button>
         </>
       )}
-      {['text', 'level', 'hray', 'vertical'].includes(kindOf(d)) && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
-      {asks && ['line', 'ray', 'extended', 'hray', 'channel', 'vwap'].includes(kindOf(d)) && (
+      {toolFor(d).worded && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
+      {asks && toolFor(d).alerts && (
         <button
           type="button"
           className="tool"
@@ -144,7 +144,7 @@ export function DrawnList({ stage, drawings, close }: { stage: Stage; drawings: 
         </button>
       </div>
       {[...drawings].reverse().map((d) => {
-        const tool = toolOf(kindOf(d)),
+        const tool = toolFor(d),
           name = tool?.name ?? 'Drawing';
         return (
           <div className={'line' + (d.hidden ? ' hides' : '')} key={d.id}>
