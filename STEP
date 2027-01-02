@@ -1,7 +1,8 @@
-const m = globalThis.mm; print(!!m);
-await m.page.getByRole('textbox', {name:'Amount in dollars'}).fill('25'); await m.page.waitForTimeout(1000);
-await m.page.getByRole('button', {name:'Show code'}).click(); await m.page.waitForTimeout(5000);
-await m.snap('till-code');
-const x = await m.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(0,900));
-const links = await m.page.locator('a[href*="/pay/"], [data-link*="/pay/"], input[value*="/pay/"]').evaluateAll(a=>a.map(e=>e.href||e.value||e.dataset.link)); print(links.join(' '));
-print((await m.page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,400));
+const m = globalThis.mm;
+await m.page.evaluate(()=>{ window.__c=''; navigator.clipboard.writeText = async (t)=>{ window.__c = t; }; });
+await m.page.getByRole('button', {name:'Copy link'}).click(); await m.page.waitForTimeout(1500);
+const link = await m.page.evaluate(()=>window.__c); print('got link', link.replace(/#.*$/,'#…')); globalThis.till = link;
+const l = await open('laptop');
+await l.page.goto(link); await l.page.waitForTimeout(10000);
+await l.snap('till-buyer');
+const x = await l.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(0,1200));
