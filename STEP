@@ -1,21 +1,22 @@
-// Issue 23074: what now arrives after the first picture still opens: studies, drawings, lists, the account card, a price's card.
-const at = await open('laptop');
-const p = at.page;
-const wrong = [];
-p.on('pageerror', (e) => wrong.push(String(e).slice(0, 300)));
-const t0 = await t.long('BTC', 1000);
-print('order', t0);
-await p.goto(`${kit.PUBLIC}/trade/futures`);
-await kit.wait(6000);
-await at.snap('desk');
-const tried = async (name, doing) => {
-  try { await doing(); await kit.wait(900); await at.snap(name); print(name, 'ok'); } catch (e) { print(name, 'FAILED', String(e.message ?? e).slice(0, 300)); await at.snap(name + '-failed'); }
-  await p.keyboard.press('Escape'); await kit.wait(200);
-};
-const names = async () => print('buttons', (await p.getByRole('button').filter({ visible: true }).evaluateAll((l) => [...new Set(l.map((b) => b.getAttribute('aria-label') || b.innerText.trim()))].filter(Boolean))).slice(0, 140).join(' · '));
-await names();
-await tried('indicators', async () => { await p.getByRole('button', { name: /^Indicators/ }).filter({ visible: true }).first().click({ timeout: 5000 }); });
-await tried('desks', async () => { await p.getByRole('button', { name: /desk/i }).filter({ visible: true }).first().click({ timeout: 5000 }); });
-await tried('search', async () => { print(await t.ask('add ema 20')); });
-await tried('draw-tools', async () => { await p.getByRole('button', { name: /^Draw/ }).filter({ visible: true }).first().click({ timeout: 5000 }); });
-print('errors', wrong);
+// Issue 23074: the first seconds of Home and the desk as a film, then Get paid by its button and back.
+await t.long('ETH', 500).then(print);
+for (const size of ['laptop', 'phone']) {
+  const at = await open(size); const p = at.page;
+  for (const room of size === 'laptop' ? ['/home', '/trade/futures'] : ['/home', '/trade']) {
+    await kit.wait(1500);
+    const began = Date.now();
+    await p.goto(`${kit.PUBLIC}${room}`, { waitUntil: 'commit' });
+    const seen = [];
+    for (const ms of [300, 600, 900, 1200, 1600, 2000, 2600, 3400, 5000, 9000, 14000]) {
+      await kit.wait(Math.max(0, ms - (Date.now() - began)));
+      const took = Date.now() - began;
+      await p.screenshot({ type: 'webp', quality: 70, scale: 'css', path: `${kit.here.out}/film-${size}${room.replace(/\W+/g, '-')}-${String(ms).padStart(5, '0')}.webp` });
+      seen.push(took);
+    }
+    print(size, room, 'pictures at', seen.join(' '), '| first paint', await p.evaluate(() => performance.getEntriesByType('paint').map((e) => e.name + ' ' + Math.round(e.startTime)).join(', ')));
+  }
+  await p.goto(`${kit.PUBLIC}/money`); await kit.wait(4000); await at.snap('money');
+  const by = p.getByRole('button', { name: /get paid/i }).or(p.getByRole('link', { name: /get paid/i })).filter({ visible: true }).first();
+  try { await by.click({ timeout: 6000 }); await kit.wait(2500); await at.snap('get-paid'); print(size, 'get paid at', p.url()); await p.goBack(); await kit.wait(2000); await at.snap('back'); print('back at', p.url()); }
+  catch (e) { print(size, 'get paid', String(e).slice(0, 200), await kit.pressable(p)); }
+}
