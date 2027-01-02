@@ -14,7 +14,7 @@ t = await open('phone'); const ph = t.page;
 await ph.keyboard.press('Escape');
 await t.go('/money'); await t.draws(30);
 await ph.getByRole('button', { name: 'Ask', exact: true }).first().click(); await t.draws(30);
-await ph.locator('input:visible').first().fill(handle); await t.draws(10);
+await ph.getByRole('textbox', { name: /handle/i }).or(ph.getByPlaceholder(/handle/i)).first().fill(handle); await t.draws(10);
 await ph.getByText('You ask for').click(); await ph.keyboard.type('7'); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
 await t.snap('p-ask-filled');
 out.push(await ph.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-2)));
