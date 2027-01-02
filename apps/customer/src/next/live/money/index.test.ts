@@ -3717,6 +3717,7 @@ describe('whose money it is', () => {
     expect(all.read()).toMatchObject({ value: { lines: [{ amount: '1000' }], sums: null, coming } });
     // a trade is on the exchange's list, and that one is whole
     expect(money.activity({ what: 'trades' }).read()).not.toHaveProperty('value.coming');
+    expect(money.activity({ what: 'funding' }).read()).toMatchObject({ value: { sums: { funding: expect.any(String) } } });
     const reading = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
     reading.set({ data: null, failure: { message: 'Closed.' }, at: 3 });
     expect(all.read()).toMatchObject({ value: { coming: ['Your wallet transfers on Test couldn’t be read'] } });

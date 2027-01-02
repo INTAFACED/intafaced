@@ -42,7 +42,7 @@ export function Rest({ of, seen }: { of: Live<Activity>; seen?: Known<{ readonly
       : (waits ?? (gaps.length === 1 ? `${gaps[0]}.` : gaps.length ? `${gaps.length} gaps in this list.` : null));
   if (!from && !words) return null;
   // one that says all of it has nothing to open
-  const more = names.length > 1 || (coming.length === 1 && !stillLoading(coming[0]!));
+  const more = names.length > 1 || (coming.length === 1 && coming[0] !== CATCHING_UP && !stillLoading(coming[0]!));
   return (
     <div className="rest" onKeyDown={(e) => (e.key === 'Escape' && on ? (e.stopPropagation(), set(false)) : undefined)}>
       <span role="status">
