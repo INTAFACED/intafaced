@@ -1,11 +1,12 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-const close = page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true });
 const f = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+const c = page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last(); await c.click();
 const ready = () => page.waitForFunction(() => { const b = [...document.querySelectorAll('dialog.review .confirmFoot button')].find((x) => /^Confirm/.test(x.textContent)); return b && !b.disabled; }, null, { timeout: 15000, polling: 20 });
 const t0 = Date.now(); const times = [];
 for (let i = 0; i < 10; i++) {
   const a = Date.now();
-  await f.getByRole('textbox', { name: 'Size' }).fill(String(100 + i));
+  await f.getByRole('textbox', { name: 'Size' }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(String(100 + i), { delay: 50 });
   await page.keyboard.press('Enter');
   await ready();
   const b = Date.now();
