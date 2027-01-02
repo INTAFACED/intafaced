@@ -1,14 +1,2 @@
-const p=o.page; const out=[];
-await p.goto(new URL('/my/card',p.url()).href); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:/6646/}).click(); await p.waitForTimeout(4000); await o.snap('o-card-oldopen');
-out.push((await p.locator('body').innerText()).slice(60,500));
-out.push('ADDMONEY '+await p.getByRole('button',{name:'Add money'}).count());
-const ph=await o.home('phone'); globalThis.oph=ph;
-const q=ph.page;
-await q.goto(new URL('/my/card',q.url()).href); await q.waitForTimeout(8000); await ph.snap('o-card-wallet-ph');
-out.push((await q.locator('body').innerText()).slice(0,700));
-await q.getByRole('button',{name:/6646/}).click(); await q.waitForTimeout(4000); await ph.snap('o-card-oldopen-ph');
-out.push((await q.locator('body').innerText()).slice(0,300));
-await q.goto(new URL('/my/pay',q.url()).href); await q.waitForTimeout(8000); await ph.snap('o-pay-wallet-ph');
-out.push((await q.locator('body').innerText()).slice(-500));
-return out.join('\n====\n');
+const p=o.page;
+return Object.keys(o).join(',')+' | '+Object.keys(kit).join(',')+' | '+(await p.locator('body').innerText()).slice(60,500)+' ADDMONEY '+await p.getByRole('button',{name:'Add money'}).count()+' | '+String(kit.another).slice(0,600)+' | '+String(home).slice(0,600);
