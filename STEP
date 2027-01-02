@@ -1,8 +1,6 @@
-const g = globalThis.g;
-await g.getByRole('button',{name:'Skip'}).first().click(); await g.waitForTimeout(3000);
-print((await kit.pressable(g)).match(/[^,]*(Sign|Log|help|Help|Support|Write|account)[^,]*/g)?.join(','));
-for (const path of ['/help','/support','/sign-in','/signin']) {
-  await g.goto('https://app.local-test.invalid'+path); await g.waitForTimeout(3500);
-  const x = (await g.locator('body').innerText()).replace(/\n/g,' · ');
-  print(path, g.url(), x.match(/[^·]*(write to us|support|help|can.t sign in)[^·]*/gi)?.slice(0,6).join('|'), x.slice(0,200));
-}
+const g = globalThis.g; await g.bringToFront();
+await g.goto('https://app.local-test.invalid/'); await g.waitForTimeout(4000);
+await g.locator('[data-do="skip"]').first().click({force:true, timeout:5000}).catch(e=>print(e.message.slice(0,80)));
+await g.waitForTimeout(3000);
+print(g.url(), (await g.locator('body').innerText()).slice(0,500).replace(/\n/g,' · '));
+print((await kit.pressable(g)).slice(0,900));
