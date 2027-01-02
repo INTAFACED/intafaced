@@ -1,11 +1,6 @@
-const seen = [];
-for (let n=0;n<16;n++) {
-  const d = await page.getByRole('dialog').last().innerText().catch(()=>'(none)');
-  const s = (d.match(/Buy [\d.]+ BTC|The size went[^\n]*|Valid for \d+s|Review again|expired[^\n]*/gi)||[]).join(' | ');
-  seen.push(s);
-  if (/The size went/.test(d)) { await t.snap('a9-size-went'); break; }
-  const again = page.getByRole('dialog').last().getByRole('button', { name: /review again|again/i });
-  if (await again.count()) await again.first().click().catch(()=>{});
-  await page.waitForTimeout(5000);
-}
-return seen;
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const r = await t.close('ETH', { half: true });
+await page.waitForTimeout(3000);
+const out = [JSON.stringify(r).slice(0,500)];
+for (const q of ['buy $500 of btc spot', 'buy 500 usdc btc spot']) { await t.ask(q); await page.waitForTimeout(1500); out.push(q + ' => ' + (await page.getByRole('dialog').last().innerText()).slice(0,300)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+return out;
