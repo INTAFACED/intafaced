@@ -5,7 +5,15 @@
  */
 import { toAmount } from '@intafaced/money-contract';
 import { compare, formatAmount, parseAmount, add, ZERO, type Amount } from '@intafaced/money-math';
-import { RealMoneyRefusedError, TALLY_WINDOW_MS, type RealMoneyLock, type RealMoneyMove, type Tally } from '@intafaced/real-money-lock';
+import {
+  countedBefore,
+  type CountedBefore,
+  RealMoneyRefusedError,
+  TALLY_WINDOW_MS,
+  type RealMoneyLock,
+  type RealMoneyMove,
+  type Tally,
+} from '@intafaced/real-money-lock';
 import type { Sql, TransactionSql } from 'postgres';
 import { decodeFunctionData, encodeFunctionData, erc20Abi, keccak256, stringToHex, type Address, type Hex } from 'viem';
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
@@ -55,17 +63,19 @@ export class PostgresTally implements Tally {
 
   async take(entry: Parameters<Tally['take']>[0], atMost: Amount): Promise<boolean> {
     return this.inTurn(async (sql) => {
-      if (await this.known(sql, entry)) return false;
+      const before = await this.before(sql, entry);
+      if (before === 'counted') return false;
       await this.hasRoom(sql, entry, atMost);
       await sql`
         INSERT INTO protocol.real_money_taken (purpose, key, account, usd, at_ms)
-        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${entry.atMs})`;
-      return true;
+        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${entry.atMs})
+        ON CONFLICT (purpose, key) DO UPDATE SET at_ms = excluded.at_ms`;
+      return before === 'never';
     });
   }
   async fits(entry: Parameters<Tally['take']>[0], atMost: Amount): Promise<void> {
     await this.inTurn(async (sql) => {
-      if (!(await this.known(sql, entry))) await this.hasRoom(sql, entry, atMost);
+      if ((await this.before(sql, entry)) !== 'counted') await this.hasRoom(sql, entry, atMost);
     });
   }
   async giveBack({ purpose, key }: { purpose: string; key: string }): Promise<void> {
@@ -77,12 +87,10 @@ export class PostgresTally implements Tally {
     );
   }
 
-  private async known(sql: TransactionSql, { purpose, key, account, usd }: Parameters<Tally['take']>[0]): Promise<boolean> {
-    const [row] = await sql<{ account: string; usd: string }[]>`
-      SELECT account, usd::text FROM protocol.real_money_taken WHERE purpose = ${purpose} AND key = ${key}`;
-    if (!row) return false;
-    if (row.account !== account || compare(parseAmount(row.usd), usd) !== 0) throw new RealMoneyRefusedError('key_reused');
-    return true;
+  private async before(sql: TransactionSql, entry: Parameters<Tally['take']>[0]): Promise<CountedBefore> {
+    const [row] = await sql<{ account: string; usd: string; at_ms: string }[]>`
+      SELECT account, usd::text, at_ms::text FROM protocol.real_money_taken WHERE purpose = ${entry.purpose} AND key = ${entry.key}`;
+    return countedBefore(row ? { account: row.account, usd: parseAmount(row.usd), atMs: Number(row.at_ms) } : null, entry);
   }
   private async hasRoom(sql: TransactionSql, { purpose, usd, atMs }: Parameters<Tally['take']>[0], atMost: Amount): Promise<void> {
     const rows = await sql<{ usd: string }[]>`

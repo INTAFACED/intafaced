@@ -244,6 +244,28 @@ describe('the real exchange, behind the lock', () => {
     expect(world.sent).toHaveLength(3);
   });
 
+  // Catches: an order that goes out a second time under its old name, and beside a day that is full.
+  it('one name stands for one signature, until the exchange has refused it', async () => {
+    const { go, prepare, send, world } = await real();
+    const again = order('order:real:again', { type: 'market', timeInForce: 'IOC' });
+    const [first, second] = [await prepare(again), await prepare(again)];
+    world.answers.push('lost');
+    await send(first);
+    expect(await send(second)).toEqual({ definite: false, reason: 'already_submitted' });
+    expect(world.sent, 'the second one never left').toHaveLength(1);
+    expect(await locked(go(again))).toMatch(/another amount, account or signature/);
+    world.answers.push(refusedBy('Order could not immediately match against any resting orders.'));
+    await send(first);
+    expect(world.sent, 'the same signature may go again').toHaveLength(2);
+
+    const refused = order('order:real:refused');
+    const once = await prepare(refused);
+    const then = await prepare(refused);
+    world.answers.push(refusedBy('Insufficient margin to place order.'), answered(resting(2)));
+    await send(once);
+    expect(await send(then)).toMatchObject({ definite: true, accepted: true });
+  });
+
   it('of several orders signed together, each that opens counts, and one too many stops them all', async () => {
     const { go, world } = await real();
     const together = (...orders: PlaceUserOrderIntent[]): VenueIntent => ({

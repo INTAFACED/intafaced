@@ -2528,6 +2528,7 @@ live/money/then.ts
   .note → value ×3
   .one → value.whole | value
   .open → value
+  .paid → moved
   .passages → value
   .past → value
   .size → size
@@ -2561,7 +2562,7 @@ live/money/then.ts
   =gap → value
   =gross → value
   =grown → value.grown | value
-  =held → value
+  =held → moved | value
   =here → onItsWay
   =hidden → value
   =hiddenIn → amount
@@ -2588,9 +2589,9 @@ live/money/then.ts
   =older → moved
   =open → each | add#1:traded | value
   =openIn → size | markPrice
-  =paid → moved ×2
+  =paid → moved
   =passed → moved
-  =pastFor → value | moved
+  =pastFor → value
   =pnlOf → value
   =priceOf → price
   =priceThen → asset ×2 | at ×2
@@ -5283,6 +5284,8 @@ live/rooms/get-paid/index.ts
   =until → value
   =withWallet → done
   sale:# → done
+live/rooms/get-paid/waits.ts
+  .byItself → from
 live/rooms/get-paid/web.ts
   .connect → done
   .file → done
@@ -7525,6 +7528,9 @@ ui/desk/boxes/BoxMenu.tsx
   MarketRow() price#0 → mark
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
+ui/desk/boxes/BoxMenuInside.tsx
+  onChange=Find market → target.value | target
+  onClick=<button → add#0:kind | add#2:undefined | add#3:id
 ui/desk/boxes/Boxes.tsx
   () → last
   .h → max·200
@@ -7596,6 +7602,12 @@ ui/desk/boxes/desks.ts
   pinned() filter#0 → made ×2
   pinned() workspace#0 → made
   readNode() → add#0:t | add#0:g
+ui/desk/boxes/found.tsx
+  =open → open
+  =size → volume24h
+  MarketRow() pct#0 → move
+  MarketRow() price#0 → mark
+  useFound() size#0 → id ×2
 ui/desk/boxes/glide.ts
   () between#0 → way.from
   () → was ×2 | left ×4 | waits ×2
@@ -7850,6 +7862,10 @@ ui/desk/chart/Traded.tsx
   VAH → high
   VAL → low
   …POC VA – Zoom in to see the days → open
+ui/desk/chart/Typed.tsx
+  =lit → min#0:at
+  onChange=Interval or market → target.value | target
+  onMouseDown=Interval or market → target
 ui/desk/chart/anchors.ts
   () run#2 → after
   =bands → max·0 | min#0:MOST_BANDS
@@ -8031,6 +8047,7 @@ ui/desk/chart/stage.ts
   () show#0 → from
   () show#1 → to
   () stack#1 → min#0:GAP | min#1:max·1
+  () takes#1 → away
   () thin#0 → last ×4
   () toFixed#0 → max·0 | max#1:min·10
   () toPixel#0 → price ×2
@@ -8225,6 +8242,7 @@ ui/desk/index.tsx
   .at → borrowed
   .before → before
   .from → from
+  .picks → stops
   .r → margin
   .row → share
   .stop → stop
@@ -9660,8 +9678,11 @@ ui/first/scenario.tsx
   forecast() hereOf#0 → value
   forecast() set#1 → add#1:trades | add#2:got | add#1:byIdeas
 ui/first/trade-risks.tsx
+  # asks for a refund → by
+  # asks to give → by
   %, you lose → abs#0:change
   .change → change ×2
+  .part → sale
   =above → there
   =calm → size | value
   =forecast → result
@@ -9669,6 +9690,7 @@ ui/first/trade-risks.tsx
   =unsure → size
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
+  Refund of # not sent yet → amount
   Unknown − + % → change
   asks for # → amount
   covers # → size
@@ -13345,7 +13367,7 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | plain#0:line
+  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee
   .amount → amount
   =ends → x
   =figures → equity | equityAfter
@@ -13362,6 +13384,7 @@ ui/phone/sure.tsx
   =typed → x
   =was → before
   =who → to
+  A fast market can make it more. → plain#0:line
   Available → free | freeAfter
   BeforeAfter() cash#0 → a
   For the next 24 hours → plain#0:line | plain#0:stays
@@ -14378,6 +14401,9 @@ ui/rooms/group/parts.tsx
   style=<i → exchange | leader | ours
   title=<span → leader
   …each time you buy or sell for $ → all
+ui/rooms/leaves-anywhere.tsx
+  =fresh → value
+  LeavesAnywhere() then#0 → add#0:key
 ui/rooms/leaves.tsx
   =codes → value
 ui/rooms/limits/parts.tsx
@@ -14835,6 +14861,35 @@ ui/rooms/payday/win-row.tsx
   =spending → spend
   =trading → spend.trading | spend
   =way → from | to
+ui/rooms/payouts/parts.tsx
+  .room → value
+  =can → noBetter#0:left
+  =day → limit
+  =limit → total
+  =more → add#0:day
+  =off → total
+  =raises → raise
+  =today → today
+  @# asks you to approve this → by
+  Couldn’t be paid. The amount came back. → says
+  Hold to approve # to → total
+  List() cash#0 → total
+  New address → amount ×2
+  People() map#0 → says
+  Your wallet, → wallet
+  costs=<RaiseLimit → total
+  key=<p → says ×2
+  lost=<Stands → lost
+  onChange=<input → target ×3 | target.value
+  onChange=<textarea → target.value | target
+  onChange=Firm → target.value | target
+  onChange=For → target.value | target
+  onChange=What is this payment for? → target.value | target
+  onChange=Who approves with you → target.value ×2 | target ×2
+  rove this firm’s payouts together with @#. → by
+  …Couldn’t be paid. The amount came back. → address
+  …New address → address
+  …No answer right now. This is the last we heard. → total
 ui/rooms/pays-to.tsx
   onChange=<input → target.value | target
 ui/rooms/receipt-file.tsx
@@ -14990,10 +15045,11 @@ ui/rooms/till/sale.tsx
   =isAbove → shared ×2 | shared.left | amount
   =leaving → leaving
   =left → noBetter#0:shared.left | noBetter#0:shared
-  =lies → amount
+  =lies → ours | amount
   =much → waiting
   =off → short | limit
   =offered → amount ×3
+  =openOurs → spend
   =options → wallet
   =page → value
   =paid → value.buys | value
@@ -15888,7 +15944,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 135 | 41
+live/money/then.ts → 135 | 43
 live/money/together-sums.ts → 43 | 12
 live/money/together.ts → 17 | 7
 live/money/unlisted.ts → 13 | 1
@@ -15997,6 +16053,7 @@ live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 23 | 18
+live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
@@ -16179,6 +16236,7 @@ ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/Replay.tsx → 0 | 2
 ui/desk/chart/Traded.tsx → 0 | 1
+ui/desk/chart/Typed.tsx → 0 | 1
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
 ui/desk/chart/city-sessions.ts → 0 | 1
@@ -16192,7 +16250,7 @@ ui/desk/chart/stage.ts → 23 | 5
 ui/desk/chart/studies.ts → 0 | 1
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 13 | 0
-ui/desk/index.tsx → 14 | 6
+ui/desk/index.tsx → 15 | 6
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
@@ -16416,6 +16474,7 @@ ui/rooms/group/group.feature.ts → 0 | 1
 ui/rooms/group/inside.tsx → 3 | 4
 ui/rooms/group/page.tsx → 2 | 16
 ui/rooms/group/parts.tsx → 1 | 4
+ui/rooms/leaves-anywhere.tsx → 2 | 0
 ui/rooms/limits/parts.tsx → 3 | 4
 ui/rooms/loose.tsx → 0 | 1
 ui/rooms/passes/barcode.tsx → 0 | 1
@@ -16443,6 +16502,7 @@ ui/rooms/payday/ready.tsx → 3 | 2
 ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
+ui/rooms/payouts/parts.tsx → 3 | 12
 ui/rooms/pays-to.tsx → 0 | 3
 ui/rooms/receipt-file.tsx → 0 | 2
 ui/rooms/referral.feature.ts → 0 | 2

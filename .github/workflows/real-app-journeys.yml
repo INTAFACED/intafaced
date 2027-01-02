@@ -40,6 +40,10 @@ on:
       - 'tooling/scripts/journey-local.mjs'
       - 'tooling/scripts/journey-shards.mjs'
       - 'tooling/walk/**'
+      # A real server takes only a version this ran on, so a repair of the server itself needs its run too (tooling/host/passed.mjs).
+      - 'tooling/host/**'
+      - 'tooling/alarm/**'
+      - 'tooling/infra/**'
       - 'tooling/ci/journey-shard.sh'
       - 'tooling/ci/phase.mjs'
       - 'docs/roadmap/journeys.json'

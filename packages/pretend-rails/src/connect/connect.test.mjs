@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,6 +9,7 @@ import { describe, test } from 'node:test';
 import { sitAll } from '../exam/questions.mjs';
 import { sampleCodes } from '../shops.mjs';
 import { connection } from './core.mjs';
+import { format as snap, PATHS } from './formats/snap.mjs';
 import { onlyHere, read, Unknown, unitsOf } from './line.mjs';
 import { KINDS, open, WAYS } from './sit.mjs';
 
@@ -29,7 +32,7 @@ describe('a partner connection sits the exam', { concurrency: 4 }, () => {
         said.every((one) => one.isRight === true || one.isJob === false),
         JSON.stringify(said),
       );
-      assert.equal(said.filter((one) => one.isRight).length, { token: 12, plain: 12, 'from-guest': 14, snap: 13 }[kind]);
+      assert.equal(said.filter((one) => one.isRight).length, { token: 13, plain: 13, 'from-guest': 15, snap: 14 }[kind]);
     });
 
   // Each has to fail, and where its fault lies.
@@ -108,4 +111,36 @@ test('it stops between writing a payment down and hearing of it, and then only a
   knows = true;
   assert.equal((await again.request({ op: 'lookup', ref: 'a-1' })).state, 'arrived');
   assert.deepEqual(sent, ['a-1']);
+});
+
+// Catches: a refund that the partner took and hasn't finished, written down as refused. The shop would give the same rupiah back again.
+test('a refund is done or refused only when the partner says so, and until then it is looked for', async (t) => {
+  let says = 200;
+  const listed = [];
+  const server = createServer((q, reply) => {
+    q.resume();
+    const { pathname } = new URL(q.url, 'http://127.0.0.1');
+    const body = {
+      [PATHS.token]: { accessToken: 'TEST', expiresIn: '900' },
+      [PATHS.history]: { detailData: listed },
+    }[pathname];
+    reply.writeHead(body ? 200 : says, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}));
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  t.after(() => server.close());
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const { till } = snap({
+    origin: `http://127.0.0.1:${server.address().port}/`,
+    clock: Date.now,
+    rate: async () => 18_500n,
+    keys: { client: 'TEST', secret: 'TEST', privateKey, channel: '1', account: '1' },
+    terms: { doubtMs: 20_000 },
+  });
+  const one = { ref: 'r-1', minor: '20000', day: '2027-01-02', n: 1, at: Date.now(), of: { theirs: '["a","b"]', merchant: 'm' } };
+  assert.equal(await till.refund(one), 'done');
+  for (says of [202, 409, 500]) await assert.rejects(till.refund(one), Unknown, `${says}`);
+  for (says of [400, 403, 404]) assert.equal(await till.refund(one), 'refused', `${says}`);
+  assert.equal(await till.refunded(one), 'missing');
+  listed.push({ type: 'REFUND', partnerReferenceNo: 'r-1' });
+  assert.equal(await till.refunded(one), 'done');
 });

@@ -140,7 +140,7 @@ async function idOf(...of: readonly unknown[]): Promise<string> {
 export function createGetPaid(
   deps: Pick<
     RoomDeps,
-    'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'quiet' | 'alone' | 'read' | 'again' | 'moved' | 'choose'
+    'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'quiet' | 'alone' | 'read' | 'again' | 'moved' | 'choose' | 'brought'
   >,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
@@ -213,7 +213,7 @@ export function createGetPaid(
   );
   const look = (...more: string[]): void => {
     const user = userId.read();
-    if (user !== null) deps.again(keyOf(user, 'morning'), keyOf(user, 'moved'), ...more.map((what) => keyOf(user, what)));
+    if (user !== null) deps.again(...['morning', 'moved', 'waits', 'waits-now', ...more].map((what) => keyOf(user, what)));
   };
   const lookSoon = (...more: string[]): void => {
     look(...more);
@@ -286,6 +286,9 @@ export function createGetPaid(
     toSign: readonly ToSign[];
     read: Read;
   }): Promise<Done<Purchase>> => {
+    // It is paid from the wallet of their account, and one that they brought is open. Nothing is asked of that one.
+    if (deps.brought?.read() && toSign.some(({ typedData: { message } }) => message['from']?.toLowerCase() !== wallet.toLowerCase()))
+      return no('next.ours_pays', 'This is paid from your INTAFACED wallet. Open that one, then pay. Nothing was signed.');
     const wrong = await wrongToBuy(toSign, purchase, read);
     if (wrong !== null) return no('next.differs', wrong);
     const [first] = purchase.payments,

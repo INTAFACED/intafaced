@@ -599,8 +599,15 @@ export default {
   'Zoom in': 'Acercar',
   'Toggle chart focus': 'Ampliar o reducir el gráfico',
   chart: 'gráfico',
-  '{base} chart, {label}. Arrows walk the candles and the price, Enter takes the price into the order.':
-    'Gráfico de {base}, {label}. Las flechas recorren las velas y el precio, Enter lleva el precio a la orden.',
+  '{base} chart, {label}. Type an interval or a market. Arrows walk the candles and the price, then Enter takes the price into the order.':
+    'Gráfico de {base}, {label}. Escribe un intervalo o un mercado. Las flechas recorren las velas y el precio, y luego Enter lleva el precio a la orden.',
+  'Interval or market': 'Intervalo o mercado',
+  '15, 4h or SOL': '15, 4h o SOL',
+  'No such interval or market': 'No existe ese intervalo ni ese mercado',
+  'Loading markets…': 'Cargando mercados…',
+  'Selected chart': 'Gráfico seleccionado',
+  'Keys back to the order': 'Teclas de vuelta a la orden',
+  'Press the price scale': 'Pulsa la escala de precios',
   'Loading candles…': 'Cargando velas…',
   'Candle interval': 'Intervalo de las velas',
   'All intervals': 'Todos los intervalos',
