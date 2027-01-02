@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: /^\$12 one-time Desk lamp/ }).click(); await page.waitForTimeout(5000);
-await t.snap('g04-link');
-print((await page.locator('body').innerText()).slice(0,1500).replace(/\n+/g,' | '));
-print(JSON.stringify(await page.locator('a[href*="/pay/"]').evaluateAll(e=>e.map(x=>x.href))));
+await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(5000);
+await t.snap('g05-linked');
+const b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Desk'), b.indexOf('Desk')+1000).replace(/\n+/g,' | '));
+print(JSON.stringify(await page.locator('a[href*="/pay"]').evaluateAll(e=>e.map(x=>x.href))));
+print(JSON.stringify((await page.locator('button').allInnerTexts()).filter(x=>x).slice(-8)));
