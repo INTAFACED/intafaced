@@ -135,6 +135,11 @@ export function told(states, { sent, yes, weather }) {
       ? {
           changes: Math.max(...looks.map((l) => l.truth?.changes ?? 0)),
           // What the robot saw of somebody's own while they were in: what it never sees of them it couldn't find under the next one either.
+          // Shorter than the rule allows is still told, and whether the next person already sat there.
+          ...counts(
+            looks.filter((l) => l.strangers?.length),
+            (l) => `looks at another’s ${l.strangers.join(' and ')}, ${l.truth.who === null ? 'nobody in yet' : 'the next one in'}`,
+          ),
           ...Object.assign({}, ...looks.flatMap((l) => l.ownThings ?? []).map((what) => ({ [`own ${what}`]: 1 }))),
         }
       : {},
