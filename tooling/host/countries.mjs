@@ -20,6 +20,18 @@ export const read = (text) =>
     return block ? [[block, country.toUpperCase()]] : [];
   });
 /** Unknown stays blank: then no header goes on, and the edge lets nobody in on a guess (`edge.region_untrusted`). `front` is who may say for whom it asks. */
+/** So many addresses at least belong to each of these, four fifths of what they had on 2 January 2027. Countries hardly ever lose any. */
+const USUAL = { BY: 1_500_000, CU: 200_000, IR: 8_600_000, KP: 1_024, RU: 36_000_000, SY: 1_000_000, US: 1_200_000_000 };
+/** Somebody else makes the list. One that suddenly knows far fewer addresses of a country that matters here is not used. */
+export function usual(all) {
+  const has = {};
+  for (const [block, country] of all)
+    if (!block.includes(':')) has[country] = (has[country] ?? 0) + 2 ** (32 - Number(block.split('/')[1]));
+  const few = Object.keys(USUAL).filter((country) => !(has[country] >= USUAL[country]));
+  if (few.length > 0) throw new Error(`the list of countries knows too few addresses of ${few.join(', ')}`);
+  return all;
+}
+
 export const nginx = (all, front) =>
   `geo $caller_country {\n  default "";\n  proxy ${front};\n${all.map(([block, country]) => `  ${block} ${country};\n`).join('')}}\n`;
 
