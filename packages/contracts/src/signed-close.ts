@@ -67,6 +67,8 @@ const message = z.strictObject({
   payload: z.string(),
   nonce: z.string().regex(/^\d{1,16}$/),
 });
+/** The same for an account of the same owner beside the main one, where a copy or an idea of theirs trades. */
+const beside = message.extend({ subAccount: z.string().regex(/^0x[0-9a-fA-F]{40}$/) });
 const fieldsOf = (fields: unknown): string | null => {
   const read = z.array(z.strictObject({ name: z.string(), type: z.string() })).safeParse(fields);
   return read.success ? read.data.map(({ name, type }) => `${type} ${name}`).join(',') : null;
@@ -93,18 +95,19 @@ export type SignedTakeBack = z.output<typeof takeBack> & { readonly venue: strin
 /** `chainId`, `nonce`: where it was signed for, and when it was made, in milliseconds. */
 export type SignedPayBack = z.output<typeof payBack> & { readonly venue: string; readonly chainId: number; readonly nonce: string };
 
-/** What the wallet itself says in its own name, on the account it owns. */
+/** What the wallet itself says in its own name, on the account it owns. `on`: the main one, unless said otherwise. */
 function saidBy(
   typed: Typed,
   wallet: string,
-): { readonly venue: string; readonly kind: string; readonly nonce: string; readonly says: unknown } | null {
+  on: typeof message | typeof beside = message,
+): { readonly venue: string; readonly subAccount: string; readonly kind: string; readonly nonce: string; readonly says: unknown } | null {
   if (typed.primaryType !== 'Action' || !DOMAIN.safeParse(typed.domain).success || !typesFit(typed.types)) return null;
-  const said = message.safeParse(typed.message);
+  const said = on.safeParse(typed.message);
   if (!said.success) return null;
-  const { venue, owner, signer, kind, payload, nonce } = said.data;
+  const { venue, owner, subAccount, signer, kind, payload, nonce } = said.data;
   if (![owner, signer].every((one) => one.toLowerCase() === wallet.toLowerCase())) return null;
   try {
-    return { venue, kind, nonce, says: JSON.parse(payload) };
+    return { venue, subAccount, kind, nonce, says: JSON.parse(payload) };
   } catch {
     return null;
   }
@@ -114,6 +117,16 @@ export function signedClose(typed: Typed, wallet: string): SignedClose | null {
   const said = saidBy(typed, wallet);
   const close = said?.kind === 'place_order' ? order.safeParse(said.says) : null;
   return said && close?.success ? { ...close.data, venue: said.venue } : null;
+}
+
+/**
+ * The same order on an account beside the main one: what a copy or an idea held when it ended. Only this one is known there. No order is taken back (it
+ * could be the stop of what is open) and no money is moved.
+ */
+export function signedCloseBeside(typed: Typed, wallet: string): (SignedClose & { readonly subAccount: string }) | null {
+  const said = saidBy(typed, wallet, beside);
+  const close = said?.kind === 'place_order' ? order.safeParse(said.says) : null;
+  return said && close?.success ? { ...close.data, venue: said.venue, subAccount: said.subAccount } : null;
 }
 
 /** Whether one of them is the stop of an open trade nobody can tell from the signature: our service holds that back (`assertStopKept`). */

@@ -1615,6 +1615,18 @@ const plug: Plug = {
     }),
   ),
   cardAsks: lazyLive(() => import('./rooms/card/asks').then((m) => m.cardAsks({ api: () => api.read(), userId, read, running: nextDoor }))),
+  backsWait: lazyLive(() =>
+    import('./rooms/get-paid/waits').then((m) =>
+      m.backsWait({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        quiet: paysItself,
+        read,
+        running: nextDoor,
+      }),
+    ),
+  ),
   shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {
     rooms: rooms.live((now) => now.rooms),

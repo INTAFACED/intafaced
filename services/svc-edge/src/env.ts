@@ -43,6 +43,9 @@ const schema = baseEnvSchema
 
       EDGE_COMPLIANCE_QUEUE_PATH: z.string().default('.data/edge-compliance-queue.json'),
 
+      /** Where the refusals of listed countries are kept, a file a day (`region-refusals.ts`). */
+      EDGE_REGION_REFUSALS_DIR: z.string().default('.data/region-refusals'),
+
       EDGE_RECONCILE_LAST_PATH: z.string().default('.data/edge-reconcile-last.json'),
 
       EDGE_RATE_LIMIT_ENABLED: z

@@ -33,6 +33,8 @@ export const SILENT = 'No response. Press again: it continues where it was, and 
  */
 export const OVER: ReadonlySet<string> = new Set(['quant.run_not_signing', 'quant.live_run_reused', 'quant.follow_not_theirs']);
 export const OTHER = 'Another account or wallet is open now. Nothing more was signed.';
+export const CLOSED_IN_FREEZE =
+  'Everything it held is closed. Its money stays where it is while your account is frozen. Bring it back once your account is open.';
 export const AWAY = 'This can’t be read right now. Something may still be trading.';
 
 /**

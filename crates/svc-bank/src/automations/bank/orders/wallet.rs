@@ -24,6 +24,8 @@ const AT_ONCE: u32 = 20;
 /// A bank can send money back after it had arrived. For so long it is asked about that, once an hour.
 const BOUNCES_MS: i64 = 30 * super::DAY;
 const HOUR_MS: i64 = 3_600_000;
+/// How soon it is looked again whether dollars that went back are there for good.
+const SETTLES_MS: i64 = 60_000;
 
 pub(super) enum Next {
     /// Something has changed: look again at once.
@@ -369,7 +371,10 @@ impl Order {
             return Ok(Next::Later);
         }
         let number = another(&self.id, 1);
-        bank.dollars_back(d, &self.id, &number, self.debit, false)?;
+        if !bank.dollars_back(d, &self.id, &number, self.debit, false)? {
+            self.rests(d, SETTLES_MS)?;
+            return Ok(Next::Later);
+        }
         self.save(d, "returned")?;
         Ok(Next::Again)
     }
@@ -383,7 +388,10 @@ impl Order {
         if self.stage == "arrived" {
             // They paid the shop another way too, and were told that this one comes back then.
             let number = another(&self.id, 1);
-            bank.dollars_back(d, &self.id, &number, self.debit, true)?;
+            if !bank.dollars_back(d, &self.id, &number, self.debit, true)? {
+                self.rests(d, SETTLES_MS)?;
+                return Ok(Next::Later);
+            }
             rail::paid_twice(d, &self.plan)?;
             self.save_at(d, "arrived", i64::MAX)?;
             return Ok(Next::Again);
@@ -575,9 +583,9 @@ impl Order {
 }
 
 impl Bank {
-    /// Back to the wallet it was paid from, out of the partner's and our part together. Ok: they are there. Otherwise it is asked again later, under the same
-    /// number, for as long as it takes: whoever gave the rupiah back was told that the dollars come. After an hour somebody here hears of it.
-    /// `elsewhere`: the shop gave no rupiah back for it.
+    /// Back to the wallet it was paid from, out of the partner's and our part together. Ok: they are there, and true once no block can take them away again.
+    /// Otherwise, and until it is true, it is asked again later, under the same number, for as long as it takes: whoever gave the rupiah back was told that the
+    /// dollars come. After an hour somebody here hears of it. `elsewhere`: the shop gave no rupiah back for it.
     pub(in super::super) fn dollars_back(
         &self,
         d: &Deps<'_>,
@@ -585,7 +593,7 @@ impl Bank {
         number: &str,
         cents: i64,
         elsewhere: bool,
-    ) -> Result<(), Refusal> {
+    ) -> Result<bool, Refusal> {
         let (from, since) = with(d.store(), |c| {
             c.query_one(
                 "INSERT INTO bank.dollars_back(number,paid,since_ms) VALUES($1::text::uuid,$2::text::uuid,$3)
@@ -597,9 +605,9 @@ impl Bank {
         })?;
         for n in from..from.saturating_add(AT_ONCE) {
             match self.back_under(d, (paid, number), &another(number, n), cents, elsewhere) {
-                Ok(true) => return rail::dollars_there(d, paid, number),
+                Ok(Some(sure)) => return rail::dollars_there(d, paid, number).map(|()| sure),
                 // That one never arrives any more, whatever happens. Nothing else may take us past it.
-                Ok(false) => with(d.store(), |c| {
+                Ok(None) => with(d.store(), |c| {
                     c.execute(
                         "UPDATE bank.dollars_back SET missed=GREATEST(missed,$2) WHERE number=$1::text::uuid",
                         &[&number, &i32::try_from(n.saturating_add(1)).unwrap_or(i32::MAX)],
@@ -617,8 +625,8 @@ impl Bank {
         }
         Err(unavailable())
     }
-    /// Under one number. True: they are there. False: it can never arrive under it, and only then another number may be tried. While nobody knows, it is an
-    /// error, however long that takes: under another number they could arrive twice.
+    /// Under one number. Some: they are there, and whether for good. None: it can never arrive under it, and only then another number may be tried. While nobody
+    /// knows, it is an error, however long that takes: under another number they could arrive twice.
     fn back_under(
         &self,
         d: &Deps<'_>,
@@ -626,7 +634,7 @@ impl Bank {
         refund: &str,
         cents: i64,
         elsewhere: bool,
-    ) -> Result<bool, Refusal> {
+    ) -> Result<Option<bool>, Refusal> {
         let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
         let ask = Json::obj([
             ("id", Json::str(paid)),
@@ -638,9 +646,10 @@ impl Bank {
             let Said::Yes(said) = spends.ask("/refund", ask.compact()) else {
                 return Err(unavailable());
             };
-            match field(inner(&said, "refund")?, "state")? {
-                "arrived" => return Ok(true),
-                "missed" => return Ok(false),
+            let stands = inner(&said, "refund")?;
+            match field(stands, "state")? {
+                "arrived" => return Ok(Some(stands.get("final") == Some(&Json::Bool(true)))),
+                "missed" => return Ok(None),
                 "to_sign" => {
                     let to_sign = inner(inner(&said, "toSign")?, "typedData")?;
                     let word = self.ask(Json::obj([
