@@ -1,15 +1,2 @@
-const out={}
-await t.go('/').catch(()=>{}); 
-await page.goto(page.url().replace(/\/trade\/.*$/,'/'), {waitUntil:'load'})
-await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(5000)
-await t.ask('how much can I lose'); await page.waitForTimeout(3000); await t.snap('wide-lose')
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(3000); await t.snap('wide-30')
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-await page.setViewportSize({width:1440,height:900})
-const p = await home('phone')
-await p.page.goto(p.page.url(), {waitUntil:'load'}); await p.page.waitForTimeout(4000)
-await p.ask('how did I do in the last 30 days'); await p.page.waitForTimeout(3000); await p.snap('p30')
-let y = await p.page.locator('body').innerText(); out.phone30 = y.slice(y.indexOf('Your trades'), y.indexOf('Your trades')+250)
-await p.page.keyboard.press('Escape')
-return out
+const p = await home('laptop')
+return [await p.close('BTC'), await p.close('SOL')]
