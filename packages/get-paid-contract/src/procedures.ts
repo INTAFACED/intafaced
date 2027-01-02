@@ -84,6 +84,8 @@ const BUY = {
   'get_paid.have_it': 'CONFLICT',
   /** A sale at a till is over in minutes, a kept place belongs to one wallet, and where the money is real a page makes no wallet. */
   'get_paid.no_exchange': 'CONFLICT',
+  /** Where the money is real: nobody can say right now whose this wallet is, so nothing is handed out to sign. */
+  'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
 } as const;
 const SIGN = {
   ...REAL,
