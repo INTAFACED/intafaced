@@ -1035,6 +1035,7 @@ live/index.ts
   .price → mark ×2 | value ×4
   .rules → loss
   .safeMoneyTarget → value.target | value
+  .safePots → value
   .sale → sale
   .send → sale | size.amount | size
   .signs → here
@@ -1054,10 +1055,11 @@ live/index.ts
   .wallets → value
   .who → value
   .whole → whole
-  =all → have ×2
+  =all → have ×3
   =asked → value
   =fees → data.value
   =hasSafeTarget → value.target ×2 | value ×2
+  =isUndecided → value
   =lacks → value.wallet | value ×2
   =leaving → leaving
   =made → value.made | value
@@ -1426,7 +1428,7 @@ live/lines/safe/move.ts
 live/lines/safe/remote.ts
   .amount → amount ×2
   .dueAt → max·0
-  .target → target ×2
+  .target → target
   .updatedAt → max·0 | max#1:ts
   .value → value ×2
   .version → value
@@ -1449,6 +1451,8 @@ live/lines/safe/remote.ts
   =targetUpdatedAt → max·0
   =ts → max·0
   =winHandledAt → max#0:winHandledAt | max#1:at | max·0
+  applySafeMoneyOp() withPots#0 → target ×2
+  applySafeMoneyOp() withTarget#0 → target
   isEmptyPreference() → target
   maybeMigrate() → add#0:user
   record() maybeMigrate#1 → value
@@ -11181,7 +11185,9 @@ ui/glass/money-bills.tsx
   =configured → target ×2
   =form → amount
   =inTransitPos → inTransitToSafe ×2
+  =less → billsTotal ×2
   =openSafeEdit → target | suggestedFromBills
+  =pots → safeMoney
   =safeEnabled → safeMoney
   =safeLine → safeMoney
   =safeStatus → value
@@ -11196,8 +11202,10 @@ ui/glass/money-bills.tsx
   amount=<BillAmount → amount
   amount=<SafeFigure → target | shortfall ×2 | outsideCents | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
+  billsNeed=<Pots → billsTotal
   onChange=<input → target.value ×2 | target ×2
   onClick=<button → safeMoney ×2
+  target=<Pots → target
 ui/glass/money-form.tsx
   # can go → most | may
   # liquidation moves to# → risk.before ×2 | risk ×4 | risk.after ×2
@@ -13660,10 +13668,11 @@ ui/phone/room-money.tsx
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
-  =less → add#0:part | add#1:worth | add#0:amount | add#1:amount
+  =less → billsTotal ×2 | add#0:part | add#1:worth | add#0:amount | add#1:amount
   =onlyByName → kept.left | amount
   =openSafeEdit → target | suggestedFromBills
   =passes → more.goes | room
+  =pots → safeMoney
   =safeEnabled → safeMoney
   =safeLine → safeMoney
   =safeStatus → value
@@ -13683,12 +13692,14 @@ ui/phone/room-money.tsx
   arrives (# USDC fee). → moveOffer.fee
   b=# so far# → booked
   b=<Line → value | amount
+  billsNeed=<Pots → billsTotal
   className=<span → booked
   less → less
   onChange=<input → target.value ×2 | target ×2
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
   sub=<Line → says | from
+  target=<Pots → target
   to=<Line → to
   …to pay by name → part
 ui/phone/scrub.tsx
@@ -15560,6 +15571,14 @@ ui/rooms/payouts/words.ts
 ui/rooms/pays-to.tsx
   .six → wallet
   onChange=<input → target.value | target
+ui/rooms/pots.tsx
+  =all → add#0:billsNeed
+  =grows → add#0:all | add#1:clean
+  =rest → sub#0:target | sub#1:all
+  =safe → safeMoney
+  =sumOf → add#1:amount
+  of=<Money → amount
+  onChange=<input → target.value | target
 ui/rooms/receipt-file.tsx
   =saved → done
 ui/rooms/referral.tsx
@@ -16595,7 +16614,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 3
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 15
-live/index.ts → 29 | 20
+live/index.ts → 30 | 20
 live/lab/index.ts → 18 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 12
@@ -16614,10 +16633,10 @@ live/lines/safe/adapter.ts → 45 | 26
 live/lines/safe/engine.ts → 16 | 18
 live/lines/safe/math.ts → 6 | 27
 live/lines/safe/move.ts → 3 | 4
-live/lines/safe/remote.ts → 12 | 8
+live/lines/safe/remote.ts → 13 | 8
 live/lines/safe/spare.ts → 2 | 0
 live/lines/safe/store.ts → 4 | 0
-live/lines/safe/target.ts → 0 | 4
+live/lines/safe/target.ts → 0 | 6
 live/lines/said.ts → 0 | 1
 live/lines/sold.ts → 7 | 7
 live/lines/urgent-notice.ts → 2 | 1
@@ -17301,6 +17320,7 @@ ui/rooms/payouts/parts.tsx → 3 | 12
 ui/rooms/payouts/phone.tsx → 2 | 1
 ui/rooms/payouts/words.ts → 0 | 4
 ui/rooms/pays-to.tsx → 0 | 3
+ui/rooms/pots.tsx → 0 | 1
 ui/rooms/receipt-file.tsx → 0 | 2
 ui/rooms/referral.feature.ts → 0 | 2
 ui/rooms/referral.tsx → 5 | 2
