@@ -1,5 +1,6 @@
 const txt = async (n=900) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
 const out = {};
-await page.getByRole('textbox', { name: 'Per purchase' }).fill('120'); await page.getByRole('textbox', { name: 'Per day' }).fill('300');
-await page.getByRole('button', { name: 'Create wallet card' }).click(); await page.waitForTimeout(9000); await t.draws(20); await t.snap('l-card-made'); out.made = await txt(); out.press = (await kit.pressable(page)).toString().slice(900,1900);
+await page.getByRole('button', { name: 'Freeze', exact: true }).click(); await page.waitForTimeout(8000); await t.snap('l-card-frozen'); out.frozen = await txt(400);
+const u = page.getByRole('button', { name: /^(Unfreeze|Turn on)/ }).first(); out.hasUn = await u.count(); if (out.hasUn) { await u.click(); await page.waitForTimeout(8000); await t.draws(10); out.after = await txt(300); }
+await page.getByRole('button', { name: 'New single-use card' }).click(); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-card-single'); out.single = await txt(1200); out.press = (await kit.pressable(page)).toString().slice(900,2200);
 return JSON.stringify(out);
