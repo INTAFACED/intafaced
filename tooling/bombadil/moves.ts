@@ -400,8 +400,11 @@ const lates = offers(() =>
   mood('two people') ? [late('BTC', 1), ...(rough() ? [slow, half, cut].map((storm) => storm('BTC', 1)) : [])] : [],
 );
 const answers = offers(() => (steps.current.wants ? [agree()] : []));
+/** Somebody in the middle of a transfer mostly ends it, or a minute passes without a dollar on its way. */
 const rooms = offers(() =>
-  !mood('money', 'two people') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+  !mood('money', 'two people') || (steps.current.found.some((one) => one.is === 'transfer') && steps.current.second % 4 > 1)
+    ? []
+    : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
 /** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
 const toDesk = offers(() =>
@@ -433,9 +436,9 @@ export const actions = weighted([
   [2, endings],
   [8, lates],
   [80, answers],
-  [50, press('transfer')],
+  [120, press('transfer')],
   [40, press('goes on')],
-  [40, transfers],
+  [60, transfers],
   [30, press('review')],
   [30, press('window')],
   [30, drafts],

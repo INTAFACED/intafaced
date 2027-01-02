@@ -67,8 +67,8 @@ export const PLANTS = {
     ),
     money: true,
   },
-  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true },
-  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true },
+  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, blocks: 12 },
+  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 12 },
   'the name of the one who left': LEFT('name', WORDS),
   'an alert of the one who left': LEFT('alert', WORDS),
   'a half-written order of the one who left': LEFT(
