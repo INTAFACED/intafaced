@@ -1,0 +1,14 @@
+globalThis.k = (p) => p.locator('.k-set').last();
+globalThis.txt = async (l, n=900) => (await l.innerText()).replace(/\n+/g,' / ').replace(/0x\w{6,}/g,'0x…').slice(0,n);
+globalThis.say = (p, n) => txt(k(p), n); globalThis.box = (q) => k(q).locator('.k-in');
+globalThis.hold = async (p, name) => { const b = p.getByRole('button',{name}).last(); await b.waitFor({timeout:20000}); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3300); await p.keyboard.up('Enter'); };
+globalThis.tap = (l) => l.evaluate((e) => e.click());
+globalThis.till = async (p, re, ms=25000) => { const end = Date.now()+ms; while (Date.now()<end) { if (re.test(await p.locator('body').innerText())) return true; await p.waitForTimeout(400); } return false; };
+globalThis.keyed = async (ctx) => { const p = await ctx.newPage(); p.setDefaultTimeout(15000); const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } }); return p; };
+globalThis.row = (p, name) => k(p).locator('.y-row',{hasText:name}).first(); globalThis.openRow = async (p, name) => { const r = row(p, name); if ((await r.getAttribute('aria-expanded')) !== 'true') await tap(r); await box(p).waitFor(); };
+globalThis.U = new URL(page.url()).origin; globalThis.HEIR = user;
+globalThis.O = await kit.another('phone','owner'); globalThis.op = await keyed(O.ctx);
+const p = op; await p.goto(U + '/uc/account?kept=protect'); await k(p).getByRole('button',{name:'Create main key'}).click({timeout:25000}); await k(p).locator('input[aria-label^="A friend"]').waitFor({timeout:25000});
+print('EMPTY', await say(p, 1500));
+for (const b of ['4b','5c','6d','7e','8f']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x'+b.repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(700); }
+print('FIVE', await say(p, 2500)); print(await k(p).locator('input,select,button').evaluateAll((l) => l.map((e) => e.tagName + ' ' + (e.getAttribute('aria-label') ?? e.textContent)).join(' | ')));
