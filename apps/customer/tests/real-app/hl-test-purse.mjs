@@ -254,7 +254,7 @@ async function creditsOf(user) {
 }
 
 /** Throws before anything is signed: another network, a transaction of this address still under way, no plain wallet, or too little test ETH for a fee. */
-async function nothingUnsure({ address }, node) {
+async function nothingUnsure({ address }, node, least = ENOUGH) {
   const client = createPublicClient({ chain: CHAIN, transport: http(node), cacheTime: 0 });
   if ((await client.getChainId()) !== CHAIN.id) throw new Error('the node answers for another network, so nothing is signed');
   const [done, all, ether, code] = await Promise.all([
@@ -265,12 +265,21 @@ async function nothingUnsure({ address }, node) {
   ]);
   if (all !== done) throw new Error(`a transaction of ${address} is still under way, so nothing is signed`);
   if (code) throw new Error(`${address} isn't a plain wallet now, so nothing is signed`);
-  if (ether < ENOUGH) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
+  if (ether < least) throw new Error(`${address} holds ${formatEther(ether)} test ETH, too little for the fee, so nothing is signed`);
   return { client, ether };
 }
 
 /**
- * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH either. It signs nothing while a
+ * By hand, before the way back (hl-venue-daily.yml, only_return): a wallet that runs short of test ETH swaps for it once, as it does before its deposit,
+ * out of what stays for that. Nothing is signed while a transaction of this address is still under way. Without an answer it ends with an error.
+ */
+export async function feesForTheWayBack(owner, { node = HL_TESTNET_WALLET_NODE.url, refill = enoughTestEth, ...more } = {}) {
+  const { ether } = await nothingUnsure(owner, node, 0n);
+  if (ether < ENOUGH) await refill(owner, { ...more, node });
+}
+
+/**
+ * The same way back alone, by hand (hl-venue-daily.yml, only_return): no walk, no trade, and no swap for test ETH here. It signs nothing while a
  * transaction of this address is still under way, or without test ETH for the fee. Everything goes once. Without an answer it ends with an error
  * and sends nothing again, and it is done only when the exchange lists one new credit. The answer: how much went.
  */

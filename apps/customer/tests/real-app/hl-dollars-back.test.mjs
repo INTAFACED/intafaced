@@ -11,7 +11,7 @@ import {
   serializeSignature,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { fetched, REFILLS, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
+import { feesForTheWayBack, fetched, REFILLS, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
 
 // The daily run's money steps by hand (hl-venue-daily.yml, only_return and only_gather), on a made-up chain and exchange: nothing here reaches a network.
 const NODE = 'http://test-chain.invalid';
@@ -178,6 +178,50 @@ test('it signs nothing when anything is unsure', async () => {
     assert.equal(await back(), 0n);
     assert.deepEqual(signed, []);
   });
+});
+
+// Catches: a way back that stops for good a hair below the fee (0.000198 of 0.0002 on 2 January), a swap nobody needs, one that is done twice, and one
+// while something is unsure.
+test('a wallet short of test ETH swaps for it once before the way back, and only then', async () => {
+  const ENOUGH = 2n * 10n ** 14n;
+  const first = async ({ at }, refill) => {
+    let swaps = 0;
+    const done = feesForTheWayBack(owner, {
+      node: NODE,
+      refill: async () => {
+        swaps += 1;
+        await refill?.();
+        at.ether = 5n * 10n ** 14n;
+      },
+    });
+    return { swaps: () => swaps, done };
+  };
+  await withNetwork({ ether: ENOUGH - 1n }, async (net) => {
+    const { done, swaps } = await first(net);
+    await done;
+    assert.equal(swaps(), 1);
+    assert.equal(await net.back(), usd(17.47));
+  });
+  await withNetwork({ ether: ENOUGH }, async (net) => {
+    const { done, swaps } = await first(net);
+    await done;
+    assert.equal(swaps(), 0);
+  });
+  await withNetwork({ ether: 1n }, async (net) => {
+    const { done, swaps } = await first(net, () => Promise.reject(new Error('TEST the answer got lost')));
+    await assert.rejects(done, /answer got lost/);
+    assert.equal(swaps(), 1);
+  });
+  for (const [over, why] of [
+    [{ waiting: 1 }, /still under way/],
+    [{ chainId: 42_161 }, /another network/],
+    [{ code: '0xef01' }, /isn't a plain wallet/],
+  ])
+    await withNetwork({ ether: 1n, ...over }, async (net) => {
+      const { done, swaps } = await first(net);
+      await assert.rejects(done, why);
+      assert.equal(swaps(), 0, String(why));
+    });
 });
 
 // Catches: a second payment because the first one's answer, receipt or credit is missing, and a green run on an earlier credit of the same amount.
