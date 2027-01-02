@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { firstSavingsPlace, savingsPlace, secondSavingsPlace } from '@intafaced/savings-pool';
 import { getAddress, getCreate2Address, keccak256, toHex, zeroAddress, type Address, type Hex } from 'viem';
 import { expect, it } from 'vitest';
 import { DEPLOYER } from './deployer.js';
@@ -25,11 +26,20 @@ it('says so of each of them in any letters, and of nobody’s wallet', () => {
   const house: Address = '0x00000000000000000000000000000000000a11ce';
   for (const d of [{ token }, { token, house }]) {
     const ours = Object.values(OUR_CONTRACTS).flatMap((at) => at(d));
-    expect(new Set(ours).size).toBe(8);
+    expect(new Set(ours).size).toBe(9);
     for (const one of [zeroAddress, token, ...ours])
       for (const typed of [one, one.toLowerCase(), getAddress(one)]) expect(isNobodys(typed, d), one).toBe(true);
   }
   expect(isNobodys('0xCb3f40773645d791c9702f5E7721f1119801e542', { token })).toBe(false);
+});
+
+// Catches: a savings contract that got a successor and fell off the list, while people can still be paid at it.
+it.each([
+  ['the one of today', savingsPlace],
+  ['the second', secondSavingsPlace],
+  ['the first', firstSavingsPlace],
+])('knows each savings contract: %s', (_, place) => {
+  expect(isNobodys(place(token).address, { token })).toBe(true);
 });
 
 const root = new URL('../../../', import.meta.url);

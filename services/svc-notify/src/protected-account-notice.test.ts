@@ -78,6 +78,7 @@ it('reaches the owner’s own devices with the app closed, once, and nobody else
     maxAttempts: 1,
     outOfAppEnabled: true,
     liveSignIns: async () => new Set(['here']),
+    takenBackAt: async () => null,
   });
   const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-protocol')];
   await subscribeNotificationEvents(bus, new NotifyService(store, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher }));
