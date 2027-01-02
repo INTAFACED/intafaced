@@ -1,2 +1,2 @@
-await page.getByRole('button', {name:'Automate anyway'}).click(); await page.waitForTimeout(4000);
-print((await page.locator('main').last().innerText()).slice(-1500)); print((await kit.pressable(page)).split('Delete this idea')[0].slice(-200)); print((await kit.pressable(page)).slice(300,1600)); await t.snap('lab-auto');
+await page.getByRole('textbox', {name:'It gets'}).fill('9999'); await page.waitForTimeout(1500);
+const txt = await page.locator('main').last().innerText(); print(txt.slice(txt.indexOf('It gets')-700, txt.indexOf('It gets')+900)); await t.snap('lab-give');
