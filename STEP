@@ -1,9 +1,5 @@
-const {execFileSync}=await import('node:child_process');
-const call=(cmd, args)=>execFileSync(cmd,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:150000});
-const head=call('git',['rev-parse','HEAD']).trim();
-if(head!=='6fb7fa5a36bbf319121c27a8fe9c1f3cd5a9ef83')throw Error('different build');
-call('git',['fetch','--no-tags','--depth=2','origin',head,'371e2c40fb7db18afd4a40c01d48814b90eb6f26:refs/remotes/origin/main']);
-print(call('git',['diff','--name-only','origin/main...HEAD']));
-try{ print(call('pnpm',['check'])); }
-catch(e){print(e.stdout?.slice(-2000));throw Error('pnpm check exited '+e.status);}
-print(call('git',['status','--short','--untracked-files=no']));
+const {spawnSync}=await import('node:child_process');
+const id={GIT_AUTHOR_NAME:'Desk check',GIT_COMMITTER_NAME:'Desk check',GIT_AUTHOR_EMAIL:'desk@example.invalid',GIT_COMMITTER_EMAIL:'desk@example.invalid'};
+const r=spawnSync('pnpm',['check'],{encoding:'utf8',env:{...process.env,...id},timeout:145000});
+print({exit:r.status,signal:r.signal,out:r.stdout.slice(-2500),errors:r.stderr.split('\n').filter(x=>!x.includes('env:')).slice(0,16).map(x=>x.slice(0,160))});
+print(spawnSync('git',['status','--short','--untracked-files=no'],{encoding:'utf8'}).stdout);
