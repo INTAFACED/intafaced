@@ -1,1 +1,4 @@
-await figs('1-meta'); await q.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await q.waitForTimeout(6000); const b = await txt(q); print('DESK ' + (b.match(/.{0,160}(fee|[Aa]gree).{0,200}/g) ?? []).slice(0, 5).join(' ## ')); await mm.t.snap('desk');
+globalThis.figs = async (n, p = '/money') => { await q.goto(kit.PUBLIC + p); await q.waitForTimeout(7000); const b = await txt(q); const i = b.indexOf('Everything you have'), m = b.indexOf('Month by month'); await mm.t.snap(n); return n + ' TOP ' + b.slice(Math.max(0, i), Math.max(0, i) + 520) + '\n' + n + ' MONTH ' + b.slice(m, m + 380); };
+await q.getByRole('button', { name: /^Agree to the fee/ }).first().click(); for (let i = 0; i < 3; i++) { await q.waitForTimeout(2500); const s = await mm.asks(); if (s) await mm.yes(); } await q.bringToFront(); await q.waitForTimeout(2500);
+print('LONG ' + String(await mm.t.long('BTC', 1200).catch((e) => 'ERR ' + String(e.message).slice(0, 300))).slice(-170));
+print(await figs('1-meta'));
