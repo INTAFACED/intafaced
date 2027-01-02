@@ -1,5 +1,5 @@
-const ph = await open('phone');
-await ph.waitForTimeout(500);
-print(ph.url().replace(/^https?:\/\/[^/]+/, ''));
-print(await kit.pressable(ph).then(x=>String(x).slice(0,1200)));
-print(await ph.evaluate(() => [innerWidth, innerHeight]));
+const tp = await open('phone'); const ph = tp.page;
+await ph.getByRole('button', { name: /^Move stop loss/ }).last().click(); await ph.waitForTimeout(1500);
+await tp.snap('p2-move-stop');
+print(String(await kit.pressable(ph)).slice(-900));
+print(await ph.locator('input').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.type, i.getAttribute('aria-label')||i.closest('label')?.textContent, i.value])));
