@@ -52,7 +52,7 @@ import { LastOrders, LastPositions } from './ui/desk/parts/LastVisit.tsx';
 import { Flow } from './ui/desk/parts/Book.tsx';
 import { Lists } from './ui/desk/parts/Lists.tsx';
 import Desktop from './ui/desk/index.tsx';
-import { Head } from './ui/columns/kit.tsx';
+import { Head } from './ui/columns/pieces.tsx';
 import { parts } from './ui/desk/parts/index.ts';
 import { Guard } from './ui/columns/guard.tsx';
 import { Waits } from './ui/columns/later.tsx';
@@ -4623,6 +4623,9 @@ it('the desk: what the chart offers at a price happens at that price, and its li
     };
   await ask(260);
   await take('Draw a level');
+  // The bar's files come with the first drawing.
+  await act(async () => void (await import('./ui/desk/chart/Drawn')));
+  await settle();
   if ((await draws()) !== 1) wrong.push('no level was drawn');
   for (const ink of ['sky', 'rose']) {
     await press(button(ink, bar()!));
@@ -5236,6 +5239,8 @@ it('the desk: what stands beside a row under a resting hand goes with Escape', a
     row.dispatchEvent(Object.assign(new MouseEvent('pointerover', { bubbles: true }), { pointerType: 'mouse' }));
     vi.advanceTimersByTime(300);
   });
+  // Its files come with the first hand that rests on a row.
+  await act(async () => void (await import('./ui/desk/parts/PeekCard')));
   await settle();
   const seen = n();
   await key(document.body, 'Escape');

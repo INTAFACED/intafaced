@@ -6,7 +6,7 @@ import { reviewStop } from '../../base/exits.ts';
 import { useBegins } from '../../base/first-order.ts';
 import { useNeverOrdered } from '../../base/never-ordered.ts';
 import type { Draft, Market, Plug, Preview } from '../../plug.ts';
-import { cash, many, priced } from './kit.tsx';
+import { cash, many, priced } from './figure.ts';
 import { LossLine } from './LossLine.tsx';
 import './first-review.css';
 

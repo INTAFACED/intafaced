@@ -11,16 +11,9 @@ import type { AlertWay } from '../../features/notifications/screen/alert-ways';
 import { canEdit, findDuplicate, settleFailure, settleUnknownCreate, type Refusal } from '../../features/notifications/screen/alerts-model';
 import {
   canonicalPrice,
-  createPriceAlert,
-  createWatchAlert,
-  deletePriceAlert,
-  directionOfCondition,
-  isCrossing,
   listAlerts,
   setCategoryPref,
   setMute,
-  setPriceAlertActive,
-  updatePriceAlert,
   type AlertCondition,
   type AlertEdit,
   type AlertIntent,
@@ -29,6 +22,15 @@ import {
   type AlertTrigger,
   type PriceAlert,
 } from '../../features/notifications/screen/notify-api';
+import {
+  createPriceAlert,
+  createWatchAlert,
+  deletePriceAlert,
+  directionOfCondition,
+  isCrossing,
+  setPriceAlertActive,
+  updatePriceAlert,
+} from '../../features/notifications/screen/alert-calls';
 import { channelState } from '../../features/notifications/screen/prefs';
 import type { DevicePermission } from '../../features/notifications/screen/push-device';
 import { nearestStep } from '../../features/trade/screen/futures/ticket-size';

@@ -18,6 +18,7 @@ export default {
     'services/svc-trade/src/market-facts/big-dates.ts',
     'packages/contracts/src/trade-big-dates-procedures.ts',
     'apps/customer/src/next/base/big-dates.ts',
+    'apps/customer/src/next/base/command/dates-asked.ts',
     'apps/customer/src/next/live/big-dates.ts',
     'apps/customer/src/next/live/risk/dates-ahead.ts',
     'apps/customer/src/next/base/command/date-said.ts',

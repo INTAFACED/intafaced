@@ -6,7 +6,9 @@ import type { Held } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Market, MarketId, Outcome, Position, Preview, Problem } from '../../plug.ts';
 import { gets } from './cents.ts';
-import { cash, good, priced, useHeld, useKnown, useMarket, usePlug } from './kit.tsx';
+import { useKnown, useMarket, usePlug } from './kit.tsx';
+import { good, useHeld } from './pieces.tsx';
+import { cash, priced } from './figure.ts';
 import { known } from './trail.ts';
 
 export type Way = 'add' | 'take';

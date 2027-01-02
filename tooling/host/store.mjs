@@ -2,7 +2,7 @@
 // lies there, and the recovery sheet, which only the founders have.
 import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -52,6 +52,39 @@ export function unpack(root, text) {
     writeFileSync(join(root, path), inside);
     chmodSync(join(root, path), mode);
   }
+}
+
+const KEPT = '.env.d/settings-kept.txt';
+const stampOf = (time) => time.toISOString().replace(/[:.]/g, '-');
+const keptIn = (files) => (files[KEPT]?.text ?? '').split('\n').filter(Boolean);
+/** Writes down that the settings are kept once more, and under which name. The list itself goes along with them. */
+export function keptAs(root, now = new Date()) {
+  const path = join(root, KEPT);
+  const before = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  writeFileSync(path, `${before}${stampOf(now)}\n`, { mode: 0o600 });
+  return stampOf(now);
+}
+/**
+ * The settings that belong to the database of that minute: its passwords and its version were theirs. `latest` and what `read` gives are
+ * packed settings. Answers with them, the name they lie under, and the names of what was decided since.
+ */
+export function settingsAt(latest, to, read) {
+  const now = JSON.parse(latest);
+  const all = keptIn(now);
+  const then = `${to.replace(' ', 'T').replace(/:/g, '-')}${/:\d\d:\d\d/.test(to) ? '' : '-00'}`;
+  const name = all.findLast((one) => one <= then) ?? all[0];
+  if (!name || name === all.at(-1)) return { text: latest, name: name ?? null, since: [] };
+  const files = JSON.parse(read(name));
+  const values = (from) =>
+    Object.fromEntries(
+      Object.entries(from).flatMap(([file, { text }]) =>
+        [...text.matchAll(/^([A-Z][A-Z0-9_]*)=(.*)$/gm)].map(([, key, value]) => [`${file} ${key}`, value]),
+      ),
+    );
+  const [old, recent] = [values(files), values(now)];
+  const since = [...new Set([...Object.keys(old), ...Object.keys(recent)])].filter((key) => old[key] !== recent[key]);
+  files[KEPT] = now[KEPT];
+  return { text: JSON.stringify(files), name, since: [...new Set(since.map((key) => key.split(' ')[1]))].sort() };
 }
 
 /** One file to the store, or from it. The key goes in by the input, where no list of processes shows it. */

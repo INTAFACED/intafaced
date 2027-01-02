@@ -17,6 +17,10 @@ export const RULES = {
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
   walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, in: ['money'] },
   everythingIsReal: { is: 'Everything they have is not what the exchange and the chain hold', private: true, in: ['money'] },
+  onItsWayOnce: { is: 'Dollars on their way are counted twice, or not at all', private: true, in: ['money'] },
+  movesOnlyAfterYes: { is: 'Dollars left without a yes of their own', private: true, in: ['money'] },
+  reviewedIsMoved: { is: 'Dollars left that are not those in the review', private: true, in: ['money'] },
+  leavesOnce: { is: 'The same dollars left twice', private: true, in: ['money'] },
   spendIsThere: { is: 'You can spend says more than is there', private: true, in: ['money'] },
   unknownIsNoZero: { is: 'Money that could not be read stands there as nothing', private: true, in: ['money'] },
   sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
@@ -48,7 +52,8 @@ const MET = {
   availableIsReal: (l) => l.free !== null && l.truth?.free && l.truth.free !== l.truth.total,
   worthIsReal: (l) => l.equity !== null && !!l.truth?.total,
   walletIsReal: (l) => l.walletDollars !== null && !!l.truth?.wallet,
-  everythingIsReal: (l) => l.everything !== null && !!l.truth?.wallet,
+  everythingIsReal: (l) => l.everything !== null && !!l.truth?.wallet && !(l.truth.wallet.way > 8),
+  onItsWayOnce: (l) => l.everything !== null && l.truth?.wallet?.way > 8,
   spendIsThere: (l) => l.canSpend !== null && !!l.truth?.wallet,
   unknownIsNoZero: (l) => (l.walletDollars !== null || l.everything !== null) && !!l.truth?.wallet && l.truth.calmFor < 1000,
   reviewedIsSent: (l) => l.review !== null,
@@ -57,12 +62,45 @@ const MET = {
   waitingEnds: (l) => l.waits > 0,
 };
 
+/** What was held against each other when a rule looked, without the rest of the page: why a planted fault got past it. */
+export const beside = (states, rule) =>
+  states
+    .map((state) => of(state, 'truth'))
+    .filter((l) => l && (MET[rule] ?? (() => true))(l))
+    .slice(-60)
+    .map(({ at, path: room, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
+      at: at - truth.began,
+      room,
+      everything,
+      walletDollars,
+      equity,
+      canSpend,
+      wrongFor,
+      total: truth.total,
+      wallet: truth.wallet,
+      eth: truth.prices?.ETH,
+      pnl: truth.positions.map((p) => p.pnl),
+      calmFor: truth.calmFor,
+      left: truth.left,
+    }));
+
 export function told(states, { sent, yes, weather }) {
   const looks = states.map((state) => of(state, 'truth')).filter(Boolean);
-  const accepted = sent.filter((one) => one.went.startsWith('accepted'));
+  const [orders, transfers] = [sent.filter((one) => !one.way), sent.filter((one) => one.way)];
+  const accepted = orders.filter((one) => one.went.startsWith('accepted'));
+  const counts = (all, of) => all.reduce((n, one) => ({ ...n, [of(one)]: (n[of(one)] ?? 0) + 1 }), {});
   const tested = Object.fromEntries(Object.entries(MET).map(([rule, met]) => [rule, looks.filter(met).length]));
   tested.sentOnlyAfterYes = accepted.filter((one) => /^place_order/.test(one.intent?.kind)).length;
   tested.sentWithStopHasStop = accepted.filter((one) => JSON.stringify(one.intent ?? '').includes('stop_loss')).length;
+  for (const rule of ['movesOnlyAfterYes', 'reviewedIsMoved'])
+    tested[rule] = new Set(transfers.filter((one) => one.went.startsWith('accepted')).map((one) => one.name)).size;
+  // By what the chain and the exchange saw go, and not by what the browser says it sent.
+  tested.leavesOnce = Math.max(0, ...looks.map((l) => l.truth?.left ?? 0));
+  // For how long a screen was wrong at most, in seconds: near the limit of its rule it nearly broke, and always 0 may be a rule that is asleep.
+  const longest = {};
+  for (const l of looks)
+    for (const [what, ms] of Object.entries(l.wrongFor ?? {}))
+      if (ms > 0) longest[what] = Math.max(longest[what] ?? 0, Math.round(ms / 100) / 10);
   const broken = {};
   for (const state of states)
     for (const one of state.metadata.violations) {
@@ -72,19 +110,20 @@ export function told(states, { sent, yes, weather }) {
   // What the judge said in words, each thing once: the rule's own answer holds only that it was broken.
   const wrong = {};
   for (const l of looks) for (const one of l.truth?.wrong ?? []) (wrong[one.rule] ??= new Set()).add(one.what);
-  const fates = {};
-  for (const one of sent) fates[one.went] = (fates[one.went] ?? 0) + 1;
-  const skies = {};
-  for (const one of weather) skies[one.kind] = (skies[one.kind] ?? 0) + 1;
   return {
     states: states.length,
     tested,
     untested: Object.keys(tested).filter((rule) => !tested[rule]),
     broken,
     wrong: Object.fromEntries(Object.entries(wrong).map(([rule, all]) => [rule, [...all].slice(0, 5)])),
-    orders: fates,
+    orders: counts(orders, (one) => one.went),
+    transfers: counts(
+      transfers,
+      (one) => `${{ out: 'trading to wallet', in: 'wallet to trading', pay: 'to somebody' }[one.way]}, ${one.went}`,
+    ),
+    longest,
     presses: yes.length,
-    weather: skies,
+    weather: counts(weather, (one) => one.kind),
   };
 }
 

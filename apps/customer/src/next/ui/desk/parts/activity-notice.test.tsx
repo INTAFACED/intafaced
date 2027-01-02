@@ -27,7 +27,7 @@ it('keeps an old page as long as an alert could be heard from it', async () => {
     },
   );
   const root = createRoot(document.createElement('div'));
-  await act(async () => root.render(<ActivityNotice />));
+  await act(async () => root.render(<ActivityNotice since={Date.now()} />));
   // Nobody has pressed anything here yet, so it is as silent as the next page would be.
   expect(isHeld()).toBe(false);
   window.dispatchEvent(new Event('keydown'));

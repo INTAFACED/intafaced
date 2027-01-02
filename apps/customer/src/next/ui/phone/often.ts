@@ -2,7 +2,8 @@
 import { useMemo } from 'react';
 import type { Dec, MarketId, Side } from '../../plug.ts';
 import { abs, div, sub, toPixel } from '../../base/dec.ts';
-import { pct, useKnown, usePlug } from '../columns/kit.tsx';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { pct } from '../columns/figure.ts';
 import { noiseWords, reached } from '../desk/chart/noise.ts';
 
 export interface Often {

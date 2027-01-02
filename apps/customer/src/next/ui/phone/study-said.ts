@@ -4,7 +4,7 @@
  */
 import { someRead } from '../../base/known.ts';
 import { shelf } from '../../base/command/markets.ts';
-import { plain } from '../../base/command/match.ts';
+import { plain } from '../../base/command/plain.ts';
 import { tradersWords } from '../../base/command/traders-words.ts';
 import type { Market, MarketId, Plug } from '../../plug.ts';
 import { known } from '../columns/trail.ts';

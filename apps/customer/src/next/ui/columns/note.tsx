@@ -2,7 +2,8 @@
 import { useId, useState, type JSX } from 'react';
 import type { MarketId, Position, Time } from '../../plug.ts';
 import { NOTE_MAX, SETUP_MAX } from '../../base/trade-notes.ts';
-import { useNote, type About } from '../../base/use-note.ts';
+import type { About } from '../../base/use-note.ts';
+import { useNote } from '../../base/write-note.ts';
 import { useEnded } from './again.ts';
 import { usePlug } from './kit.tsx';
 import './note.css';
