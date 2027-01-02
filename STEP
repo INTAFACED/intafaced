@@ -1,3 +1,13 @@
+// lines and places while the page loads
+const seen = [];
+await page.goto(new URL('/money', page.url()).href);
+for (let i = 0; i < 12; i++) { const b = await page.locator('body').innerText(); seen.push([i*300, /\bSpending\b/.test(b), /still loading/i.test(b)]); if (i===1) await t.snap('loading-laptop'); await page.waitForTimeout(300); }
+console.log(JSON.stringify(seen));
+await page.waitForTimeout(3000);
+// send ETH to an address
 await t.go('/money'); await t.draws(5);
-console.log((await page.locator('body').innerText()).slice(0,2500));
-await t.both('/money');
+await page.getByRole('button', { name: 'People' }).first().click().catch(e=>console.log(e.message.slice(0,200)));
+await page.waitForTimeout(1500);
+console.log((await page.locator('body').innerText()).slice(-1500));
+await t.snap('people');
+console.log(JSON.stringify(await kit.pressable(page)));
