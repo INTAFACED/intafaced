@@ -1,14 +1,8 @@
 const p = mm.t.page;
-// the friend: how they are called, and that they can be found
-await t.page.goto(kit.PUBLIC + '/home'); await kit.wait(2500);
-await t.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-const acc = await kit.squash(t.page.locator('body'));
-print(acc.match(/trader_\w+/)?.[0], acc.slice(-900));
-const find = t.page.getByRole('button', { name: /Others can find me/ });
-print(await find.count(), await t.page.getByRole('switch').allInnerTexts(), await t.page.getByRole('checkbox').count());
-await p.getByRole('button', { name: 'Use your INTAFACED wallet' }).click(); await kit.wait(3000);
-await mm.t.go('/home'); await kit.wait(1000);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(2000);
-await mm.t.snap('pay-room');
-print((await kit.squash(p.locator('body'))).slice(0, 1200));
-print(await p.getByRole('textbox').evaluateAll((x) => x.map((y) => y.getAttribute('aria-label') ?? y.placeholder)));
+await t.page.getByRole('button', { name: /Others can find me/ }).click().catch((e) => print(kit.why(e)));
+const all = await p.getByRole('textbox').all();
+await p.getByPlaceholder('0', { exact: true }).first().fill('300').catch((e) => print(kit.why(e)));
+await p.getByLabel('Their @handle').or(p.getByPlaceholder('Their @handle')).first().fill('0xb015ec6600c27b41c1f26bdd9970a3c3a2c54311').catch((e) => print(kit.why(e)));
+await kit.wait(2000);
+await mm.t.snap('fund');
+print((await p.getByRole('button').allInnerTexts()).slice(-25));
