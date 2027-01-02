@@ -1,5 +1,7 @@
 const partner = await kit.straight();
-await t.go('/money');
-await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await t.settle();
-print(page.url(), await kit.pressable(page));
+await partner.knows((await t.ctx.pages()) && kit.whoami || '').catch((e) => print(kit.why(e)));
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.settle();
+print(page.url());
+const shop = page.getByRole('button', { name: /shop/i });
+print(await shop.allInnerTexts());
 await t.snap('pay-room');
