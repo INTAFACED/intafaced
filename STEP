@@ -1,6 +1,7 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(5000)
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await page.waitForTimeout(4000)
-await t.snap('19-pay')
-const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean)
-const links = (await page.getByRole('link').allInnerTexts()).filter(Boolean)
-return JSON.stringify({url: page.url(), body: (await page.locator('body').innerText()).slice(0,1500), btns, links}, null, 1)
+await page.goto('https://app.local-test.invalid/pay'); await page.waitForTimeout(5000)
+let btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean)
+const first = {url: page.url(), body: (await page.locator('body').innerText()).slice(0,900), btns}
+const s = page.getByRole('button', { name: /shop|QRIS|Scan/i }).first()
+if (await s.count()) { await s.click(); await page.waitForTimeout(5000) }
+await t.snap('20-shop-scan')
+return JSON.stringify({first, url: page.url(), body: (await page.locator('body').innerText()).slice(0,1500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean)}, null, 1)
