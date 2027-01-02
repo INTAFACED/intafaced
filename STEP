@@ -1,12 +1,11 @@
-const p = await open('phone');
-for (const [tt, pg, n] of [[t, page, 'laptop'], [p, p.page, 'phone']]) {
-  await pg.keyboard.press('Escape'); await tt.go('/money'); await pg.waitForTimeout(3000);
-  const t0 = Date.now();
-  await pg.context().setOffline(true);
-  const read = async () => (await pg.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ');
-  let last='';
-  for (let i=0;i<40;i++) { const s = await read(); if (s!==last) { print(n, Math.round((Date.now()-t0)/1000)+'s', s); last=s; } await pg.waitForTimeout(2000); }
-  await tt.snap('offline');
-  await pg.context().setOffline(false); await pg.waitForTimeout(20000);
-  print(n,'back', await read());
-}
+await page.reload(); await page.waitForTimeout(15000);
+await t.go('/money'); await page.waitForTimeout(20000);
+const read = async () => (await page.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ');
+print('before', await read());
+const t0 = Date.now();
+await page.context().setOffline(true);
+let last='';
+for (let i=0;i<50;i++) { const s = await read(); if (s!==last) { print(Math.round((Date.now()-t0)/1000)+'s', s); last=s; } await page.waitForTimeout(2000); }
+await t.snap('offline2');
+await page.context().setOffline(false); await page.waitForTimeout(20000);
+print('back', await read());
