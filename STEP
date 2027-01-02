@@ -1,5 +1,9 @@
+await me.page.mouse.move(1155, 796);
 const s = Date.now();
-await me.page.mouse.click(1155, 796);
+await me.page.mouse.down();
+await me.page.waitForTimeout(1600);
+await me.page.mouse.up();
+const h = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('15');
-return Date.now() - s;
+await me.snap('16');
+return [h, Date.now() - s];
