@@ -1,7 +1,2 @@
-await kit.signIn(t, t.who).catch((e) => print(String(e).slice(0, 300)));
-await kit.wait(4000);
-print(page.url(), (await page.evaluate(() => document.body.innerText)).match(/.*(frozen|unfreeze).*/gi));
-print((await globalThis.limit()).slice(0, 300));
-await page.getByRole('button', { name: '$5,000, the most' }).click(); await kit.wait(700);
-print((await page.evaluate(() => document.body.innerText)).match(/.*frozen.*/gi), 'raise button:', await page.getByRole('button', { name: 'Raise to $5,000 a day' }).count());
-await t.snap('12-frozen');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAyeeZ+y0ANzfDVRZbct62\n3Gb42kb6oA2opq1vGAKzuPbweiJlblsGtsq2NEfd189r21oYf2Hxz0Ktoqeyxmav\n8nMwijxCBfFWFNmMM1+Wl/92fsiQrvPl43tEITUZGGa+ypBf9JHao5zRQYZK10dN\nafrsNEpqpfRojEiO0Rct4swS58nJC40CvKsFnYCaAkW/y+cHUp1dnA1a2GmVnD95\nb69HZRrx3/HgZoTsDYNDYx/3a9bguCQ7+VixgbdArG8r8cjNwRgm5Dcr3f3U/NaP\ntfVzEqjf2emjcSxoIS9ZMHPj0uJt975/RD4rYhD6bq6CssTaMshLgkFzYrEWlPgO\n+8yh6nfdn6w3wKoilIoBx1Faf/dfvZ0Ssq4pd9Mq2UYt3p8b2rBIM7bi1Rpzj9fU\nrPT9WyQMo0aiKXAP3L2pPwaopQAbq1MXFpm8OK9NnuUc+uAp8XY4d5Fg+eY+Xijz\ngRNKckqx2T+GgJqK5bR8nWCAQi+ommX1BNVXwZyEqoiFuZjDsPpjfm4qNqqux1qY\nrVz8sC8cxr1Ek/5XM/3vODtdFMCGtRm/BLxBeaJg0MuyuqNVJK/+5dqkdGmhcsCF\nxNIyAvwJXQYCBo28/YszIuaIjt5TSv9ugvELdfL5UWjm8t6SfVMDvkaa8gtzGS+j\nZZMifwuEwXiCBn4QPADvMCMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
