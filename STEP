@@ -1,5 +1,4 @@
-const box = page.getByLabel(/You pay/).first();
-await box.fill('1989.60');
-await page.waitForTimeout(2500);
-await t.snap('buy-typed');
-return (await page.getByRole('button').allInnerTexts()).slice(-8);
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(3000);
+await t.snap('buy-review');
+return { btns: (await page.getByRole('button').allInnerTexts()).slice(-6), text: (await page.locator('body').innerText()).slice(-700) };
