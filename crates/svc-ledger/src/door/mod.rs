@@ -6,7 +6,7 @@ mod freeze;
 mod history;
 mod reconcile;
 
-pub use callers::DOOR_CALLERS;
+pub use callers::{DOOR_CALLERS, READ_OWNERS};
 
 use std::sync::{Arc, LazyLock};
 
@@ -516,6 +516,26 @@ fn callers_of(door: &str) -> &'static [&'static str] {
         .map_or(&[], |(_, c)| c)
 }
 
+/// Whose balances or entries a call asks for. None: it asks for no owner's.
+fn owner_of(input: &Value) -> Option<(&str, &str)> {
+    [input, input.get("account")]
+        .into_iter()
+        .find_map(|at| Some((at.get("ownerType").as_str()?, at.get("ownerId").as_str()?)))
+}
+
+/// Whether this service may see balances and entries of this owner.
+fn may_read(service: &str, owner_type: &str, owner_id: &str) -> bool {
+    let head = owner_id.split(':').next().unwrap_or_default();
+    READ_OWNERS
+        .iter()
+        .filter(|(reader, _)| *reader == service)
+        .flat_map(|(_, owners)| owners.iter())
+        .any(|owner| match owner.split_once(':') {
+            Some((of, name)) => of == owner_type && name == head,
+            None => *owner == owner_type,
+        })
+}
+
 impl LedgerDoor {
     pub fn new(cfg: DoorConfig) -> Result<LedgerDoor, String> {
         INPUTS.as_ref().map_err(Clone::clone)?;
@@ -648,6 +668,7 @@ impl LedgerDoor {
         if route.slice == Slice::Assets {
             return Outcome::Answer(self.assets_service(door, body_value(body)));
         }
+        let reader = service.clone();
         let caller = if auth.scheme == Some("keypair") {
             crate::posting::gate::Caller::Bound(service)
         } else {
@@ -705,6 +726,14 @@ impl LedgerDoor {
                     Ok(ack) => answer((200, ack)),
                     Err(failure) => answer(errors::http_error(&failure)),
                 }
+            }
+            Ok(Parsed::Ok(input))
+                if binds && owner_of(&input).is_some_and(|(of, id)| !may_read(&reader, of, id)) =>
+            {
+                answer(errors::http_error(&Failure::ledger(
+                    errors::CALLER_FORBIDDEN,
+                    format!("Caller {reader} may not read this owner."),
+                )))
             }
             Ok(Parsed::Ok(input)) => self.past_the_door(route, door, &input, body),
             Ok(Parsed::Issues(issues)) => {

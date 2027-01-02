@@ -15,7 +15,7 @@ const lc = await import('../../../packages/ledger-client/src/index.ts');
 const { recipeCatalogRows, recipeGateSamples, recipeCandidates } = await import('../../../packages/ledger-client/src/gate/recipe-gate.ts');
 const { LEDGER_POST_ALLOWLIST } = await import('../../../packages/ledger-client/src/gate/caller-allowlist.ts');
 const { judgeCallerPost } = await import('../../../packages/ledger-client/src/gate/caller-judge.ts');
-const { LEDGER_DOOR_CALLERS } = await import('../../../packages/ledger-client/src/gate/door-callers.ts');
+const { LEDGER_DOOR_CALLERS, LEDGER_READ_OWNERS } = await import('../../../packages/ledger-client/src/gate/door-callers.ts');
 
 const catalog = recipeCatalogRows();
 const allowlist = Object.entries(LEDGER_POST_ALLOWLIST).map(([service, grants]) => [
@@ -286,12 +286,18 @@ for (const line of cases.map((c) => `${JSON.stringify(c)}\n`)) {
   parts[parts.length - 1] += line;
 }
 const doorCallers = Object.entries(LEDGER_DOOR_CALLERS);
+const readOwners = Object.entries(LEDGER_READ_OWNERS);
 const callersRs = `${HEADER}//! Which services may call each service door (\`LEDGER_DOOR_CALLERS\`, \`packages/ledger-client/src/gate/door-callers.ts\`).
 //! A door with no caller refuses every key.
 
 /// \`(door, callers)\`, in the gate's order.
 pub const DOOR_CALLERS: [(&str, &[&str]); ${doorCallers.length}] = [
 ${doorCallers.map(([door, callers]) => `    (${rs(door)}, &[${callers.map(rs).join(', ')}]),`).join('\n')}
+];
+
+/// \`(reader, whose balances and entries)\` (\`LEDGER_READ_OWNERS\`): an owner type, or one with the first word of the owner's name.
+pub const READ_OWNERS: [(&str, &[&str]); ${readOwners.length}] = [
+${readOwners.map(([service, owners]) => `    (${rs(service)}, &[${owners.map(rs).join(', ')}]),`).join('\n')}
 ];
 `;
 const v2DigestEntries = [
