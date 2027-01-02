@@ -107,6 +107,7 @@ import {
   type Json,
   type Traded,
   numberOfOrder,
+  READ_FRESH_MS,
 } from './core.js';
 import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
 import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
@@ -142,6 +143,8 @@ import {
   PERP_MAX_DECIMALS,
   SPOT_MAX_DECIMALS,
 } from './wire.js';
+import { laterWhenFull } from './standing.js';
+import { TAKES } from './waiting-orders.js';
 
 /** External: the coin Hyperliquid's `nativeTokenFee` is in. */
 const NATIVE_TOKEN = 'HYPE';
@@ -177,6 +180,9 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 /** A list of ledger updates with fewer entries than this was not cut short by the venue. */
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
+/** How often a withdrawal that isn't listed yet is looked for, while the minute has room and while it has hardly any, and for how long. */
+const WITHDRAWAL_AGAIN_MS = [60_000, 300_000] as const;
+const WITHDRAWAL_LOOKED_FOR_MS = 24 * HOUR_MS;
 const LONG_LEDGERS_KEPT = 50;
 /**
  * An account that still owes the opening fee is looked at again this often. What it sends from here is seen at once. Until the next look only a move
@@ -354,12 +360,16 @@ const TWAP_PIECES = {
 /** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
 const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
 
+/** How one order is asked for: by our own name for it, or by the exchange's number. */
+export const orderAsked = (user: string, name: string) => ({ type: 'orderStatus', user, oid: numberOfOrder(name) ?? name.toLowerCase() });
+
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
   private readonly madeHistories = new Map<string, MadeOrderHistory>();
   private closedSizesVersion = 0;
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
+  private readonly withdrawalsLookedMs = new Map<string, number>();
   private readonly longLedgers = new Map<string, LongLedger>();
   /** Accounts whose one-time opening fee is paid. It never comes back, so their list of moves isn't read for it again. */
   private readonly opened = new Set<string>();
@@ -1760,13 +1770,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
-    const answer = obj(
-      await this.info(
-        { type: 'orderStatus', user: this.user(account), oid: numberOfOrder(cloid) ?? cloid.toLowerCase() },
-        { fresh: opts.fresh === true },
-      ),
-      'orderStatus',
-    );
+    const answer = obj(await this.info(orderAsked(this.user(account), cloid), { fresh: opts.fresh === true }), 'orderStatus');
     if (answer.status === 'unknownOid') return this.asOf(null);
     const wrapped = obj(answer.order, 'orderStatus.order');
     const venueStatus = str(wrapped.status, 'order status');
@@ -2207,16 +2211,36 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * External: the venue answers a range from its oldest entry on and leaves out the newest ones past its limit (500 by its docs, 2,000 as
    * the testnet answered on 24 Dec 2026). So a long list without the entry proves nothing, and the withdrawal's own time is asked for.
    */
+  /** Whether the list is asked for once more, for a withdrawal that isn't in it: all that somebody waits for are looked for with one read. */
+  private looksAgain(user: string, nonce: string): boolean {
+    const now = this.clock().getTime();
+    if (now - Number(nonce) >= WITHDRAWAL_LOOKED_FOR_MS) return false;
+    const lastMs = Math.max(
+      this.withdrawalsLookedMs.get(user) ?? 0,
+      this.trueAt({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }, 'asked')?.getTime() ?? 0,
+    );
+    if (now - lastMs < laterWhenFull(this.fullness(), WITHDRAWAL_AGAIN_MS)) return false;
+    for (const [one, atMs] of this.withdrawalsLookedMs) if (now - atMs >= HOUR_MS) this.withdrawalsLookedMs.delete(one);
+    this.withdrawalsLookedMs.set(user, now);
+    return true;
+  }
+
   private async listedWithdrawal(user: string, nonce: string): Promise<ListedWithdrawal | null> {
     const key = `${user}:${nonce}`;
     const known = this.listedWithdrawals.get(key);
     if (known) return known;
-    const from = async (startTime: number) =>
-      arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
-    const all = await from(0);
+    const from = async (startTime: number, fresh = false) =>
+      arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }, { fresh }), 'ledger updates');
+    let all = await from(0);
     let listed = withdrawalIn(all, nonce);
+    const again = listed === null && this.looksAgain(user, nonce);
+    // It is listed minutes after the money left, and then nothing of the account's money moves that would tell of it.
+    if (again) {
+      all = await from(0, true);
+      listed = withdrawalIn(all, nonce);
+    }
     if (listed === null && all.length >= LEDGER_UPDATES_SURELY_WHOLE) {
-      listed = withdrawalIn(await from(Math.max(0, Number(nonce) - 60_000)), nonce);
+      listed = withdrawalIn(await from(Math.max(0, Number(nonce) - 60_000), again), nonce);
     }
     if (listed === null) return null;
     if (this.listedWithdrawals.size >= LISTED_WITHDRAWALS_KEPT) {
@@ -2639,7 +2663,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async referral(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>> {
-    const { referredBy } = obj(await this.info({ type: 'referral', user: this.user(account) }), 'referral');
+    // Who brought somebody is said once and never changes.
+    const { referredBy } = obj(
+      await this.info({ type: 'referral', user: this.user(account) }, { withinMs: READ_FRESH_MS.rare }),
+      'referral',
+    );
     const by = referredBy == null ? null : obj(referredBy, 'referredBy');
     return this.asOf({
       ...REFERRAL_TERMS,
@@ -2734,19 +2762,22 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     );
   }
 
-  async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
+  async subAccounts(account: UserVenueAccount, wanted?: string): Promise<AsOf<readonly UserVenueSubAccount[]>> {
     if (account.subAccount !== null)
       throw refusal(this.venue.id, 'venue_rejected', "sub-accounts are listed under the owner's main account, not under a sub-account");
-    const listed = await this.info({ type: 'subAccounts', user: account.owner.toLowerCase() });
-    if (listed === null) return this.asOf([]);
-    return this.asOf(
-      arr(listed, 'subAccounts').map((entry) => {
+    const read = async (how: { readonly withinMs?: number } = {}): Promise<UserVenueSubAccount[]> => {
+      const listed = await this.info({ type: 'subAccounts', user: account.owner.toLowerCase() }, how);
+      return (listed === null ? [] : arr(listed, 'subAccounts')).map((entry) => {
         const s = obj(entry, 'sub-account');
         const address = str(s.subAccountUser, 'subAccountUser').toLowerCase();
         if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error(`venue answer: ${address} is not a sub-account address`);
         return { subAccount: address, name: str(s.name, 'sub-account name') };
-      }),
-    );
+      });
+    };
+    const known = await read();
+    const isKnown = known.some(({ subAccount, name }) => subAccount === wanted?.toLowerCase() || name === wanted);
+    // Opened since the kept list was read, here or at the exchange itself.
+    return this.asOf(wanted === undefined || isKnown ? known : await read({ withinMs: READ_FRESH_MS.heavy }));
   }
 
   async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
@@ -2808,8 +2839,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   ): Promise<AsOf<UserVenueLeverage | null>> {
     const m = await this.market(symbol);
     if (m.kind !== 'perpetual') return this.asOf(null);
-    const asked = { type: 'activeAssetData', user: this.user(account), coin: m.coin };
-    const data = obj(await this.info(asked, { fresh: opts.fresh === true }), 'activeAssetData');
+    const user = this.user(account);
+    // External: a position carries the leverage that is set for its market. Asked for that way it weighs 2, and by itself 20.
+    const held = opts.fresh === true ? await this.heldLeverage(user, m) : null;
+    const asked = { type: 'activeAssetData', user, coin: m.coin };
+    const data = held === null ? obj(await this.info(asked, { fresh: opts.fresh === true }), 'activeAssetData') : { leverage: held };
     if (!data.leverage) return this.asOf(null);
     const lev = obj(data.leverage, 'leverage');
     return this.asOf({
@@ -2817,6 +2851,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       leverageBps: int(lev.value, 'leverage value') * BPS_PER_X,
       marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
     });
+  }
+
+  private async heldLeverage(user: string, m: HlMarket): Promise<Json | null> {
+    const state = obj(
+      await this.info({ type: 'clearinghouseState', user, ...(m.dex ? { dex: m.dex.name } : {}) }, { fresh: true }),
+      'clearinghouseState',
+    );
+    const positions = arr(state.assetPositions ?? [], 'assetPositions').map((one) => obj(obj(one, 'assetPosition').position, 'position'));
+    return positions.find(({ coin }) => coin === m.coin)?.leverage ?? null;
   }
 
   async marketMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>> {
@@ -3052,8 +3095,6 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
 
 const FIRED = 'Triggered';
 
-/** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
-const TAKES = /^take\b/i;
 const TRAILING = /^trailing stop\b/i;
 
 /** External: Hyperliquid's order statuses that say why a triggered order found no fill, in plain words (its order-status table, read 22 Dec 2026). */

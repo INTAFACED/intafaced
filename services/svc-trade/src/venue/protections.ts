@@ -637,7 +637,7 @@ export class VenueProtections implements AgentUse {
 
     const account = await this.deps.door.account(typeof req.owner === 'string' ? req.owner : '');
     const venue = await this.deps.door.venue();
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
 
     let parentKey = attachTo;
@@ -995,7 +995,7 @@ export class VenueProtections implements AgentUse {
 
     const account = await this.deps.door.account(typeof req.owner === 'string' ? req.owner : '');
     const venue = await this.deps.door.venue();
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
     const resting = (await listNaming({ venue, account }, [cloid])).value.filter((o) => o.symbol === symbol && exitProtectsNow(o));
     const order = resting.find((o) => o.venueClientOrderId?.toLowerCase() === cloid);

@@ -76,7 +76,7 @@ export const USER_VENUE_READS = {
   scheduledCancel: { path: '/scheduled-cancel', args: ['account', 'signed'] },
   settlements: { path: '/settlements', args: ['account', 'since'] },
   fundingPayments: { path: '/funding-payments', args: ['account', 'since', 'past'] },
-  subAccounts: { path: '/sub-accounts', args: ['account'] },
+  subAccounts: { path: '/sub-accounts', args: ['account', 'wanted'] },
   transfer: { path: '/transfer', args: ['account', 'nonce'] },
   subAccountOpening: { path: '/sub-account-opening', args: ['account'] },
   accountCopy: { path: '/account-copy', args: ['account'] },

@@ -19,6 +19,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueAgent,
   type UserVenueOrder,
   type VenueAssetAmount,
   type VenueIntent,
@@ -58,6 +59,7 @@ import {
   type Traded,
   numberOfOrder,
 } from './core.js';
+import { isObj } from './account-feed.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { FAST_WITHDRAWAL_GAS } from './fast-withdrawal.js';
@@ -67,7 +69,8 @@ import { L2_LEVELS } from './l2-book.js';
 import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
-import { HyperliquidReads, marginAccountOf } from './reads.js';
+import { waitingRow, type QuietPress } from './own-press.js';
+import { HyperliquidReads, marginAccountOf, orderAsked } from './reads.js';
 import { realMoneyMoves, type WhatIsSigned } from './real-money.js';
 import type { RealMoneyLock, RealMoneyMove } from '@intafaced/real-money-lock';
 import { HL_TESTNET, type HlMainnet, type HlTestnet } from './network.js';
@@ -772,10 +775,10 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     assertSignerMaySign(account, signer, intent);
     if (signer.role === 'agent') {
       const now = this.clock().getTime();
-      const agents = (await this.agents(account)).value;
-      const live = agents.find(
-        (a) => a.address === signer.address.toLowerCase() && (a.validUntil === null || a.validUntil.getTime() > now),
-      );
+      const among = (agents: readonly UserVenueAgent[]) =>
+        agents.some((a) => a.address === signer.address.toLowerCase() && (a.validUntil === null || a.validUntil.getTime() > now));
+      // One that was approved a moment ago can be missing from the list that was read right after it, and that list is kept for long.
+      const live = among((await this.agents(account)).value) || among((await this.agents(account, true)).value);
       if (!live)
         throw refusal(
           this.venue.id,
@@ -1349,17 +1352,61 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     this.spendSent(String(built.action.type), 1 + Math.floor(batch / 40), this.user(prepared.account));
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
-    const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
+    const before = this.standsNow(this.user(prepared.account));
+    const isTold = this.goesOut(before.user, built.action);
+    const approval = this.approvalOf(prepared);
+    const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type), isTold });
+    if (outcome.definite && outcome.accepted) approval();
+    try {
+      const press = this.quietPress(prepared, outcome);
+      if (press !== null) this.afterQuietPress(before, press);
+    } catch (error) {
+      // It is sent and answered, whatever we make of it: then everything is read again.
+      this.warn(`venue order: what it left as it was isn't known: ${messageOf(error)}`);
+    }
     await this.giveBackRefused(prepared.intent, counted, outcome);
     return outcome;
   }
 
+  /** What an accepted permission leaves, so that nobody who has just arrived waits for two lists to hear what they signed a second ago. */
+  private approvalOf({ intent, account }: PreparedVenueAction): () => void {
+    const user = account.owner.toLowerCase();
+    if (intent.kind === 'approve_builder_fee') {
+      const tenths = bpsToTenths(intent.maxFeeBps);
+      const fee = this.beforeApproval({ type: 'maxBuilderFee', user, builder: intent.builder.toLowerCase() });
+      return () => void (tenths !== null && fee.is(tenths));
+    }
+    if (intent.kind !== 'approve_agent' || intent.validUntil === null) return () => {};
+    const agents = this.beforeApproval({ type: 'extraAgents', user });
+    const { said } = agents;
+    if (!Array.isArray(said)) return () => {};
+    const nameOf = (row: Json) => (isObj(row) && typeof row.name === 'string' ? row.name.replace(EXPIRY_IN_NAME, '') : null);
+    const added = { address: intent.agentAddress.toLowerCase(), name: intent.agentName, validUntil: intent.validUntil.getTime() };
+    // A name is held by one key: the newer one takes it.
+    return () => agents.is([...said.filter((row) => nameOf(row) !== intent.agentName), added]);
+  }
+
+  /** What this one changed, if it traded nothing and the exchange said so. Null: what the account has must be read again. */
+  private quietPress({ intent, account, venueClientOrderId }: PreparedVenueAction, outcome: VenueSubmitOutcome): QuietPress | null {
+    if (!outcome.definite || !outcome.accepted || venueClientOrderId === null) return null;
+    const name = venueClientOrderId.toLowerCase();
+    if (intent.kind === 'cancel_order') return outcome.order?.status === 'canceled' ? { gone: [name] } : null;
+    if (intent.kind !== 'place_order' || outcome.order?.status !== 'open') return null;
+    const added = waitingRow(this.lastSaid(orderAsked(this.user(account), name)));
+    return added === null ? null : { added };
+  }
+
   private async sendAndRead(
     prepared: PreparedVenueAction,
-    { body, accounts, type }: { readonly body: string; readonly accounts: readonly string[]; readonly type: string },
+    {
+      body,
+      accounts,
+      type,
+      isTold,
+    }: { readonly body: string; readonly accounts: readonly string[]; readonly type: string; readonly isTold: boolean },
   ): Promise<VenueSubmitOutcome> {
     const venueId = this.venue.id;
-    const sent = await this.post(body, accounts, type);
+    const sent = await this.post(body, accounts, type, { isTold });
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
     if (prepared.intent.kind === 'cancel_orders') {
@@ -1561,6 +1608,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     body: string,
     accounts: readonly string[],
     actionType: string,
+    { isTold }: { readonly isTold: boolean },
   ): Promise<{ kind: 'json'; json: Json } | { kind: 'unknown'; reason: 'timeout' | 'connection_lost' | 'venue_error_after_send' }> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -1596,7 +1644,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       }
     } finally {
       clearTimeout(timer);
-      this.forgetReads(accounts, actionType);
+      this.forgetReads(accounts, actionType, { isTold });
     }
   }
 }

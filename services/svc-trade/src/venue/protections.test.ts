@@ -1845,12 +1845,19 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
   });
 
+  let noFeeRates = false;
   async function likeHyperliquid(): Promise<UserVenue> {
     const venue = await connectVenue();
     return new Proxy(venue, {
       get(target, key) {
         if (key === 'markets')
           return async (account: Parameters<UserVenue['markets']>[0]) => {
+            if (noFeeRates && account !== null)
+              throw new VenueRefusalError({
+                venueId: target.venue.id,
+                code: 'venue_down',
+                detail: 'TEST: the fee rates could not be asked for',
+              });
             const read = await target.markets(account);
             return { ...read, value: read.value.map((m) => ({ ...m, attachedExits: false })) };
           };
@@ -1897,6 +1904,23 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       ['stop_loss', '2850', '0.5'],
       ['take_profit', '3200', '0.5'],
     ]);
+  });
+
+  it("a stop is set and moved while the exchange doesn't say what this account pays in fees (project-state#6197)", async () => {
+    onVenueLikeHyperliquid();
+    await flat();
+    await long('0.5');
+    noFeeRates = true;
+    try {
+      const made = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2850', quantity: '0.5' }), REGION);
+      if (made.restsOn !== 'venue') throw new Error('the stop rests on the venue');
+      expect((await send(made)).outcome).toMatchObject({ accepted: true });
+      const [stop] = (await sim.openOrders(await door.account(owner))).value.filter((o) => o.trigger?.role === 'stop_loss');
+      const up = { owner, symbol: ETH, venueClientOrderId: stop!.venueClientOrderId!, triggerPrice: '2900' };
+      expect((await send(await p.move(person, up))).outcome).toMatchObject({ accepted: true });
+    } finally {
+      noFeeRates = false;
+    }
   });
 
   it('J-derivatives-03 #4 on a venue that links no exit to an entry: an exit attached to an entry the venue does not have, or larger than what a finished entry filled, is refused, nothing prepared', async () => {

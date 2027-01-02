@@ -528,6 +528,17 @@ describe('prepare builds exactly what the wallet signs', () => {
     );
   });
 
+  // Catches: somebody who has just allowed this device to trade being refused for half an hour, because the list was read a moment too early.
+  it('an agent that is missing from a kept list is looked for once more before it is refused', async () => {
+    const fake = fakeVenue();
+    const agents = fake.info.extraAgents;
+    fake.info.extraAgents = () => [];
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), shareReads: true });
+    expect((await venue.agents(account)).value).toEqual([]);
+    if (agents) fake.info.extraAgents = agents;
+    await expect(venue.prepare(account, agentSigner, order())).resolves.toBeDefined();
+  });
+
   it('an agent: refused when the venue does not list it, refused owner-only actions', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
@@ -702,6 +713,37 @@ describe('prepare builds exactly what the wallet signs', () => {
       validUntil: new Date(NOW + 179 * day),
     });
     expect((longest.typedData as UserSignedTypedData).message.agentName).toMatch(/^x valid_until \d+$/);
+  });
+
+  // Catches: somebody new who signed two permissions and then waits in a full minute for two long lists to hear that they did, a key that was
+  // replaced and still counts, and a permission that the exchange refused and that is shown as given.
+  it('knows what an accepted permission left without asking, and asks after one that was refused', async () => {
+    const fake = fakeVenue();
+    const other = { name: 'other', address: BUILDER, validUntil: NOW + 86_400_000 };
+    fake.info.extraAgents = () => [{ name: `session valid_until ${NOW + 1_000}`, address: NOBODY, validUntil: NOW + 1_000 }, other];
+    fake.info.maxBuilderFee = () => 0;
+    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), shareReads: true });
+    const sends = async (intent: VenueIntent) => {
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      const { definite } = await venue.submit(prepared, await sign(ownerKey, prepared));
+      expect(definite).toBe(true);
+    };
+    const knows = async () => ({
+      agents: (await venue.agents(account)).value.map((one) => one.address),
+      fee: (await venue.builderFeeApproval(account, BUILDER)).value,
+    });
+    expect(await knows()).toEqual({ agents: [NOBODY, BUILDER], fee: 0n });
+    const validUntil = new Date(NOW + 3_600_000);
+    await sends({ kind: 'approve_agent', agentAddress: AGENT, agentName: 'session', validUntil });
+    await sends({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
+    fake.infoTypes.length = 0;
+    expect(await knows()).toEqual({ agents: [BUILDER, AGENT], fee: a('1') });
+    expect(fake.infoTypes).toEqual([]);
+
+    fake.exchange.push({ status: 200, body: JSON.stringify({ status: 'err', response: 'Too many extra agents.' }) });
+    fake.info.extraAgents = () => [other];
+    await sends({ kind: 'approve_agent', agentAddress: NOBODY.replace('0x0', '0x1'), agentName: 'third', validUntil });
+    expect((await knows()).agents).toEqual([BUILDER]);
   });
 
   // Hyperliquid's test network, 25 Dec 2026: the zero address under a name takes that one off the list at once, and another name has its
@@ -3538,6 +3580,18 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venue.leverage(account, 'ETH-PERP')).value).toEqual({ symbol: 'ETH-PERP', leverageBps: 100_000, marginMode: 'cross' });
   });
 
+  // Catches: the leverage of a position somebody just opened costing ten times what their whole account does.
+  it('the leverage of a market somebody is in comes from their position, and of any other from the market', async () => {
+    const fake = fakeVenue();
+    const held = [{ type: 'oneWay', position: { coin: 'ETH', szi: '1', leverage: { type: 'isolated', value: 7 } } }];
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: held, time: NOW });
+    const venue = venueWith(fake);
+    const now = async (symbol: string) => (await venue.leverage(account, symbol, { fresh: true })).value;
+    expect(await now('ETH-PERP')).toEqual({ symbol: 'ETH-PERP', leverageBps: 70_000, marginMode: 'isolated' });
+    expect(fake.infoTypes).not.toContain('activeAssetData');
+    expect(await now('BTC-PERP')).toMatchObject({ leverageBps: 100_000, marginMode: 'cross' });
+  });
+
   it('markets: lot and tick from szDecimals, fees "not known" without an account', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => ({ userCrossRate: '0.00035', userAddRate: '0.0001' });
@@ -4068,6 +4122,28 @@ describe('a stop that follows the price', () => {
         },
       },
     });
+  });
+
+  // Catches: a list read while it was on its way, which lacks it, and that is gone on from once it stands.
+  it('has the list of what waits read again once it is answered, which an order with a name of ours does not', async () => {
+    const told: unknown[] = [];
+    class Told extends HyperliquidTestnetUserVenue {
+      protected override forgetReads(users: readonly string[], type?: string, how: { readonly isTold?: boolean } = {}): void {
+        told.push([type, how.isTold]);
+        super.forgetReads(users, type, how);
+      }
+    }
+    const fake = fakeVenue();
+    const venue = new Told({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    fake.exchange.push(ok({ type: 'trailingStop', data: { oid: 7 } }), orderStatus({ resting: { oid: 77 } }));
+    for (const intent of [trailing(PERCENT), order()]) {
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      await venue.submit(prepared, await sign(ownerKey, prepared));
+    }
+    expect(told).toEqual([
+      ['trailingStop', false],
+      ['order', true],
+    ]);
   });
 
   it('is refused before it is signed where it would be something else there', async () => {

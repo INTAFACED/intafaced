@@ -13,17 +13,28 @@ import {
   type UserVenueFeeTerms,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
-import { AccountFeed, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
+import { AccountFeed, isObj, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
 import { AccountSeats } from './account-seats.js';
-import { carriesAnOrder, WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import {
+  carriesAnOrder,
+  WeightBudget,
+  type BudgetRefusal,
+  type Place,
+  type Spent,
+  type VenueLane,
+  type VenueWeightBudget,
+} from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+import { GrownLists } from './grown-lists.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
-import { MONEY_READS, ORDER_LISTS, StandingAnswers } from './standing.js';
+import { afterQuietPress, holdsAny, sparesMoneyOf, type QuietPress } from './own-press.js';
+import { CARRIED_READS, laterWhenFull, listOf, MONEY_READS, ORDER_LISTS, OVER_TIME_READS, StandingAnswers } from './standing.js';
+import { stopsCover, WaitingOrders } from './waiting-orders.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -64,6 +75,8 @@ export const BPS_PER_X = 10_000;
 
 const MARKETS_TTL_MS = 5 * 60_000;
 const MARKETS_REFRESH_GRACE_MS = 60_000;
+/** Instead of that, where our own full minute had no room to ask for them, which weighs 40: nobody's close waits for it. The list hardly ever changes. */
+const MARKETS_NO_ROOM_GRACE_MS = 10 * 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const MARKETS_FAILED_HOLD_MS = 15_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
@@ -71,7 +84,36 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs', 'twapHistory']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
-const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
+const MODE_READS = new Set(['userAbstraction']);
+const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction', 'subAccounts']);
+/** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
+const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'subAccounts']);
+const MARKET_LISTS = new Set(['meta', 'spotMeta']);
+const SUB_ACCOUNTS = 'subAccounts';
+const STATE = 'clearinghouseState';
+/**
+ * What goes before what: each goes ahead of whatever hasn't waited so much longer. `shown` is what moved of somebody whose figures are on their
+ * screen: it weighs little, and nobody's money gets old because somebody new came. `first` is what a newcomer needs, one whole person after the
+ * other, because money without the list of orders can't be told to stay true and would be asked for again and again.
+ */
+const AHEAD_MS = { shown: 600_000, markets: 600_000, first: 60_000, rest: 0 } as const;
+const LACKED_MS = 60_000;
+/** With the two seconds between two looks of a page no figure of it is older than ten. */
+const MONEY_KEPT_MS = 6_000;
+/** Money that was read so lately and is known to be true since is what an order is judged by, where more than half of the minute is spent. */
+const JUDGED_BY_MS = 30_000;
+/** A page asks for its waiting orders one by one, and so often for the whole list: what was placed at the exchange itself is only there. */
+const SAID_MS = 5_000;
+const ONE_BY_ONE: ReadonlySet<VenueLane> = new Set(['person', 'exit', 'watch']);
+const WHOLE_AGAIN_MS = [60_000, 600_000] as const;
+/** Of somebody who holds nothing and waits for nothing: what opens something reserves money, which is looked at far more often. */
+const NOTHING_AGAIN_MS = [60_000, 1_800_000] as const;
+/** So much longer a page goes on with what it has while the next whole list, or the account's mode, is read behind it: each weighs 20. */
+const BEHIND_MS = { orders: 300_000, mode: 600_000 } as const;
+/** A wait for a reading that lasts is no longer than this, and there is only one: somebody who trades all the time would wait for ever. */
+const SETTLES_MOST_MS = 2_500;
+/** Right after an action of ours a server of the exchange can still answer without it. What was read so soon after it is soon read again. */
+const BEHIND_ACTION_MS = 10_000;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -85,7 +127,6 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   sendToEvmWithData: [],
 };
 export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
-const MODE_READS = new Set(['userAbstraction']);
 const ACCOUNT_HISTORY_READS = new Set(['portfolio', 'userFunding', 'userNonFundingLedgerUpdates']);
 const NAMED_READS = new Set([...RARE_READS, ...ACCOUNT_HISTORY_READS]);
 const APPROVALS: ReadonlySet<string> = new Set(['approveAgent', 'approveBuilderFee']);
@@ -134,6 +175,10 @@ const LISTS_SINCE: Readonly<Record<string, (row: Json) => Json | undefined>> = {
   userFunding: (row) => obj(row, 'funding entry').time,
   userTwapSliceFillsByTime: (row) => obj(obj(row, 'twap slice fill').fill, 'twap slice fill.fill').time,
 };
+/** How many rows of each the exchange answers at once. */
+const pageOf = (type: string): number => (FUNDING_LISTS.has(type) ? FUNDING_PAGE_CAP : FILLS_PAGE_CAP);
+/** What the end of such a list weighs at most, as good as always. One that is longer is counted as it is, like every other. */
+const END_WEIGHT = 30;
 const LONGEST_SHARED = 400;
 /** So long after somebody asked for the longest one it is still read for the others. */
 const LONGEST_WANTED_MS = 10 * 60_000;
@@ -142,6 +187,10 @@ const LONGEST_KEPT = 2_000;
 const isLongList = (type: string): boolean => mostWeight(type) !== null || type === 'portfolio' || type === 'candleSnapshot';
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
+const userOf = (key: string): string | null => {
+  const body = parseJson(key);
+  return isObj(body) && typeof body.user === 'string' ? body.user.toLowerCase() : null;
+};
 function readWeight(type: string, answer: Json | undefined): number {
   const base = baseWeight(type);
   const items = Array.isArray(answer) ? answer.length : 0;
@@ -164,6 +213,26 @@ function askedWeight(body: Record<string, Json>): number {
   const bars = Math.min(CANDLES_PER_SNAPSHOT, Math.ceil((endTime - startTime + 1) / stepMs));
   return baseWeight(type) + Math.floor(bars / 60);
 }
+interface Kept {
+  readonly text: string;
+  readonly atMs: number;
+  readonly askedMs: number;
+  readonly user: string | null;
+  readonly type: string;
+  /** Worked out from what we sent since it was read: a page that shows it asks again first. */
+  readonly isCarried?: boolean;
+  /** Orders that were asked for one by one: one that was placed at the exchange itself can be missing. `uncovered`: also a stop that somebody lacks. */
+  readonly short?: 'covered' | 'uncovered';
+  /** Asked for right after an action of ours that it may not know of yet. */
+  readonly isSoonAfter?: boolean;
+}
+/** What was known to be true of an account at a moment. */
+export interface StandsNow {
+  readonly user: string;
+  readonly atMs: number;
+  readonly epoch: number;
+  readonly answers: ReadonlyMap<string, Kept>;
+}
 export interface VenueWeightMinute {
   readonly minute: string;
   readonly weight: number;
@@ -171,6 +240,8 @@ export interface VenueWeightMinute {
   readonly streamed?: Readonly<Record<string, number>>;
   readonly subscriptions?: number;
 }
+/** A perp DEX's markets carry its name, as in `xyz:TSLA`. */
+const dexOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
 const freshFor = (type: string) =>
   LIGHT_READS.has(type)
     ? READ_FRESH_MS.light
@@ -317,6 +388,8 @@ export function refusal(venueId: string, code: VenueRefusalCode, detail: string)
 
 /** A read that was dropped while it waited for room, because everybody who asked for it had left. */
 class NobodyWaitsError extends VenueRefusalError {}
+/** A read that our own minute had no room for: the exchange was never asked. */
+class NoRoomError extends VenueRefusalError {}
 
 /** The server's stream unpacks with Node's zlib; the browser's follows only the trader's own account, which comes unpacked, and never loads it. */
 export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMarketStream;
@@ -338,6 +411,7 @@ export abstract class HyperliquidCore {
   private readonly heldUntilMs = { lists: 0, all: 0 };
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private marketsFailed: { error: VenueRefusalError; untilMs: number } | null = null;
+  private marketsHadNoRoom = false;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
   private readonly weightBudget: WeightBudget | null;
@@ -346,20 +420,29 @@ export abstract class HyperliquidCore {
   private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
+  private readonly grown = new GrownLists();
+  private readonly waiting = new WaitingOrders();
+  /** What is being read behind a page that goes on with what it has. */
+  private readonly behind = new Set<string>();
+  private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
+  private sweptMs = 0;
+  private readonly came = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
+  /** Room that both halves of somebody's money are waiting for, by account. */
+  private readonly moneyRoom = new Map<string, { readonly halves: Set<string>; readonly admitted: ReturnType<WeightBudget['admit']> }>();
   private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
   private marks: Map<string, string> | null = null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
-  private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
+  private readonly kept = new Map<string, Kept>();
   /** By account and list, without its beginning: the earliest one that was asked for lately and is short enough to share. */
   private readonly longest = new Map<string, { readonly startTime: number; wantedMs: number }>();
   private readonly reading = new Map<
     string,
     { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean; callers: Set<AbortSignal | null> }
   >();
-  private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number> }>();
+  private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number>; openedMs?: number }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
   private readonly streamKept = new Map<string, { atMs: number; text: string }>();
@@ -495,8 +578,9 @@ export abstract class HyperliquidCore {
             trades,
             clock: this.clock,
             lists: ['', ...new Set(options.perpDexs ?? [])],
-            spent: () => (this.weightBudget === null ? 0 : this.weightBudget.used() / this.weightBudget.budget.limit),
+            spent: () => this.fullness(),
           });
+    this.weightBudget?.beforeTheHour(() => this.standing?.paidAtTheHour() ?? 0);
     this.onWeightMinute = options.onWeightMinute ?? null;
     this.onStreamed = options.onStreamed ?? null;
     this.perpDexs = [...new Set(options.perpDexs ?? [])];
@@ -520,7 +604,10 @@ export abstract class HyperliquidCore {
    * `withinMs`: the oldest answer this caller can use, where that is newer than the read is kept for.
    * `forAll`: more callers than this one wait for the answer, so it is read even when this one leaves.
    */
-  protected async info(body: Record<string, Json>, how: { fresh?: boolean; withinMs?: number; forAll?: boolean } = {}): Promise<Json> {
+  protected async info(
+    body: Record<string, Json>,
+    how: { fresh?: boolean; withinMs?: number; forAll?: boolean; hasRoom?: boolean } = {},
+  ): Promise<Json> {
     return parseJson(await this.infoText(body, how));
   }
 
@@ -551,20 +638,30 @@ export abstract class HyperliquidCore {
     return { answer, askedAt: this.trueAt(body) ?? now };
   }
 
-  /** The newest moment for which the kept answer is known to be true, or null where none is kept. */
-  protected trueAt(body: Record<string, Json>): Date | null {
+  /** The newest moment for which the kept answer is known to be true, or null where none is kept. `asked`: when it was asked for. */
+  protected trueAt(body: Record<string, Json>, of: 'known' | 'asked' = 'known'): Date | null {
     const key = JSON.stringify(body);
     const kept = this.kept.get(key);
     if (kept === undefined) return null;
+    if (of === 'asked') return new Date(kept.askedMs);
     return new Date((kept.user === null ? null : this.standing?.trueUntil(key, kept.user)) ?? kept.askedMs);
   }
 
   /** The answer as it came, for a caller that needs to know whether it is still the same one. */
   protected async infoText(
     body: Record<string, Json>,
-    how: { fresh?: boolean; withinMs?: number; forAll?: boolean; forShorter?: boolean } = {},
+    how: {
+      fresh?: boolean;
+      withinMs?: number;
+      forAll?: boolean;
+      forShorter?: boolean;
+      /** It is counted already, together with others. */
+      hasRoom?: boolean;
+      /** It waited for a reading that lasts. */
+      hasSettled?: boolean;
+    } = {},
   ): Promise<string> {
-    const { fresh = false, withinMs, forAll = false, forShorter = false } = how;
+    const { fresh = false, withinMs, forAll = false, forShorter = false, hasRoom = false, hasSettled = false } = how;
     const caller = forAll ? null : this.callerOf();
     const callerWaits = () => caller?.aborted !== true;
     if (!this.shareReads) return await this.readOnce(body, { wanted: callerWaits });
@@ -574,8 +671,13 @@ export abstract class HyperliquidCore {
     const type = String(body.type);
     const rare = RARE_READS.has(type);
     // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
-    // What an order is judged by is asked for: an account can also move where no trade tells of it.
-    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
+    // What an order is judged by is asked for: an account can also move where no trade tells of it. In a full minute it is judged by what is known
+    // to be true, because a close that waits costs more than it can know better.
+    const isJudged =
+      MONEY_READS.has(type) &&
+      carriesAnOrder(this.laneOf()) &&
+      this.weightBudget?.hasRoom(this.laneOf(), user, 2) !== false &&
+      !(this.fullness() >= 0.5 && this.clock().getTime() - (this.kept.get(key)?.askedMs ?? Number.NEGATIVE_INFINITY) < JUDGED_BY_MS);
     const seat = user === null || isJudged ? null : (this.seats?.of(user) ?? null);
     const stream = seat?.stream ?? (rare && withinMs === undefined ? null : this.marketStream);
     // Orders and fills arrive on separate channels. Confirm a reduced order with a read started after that order.
@@ -590,11 +692,27 @@ export abstract class HyperliquidCore {
     const now = this.clock().getTime();
     const pushed = confirmFills ? undefined : seat?.latest(body);
     if (pushed !== undefined) this.keepPushed(key, { ...pushed, user, type });
-    const kept = this.kept.get(key);
+    if (type === 'frontendOpenOrders' && !fresh && user !== null && this.laneOf() === 'person') {
+      const dueMs = this.wholeDueMs(key, user);
+      if (dueMs !== null && now >= dueMs) this.readBehind(key, body);
+    }
+    const last = this.kept.get(key);
+    const kept = last !== undefined && this.isEnough(last) ? last : undefined;
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
     // Whether a stop still waits is never answered from before, except to a page, which says of when it is.
-    const isAsked = fresh || isJudged || (ORDER_LISTS.has(type) && this.laneOf() !== 'person');
+    const wantsRead = ORDER_LISTS.has(type) && (this.laneOf() !== 'person' || kept?.isCarried === true);
+    const gotMs = kept && (wantsRead ? kept.askedMs : kept.atMs);
+    const isLight = MONEY_READS.has(type) || type === 'frontendOpenOrders';
+    const settlesMs = user !== null && isLight && this.laneOf() === 'person' && !fresh ? (this.standing?.settlesMs(user) ?? 0) : 0;
+    // One that was asked for in the seconds after something happened says nothing that lasts, and the next one does.
+    const isEarly = kept !== undefined && settlesMs <= now && kept.askedMs < settlesMs && this.fullness() >= 0.6;
+    const keptMs = now - (gotMs ?? 0);
+    if (!fresh && !isEarly && kept && !paidSince && keptMs < (withinMs ?? this.keptFor(type, kept))) return kept.text;
+    if (MODE_READS.has(type) && this.laneOf() === 'person' && !fresh && kept && keptMs < this.keptFor(type) + BEHIND_MS.mode) {
+      this.readBehind(key, body);
+      return kept.text;
+    }
+    const isAsked = fresh || isJudged || wantsRead;
     const trueMs = isAsked || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
     if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
       const text = this.textAt(body, kept, trueMs);
@@ -606,7 +724,12 @@ export abstract class HyperliquidCore {
       this.streamed(body, pushed.text);
       return pushed.text;
     }
-    const sinceOf = LISTS_SINCE[type];
+    const sinceOf = body.endTime === undefined ? LISTS_SINCE[type] : undefined;
+    const finished = sinceOf && this.grown.finished(key, pageOf(type));
+    if (finished !== undefined) {
+      this.keep(key, { text: finished, user, type }, now);
+      return finished;
+    }
     if (sinceOf && !fresh) {
       const longer = this.longerThan(body, now);
       if (longer !== null) {
@@ -616,17 +739,56 @@ export abstract class HyperliquidCore {
           return JSON.stringify(rows.filter((row) => int(sinceOf(row), `${type} time`) >= Number(body.startTime)));
       }
     }
-    let inFlight = fresh ? undefined : this.reading.get(key);
+    // A new order, and whoever decides that nothing is left, needs the whole list. An exit and the watch need to know how each stop stands now.
+    const isOneByOne =
+      type === 'frontendOpenOrders' && !fresh && user !== null && ONE_BY_ONE.has(this.laneOf()) && this.knowsOrders(key, user);
+    const readKey = isOneByOne ? `${key} one by one: ${this.laneOf()}` : key;
+    let inFlight = fresh ? undefined : this.reading.get(readKey);
     if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
+    // In a full minute a page sees its positions at once after a press, and everything else as soon as one reading of it lasts.
+    if (!inFlight && settlesMs > now && type !== STATE && !hasRoom && !hasSettled && this.fullness() >= 0.6) {
+      await new Promise((done) => setTimeout(done, Math.min(settlesMs - now, SETTLES_MOST_MS)));
+      return await this.infoText(body, { ...how, hasSettled: true });
+    }
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       const callers = new Set([caller]);
       const wanted = () => [...callers].some((one) => one?.aborted !== true);
       let startedMs = now;
       let waitsForRoom = this.weightBudget !== null;
+      let short: Kept['short'];
       const send = () => {
         startedMs = this.clock().getTime();
-        return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false), wanted });
+        const how = { retry429: true, onRoom: () => void (waitsForRoom = false), wanted, hasRoom };
+        if (type === 'frontendOpenOrders' && user !== null) {
+          const whole = async () => {
+            const askedMs = (startedMs = this.clock().getTime());
+            const text = await this.readOnce(body, how);
+            if (epoch === this.epochOf(user, type)) this.waiting.whole({ key, user, askedMs }, text);
+            return text;
+          };
+          if (!isOneByOne) return whole();
+          const isLeaving = this.laneOf() === 'exit';
+          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then(async (text) => {
+            // Nobody hears that a trade has no stop, or too small a one, because they set it at the exchange itself a minute ago.
+            if (text === null || !(isLeaving || (await this.coversAll(key, user, text)))) return whole();
+            short = isLeaving ? 'uncovered' : 'covered';
+            return text;
+          });
+        }
+        const isPageMoney = MONEY_READS.has(type) && user !== null && body.dex === undefined && this.laneOf() === 'person' && !hasRoom;
+        if (isPageMoney && (this.moneyRoom.has(user) || this.weightBudget?.hasRoom('person', user, 4) === false))
+          return this.moneyAtOnce(body, { ...how, user });
+        if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
+        const list = {
+          key,
+          startTime: body.startTime,
+          page: pageOf(type),
+          timeOf: (row: Json) => int(sinceOf(row), `${type} time`),
+          read: (startTime: number, isEnd: boolean) =>
+            this.readOnce({ ...body, startTime }, { ...how, ...(isEnd ? { most: END_WEIGHT } : {}) }),
+        };
+        return this.grown.read(list, () => startedMs);
       };
       const soon = seat === null ? (stream?.untilLive(body) ?? null) : carriesAnOrder(this.laneOf()) ? null : seat.untilPushed(body);
       const live = confirmFills ? null : soon;
@@ -643,17 +805,17 @@ export abstract class HyperliquidCore {
           const text = newer ?? answered;
           if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) {
-            this.keep(key, { text, user, type }, startedMs);
+            this.keep(key, { text, user, type, ...(short === undefined ? {} : { short }) }, startedMs);
             if (user !== null) this.standing?.learn({ key, user, type, text, askedMs: startedMs });
           }
           if (sinceOf) this.noteLongest(body, text, forShorter);
           return text;
         })
         .finally(() => {
-          if (this.reading.get(key)?.read === read) this.reading.delete(key);
+          if (this.reading.get(readKey)?.read === read) this.reading.delete(readKey);
         });
       inFlight = { read, user, type, waitsForRoom: () => waitsForRoom, callers };
-      this.reading.set(key, inFlight);
+      this.reading.set(readKey, inFlight);
     }
     inFlight.callers.add(caller);
     try {
@@ -697,22 +859,228 @@ export abstract class HyperliquidCore {
     this.longest.set(key, { startTime: body.startTime, wantedMs: forShorter && known ? known.wantedMs : now });
   }
 
-  protected forgetReads(users: readonly string[], actionType?: string): void {
+  /** `isTold`: `goesOut` heard of it, so its orders are known by name, or it is known that they have none. */
+  protected forgetReads(users: readonly string[], actionType?: string, { isTold = false } = {}): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
     const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
     const approval = actionType !== undefined && APPROVALS.has(actionType);
     const order = actionType !== undefined && ORDER_ACTIONS.has(actionType);
     const changed: readonly string[] = [...(order ? [] : (named ?? RARE_READS)), ...(order || approval ? [] : ACCOUNT_HISTORY_READS)];
-    const drops = (type: string) => (NAMED_READS.has(type) ? changed.includes(type) : !approval);
+    const isOverTime = actionType === 'twapOrder' || actionType === 'twapCancel' || actionType === undefined;
+    const stays = (type: string) => this.standing !== null && order && !isOverTime && OVER_TIME_READS.has(type);
+    const drops = (type: string) => (NAMED_READS.has(type) ? changed.includes(type) : !approval && !stays(type));
     for (const u of forget) {
       const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
       for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
-      this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
-      if (!approval) this.standing?.moved(u, this.clock().getTime());
+      // No list of actions says which one opens an account beside this one.
+      const openedMs = named === undefined && !order ? this.clock().getTime() : epoch.openedMs;
+      this.readsEpoch.set(u, {
+        orders: epoch.orders + (approval ? 0 : 1),
+        named: epoch.named,
+        ...(openedMs === undefined ? {} : { openedMs }),
+      });
+      if (!approval) this.standing?.sent(u, { isOverTime, isOrder: order });
       this.seats?.sent(u);
+      if (!isTold) this.waiting.forget(u, this.clock().getTime());
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
+  }
+
+  /** Whether this kept answer may be given in this lane: a short list of orders never where the whole one is needed. */
+  private isEnough({ short }: Kept): boolean {
+    const lane = this.laneOf();
+    return short === undefined || lane === 'exit' || (short === 'covered' && ONE_BY_ONE.has(lane));
+  }
+
+  /** Whether the list of what waits was read whole lately enough to go on from there. A page goes on a little longer, while it is read whole. */
+  private knowsOrders(key: string, user: string): boolean {
+    const dueMs = this.wholeDueMs(key, user);
+    return dueMs !== null && this.clock().getTime() < dueMs + (this.laneOf() === 'person' ? BEHIND_MS.orders : 0);
+  }
+
+  /** When the list has to be read whole again. Null: now, because something happened that it may lack. */
+  private wholeDueMs(key: string, user: string): number | null {
+    const wholeMs = this.waiting.wholeMs(key);
+    if (wholeMs === null || wholeMs <= (this.standing?.elsewhereMs(user) ?? Number.POSITIVE_INFINITY)) return null;
+    return wholeMs + laterWhenFull(this.fullness(), this.standing?.hasNothing(user) === true ? NOTHING_AGAIN_MS : WHOLE_AGAIN_MS);
+  }
+
+  /** Read for whoever asks next. Nobody waits for it, so one that finds no room is asked for again with the next question, in its old place. */
+  private readBehind(key: string, body: Record<string, Json>): void {
+    if (this.behind.has(key)) return;
+    this.behind.add(key);
+    void this.infoText(body, { fresh: true, forAll: true })
+      .catch(() => {})
+      .finally(() => this.behind.delete(key));
+  }
+
+  /** Whether the stops in this list cover every trade. Where they don't, one that was set at the exchange itself could be missing from it. */
+  private async coversAll(key: string, user: string, orders: string): Promise<boolean> {
+    const dex = listOf(key);
+    return stopsCover(await this.info({ type: 'clearinghouseState', user, ...(dex === '' ? {} : { dex }) }), parseJson(orders));
+  }
+
+  /**
+   * A page shows somebody's money from two reads. One that is there while the other still waits is too old by the time that comes, and is asked for
+   * again. So they wait as one and are asked for together.
+   */
+  private async moneyAtOnce(
+    body: Record<string, Json>,
+    {
+      user,
+      wanted,
+      ...how
+    }: { readonly user: string; readonly wanted: () => boolean; readonly retry429: boolean; readonly onRoom: () => void },
+  ): Promise<string> {
+    const budget = this.weightBudget;
+    if (budget === null) return await this.readOnce(body, { ...how, wanted });
+    const type = String(body.type);
+    const other = { ...body, type: type === STATE ? 'spotClearinghouseState' : STATE };
+    let room = this.moneyRoom.get(user);
+    const isFirst = room?.halves.has(type) !== true;
+    if (room === undefined) {
+      const place = this.placeOf(JSON.stringify({ ...body, type: STATE }), STATE);
+      const halves = new Set([type]);
+      const both = async () => {
+        // Whoever asks for both asks at the same moment.
+        await Promise.resolve();
+        const isShown = halves.has(other.type) || (this.kept.has(JSON.stringify(other)) && !this.isKnown(other, user));
+        const weight = isShown ? 4 : 2;
+        if (weight === 2) halves.add(other.type);
+        return await budget.admit('person', user, { weight, wanted, place });
+      };
+      room = { halves, admitted: both() };
+      this.moneyRoom.set(user, room);
+      void room.admitted.finally(() => this.moneyRoom.delete(user)).catch(() => {});
+    }
+    room.halves.add(type);
+    const admitted = await room.admitted;
+    if (!admitted.ok) throw this.noRoomFor(type, admitted.refusal);
+    // It waited for less than both.
+    if (!isFirst) return await this.readOnce(body, { ...how, wanted });
+    this.lackingSince.delete(JSON.stringify({ ...body, type: STATE }));
+    if (!room.halves.has(other.type)) {
+      room.halves.add(other.type);
+      void this.infoText(other, { hasRoom: true }).catch(() => {});
+    }
+    const text = await this.readOnce(body, { ...how, wanted, hasRoom: true });
+    budget.settle(admitted.entry, admitted.entry.weight);
+    return text;
+  }
+
+  /** Whether a page would be given the kept answer to this. */
+  private isKnown(body: Record<string, Json>, user: string): boolean {
+    const key = JSON.stringify(body);
+    const kept = this.kept.get(key);
+    if (kept === undefined) return false;
+    return this.clock().getTime() - kept.atMs < this.keptFor(kept.type) || (this.standing?.trueUntil(key, user) ?? null) !== null;
+  }
+
+  /** `of` hears when the first of the answers was asked for. What the exchange said of one after our last press needn't be asked again. */
+  private async ordersOneByOne(
+    { key, user }: { readonly key: string; readonly user: string },
+    { of, onRoom, wanted }: { readonly of: (askedMs: number) => void; readonly onRoom: () => void; readonly wanted: () => boolean },
+  ): Promise<string | null> {
+    let firstMs = this.clock().getTime();
+    const sinceSentMs = Math.min(SAID_MS, firstMs - (this.standing?.sentMs(user) ?? firstMs));
+    const askedOf = (oid: string | number) => ({ type: 'orderStatus', user, oid });
+    let counted: Spent | null = null;
+    return await this.waiting.again(key, {
+      room: async (orders) => {
+        const isSaid = (order: string | number) => firstMs - (this.kept.get(JSON.stringify(askedOf(order)))?.atMs ?? 0) < sinceSentMs;
+        const weight = orders.filter((order) => !isSaid(order)).length * 2;
+        if (this.weightBudget !== null && weight > 0) {
+          const place = this.placeOf(key, 'orderStatus', ' one by one');
+          const admitted = await this.weightBudget.admit(this.laneOf(), user, { weight, wanted, place });
+          if (!admitted.ok) throw this.noRoomFor('orderStatus', admitted.refusal);
+          counted = admitted.entry;
+          this.lackingSince.delete(place.key);
+        }
+        onRoom();
+        firstMs = this.clock().getTime();
+      },
+      ask: async (oid) => {
+        const asked = askedOf(oid);
+        const answer = await this.info(asked, { withinMs: sinceSentMs, hasRoom: true });
+        if (counted !== null) this.weightBudget?.settle(counted, counted.weight);
+        of((firstMs = Math.min(firstMs, this.trueAt(asked)?.getTime() ?? firstMs)));
+        return answer;
+      },
+      isHere: (coin) => listOf(key) === dexOf(coin),
+      now: () => this.clock().getTime(),
+    });
+  }
+
+  /** What goes out now can add to the orders that wait. Gives back whether those are known by name. */
+  protected goesOut(user: string, action: unknown): boolean {
+    this.standing?.goesOut(user);
+    return this.waiting.sent(user, action, this.clock().getTime());
+  }
+
+  /** The last answer to this read, if one is kept. */
+  protected lastSaid(body: Record<string, Json>): Json | undefined {
+    const last = this.kept.get(JSON.stringify(body));
+    return last === undefined ? undefined : parseJson(last.text);
+  }
+
+  /** Before a permission goes out: afterwards `is` leaves the answer as it must be by then, if nothing else went out for them meanwhile. */
+  protected beforeApproval(body: Record<string, Json>): { readonly said: Json | undefined; readonly is: (answer: Json) => void } {
+    const key = JSON.stringify(body);
+    const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
+    const type = String(body.type);
+    const last = this.kept.get(key);
+    const isNew = last !== undefined && this.clock().getTime() - last.atMs < READ_FRESH_MS.history;
+    const epoch = this.epochOf(user, type);
+    return {
+      said: isNew ? parseJson(last.text) : undefined,
+      is: (answer) => {
+        if (this.epochOf(user, type) === epoch + 1) this.keep(key, { text: JSON.stringify(answer), user, type });
+      },
+    };
+  }
+
+  /** What stands about an account just before something is sent for it. */
+  protected standsNow(user: string): StandsNow {
+    const { standing } = this;
+    const answers = [...this.kept].filter(
+      ([key, one]) =>
+        one.user === user &&
+        (CARRIED_READS.has(one.type) || MONEY_READS.has(one.type)) &&
+        (standing?.trueUntil(key, user) ?? null) !== null,
+    );
+    return { user, atMs: this.clock().getTime(), epoch: this.epochOf(user, 'userFillsByTime'), answers: new Map(answers) };
+  }
+
+  /** The order that was sent since traded nothing. So what stood before it stands on, and the list of what waits is the same but for that order. */
+  protected afterQuietPress({ user, atMs, epoch, answers }: StandsNow, press: QuietPress): void {
+    if (this.standing === null || this.epochOf(user, 'userFillsByTime') !== epoch + 1) return;
+    const coin = 'added' in press && isObj(press.added) ? String(press.added.coin) : null;
+    const dex = coin === null ? null : dexOf(coin);
+    const lists = [...answers.values()].filter(({ type }) => type === 'frontendOpenOrders').map(({ text }) => parseJson(text));
+    const sparesMoney = sparesMoneyOf(lists, press);
+    for (const [key, one] of answers) {
+      const isMoney = MONEY_READS.has(one.type);
+      if (isMoney && !sparesMoney) continue;
+      const now = this.kept.get(key);
+      if (now !== undefined && now.askedMs !== one.askedMs) continue;
+      let { text } = one;
+      if (one.type === 'frontendOpenOrders') {
+        const rows = parseJson(one.text);
+        const isHere = dex === null ? 'gone' in press && holdsAny(rows, press.gone) : dex === listOf(key);
+        const patched = isHere ? afterQuietPress(rows, press) : rows;
+        if (patched === null) continue;
+        text = JSON.stringify(patched);
+      }
+      if (this.standing.carry({ key, user, text, fromMs: atMs }))
+        this.kept.set(key, {
+          ...one,
+          text,
+          atMs: this.clock().getTime(),
+          askedMs: isMoney || ORDER_LISTS.has(one.type) ? one.askedMs : atMs,
+          ...(ORDER_LISTS.has(one.type) ? { isCarried: true } : {}),
+        });
+    }
   }
 
   private forgetOutdated({ user, outdated }: AccountMove): void {
@@ -774,20 +1142,42 @@ export abstract class HyperliquidCore {
     return this.marks;
   }
 
+  /**
+   * So long an answer is good by itself. Fees, permissions, sub-accounts and the curve of months last longer while the minute is full. And so
+   * does the money on a page, which is read in two parts: where the second has to wait, the first would be too old again by the time it comes.
+   */
+  private keptFor(type: string, kept?: Kept): number {
+    const keptMs = this.keepMs[type] ?? freshFor(type);
+    // Only a page goes on for minutes with the accounts it knows. Who counts all that somebody has, for a limit or an alarm, counts a new one too.
+    if (type === SUB_ACCOUNTS && (this.laneOf() !== 'person' || kept?.isSoonAfter === true)) return Math.min(keptMs, READ_FRESH_MS.heavy);
+    if (MONEY_READS.has(type) && this.laneOf() === 'person' && this.fullness() >= 0.6) return Math.max(keptMs, MONEY_KEPT_MS);
+    if (MODE_READS.has(type) && this.laneOf() === 'person' && this.fullness() >= 0.6) return keptMs * 2;
+    return (SETTLED_READS.has(type) || type === 'portfolio' || type === 'predictedFundings') && this.fullness() >= 0.5
+      ? keptMs * 6
+      : keptMs;
+  }
+
+  /** How much of what one address may ask in a minute is spent, from 0 to 1. */
+  protected fullness(): number {
+    return this.weightBudget === null ? 0 : this.weightBudget.used() / this.weightBudget.budget.limit;
+  }
+
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
     return epoch === undefined ? 0 : NAMED_READS.has(type) ? (epoch.named.get(type) ?? 0) : epoch.orders;
   }
 
-  private keep(key: string, read: { text: string; user: string | null; type: string }, askedMs?: number): void {
+  private keep(key: string, read: Pick<Kept, 'text' | 'user' | 'type' | 'short'>, askedMs?: number): void {
     const now = this.clock().getTime();
     if (this.kept.size >= 2_000)
       for (const [k, v] of this.kept) {
         const stands = v.user !== null && this.standing !== null && this.standing.trueUntil(k, v.user, { isAsked: false }) !== null;
-        if (!stands && now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
+        if (!stands && now - v.atMs >= this.keptFor(v.type)) this.kept.delete(k);
       }
-    this.kept.set(key, { ...read, atMs: now, askedMs: askedMs ?? now });
+    const openedMs = read.type === SUB_ACCOUNTS && read.user !== null ? this.readsEpoch.get(read.user)?.openedMs : undefined;
+    const isSoonAfter = openedMs !== undefined && (askedMs ?? now) - openedMs < BEHIND_ACTION_MS;
+    this.kept.set(key, { ...read, atMs: now, askedMs: askedMs ?? now, ...(isSoonAfter ? { isSoonAfter } : {}) });
   }
 
   protected spend(type: string, weight: number, user: string | null = null): void {
@@ -891,6 +1281,61 @@ export abstract class HyperliquidCore {
     return current;
   }
 
+  /** Where this read stands: by when it was first asked for since it was last there. Somebody asks again every few seconds, so a place is kept. */
+  private placeOf(key: string, type: string, part = ''): Place {
+    const now = this.clock().getTime();
+    if (now - this.sweptMs >= 1_000) {
+      this.sweptMs = now;
+      for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
+    }
+    // The whole list, read behind a page that asks for each, waits on its own: each of theirs would send it back to the end.
+    const at = key + part;
+    const lacked = this.lackingSince.get(at);
+    const lacksMs = lacked !== undefined && now - lacked.askedMs < LACKED_MS ? lacked.sinceMs : now;
+    this.lackingSince.set(at, { sinceMs: lacksMs, askedMs: now });
+    const isState = MONEY_READS.has(type) || type === 'orderStatus' || type === 'frontendOpenOrders';
+    const user = isState || MODE_READS.has(type) ? userOf(key) : null;
+    const has = user === null ? null : (this.standing?.hasAll(user) ?? null);
+    // A whole list goes before what newcomers wait for only where money can't be told to be true without it.
+    const isShown = isState && (has === 'outdated orders' || (has === 'all' && type !== 'frontendOpenOrders'));
+    const ahead = MARKET_LISTS.has(type) ? 'markets' : isShown ? 'shown' : user !== null ? 'first' : 'rest';
+    const sinceMs = ahead === 'first' && user !== null ? Math.min(lacksMs, this.cameMs(user, has !== null)) : lacksMs;
+    const isLater = ahead === 'rest' && (RARE_READS.has(type) || type === 'referral' || isLongList(type));
+    return { key: at, sinceMs: sinceMs - AHEAD_MS[ahead], isLater, isShown };
+  }
+
+  /** When a newcomer was first asked about. All that they lack waits since then, and not each part since it was last there. */
+  private cameMs(user: string, isThere: boolean): number {
+    const now = this.clock().getTime();
+    if (isThere) {
+      this.came.delete(user);
+      return now;
+    }
+    const known = this.came.get(user);
+    const sinceMs = known !== undefined && now - known.askedMs < LACKED_MS ? known.sinceMs : now;
+    if (this.came.size >= 2_000) for (const [one, { askedMs }] of this.came) if (now - askedMs >= LACKED_MS) this.came.delete(one);
+    this.came.set(user, { sinceMs, askedMs: now });
+    return sinceMs;
+  }
+
+  private noRoomFor(type: string, { reason, retryInMs }: BudgetRefusal): VenueRefusalError {
+    if (reason === 'nobody_waits')
+      return new NobodyWaitsError({
+        venueId: this.venue.id,
+        code: 'venue_down',
+        detail: `info ${type} not sent: nobody waits for it any more`,
+      });
+    const words =
+      reason === 'background_share_spent'
+        ? BACKGROUND_SPENT
+        : reason === 'account_share_spent'
+          ? "this account's share of the box's venue weight is spent"
+          : "the box's venue weight is spent";
+    const retryAfterSeconds = Math.max(1, Math.ceil(retryInMs / 1000));
+    const detail = `info ${type} not sent: ${words} for ${retryAfterSeconds} s more`;
+    return new NoRoomError({ venueId: this.venue.id, code: 'venue_down', detail, retryAfterSeconds });
+  }
+
   private async readOnce(
     body: Record<string, Json>,
     {
@@ -898,37 +1343,32 @@ export abstract class HyperliquidCore {
       held = false,
       onRoom,
       wanted = () => true,
-    }: { retry429?: boolean; held?: boolean; onRoom?: () => void; wanted?: () => boolean } = {},
+      most = mostWeight(String(body.type)),
+      hasRoom = false,
+    }: {
+      retry429?: boolean;
+      held?: boolean;
+      onRoom?: () => void;
+      wanted?: () => boolean;
+      most?: number | null;
+      hasRoom?: boolean;
+    } = {},
   ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
     const lane = this.laneOf();
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
     let listDone = () => {};
-    if (this.weightBudget !== null) {
+    if (this.weightBudget !== null && !hasRoom) {
       const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
-      const most = mostWeight(type);
-      const ask = { weight: askedWeight(body), wanted };
+      // A list is asked from another moment each time, and is still the same list.
+      const { startTime: _from, endTime: _until, ...what } = body;
+      const key = JSON.stringify(what);
+      const ask = { weight: askedWeight(body), wanted, place: this.placeOf(key, type) };
       if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
       else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
-      if (!counted.ok) {
-        const { reason, retryInMs } = counted.refusal;
-        if (reason === 'nobody_waits')
-          throw new NobodyWaitsError({
-            venueId: this.venue.id,
-            code: 'venue_down',
-            detail: `info ${type} not sent: nobody waits for it any more`,
-          });
-        const words =
-          reason === 'background_share_spent'
-            ? BACKGROUND_SPENT
-            : reason === 'account_share_spent'
-              ? "this account's share of the box's venue weight is spent"
-              : "the box's venue weight is spent";
-        const retryAfterSeconds = Math.max(1, Math.ceil(retryInMs / 1000));
-        const detail = `info ${type} not sent: ${words} for ${retryAfterSeconds} s more`;
-        throw new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail, retryAfterSeconds });
-      }
+      if (!counted.ok) throw this.noRoomFor(type, counted.refusal);
+      this.lackingSince.delete(key);
     }
     onRoom?.();
     const controller = new AbortController();
@@ -970,7 +1410,7 @@ export abstract class HyperliquidCore {
         if (retry429) {
           clearTimeout(timer);
           await new Promise((r) => setTimeout(r, holdMs));
-          return await this.readOnce(body, { held: true, wanted });
+          return await this.readOnce(body, { held: true, wanted, most });
         }
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -1013,7 +1453,8 @@ export abstract class HyperliquidCore {
       if (now - this.lastMissRefreshMs < MARKETS_MISS_REFRESH_MS) return cached.index;
       this.lastMissRefreshMs = now;
     }
-    const usable = cached !== null && !onMiss && ageMs < MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS;
+    const usable =
+      cached !== null && !onMiss && ageMs < MARKETS_TTL_MS + (this.marketsHadNoRoom ? MARKETS_NO_ROOM_GRACE_MS : MARKETS_REFRESH_GRACE_MS);
     const failed = this.marketsFailed;
     // An order never waits out a failure that another caller met: it asks again itself.
     if (failed && now < failed.untilMs && this.marketsInFlight === null && (usable || !carriesAnOrder(this.laneOf()))) {
@@ -1032,6 +1473,7 @@ export abstract class HyperliquidCore {
       .then((index) => {
         this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
         this.marketsFailed = null;
+        this.marketsHadNoRoom = false;
         return index;
       })
       .finally(() => {
@@ -1076,6 +1518,7 @@ export abstract class HyperliquidCore {
     } catch (error) {
       const now = this.clock().getTime();
       const stands = this.marketsFailed !== null && now < this.marketsFailed.untilMs;
+      this.marketsHadNoRoom = error instanceof NoRoomError || error instanceof VenueReadsHeldError;
       if (!stands && error instanceof VenueRefusalError && error.refusal.retryAfterSeconds === undefined)
         this.marketsFailed = { error, untilMs: now + MARKETS_FAILED_HOLD_MS };
       throw error;
