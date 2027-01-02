@@ -65,6 +65,8 @@ async function twoPeople(kit, room) {
   ]) {
     if (people.length) {
       const who = kit.freshTester();
+      // Only the sign-in goes. What this browser knows of its people stays, so that both may come back without a code from their mail.
+      await t.ctx.clearCookies({ name: 'ifc_rt' });
       await kit.signUp(t, who);
       Object.assign(t, { who, user: (await kit.getFunded(t)).address.toLowerCase() });
       await kit.allowTrading(t);
