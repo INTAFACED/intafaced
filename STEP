@@ -1,7 +1,2 @@
 t = await open('phone'); const p = t.page;
-const friend = p.getByRole('textbox', {name:/A friend/}); const rnd = () => '0x' + [...Array(40)].map(()=>'0123456789abcdef'[Math.random()*16|0]).join('');
-for (const a of [F.user, rnd(), rnd(), rnd()]) { await friend.fill(a); await p.getByRole('button', {name:'Add', exact:true}).first().click(); await p.waitForTimeout(1200); }
-await p.getByRole('textbox', {name:/Your heir/}).fill(H.user); await p.getByRole('button', {name:'Add', exact:true}).last().click(); await p.waitForTimeout(3000);
-await p.getByRole('button', {name:'Review'}).click(); await p.waitForTimeout(4000);
-const h = p.getByRole('button', {name:'Hold to protect'}); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(30000);
-await t.snap('pm-held'); const x = await p.getByRole('dialog').last().innerText(); print(x.slice(-900)); print((await kit.pressable(p)).slice(0,600));
+await p.getByRole('button', {name:'Deposit'}).click(); await p.waitForTimeout(2500); await t.snap('pm-dep'); print((await p.getByRole('dialog').last().innerText()).slice(0,500)); print((await kit.pressable(p)).slice(0,600));
