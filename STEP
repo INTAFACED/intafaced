@@ -1,8 +1,17 @@
-// the all-trades stop review as it is today: read only, nothing is sent
-await t.ask('stop on everything 5%').catch((e) => print(String(e).slice(0, 150)));
-await page.waitForTimeout(900);
-print((await page.locator('[role=dialog]:visible, dialog[open]').first().innerText().catch(() => '-')).replace(/\s+/g, ' ').slice(0, 900));
-await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
-print((await page.locator('dialog[open]').last().innerText().catch(() => '-')).replace(/\s+/g, ' ').slice(0, 1200));
-await t.snap('w03-protect-all');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const open = async () => (await page.locator('dialog[open], [role=dialog]:visible, :popover-open').last().innerText().catch(() => '-')).replace(/\s+/g, ' ').slice(0, 160);
+const sym = () => new URL(page.url()).searchParams.get('symbol');
+// keys a Legend trader brings
+await page.mouse.click(1400, 24); await page.keyboard.press('Escape');
+for (const k of ['Shift+B', 'Shift+Alt+B', 'Shift+Alt+S', 'Shift+Alt+F', 'Alt+ArrowRight', 'Alt+n', '/', 'F', 'E', 'M', 'ArrowDown', 'ArrowDown']) {
+  await page.keyboard.press(k); await page.waitForTimeout(450);
+  print(k, '|', sym(), '|', await open());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(120);
+}
+// one pick on another position: what follows, how long
+const btc = page.locator('tr[data-market="BTC-PERP"] .marketLink').first();
+const a = Date.now(); await btc.click(); await page.waitForFunction(() => location.search.includes('BTC')); print('pick ms', Date.now() - a);
+await page.waitForTimeout(700); await t.snap('w04-picked-btc');
+// right click: order row, watchlist row, position row, small chart
+for (const [n, l] of [['watch', page.getByRole('button', { name: /^DOGE/ }).first()], ['pos', btc], ['order', page.locator('.openOrders tbody tr').first()]]) {
+  await l.click({ button: 'right' }).catch((e) => print(n, 'x')); await page.waitForTimeout(300); print('right', n, '|', await open()); await page.keyboard.press('Escape');
+}
