@@ -1,0 +1,12 @@
+await page.setViewportSize({ width: 1710, height: 1107 });
+print(String(await t.long('BTC', 1500, { stop: 56000 })).slice(0, 120));
+print(String(await t.short('SOL', 700, { stop: false })).slice(0, 90));
+print(String(await t.long('ETH', 400, { limit: 2500 })).slice(0, 90));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const menu = async () => (await page.locator('.rowMenu:visible').last().innerText().catch(() => '-')).replace(/\s+/g, ' ');
+await page.locator('.openPositions tr[data-market="BTC-PERP"]').click({ button: 'right', position: { x: 300, y: 10 } }); await page.waitForTimeout(700);
+print('position', await menu()); await t.snap('m1-position');
+await page.keyboard.press('ArrowDown'); print('focus', await page.evaluate(() => document.activeElement?.innerText));
+await page.getByRole('menuitem', { name: 'Add to long' }).click(); await page.waitForTimeout(500);
+print('after add: focus', await page.evaluate(() => { const e = document.activeElement; return e?.getAttribute('aria-label') || e?.id || e?.tagName; }), await page.evaluate(() => document.querySelector('.ticket')?.innerText.replace(/\s+/g, ' ').slice(0, 400)));
+await t.snap('m2-add');
