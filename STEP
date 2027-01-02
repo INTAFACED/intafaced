@@ -1,0 +1,35 @@
+const left = () => page.evaluate(() => { const e = document.querySelector('.py-left > :last-child'), rows = e.querySelectorAll('.py-ways > *'), last = rows[rows.length - 1]; const f = () => [Math.round(last.getBoundingClientRect().bottom), Math.round(e.getBoundingClientRect().bottom)]; const was = f(); e.scrollTop = 9999; const now = f(); return JSON.stringify({ lastRowAndBox: was, afterScrolling: now, scrolls: getComputedStyle(e).overflowY }); });
+page.setDefaultTimeout(8000);
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(3000);
+const box = () => page.evaluate(() => {
+  const r = (q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), e.scrollHeight - e.clientHeight]; };
+  return JSON.stringify({ pane: r('.py-shop-pane'), button: r('.py-shop'), options: r('.py-side > :last-child'), column: r('.py-side'), rows: [...document.querySelectorAll('.py-ways > *')].map((e) => e.innerText.replace(/\n+/g, ' | ')) });
+});
+print('before', await box());
+await t.snap('1-before');
+await page.getByRole('button', { name: /^Pay an invoice/ }).first().click();
+await page.getByRole('textbox', { name: 'Original invoice' }).fill('Pay to: Test Cottage\nSort code: 00-00-00\nAccount number: 00000001\nTotal: £24.00\nReference: OLD-1');
+await page.getByRole('button', { name: 'Check account with bank' }).click();
+await page.getByText('Check the transfer').waitFor({ timeout: 15000 });
+const wallet = page.getByRole('radio', { name: /^Your wallet/ });
+if (await wallet.count()) await wallet.click();
+const hold = page.getByRole('button', { name: /^Hold to/ }).last();
+await hold.waitFor({ timeout: 10000 });
+await t.snap('2-review');
+await hold.click({ delay: 1500 });
+await page.getByText(/Set aside for them/).first().waitFor({ timeout: 30000 }).catch(async () => print('no waiting line', (await page.locator('main').innerText()).slice(0, 900)));
+const row = page.locator('.py-ways').getByText(/OLD-1/);
+await row.waitFor({ timeout: 10000 }).catch(() => print('no row'));
+await t.snap('3-receipt'); print('receipt', await left()); await t.snap('3-receipt-scrolled');
+await page.setViewportSize({ width: 1440, height: 780 }); await page.waitForTimeout(400); print('receipt 780', await left());
+await page.setViewportSize({ width: 1440, height: 900 });
+const box2 = () => page.evaluate(() => {
+  const r = (q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), e.scrollHeight - e.clientHeight]; };
+  return JSON.stringify({ fresh: !!document.querySelector('.py.fresh'), pane: r('.py-shop-pane'), button: r('.py-shop'), options: r('.py-side > :last-child'), column: r('.py-side'), rows: [...document.querySelectorAll('.py-ways > *')].filter((e) => /OLD/.test(e.innerText)).map((e) => e.innerText.replace(/\n+/g, ' | ')) });
+});
+await page.goto('https://app.local-test.invalid/my/pay'); await page.locator('.py-ways').first().waitFor(); await page.waitForTimeout(2500);
+print('900', await box2()); await t.snap('4-room-900');
+for (const [w, h] of [[1440, 780], [1710, 980], [1200, 900]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(500); print(w + 'x' + h, await box2()); }
+await t.snap('5-room-narrow');
+await page.setViewportSize({ width: 1440, height: 900 });
