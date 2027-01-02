@@ -1,2 +1,4 @@
-print(await t.state(), await t.js(() => [document.activeElement.tagName, [...document.querySelectorAll('.sh.on input')].map((e) => e.value)]));
-await t.tap(/^Allow trading/); await kit.wait(2500); print(await P.s('08-after-permission'), (await t.names()).slice(0, 600));
+print(await P.s('09-hold-before'));
+const r = await t.js(() => { const b = [...document.querySelectorAll('button')].find((e) => /^Hold to buy/.test(e.innerText || e.ariaLabel || '')); const q = b.getBoundingClientRect(); const c = getComputedStyle(b); window.__menus = 0; addEventListener('contextmenu', () => window.__menus++, true); return [q.x, q.y, q.width, q.height, c.webkitUserSelect, c.webkitTouchCallout, c.touchAction]; });
+print(r);
+const how = Object.keys(t).join(' '); print(how); print(Object.keys(t.device).join(' '));
