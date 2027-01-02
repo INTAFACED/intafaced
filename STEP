@@ -1,13 +1,10 @@
-const lang = async (p, l) => { await p.evaluate((x) => localStorage.setItem('if.speech', x), l); await p.reload(); await p.waitForTimeout(4000); };
-const tx = async (p) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
-await lang(page, 'en');
-await t.long('BTC', 400, { limit: 46000, stop: false }).catch((e) => print('order: ' + String(e).slice(0, 200)));
-await lang(page, 'es');
-await page.getByRole('button', { name: 'Añadir una caja' }).first().click(); await page.waitForTimeout(1500);
-const dlg = page.getByRole('dialog').filter({ visible: true }).last();
-print('BOXES ' + (await (await dlg.count() ? dlg : page.locator('body')).innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1600)); await t.snap('es-boxes');
-await page.keyboard.press('Escape');
-const P = ph.page; await P.reload(); await P.waitForTimeout(4000);
-await P.getByRole('button', { name: 'Irme' }).filter({ visible: true }).first().click(); await P.waitForTimeout(3000);
-const s = await tx(P); print('LEAVE ' + s.slice(s.search(/Puedes irte|No puedes|Antes de irte|Para las próximas/) - 60).slice(0, 1200));
-const c = P.getByRole('button', { name: /[Cc]ancelar/ }).filter({ visible: true }); print('CAN ' + JSON.stringify(await c.evaluateAll((l) => l.map((x) => x.innerText))));
+const Q = ph.page; 
+await Q.getByText('Revisar orden', { exact: true }).filter({ visible: true }).first().click().catch((e) => print('no: ' + String(e).slice(0, 150)));
+await Q.waitForTimeout(3000);
+const btn = async () => JSON.stringify(await Q.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.slice(-8).map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\s+/g, ' '))));
+print('1 ' + await btn());
+const y = Q.getByRole('button', { name: /^Permitir/ }).filter({ visible: true }).last();
+if (await y.count()) { const b = await y.boundingBox(); await Q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await Q.mouse.down(); await Q.waitForTimeout(2000); await Q.mouse.up(); await Q.waitForTimeout(4000); print('2 ' + await btn()); }
+await ph.snap?.('es-leave');
+await page.keyboard.press('Escape'); await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3500);
+print('HOME ' + page.url() + ' ' + (await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1500)); await t.snap('es-home');
