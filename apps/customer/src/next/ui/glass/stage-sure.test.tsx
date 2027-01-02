@@ -158,6 +158,24 @@ test('Most stops following when the liquidation line is dragged', () => {
   expect(pick.getAttribute('aria-pressed')).toBe('false');
 });
 
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const quote = cell(partial<Quote>({ mark: '100000' }));
+  draw(<MarginForm id="BTC" market="BTC-PERP" way="take" />, {
+    positions: cell([partial<Position>({ market: 'BTC-PERP', marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+    quote: () => quote,
+    marginFor: () => null,
+    preview: () =>
+      partial<Preview>({
+        problems: [],
+        liquidation: { before: '65000', after: null },
+        ownMargin: { asset: 'USDC', most: '250', keeps: '99.2912', before: { margin: '400', free: '600' }, after: null },
+      }),
+  });
+  const row = [...box.querySelectorAll('.tell')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+  expect(row.textContent).toBe('Minimum margin$99.30');
+});
+
 // Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
 test('what is held stands last, alone in the foot, before the words come, with them and while the order goes out', async () => {
   let answer: (r: Reviewed) => void = () => {};

@@ -8,7 +8,7 @@ import { rememberLink } from '../../../get-paid/whose.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
-import type { Book, CashKept, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, CashKept, DrawerDay, RefundAsk, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { choose } from '../../../speech/lang.ts';
 import { bareDollars, leftInEnglish } from '../../../speech/marked.testkit.ts';
@@ -93,7 +93,14 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
         wallet: { read: () => OWNERS, watch: () => () => {} },
         sale: () =>
           live({
-            offer: partial<Offer>({ code: 'ABC123123123', title: 'Flat white', amount: '12.4', dueAt: '', kind: 'sale', paid: true }),
+            offer: partial<Offer>({
+              code: 'ABC123123123',
+              title: 'Flat white',
+              amount: '12.4',
+              dueAt: '2027-01-02T10:05:00Z',
+              kind: 'sale',
+              paid: true,
+            }),
             came: [...came],
           }),
         doing: live(null),
@@ -301,6 +308,62 @@ it('writes the file in dollars and cents', () => {
   expect(file).toContain('0.05');
   expect(file).not.toContain('Rp');
   expect(file).toContain('earlier sales are not in this file');
+});
+// Catches: a cashier who can only ask for a refund in dollars when the guest has long gone.
+it('lets a cashier ask before the sale is final, and says when the refund leaves', async () => {
+  const sold = sale(2, '4500', { onWay: 'received', by: 'Made' }),
+    asked = { id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false },
+    at = (asks: RefundAsk[], more = {}) => ({ day: async () => ({ ...day, me: 'Made', staff: [], sales: [{ ...sold, ...more }], asks }) }),
+    leaves = 'the refund leaves in a few minutes, once the payment is confirmed.',
+    first = await draw(id(2), at([]));
+  await first.press('Ask the owner for a refund');
+  expect(first.text()).toContain(`If the owner says yes, ${leaves}`);
+  await first.close();
+  const waits = await draw(id(2), at([asked]));
+  expect(waits.text()).toContain('The owner was asked to give $40.50 back. Nothing has gone back yet.');
+  expect(waits.text()).toContain(`If the owner says yes, ${leaves}`);
+  await waits.close();
+  const yes = await draw(id(2), at([{ ...asked, agreed: true }]));
+  expect(yes.text()).toContain('The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.');
+  expect(yes.text()).not.toContain('Ask the owner');
+  await yes.close();
+  const final = await draw(id(2), at([asked], paid));
+  expect(final.text()).not.toContain(leaves);
+  await final.close();
+});
+// Catches: an owner who says yes to $40.50 and, on the page that signs it, gives the whole $45.00 back.
+it('puts the sum the cashier asked for on the owner’s refund button', async () => {
+  const sold = sale(2, '4500', { onWay: 'received', by: 'Made' }),
+    asks = [{ id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false }],
+    owner = await draw(id(2), { day: async () => ({ ...day, sales: [sold], asks }) });
+  await owner.press('Give money back');
+  expect(owner.to).toHaveBeenCalledWith('sale/ABC123123123/4050');
+  await owner.close();
+  const came = [
+    partial<Came>({
+      id: 'p1',
+      kind: 'sale',
+      amount: '45',
+      left: '45',
+      back: '0',
+      backComing: '0',
+      final: false,
+      ownBack: true,
+      at: new Date().toISOString(),
+    }),
+  ];
+  for (const [at, says, not] of [
+    ['/4050', 'Hold to refund $40.50', 'Hold to refund $45.00'],
+    ['', 'Hold to refund $45.00', 'stays with you'],
+    ['/4500', 'Hold to refund $45.00', 'stays with you'],
+    // More than is left of the sale: nothing can be signed.
+    ['/9900', 'At most $45.00 can go back.', 'Hold to refund $'],
+  ] as const) {
+    const page = await draw('sale/ABC123123123' + at, {}, '', came);
+    expect(page.text(), at).toContain(says);
+    expect(page.text(), at).not.toContain(not);
+    await page.close();
+  }
 });
 // Catches: a day closed $8.90 too high, because a refund that wasn't finished yet stood nowhere.
 it('says what is still going back, and closes no day before it is there', async () => {

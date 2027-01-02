@@ -4,6 +4,7 @@
  */
 import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
 import { cmp, sub } from '../../base/dec';
+import { isNotLoaded } from '../../base/go-on';
 import { beginReview, takeReview } from '../../base/warm-review';
 import type { AtOnce, Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
 import { cash, price as shown, units, type useShell } from './core';
@@ -48,6 +49,8 @@ export interface Ticket {
 export interface Hands extends Pick<ReturnType<typeof useShell>, 'review'> {
   readonly scope: string | null;
   readonly sounds: boolean;
+  /** A file of the app didn't come, so the order stayed here: the way to load it. */
+  missed?(draft: Draft): void;
   /** How it is asked for once more. A press, where nothing else is said. */
   readonly again?: string;
   /** What came of it, for a page that may be gone by then. Null: its review opens instead, or it was stopped. */
@@ -295,6 +298,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
       return hands.review(toRead(one.draft));
     }
     no(answer.words);
+    if (isNotLoaded(answer.code)) hands.missed?.(toRead(one.draft));
   } catch {
     if (left) out ??= { result: 'unanswered', words: `${what}: no answer yet.` };
     no(

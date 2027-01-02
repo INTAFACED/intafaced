@@ -8,6 +8,7 @@ import { asksRealTrades, onDesk } from '../base/command/desk-things.ts';
 import { current } from '../base/command/suggestion.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
+import { placesAtTradingView, tradingViewSaid } from '../base/tradingview.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { labPlaces } from '../base/lab-of.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
@@ -26,6 +27,7 @@ export function createRoomCommand({
   onColours,
   phone = false,
   chart,
+  candle,
 }: {
   plug: Plug;
   here(): MarketId | null;
@@ -36,6 +38,8 @@ export function createRoomCommand({
   phone?: boolean;
   /** What a line does to the phone's own chart. */
   chart?(text: string): { title: string; note: string; market: MarketId; off?: string; keep(): void } | null;
+  /** How long the candles on the phone's chart are. */
+  candle?(): string | null;
 }) {
   let caught: Page | null = null,
     looking = false;
@@ -219,16 +223,18 @@ export function createRoomCommand({
         : []),
       ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }),
       ...placesNextDoor(plug.nextDoor),
+      ...placesAtTradingView(plug, here(), candle),
     ],
     ...(phone
       ? {
           saidAs: 'On your phone',
-          says: (text: string) => real(text) ?? onChart(text),
+          says: (text: string) => real(text) ?? tradingViewSaid(plug, here(), text, candle) ?? onChart(text),
           elsewhere: (text: string) => (onDesk(text) && !chart?.(text) ? 'That is on the desk, on a computer. Here' : null),
         }
       : {
           says: (text: string) =>
             real(text) ??
+            tradingViewSaid(plug, here(), text) ??
             (onDesk(text)
               ? {
                   id: 'on-desk',

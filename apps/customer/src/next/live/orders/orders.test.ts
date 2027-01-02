@@ -71,6 +71,7 @@ function world() {
     declines: false,
     /** What a browser says when the file that signs doesn't come. */
     gone: null as string | null,
+    goneAfter: null as { submits: number; why: string } | null,
     closed: null as null | { side: 'long' | 'short'; size: string },
     storage: true,
   };
@@ -393,6 +394,7 @@ function world() {
     venue,
     sign: async () => {
       if (state.gone) throw new TypeError(state.gone);
+      if (state.goneAfter && state.submits >= state.goneAfter.submits) throw new TypeError(state.goneAfter.why);
       return state.declines ? { status: 'rejected', signature: '' } : { status: 'signed', signature: '0x1' };
     },
     connect: async () => ({ ok: true }),
@@ -1521,6 +1523,21 @@ it('never calls an order accepted that was refused, and tells what went through 
   expect(answer).toMatchObject({ result: 'refused', words: expect.stringMatching(/^Not today.*did go through.*Set ETH leverage to 10×/) });
   expect(w.state.submits).toBe(2);
   expect(w.state.position).toBeNull();
+});
+
+// Catches: "nothing was sent" over a press whose first step had already changed the account, because the file of the next step was gone.
+it('never says that nothing was sent when a file is missing after a step went through (money)', async () => {
+  const w = world();
+  const tab = w.tab();
+  w.state.goneAfter = { submits: 1, why: 'error loading dynamically imported module: https://x.test/assets/accounts-a.js' };
+  const answer = await tab.send(await reviewed(tab, buy({ leverage: '10' })));
+  expect(w.state.submits).toBe(1);
+  expect(answer).toMatchObject({
+    result: 'refused',
+    code: 'next.broke_part_way',
+    words: expect.stringMatching(/the rest wasn’t sent.*did go through.*Set ETH leverage to 10×/),
+  });
+  expect(JSON.stringify(answer)).not.toMatch(/nothing was sent/i);
 });
 
 describe('the margin an order names', () => {

@@ -200,8 +200,8 @@ interface ChallengeFields {
 }
 
 const statement = (expiresAt: number) =>
-  `Connect this wallet to your INTAFACED account for venue trading until ${new Date(expiresAt).toISOString()}. ` +
-  'INTAFACED receives no key and cannot move this wallet’s funds; you sign every venue action in this wallet.';
+  `Connect this wallet to your INTAFACED account until ${new Date(expiresAt).toISOString()}, to trade and to pay from it. ` +
+  'INTAFACED receives no key and cannot move this wallet’s funds; you sign every payment in this wallet yourself.';
 
 function venueConnectionMessage(fields: ChallengeFields): string {
   const origin = new URL(fields.origin);

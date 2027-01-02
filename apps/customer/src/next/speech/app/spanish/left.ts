@@ -273,7 +273,8 @@ export default {
   'If all fill, your stop {each}, where now it {each2}.': 'Si se ejecutan todas, tu stop {each}, y ahora {each2}.',
   '{billsShortWords}, with {leaving} already on its way': '{billsShortWords}, con {leaving} ya en camino',
   'nobody knows': 'nadie lo sabe',
-  'Your limit is {shown} in 24 hours, so {held} has to wait.': 'Tu límite es de {shown} en 24 horas, así que {held} tienen que esperar.',
+  'At most {shown} can leave in 24 hours, so {held} has to wait.':
+    'Pueden salir como máximo {shown} en 24 horas, así que {held} tienen que esperar.',
   'Your limit for 24 hours holds back {held} for now.': 'Tu límite de 24 horas retiene {held} por ahora.',
   'Your limit for 24 hours holds back {held}.': 'Tu límite de 24 horas retiene {held}.',
   '{shown} of it can go {fromWhen}.': 'De ahí pueden salir {shown} {fromWhen}.',

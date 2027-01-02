@@ -3177,7 +3177,7 @@ live/orders/engine.ts
   .quantity → size
   .rows → spread
   .sent → sent
-  .size → size ×5
+  .size → size ×5 | lot
   .sum → sum
   .takerFeeBps → market.takerFeeBps ×2
   .terms → leverage ×2
@@ -5075,6 +5075,7 @@ live/rooms/get-paid/book-file.ts
   =soFar → add#0:soFar | add#1:came | sub#1:went
   =went → amount
 live/rooms/get-paid/index.ts
+  () staysFor#0 → size
   .amount → amount ×4
   .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
@@ -7871,7 +7872,7 @@ ui/desk/chart/stage.ts
   =at → stands | min#1:x | max·0
   =away → toFixed·1 | abs#0:value
   =bar → min·7 | min#0:bar | max#0:THIN | min#0:WIDE
-  =barTo → min·18 | max#0:THIN ×3 | min#0:WIDE ×2 | min#1:max·20 | max#1:apart
+  =barTo → min·18 | max#0:THIN ×4 | min#0:WIDE ×3 | min#1:bar | min#1:max·20 | max#1:apart
   =base → max·0
   =busy → moved
   =by → used | max#0:step
@@ -8015,6 +8016,7 @@ ui/desk/core.tsx
   number() money#0 → v
   number() → money·
 ui/desk/drafts.ts
+  .any → size
   .has → size
   .watch → add#0:run
   =copied → made ×2
@@ -11218,10 +11220,9 @@ ui/glass/stage-sure.tsx
   LeaveIs() → plain#0:stays
   Leaves your wallet → many·8 | amount
   Lost() → plain#0:words
-  Nothing changed → plain#0:words
   ReceiptOf() cash#0 → result
   ReceiptOf() map#0 → plain#0:words
-  ReceiptOf() → plain#0:words
+  ReceiptOf() → plain#0:words ×2
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
@@ -15914,7 +15915,7 @@ ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
 ui/glass/home.feature.ts → 0 | 1
 ui/glass/home.tsx → 8 | 18
-ui/glass/index.tsx → 8 | 0
+ui/glass/index.tsx → 9 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
