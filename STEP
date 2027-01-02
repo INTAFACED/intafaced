@@ -1,0 +1,14 @@
+for (let i = 0; i < 4; i++) {
+  const s = await kit.openTester({ size: 'phone' });
+  await s.page.goto(kit.PUBLIC);
+  await s.settle();
+  await s.page.getByRole('button', { name: 'Sign in', exact: true }).or(s.page.getByRole('link', { name: 'Sign in', exact: true })).filter({ visible: true }).first().click();
+  await s.page.locator('.app-language').first().waitFor();
+  await s.page.waitForTimeout(1200);
+  print(JSON.stringify(await s.page.evaluate(() => {
+    const b = document.querySelector('.app-language');
+    const hit = [];
+    [...document.styleSheets].forEach((sh, n) => { const go = (rs, up) => { for (const r of rs) { const sel = r.selectorText; if (sel && !up && b.matches(sel) && /padding/.test(r.cssText.slice(0, 400))) hit.push([n, sel, r.style.padding, r.style.paddingInline]); } }; try { go(sh.cssRules); } catch {} });
+    return { padding: getComputedStyle(b).padding, sheets: [...document.styleSheets].map((x) => (x.href ?? 'inline').split('/').pop()), hit };
+  })));
+}
