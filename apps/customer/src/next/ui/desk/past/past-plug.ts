@@ -2,8 +2,23 @@
  * The desk of a past moment. Everything a box can ask for answers as of that moment: prices out of the `Tape`, money out of a practice account in this
  * page. Nothing in here can reach an account, and what the past doesn't tell (the book, the trades, funding) is absent or says so.
  */
-import { div, isZero, sub } from '../../../base/dec.ts';
-import type { Account, Known, Live, Market, MarketId, Plug, Quote, Reviewed, Step, Time } from '../../../plug.ts';
+import { cmp, div, isZero, mul, round, sub } from '../../../base/dec.ts';
+import type {
+  Account,
+  Dec,
+  Draft,
+  Known,
+  Live,
+  Market,
+  MarketId,
+  Plug,
+  Preview,
+  Quote,
+  Reviewed,
+  Step,
+  Time,
+  WhatIf,
+} from '../../../plug.ts';
 import type { PastPart } from '../../../plug/past.ts';
 import type { ReplayMarketInfo, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { createReplayPlug } from '../../replay/replay-plug.ts';
@@ -21,6 +36,22 @@ const THEIRS = /^(?:desk:(?:boxes|desk|chart|drawings|keys|order-|my-layouts|lin
 export const drawnUntil = (kept: readonly Kept[], at: Time): readonly Kept[] =>
   openKept(kept).list.filter((one) => one.at.every((spot) => spot.t < at));
 
+/** So many markets have their prices from the start: the lists and the small charts of a desk show that many. */
+const AT_HAND = 10;
+/** What an order costs them, as the ticket of now says it: a taker at the market, a maker far from it. Null: it can't be said. */
+function costsOf(real: Plug, market: MarketId): Terms['costs'] | null {
+  const now = real.quote(market).read();
+  if (!('value' in now)) return null;
+  const rate = (kind: 'market' | 'limit'): Dec | null => {
+    const draft: Draft = { do: 'open', market, side: 'long', kind, size: { in: 'quote', amount: '10000' }, stop: 'none', target: 'none' },
+      { fee, size, price } = real.preview(kind === 'limit' ? { ...draft, price: mul(now.value.mark, '0.9', 'floor') } : draft);
+    return fee && size && price && !isZero(size) && !isZero(price)
+      ? round(div(mul(fee, '10000', 'half-up'), mul(size, price, 'half-up'), 'half-up'), 2, 'half-up')
+      : null;
+  };
+  const [taker, maker] = [rate('market'), rate('limit')];
+  return taker && maker ? { taker, maker } : null;
+}
 /** A value of the moment: worked out again when something moved, and never older than the desk allows. */
 class Now<T> implements Live<T> {
   private said: Known<T> | null = null;
@@ -35,7 +66,8 @@ class Now<T> implements Live<T> {
   read = (): Known<T> => {
     if (!this.said) {
       const value = this.work();
-      this.said = value === null ? (this.why ? { is: 'unknown', why: this.why } : { is: 'loading' }) : { is: 'known', value, at: Date.now() };
+      this.said =
+        value === null ? (this.why ? { is: 'unknown', why: this.why } : { is: 'loading' }) : { is: 'known', value, at: Date.now() };
     }
     return this.said;
   };
@@ -53,6 +85,19 @@ class Now<T> implements Live<T> {
     this.said = null;
     for (const hear of [...this.ears]) hear();
   }
+}
+/** Whose prices a desk shows before anybody picks a market: what they watch and what is traded most. */
+function atHand(real: Plug): readonly MarketId[] {
+  const quotes = real.quotes.read(),
+    list = real.watchlist.read(),
+    traded =
+      'value' in quotes
+        ? Object.entries(quotes.value)
+            .filter(([id, one]) => id.endsWith('-PERP') && !id.includes(':') && one.volume24h)
+            .sort(([, a], [, b]) => Number(b.volume24h) - Number(a.volume24h))
+            .map(([id]) => id)
+        : [];
+  return [...new Set([...traded.slice(0, 4), ...('value' in list ? list.value : [])])];
 }
 const fixed = <T>(value: T): Live<T> => {
   const said: Known<T> = { is: 'known', value, at: Date.now() };
@@ -76,7 +121,14 @@ export interface PastDesk {
   readonly free: boolean;
 }
 
-export function createPastDesk(real: Plug, source: PastPart, market: MarketId, step: Step, at: Time, clock: () => Time = Date.now): PastDesk {
+export function createPastDesk(
+  real: Plug,
+  source: PastPart,
+  market: MarketId,
+  step: Step,
+  at: Time,
+  clock: () => Time = Date.now,
+): PastDesk {
   const theirs = ((): readonly Market[] => {
       const list = real.markets.read();
       return 'value' in list ? list.value : [];
@@ -87,15 +139,15 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
     tape = new Tape(source, step, at, clock),
     costs = new Map<MarketId, Terms['costs'] | null>(),
     costOf = (id: MarketId) => {
-      if (!costs.has(id)) costs.set(id, source.costs(id));
+      if (!costs.has(id)) costs.set(id, costsOf(real, id));
       return costs.get(id) ?? null;
     },
     account = new PastAccount((id) => ({
       maxLeverage: byId.get(id)?.maxLeverage ?? 1,
       lot: byId.get(id)?.sizeStep ?? '0.0001',
-      costs: costOf(id) ?? { maker: '0', taker: '0', ours: '0' },
+      costs: costOf(id) ?? { maker: '0', taker: '0' },
     })),
-    seen = new Set<MarketId>([market]),
+    seen = new Set<MarketId>([market, ...atHand(real)].slice(0, AT_HAND).filter((id) => byId.has(id))),
     ears = new Set<() => void>();
   let turn = 0,
     // Only these undo a review: another moment, or something that the account did. More candles of before don't.
@@ -121,7 +173,7 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
           ask: price,
           makerFeeBps: cost?.maker ?? '0',
           takerFeeBps: cost?.taker ?? '0',
-          platformFeeBps: cost?.ours ?? '0',
+          platformFeeBps: '0',
         }
       : null;
   };
@@ -182,7 +234,7 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
   const quoteOf = (id: MarketId): Quote | null => {
     const mark = tape.price(id);
     if (!mark) return null;
-    const { from, high, low } = tape.day(id);
+    const { from, high, low, volume } = tape.day(id);
     return {
       mark,
       last: mark,
@@ -192,7 +244,7 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
       change24h: from && !isZero(from) ? div(sub(mark, from), from, 'half-up') : null,
       high24h: high,
       low24h: low,
-      volume24h: null,
+      volume24h: volume === null ? null : volume.toFixed(0),
       openInterest: null,
       funding: null,
     };
@@ -241,22 +293,22 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
       tape.price(id);
       return tape.candles(id, size);
     },
-    account: now(
-      (): Account => ({
-        equity: account.equity,
-        free: account.free,
-        withdrawable: '0',
-        unread: ['withdrawable'],
-        marginUsed: account.used,
-        openProfit: account.profit,
-        inTrading: account.equity,
-      }),
-    ),
+    account: now((): Account => ({
+      equity: account.equity,
+      free: account.free,
+      withdrawable: '0',
+      unread: ['withdrawable'],
+      marginUsed: account.used,
+      openProfit: account.profit,
+      inTrading: account.equity,
+    })),
     worth: () => fixed([]),
     change: (range, of) => inner().change(range, of),
     holdings: now(() => valueOf(inner().holdings)),
     positions: now(() => valueOf(inner().positions)?.map((one) => ({ ...one, openedAt: account.openedAt(one.market) })) ?? null),
-    orders: now(() => valueOf(inner().orders)?.map((one) => ({ ...one, at: account.orders.find((x) => x.id === one.id)?.at ?? one.at })) ?? null),
+    orders: now(
+      () => valueOf(inner().orders)?.map((one) => ({ ...one, at: account.orders.find((x) => x.id === one.id)?.at ?? one.at })) ?? null,
+    ),
     fills: now(() => account.fills),
     trades: now(() => account.trades),
     events: fixed([]),
@@ -278,8 +330,8 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
       }
       return shelf(name, value);
     },
-    preview: (draft) => inner().preview(draft),
-    whatIf: (prices) => inner().whatIf(prices),
+    preview: (draft) => withEnd(draft, inner().preview(draft)),
+    whatIf: (prices) => withStops(prices),
     say: (...a) => inner().say(...a),
     async review(draft) {
       desk.hold?.();
@@ -312,14 +364,61 @@ export function createPastDesk(real: Plug, source: PastPart, market: MarketId, s
     shelves.set(name, one as Live<unknown> & { set(next: unknown): void });
     return one;
   }
+  /** Where the exchange would end it with this order in it: the order is tried on a copy of the practice account. */
+  function withEnd(draft: Draft, was: Preview): Preview {
+    if (draft.do !== 'open' || !was.size || was.problems.some((one) => one.weight === 'stops')) return was;
+    const then = account.copy(),
+      end = (of: PastAccount) => of.positions.find((one) => one.symbol === draft.market),
+      before = end(account);
+    then.decide(
+      {
+        kind: 'open',
+        symbol: draft.market,
+        side: draft.side,
+        size: was.size,
+        orderType: 'market',
+        price: null,
+        leverage: draft.leverage ? Math.round(Number(draft.leverage)) : null,
+        stopPrice: null,
+        targetPrice: null,
+        reduceOnly: !!draft.closesOnly,
+      },
+      tape.at,
+    );
+    const after = end(then);
+    return {
+      ...was,
+      liquidation: { before: before?.liquidationPrice ?? null, after: after?.liquidationPrice ?? null },
+      ...(after?.noLiquidation ? { noLiquidationAfter: true } : {}),
+    };
+  }
+  /** At another price a trade has ended at the stop that stands before it. */
+  function withStops(prices: Readonly<Record<MarketId, Dec>>): WhatIf {
+    const ended = new Map<MarketId, Dec>();
+    for (const one of valueOf(inner().positions) ?? []) {
+      const to = prices[one.market],
+        stop = one.stop?.trigger,
+        past = (end: Dec | null): boolean => !!to && !!end && (one.side === 'long' ? cmp(to, end) <= 0 : cmp(to, end) >= 0),
+        first = !one.liquidation || !stop || (one.side === 'long' ? cmp(stop, one.liquidation) > 0 : cmp(stop, one.liquidation) < 0);
+      if (stop && !one.stop?.bare && past(stop) && first) ended.set(one.market, stop);
+    }
+    const is = inner().whatIf({ ...prices, ...Object.fromEntries(ended) });
+    return ended.size
+      ? {
+          ...is,
+          positions: is.positions.map((one) =>
+            ended.has(one.market) ? { ...one, ends: 'stop' as const, price: ended.get(one.market)! } : one,
+          ),
+        }
+      : is;
+  }
   const desk: PastDesk = {
     plug,
     market,
     tape,
     account,
     hold: null,
-    on: (size) =>
-      tape.on(closes(opens(tape.at, size), size), market, (id, candle) => account.meets(id, candle, candle.t)),
+    on: (size) => tape.on(closes(opens(tape.at, size), size), market, (id, candle) => account.meets(id, candle, candle.t)),
     watch(hear) {
       ears.add(hear);
       return () => void ears.delete(hear);

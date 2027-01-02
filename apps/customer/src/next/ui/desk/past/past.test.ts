@@ -23,7 +23,6 @@ const source = (over: Partial<PastPart> = {}): PastPart => ({
     // As the exchange does, it hands over the open one too.
     return Array.from({ length: 720 }, (_, i) => candle(end - (720 - i) * ms, step)).filter((c) => c.t < before && c.t <= NOW);
   },
-  costs: () => ({ maker: '1', taker: '4', ours: '1' }),
   ...over,
 });
 const soon = (): Promise<void> => vi.waitFor(() => undefined).then(() => new Promise((r) => setTimeout(r, 5)));
@@ -53,7 +52,13 @@ describe('what may be seen', () => {
     const tape = new Tape(source(), '1h', T0 + 30 * H, () => NOW),
       days = tape.candles('BTC-PERP', '1d');
     await soon();
-    expect(rows(days).at(-1)).toMatchObject({ t: T0 + 24 * H, o: priceAt(T0 + 24 * H), h: priceAt(T0 + 30 * H), c: priceAt(T0 + 30 * H), v: 6 });
+    expect(rows(days).at(-1)).toMatchObject({
+      t: T0 + 24 * H,
+      o: priceAt(T0 + 24 * H),
+      h: priceAt(T0 + 30 * H),
+      c: priceAt(T0 + 30 * H),
+      v: 6,
+    });
     tape.on(T0 + 48 * H, 'BTC-PERP', () => {});
     expect(rows(days).at(-1)).toMatchObject({ t: T0 + 24 * H, c: priceAt(T0 + 48 * H) });
   });
@@ -79,15 +84,41 @@ describe('what may be seen', () => {
   });
   it('leaves out a drawing that stands on a later candle', () => {
     // Catches: a line between next week's highs, which tells where they are.
-    const old = { id: 'a', shape: 'line', at: [{ t: 1, p: 1 }, { t: 5, p: 1 }] } as const,
-      next = { id: 'b', shape: 'line', at: [{ t: 1, p: 1 }, { t: 15, p: 1 }] } as const;
+    const old = {
+        id: 'a',
+        shape: 'line',
+        at: [
+          { t: 1, p: 1 },
+          { t: 5, p: 1 },
+        ],
+      } as const,
+      next = {
+        id: 'b',
+        shape: 'line',
+        at: [
+          { t: 1, p: 1 },
+          { t: 15, p: 1 },
+        ],
+      } as const;
     expect(drawnUntil([old, next], 10)).toEqual([old]);
   });
 });
 
-const terms = { maxLeverage: 40, lot: '0.001', costs: { maker: '0', taker: '0', ours: '0' } };
+const terms = { maxLeverage: 40, lot: '0.001', costs: { maker: '0', taker: '0' } };
 const open = (over: Partial<Extract<Parameters<PastAccount['decide']>[0], { kind: 'open' }>> = {}) =>
-  ({ kind: 'open', symbol: 'BTC-PERP', side: 'long', size: '1', orderType: 'market', price: null, leverage: 10, stopPrice: '95', targetPrice: '110', reduceOnly: false, ...over }) as const;
+  ({
+    kind: 'open',
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: '1',
+    orderType: 'market',
+    price: null,
+    leverage: 10,
+    stopPrice: '95',
+    targetPrice: '110',
+    reduceOnly: false,
+    ...over,
+  }) as const;
 const bar = (o: string, h: string, l: string, c: string): PastCandle => ({ t: 5, o, h, l, c, v: '1' });
 const fresh = (price = '100', its = terms): PastAccount => {
   const it = new PastAccount(() => its);
@@ -129,7 +160,7 @@ describe('the practice account', () => {
   });
   it('counts every fee once: on the way in, on the way out, and in the money', () => {
     // Catches: a result and a balance that don't agree.
-    const it_ = fresh('100', { ...terms, costs: { maker: '1', taker: '4', ours: '1' } });
+    const it_ = fresh('100', { ...terms, costs: { maker: '2', taker: '5' } });
     it_.decide(open({ size: '10' }), 1);
     it_.decide({ kind: 'close', symbol: 'BTC-PERP', share: '0.5', orderType: 'market', price: null }, 2);
     it_.sees('BTC-PERP', '104');
@@ -180,6 +211,9 @@ const known = <T>(value: T): Live<T> => {
 function real(asked: string[]): Plug {
   const may: Partial<Plug> = {
     markets: known([btc]),
+    quotes: known({}),
+    quote: () => known({ mark: '2000' } as never),
+    preview: () => ({ fee: '5', size: '5', price: '2000' }) as never,
     watchlist: { ...known(['BTC-PERP']), set: () => void asked.push('watchlist.set') },
     kept: <T>(name: string, first: T) => ({ ...known(first), set: () => void asked.push('set ' + name) }),
   };
@@ -193,7 +227,15 @@ function real(asked: string[]): Plug {
 }
 
 describe('the desk of a past moment', () => {
-  const draft = { do: 'open', market: 'BTC-PERP', side: 'long', kind: 'market', size: { in: 'quote', amount: '500' }, stop: '1000', target: 'none' } as const;
+  const draft = {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    kind: 'market',
+    size: { in: 'quote', amount: '500' },
+    stop: '1000',
+    target: 'none',
+  } as const;
   it('opens, holds and closes a practice trade without a question to the account of now', async () => {
     // Catches: a practice order that reaches the exchange, or a price of now that reaches the practice.
     const asked: string[] = [],

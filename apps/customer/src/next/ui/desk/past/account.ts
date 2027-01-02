@@ -13,11 +13,10 @@ import type { ReplayDecision, ReplayOrder, ReplayPosition } from '../../../plug/
 /** What everybody starts with. Round, so that nobody takes it for their own money. */
 export const START: Dec = '10000';
 
-/** In basis points, each part rounded by itself as on a fill. */
+/** In basis points, with our own part in it. */
 export interface Costs {
   readonly maker: Dec;
   readonly taker: Dec;
-  readonly ours: Dec;
 }
 export interface Terms {
   readonly maxLeverage: number;
@@ -46,9 +45,9 @@ interface Rests extends ReplayOrder {
 }
 type Ended = Trade['ended'];
 
-const fee = (value: Dec, maker: boolean, { maker: m, taker, ours }: Costs): Dec => {
-  const part = (bps: Dec): Dec => toStep(div(mul(value, bps, 'half-up'), '10000', 'half-up'), '0.000001', cmp(bps, '0') < 0 ? 'ceil' : 'floor');
-  return add(part(maker ? m : taker), part(ours));
+const fee = (value: Dec, maker: boolean, costs: Costs): Dec => {
+  const bps = maker ? costs.maker : costs.taker;
+  return toStep(div(mul(value, bps, 'half-up'), '10000', 'half-up'), '0.000001', cmp(bps, '0') < 0 ? 'ceil' : 'floor');
 };
 const against = (side: Side): 'buy' | 'sell' => (side === 'long' ? 'sell' : 'buy');
 const sideOf = (way: 'buy' | 'sell'): Side => (way === 'buy' ? 'long' : 'short');
@@ -70,6 +69,15 @@ export class PastAccount {
     this.terms = terms;
   }
 
+  /** The same account, to see what an order would do to it. */
+  copy(): PastAccount {
+    const other = new PastAccount(this.terms);
+    other.cash = this.cash;
+    other.orders = this.orders;
+    for (const [market, it] of this.held) other.held.set(market, { ...it });
+    for (const [market, price] of this.prices) other.prices.set(market, price);
+    return other;
+  }
   /** The price of a market at the moment. */
   sees(market: MarketId, price: Dec): void {
     this.prices.set(market, price);
@@ -100,7 +108,8 @@ export class PastAccount {
     const keep = keeps(this.terms(market));
     let others: Dec = this.cash;
     for (const [m, one] of this.held)
-      if (m !== market) others = sub(add(others, this.open(m, one)), mul(mul(one.size, this.price(m), 'ceil'), keeps(this.terms(m)), 'ceil'));
+      if (m !== market)
+        others = sub(add(others, this.open(m, one)), mul(mul(one.size, this.price(m), 'ceil'), keeps(this.terms(m)), 'ceil'));
     const value = mul(it.size, it.entry, 'half-up'),
       at =
         it.side === 'long'
@@ -142,11 +151,19 @@ export class PastAccount {
     this.orders = this.orders.filter((one) => !gone(one));
   }
   /** One fill: it opens, adds, takes off or turns, and what it closed is money. */
-  private fill(market: MarketId, way: 'buy' | 'sell', size: Dec, price: Dec, at: Time, how: { maker?: boolean; leverage?: number; ended?: Ended }): void {
+  private fill(
+    market: MarketId,
+    way: 'buy' | 'sell',
+    size: Dec,
+    price: Dec,
+    at: Time,
+    how: { maker?: boolean; leverage?: number; ended?: Ended },
+  ): void {
     const took = fee(mul(size, price, 'half-up'), !!how.maker, this.terms(market).costs),
       it = this.held.get(market),
       closing = it && it.side !== sideOf(way) ? min(it.size, size) : '0',
-      share = (part: Dec): Dec => (cmp(part, size) === 0 ? took : toStep(div(mul(took, part, 'half-up'), size, 'half-up'), '0.000001', 'floor'));
+      share = (part: Dec): Dec =>
+        cmp(part, size) === 0 ? took : toStep(div(mul(took, part, 'half-up'), size, 'half-up'), '0.000001', 'floor');
     let profit: Dec | null = null;
     this.cash = sub(this.cash, took);
     if (it && !isZero(closing)) {
@@ -320,7 +337,8 @@ export class PastAccount {
     const fresh = new Set<string>();
     this.exits(market, c, at, null);
     for (const one of this.orders) {
-      if (one.market !== market || one.kind !== 'limit' || (one.side === 'buy' ? cmp(c.l, one.price) > 0 : cmp(c.h, one.price) < 0)) continue;
+      if (one.market !== market || one.kind !== 'limit' || (one.side === 'buy' ? cmp(c.l, one.price) > 0 : cmp(c.h, one.price) < 0))
+        continue;
       const it = this.held.get(market),
         size = one.reduceOnly ? (it && against(it.side) === one.side ? min(one.size, it.size) : '0') : one.size,
         jumped = one.side === 'buy' ? cmp(c.o, one.price) < 0 : cmp(c.o, one.price) > 0,
@@ -331,7 +349,8 @@ export class PastAccount {
       this.fill(market, one.side, size, price, at, { maker: true, ...(one.leverage ? { leverage: one.leverage } : {}) });
       this.say(market, `${one.side === 'buy' ? 'Buy' : 'Sell'} limit filled at`, price, at);
       const known = new Set(this.orders.map((x) => x.id));
-      if (this.held.get(market)?.side === sideOf(one.side) && cmp(size, before) > 0) this.guard(market, sub(size, before), one.stop, one.target, at);
+      if (this.held.get(market)?.side === sideOf(one.side) && cmp(size, before) > 0)
+        this.guard(market, sub(size, before), one.stop, one.target, at);
       for (const x of this.orders) if (!known.has(x.id)) fresh.add(x.id);
     }
     if (fresh.size) this.exits(market, c, at, fresh);
@@ -347,16 +366,24 @@ export class PastAccount {
         best = long ? c.h : c.l,
         under = (a: Dec, b: Dec): boolean => (long ? cmp(a, b) <= 0 : cmp(a, b) >= 0),
         end = this.ends(market, it),
-        mine = this.orders.filter((o) => o.market === market && o.reduceOnly && o.triggerPrice && (!fresh || (o.kind === 'stop' && fresh.has(o.id)))),
+        mine = this.orders.filter(
+          (o) => o.market === market && o.reduceOnly && o.triggerPrice && (!fresh || (o.kind === 'stop' && fresh.has(o.id))),
+        ),
         // The nearest one is met first.
-        stop = mine.filter((o) => o.kind === 'stop' && under(worst, o.triggerPrice!)).sort((a, b) => (long ? 1 : -1) * cmp(b.triggerPrice!, a.triggerPrice!))[0];
+        stop = mine
+          .filter((o) => o.kind === 'stop' && under(worst, o.triggerPrice!))
+          .sort((a, b) => (long ? 1 : -1) * cmp(b.triggerPrice!, a.triggerPrice!))[0];
       if (end && under(worst, end) && (!stop || !under(end, stop.triggerPrice!) || cmp(end, stop.triggerPrice!) === 0)) {
         const price = under(c.o, end) ? c.o : end;
         this.fill(market, against(it.side), it.size, price, at, { ended: 'liquidation' });
         this.say(market, 'Liquidated at', price, at);
         continue;
       }
-      const one = stop ?? mine.filter((o) => o.kind === 'target' && under(o.triggerPrice!, best)).sort((a, b) => (long ? 1 : -1) * cmp(a.triggerPrice!, b.triggerPrice!))[0];
+      const one =
+        stop ??
+        mine
+          .filter((o) => o.kind === 'target' && under(o.triggerPrice!, best))
+          .sort((a, b) => (long ? 1 : -1) * cmp(a.triggerPrice!, b.triggerPrice!))[0];
       if (!one) return;
       const trigger = one.triggerPrice!,
         jumped = one.kind === 'stop' ? under(c.o, trigger) && !fresh : under(trigger, c.o),

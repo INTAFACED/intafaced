@@ -165,7 +165,16 @@ export class Tape {
       const n = firstAfter(one.rows, this.moment),
         finer = fine(),
         open = finer && this.open(step, one, finer);
-      if (was && was.rows === one.rows && was.n === n && was.open?.t === open?.t && was.open?.v === open?.v && was.open?.c === open?.c && was.why === one.why && was.begins === one.begins)
+      if (
+        was &&
+        was.rows === one.rows &&
+        was.n === n &&
+        was.open?.t === open?.t &&
+        was.open?.v === open?.v &&
+        was.open?.c === open?.c &&
+        was.why === one.why &&
+        was.begins === one.begins
+      )
         return said;
       const closed = was?.rows === one.rows && !was.open && n >= was.n ? list : null,
         rows = closed ? [...closed, ...one.rows.slice(was!.n, n).map(this.draw)] : one.rows.slice(0, n).map(this.draw);
@@ -237,22 +246,29 @@ export class Tape {
     return rows[firstAfter(rows, this.moment) - 1]?.c ?? null;
   }
   /** What the last day did until the moment, in the market's own prices. A part that isn't read is null. */
-  day(market: MarketId): { readonly from: Dec | null; readonly high: Dec | null; readonly low: Dec | null } {
+  day(market: MarketId): {
+    readonly from: Dec | null;
+    readonly high: Dec | null;
+    readonly low: Dec | null;
+    readonly volume: number | null;
+  } {
     const rows = this.strip(market, this.finest).rows,
       to = firstAfter(rows, this.moment),
       since = this.moment - 86_400_000;
     let from = to;
     while (from > 0 && (rows[from - 1] as Row).end > since) from--;
     const before = rows[from - 1];
-    if (!before || from === to) return { from: null, high: null, low: null };
+    if (!before || from === to) return { from: null, high: null, low: null, volume: null };
     let high = rows[from] as Row,
-      low = high;
+      low = high,
+      volume = this.draw(high).v * this.draw(high).c;
     for (let i = from + 1; i < to; i++) {
       const c = rows[i] as Row;
+      volume += this.draw(c).v * this.draw(c).c;
       if (this.draw(c).h > this.draw(high).h) high = c;
       if (this.draw(c).l < this.draw(low).l) low = c;
     }
-    return { from: before.c, high: high.h, low: low.l };
+    return { from: before.c, high: high.h, low: low.l, volume };
   }
   /** Every price of it is here at the moment. */
   ready(market: MarketId): boolean {
@@ -279,7 +295,8 @@ export class Tape {
     this.moment = until;
     for (const [key, one] of mine) {
       const market = key.slice(0, key.lastIndexOf(' '));
-      for (let i = firstAfter(one.rows, from); i < one.rows.length && (one.rows[i] as Row).end <= until; i++) meets(market, one.rows[i] as Row);
+      for (let i = firstAfter(one.rows, from); i < one.rows.length && (one.rows[i] as Row).end <= until; i++)
+        meets(market, one.rows[i] as Row);
     }
     for (const [key, one] of this.strips) {
       const step = key.slice(key.lastIndexOf(' ') + 1) as Step;

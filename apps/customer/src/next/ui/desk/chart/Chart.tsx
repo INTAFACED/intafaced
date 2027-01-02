@@ -46,6 +46,7 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
+import './replay.css';
 import { NONE, SHAPES, type Drawing, type Shape } from './drawings';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';

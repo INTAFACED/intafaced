@@ -18,7 +18,7 @@
   & .topbar:has(.pastBar) > nav {
     flex: 1 1 auto;
     min-width: 0;
-    margin-left: 14px;
+    margin-left: 38px;
   }
   & .topbar:has(.pastBar) > :is(.search, .status) {
     display: none;
@@ -47,6 +47,14 @@
   }
   & .pastBar .when i {
     color: var(--risk);
+    font-style: normal;
+  }
+  & .pastBar .practice {
+    display: flex;
+    gap: 6px;
+  }
+  & .pastBar .practice i {
+    color: var(--soft);
     font-style: normal;
   }
   & .pastBar .when b {

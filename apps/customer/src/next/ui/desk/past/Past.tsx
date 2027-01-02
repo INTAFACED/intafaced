@@ -57,7 +57,11 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
   const key = useEffectEvent((e: KeyboardEvent): void => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const at = e.target instanceof Element ? e.target : null;
-    if (at?.closest('input,textarea,select,button,[contenteditable],dialog,[role=dialog],[role=menu]') || document.querySelector('dialog[open]')) return;
+    if (
+      at?.closest('input,textarea,select,button,[contenteditable],dialog,[role=dialog],[role=menu]') ||
+      document.querySelector('dialog[open]')
+    )
+      return;
     if (e.key === ' ' && !e.repeat) run(!runs);
     else if (e.key === 'ArrowRight' && e.shiftKey) {
       run(false);
@@ -86,7 +90,14 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
         </b>
       </span>
       <span className="moves">
-        <button type="button" className="tool" aria-label={runs ? 'Pause' : 'Play'} title="Space" disabled={tape.over} onClick={() => run(!runs)}>
+        <button
+          type="button"
+          className="tool"
+          aria-label={runs ? 'Pause' : 'Play'}
+          title="Space"
+          disabled={tape.over}
+          onClick={() => run(!runs)}
+        >
           <Glyph size={13} d={runs ? 'M8 5v14M16 5v14' : 'M7 4l12 8-12 8z'} />
         </button>
         <button
@@ -126,9 +137,12 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
       </span>
       <span className="practice">
         Practice <b className={tone(account.result)}>{cash(account.result, true)}</b>
+        {desk.free && <i>before fees</i>}
       </span>
       <span className="muted grow" role="status">
-        {tape.over ? 'This is the last closed candle' : words || (late ? 'Reading the candles…' : said && said.at > tape.at - 20 * lasts(step) ? said.words : '')}
+        {tape.over
+          ? 'This is the last closed candle'
+          : words || (late ? 'Reading the candles…' : said && said.at > tape.at - 20 * lasts(step) ? said.words : '')}
       </span>
       <RealTrade real={real} />
     </div>

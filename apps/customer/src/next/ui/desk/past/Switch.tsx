@@ -7,7 +7,15 @@ type Parts = typeof import('./Past.tsx');
 let came: Parts | null = null;
 
 /** `draw`: the same desk on another plug. */
-export function PastSwitch({ plug, draw, children }: { plug: Plug; draw: (plug: Plug, market: MarketId) => ReactNode; children: ReactNode }) {
+export function PastSwitch({
+  plug,
+  draw,
+  children,
+}: {
+  plug: Plug;
+  draw: (plug: Plug, market: MarketId) => ReactNode;
+  children: ReactNode;
+}) {
   const asked = useSyncExternalStore(pastAsked.watch, pastAsked.read, () => null),
     [parts, take] = useState<Parts | null>(() => came),
     wants = !!asked?.open && !!plug.longAgo;
