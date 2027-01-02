@@ -1,5 +1,5 @@
 const l = await open('laptop');
-await l.page.goto(new URL('/my/follow', l.page.url()).href); await l.page.waitForTimeout(8000);
-await l.snap('follow-1');
+await l.page.getByRole('button', {name:/^Follow a trader/}).first().click(); await l.page.waitForTimeout(8000);
+await l.snap('follow-2');
 print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,900));
-print((await l.page.locator('button:visible, a:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).join(' | ').slice(0,900));
+print((await l.page.locator('button:visible, a:visible, input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).join(' | ').slice(0,900));
