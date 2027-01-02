@@ -528,6 +528,7 @@ registerWaysGone(app, {
   targets,
   liveSignIns,
   auth: { legacySecret: process.env.INTERNAL_SERVICE_SECRET, verifier: s2s.serviceVerifier, mode: s2s.s2sMode },
+  readSecret: env.NOTIFY_WAYS_READ_SECRET,
 });
 registerTestAgeDoor(app, {
   open: testAgeDoorOpen(process.env),
