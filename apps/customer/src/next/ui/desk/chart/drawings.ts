@@ -23,6 +23,11 @@ export interface Drawing {
   ink?: string;
   words?: string;
   locked?: boolean;
+  /** Not drawn and not grabbed, until somebody shows it again. */
+  hidden?: boolean;
+  /** How its lines run, and how wide they are. Without it: solid, 1. */
+  dash?: 'solid' | 'dash' | 'dot';
+  wide?: 1 | 2 | 3;
 }
 /** How a tool is kept: as the older shape (`of`) for an app that doesn't know it. */
 export interface Tool {

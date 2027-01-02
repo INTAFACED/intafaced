@@ -41,6 +41,17 @@
   & .pop.draws .line small{padding-left:6px;color:var(--dim)}
   & .pop.draws .line .tool:not(.on){opacity:0}
   & .pop.draws .line:hover .tool,& .pop.draws .line .tool:focus-visible{opacity:1}
+  & .pop.draws .two>button,& .pop.draws .drawn .line>button:first-child{height:26px;width:100%;justify-content:flex-start;padding:0 8px;gap:9px}
+  & .pop.draws .two>button>small{margin-left:auto;color:var(--dim)}
+  & .pop.draws .drawn .head{display:flex;align-items:center;gap:2px}
+  & .pop.draws .drawn .head h4{margin-right:auto;padding:4px 8px}
+  & .pop.draws .drawn .head button{height:22px;padding:0 7px;font-size:var(--sm);color:var(--soft)}
+  & .pop.draws .drawn .line .tool{opacity:1;color:var(--dim)}
+  & .pop.draws .drawn .line .tool.active{color:var(--fg)}
+  & .pop.draws .drawn .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & .pop.draws .drawn .line small{white-space:nowrap}
+  & .pop.draws .drawn .hides>button:first-child{opacity:.5}
+  & .picked .stroke{display:block;width:13px;background:currentColor}
   & .pop.draws p{padding:5px 8px 3px;font-size:var(--sm);color:var(--dim)}
   & .pop.studies{width:262px;max-height:min(calc(66*var(--vh,1vh)),470px)}
   & .pop .setting{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 8px;gap:12px}
