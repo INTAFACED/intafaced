@@ -2843,6 +2843,26 @@
   & .openPositions tr[tabindex]:focus-visible {
     outline: none;
   }
+  /* The way out stands at the edge, whatever the words and figures before it take: those go under it, and come with a scroll. */
+  & .openPositions tr.selected {
+    --row-ground: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  & .openPositions tr:focus-within {
+    --row-ground: var(--lift);
+  }
+  & .openPositions tr:not(.offerRow) > :nth-child(10) {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    background:
+      linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+  }
+  & .openPositions thead tr > :nth-child(10) {
+    z-index: 3;
+  }
+  & .ledger > .scroll:has(> .openPositions) {
+    scroll-padding-inline-end: 150px;
+  }
   /* What the move does needs the room of three columns: over two of them its first words ran into the margin. */
   & .openPositions tr[data-moving] td:nth-last-child(3) {
     color: transparent;
@@ -2851,9 +2871,6 @@
   & .openPositions tr[data-moving] td:nth-last-child(2) > button,
   & .openPositions tr[data-moving] .rowActions {
     visibility: hidden;
-  }
-  & .openPositions tr[data-moving] td:last-child {
-    position: relative;
   }
   & .stopResult {
     position: absolute;
