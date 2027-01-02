@@ -19,7 +19,7 @@ export default {
     'get out of a trade',
     'partial close',
   ],
-  about: ['Close a trade', 'Reverse a trade'],
+  about: ['Close a trade', 'Turn a trade around'],
   opens:
     'Closing ends a trade at the price of now, and what it made or lost counts for good. You can close all of it, half of it, or every trade at once.',
   parts: [

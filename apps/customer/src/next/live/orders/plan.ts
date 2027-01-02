@@ -497,7 +497,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       order.atStop?.afterFees &&
       made.stopReach?.makes != null &&
       !made.stopReach.forced;
-    const brief = `${made.cover ? `The added ${shown(made.cover.adds)} ${coin} gets the same ${guard}. ` : ''}Estimates include fees. A stop loss can fill at a worse price or fail to fill.`;
+    const { cover } = made;
+    const brief = `${cover ? `The added ${shown(cover.adds)} ${coin} gets the same ${guard}. ` : ''}Estimates include fees. A stop loss can fill at a worse price or fail to fill.`;
     const words = [
       ...before,
       entry,

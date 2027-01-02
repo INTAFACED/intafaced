@@ -754,7 +754,6 @@ export default {
   'Change the order': 'Cambiar la orden',
   '{b} coin': 'moneda {b}',
   'Reverse {b}': 'Dar la vuelta a {b}',
-  'Reverse a trade': 'Dar la vuelta a una operación',
   'Set {length} stops': 'Poner {length} stops',
   'Change the leverage': 'Cambiar el apalancamiento',
   'Add margin to {b}': 'Añadir margen a {b}',

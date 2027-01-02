@@ -475,7 +475,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
   const { sure, known } = wonOf(a);
   return [
     a.inBitcoin === null
-      ? { name: 'Buy and hold', value: 'Unknown', more: 'Bitcoin price missing' }
+      ? { name: 'Buy and hold', value: 'Unknown', more: 'historical Bitcoin price missing' }
       : {
           name: 'Buy and hold',
           value: dollars(a.inBitcoin),
@@ -498,7 +498,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
             more:
               percent(a.fall.deepest, { up: true }) === percent(a.fall.atMost, { up: true })
                 ? 'from your highest point'
-                : `possibly ${percent(neg(a.fall.atMost), { up: true })} briefly`,
+                : `possibly ${percent(neg(a.fall.atMost), { up: true })} for a moment`,
           },
         ]
       : []),

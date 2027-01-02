@@ -3820,7 +3820,7 @@ live/orders/plan.ts
   =even → exits.stop
   =exit → trigger.price | trigger ×3
   =follows → cover.taken
-  =itemized → stop | effect | ownAt.stop | ownIfStop | ifStop | stopReach.makes
+  =itemized → cover.taken | stop | effect | ownAt.stop | ownIfStop | ifStop | stopReach.makes
   =leftovers → trigger ×2
   =leverage → leverage
   =leverageBps → leverage
@@ -3849,7 +3849,7 @@ live/orders/plan.ts
   Set take profit on # of your # # # at a mark price of #.# .after → size
   Size → size
   The # trails the price.# .size → size
-  The added # → adds ×2
+  The added # → adds ×3
   What still rested in # is cancelled.# .whole → whole
   Your order to close rests at #. → price
   at # from your → trigger.price | order.trigger
@@ -10383,11 +10383,11 @@ ui/follow/words.ts
   =usedUp → began | add#0:began | add#1:amount
   =way → worse
   Bitcoin return .says → made
+  Buy and hold .heed → inBitcoin | between.most
+  Buy and hold .value → inBitcoin
   Closed trades .value → orders.closed
   Funding paid → funding
   Funding received → funding
-  In Bitcoin return .heed → inBitcoin | between.most
-  In Bitcoin return .value → inBitcoin
   In their last #, since → orders
   It also covers both possible sizes of #, because the trader’s ac → guessed
   Max # per market. → money
@@ -10406,11 +10406,11 @@ ui/follow/words.ts
   at most # in each market → money
   days ended above # → money ×2
   days ended above #. → money
-  for a moment perhaps # → neg#0:fall.atMost | neg#0:fall
   later was # on average. → worse
   may be luck. Your # would have become → money
   on # since → markets
   positions together never cost more than #, even if the trader uses → money
+  possibly # for a moment → neg#0:fall.atMost | neg#0:fall
   since # → from ×2
   some is left even at # worse → bears.worse
   stop # → stop
@@ -11664,6 +11664,7 @@ ui/glass/stage-deal.tsx
   not known → funding
   of=<Sign → sign
 ui/glass/stage-forms.tsx
+   loss Est. PnL at all take profits Est. PnL at take profit – → entry | past
    size for each take profit.This # can’t be read as a price.# → plain#0:words
   # away → pct·1 ×2 | way | far
   # from here → pct·1 | away
@@ -11755,7 +11756,6 @@ ui/glass/stage-forms.tsx
   at=<LossLine → stopAt
   before=<LossLine → bare.stop | bare
   cost=<LossLine → abs#0:loss
-  es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
   more=<Head → size | leverage
   name=<Line → k | price
@@ -11931,7 +11931,7 @@ ui/glass/stage-own.tsx
   …Close Share → pct·1 | share
   …best worst → closed
   …on its way → amount
-  …on the # you sold, fees inside#for the # you sold: some of i → sold
+  …on the # you sold, after fees#for the # you sold: some of it → sold
   …since you bought in 24h → says | made | share
   …worst → best
 ui/glass/stage-parts.tsx
@@ -13315,11 +13315,11 @@ ui/phone/forms.tsx
   Arrives → arrives ×2
   At all take profitsAt take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
+  Est. PnL at stop loss → brings
   Est. fill → price
   Fee → fee
   Free to use after → after.free | after
   Free to use → before.free | before | after.free | after
-  If it fires, # makes# → brings
   If the # fires, ##Without a #, at its liquidation#Without a  → s
   In this trade → before.margin | before | after.margin | after
   It begins at → price
@@ -13670,8 +13670,10 @@ ui/phone/results.tsx
   .untold → value
   =Sum → of
   =cut → money.cut
+  Average R, # of ## → averageR
   Win rate, # of ## → pct·1 | winRate
-  of=<Sum → result | averageWin | averageLoss | average | averageR | total ×2
+  className=<span → averageR
+  of=<Sum → result | averageWin | averageLoss | average | total ×2
 ui/phone/roll.tsx
   =k → mark
   =p → value

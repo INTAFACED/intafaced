@@ -176,7 +176,7 @@ export default {
   'None {of}': 'Ninguno {of}',
   'days ended above {dollars}.': 'días terminaron por encima de {dollars}.',
   'Buy and hold': 'Comprar y mantener',
-  'Bitcoin price missing': 'Falta el precio de Bitcoin',
+  'historical Bitcoin price missing': 'falta el precio histórico de Bitcoin',
   'days ended above {dollars} {BY_KNOWN}, {sure} confirmed, by the same few trades':
     'días terminaron por encima de {dollars} {BY_KNOWN}, {sure} confirmados, por las mismas pocas operaciones',
   'days ended above {dollars} {BY_KNOWN}, {sure} confirmed': 'días terminaron por encima de {dollars} {BY_KNOWN}, {sure} confirmados',
@@ -187,7 +187,7 @@ export default {
   'days ended above {dollars}': 'días terminaron por encima de {dollars}',
   'too few days to compare': 'muy pocos días para comparar',
   'from your highest point': 'desde tu punto más alto',
-  'possibly {percent} briefly': 'quizá {percent} por un momento',
+  'possibly {percent} for a moment': 'quizá {percent} por un momento',
   'too few: it may be luck': 'muy pocas: puede ser suerte',
   '{count} with a gain': '{count} con ganancia',
   'Existing positions': 'Posiciones que ya existen',
