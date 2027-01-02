@@ -1,2 +1,7 @@
-console.log('hello-log');
-return 'hello-return';
+const txt = async (n=1800) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').slice(0,n);
+const out = {};
+await page.keyboard.press('Escape');
+await t.go('/money'); await t.draws(30); out.money = await txt(600);
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await t.draws(30); await t.snap('l-pay'); out.pay = await txt(); out.url = page.url();
+await t.ask('card'); await t.draws(20); await t.snap('l-ask-card'); out.ask = await txt(900);
+return JSON.stringify(out);
