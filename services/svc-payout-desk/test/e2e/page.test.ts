@@ -468,7 +468,8 @@ it('the list was changed while somebody read it: that page signs nothing', async
   // The new list comes while the finger is on its way: what is pressed is still the button of the old one.
   await held.sees('is now 999.00 USDC');
   button.click();
-  await held.sees('Nothing was signed');
+  // Beside the question, where it stays: words that pass are gone before somebody, or a busy machine, has read them.
+  await held.sees('Nothing was signed', '.now');
   expect(held.signed).toEqual([]);
   expect(await w.balance(wallets[0]!.address)).toBe(usdc(10_000));
 });
